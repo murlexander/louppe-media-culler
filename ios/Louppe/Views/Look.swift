@@ -39,6 +39,8 @@ extension Color {
     static let yesFill = Color(uiColor: .yesFill)
     static let noFill = Color(uiColor: .noFill)
     static let quiet = Color(uiColor: .quiet)
+    /// The same on a glass sheet, which takes the gray of the photos under it.
+    static let quietOnGlass = Color.primary.opacity(0.75)
     static let surround = Color(uiColor: .surround)
 }
 

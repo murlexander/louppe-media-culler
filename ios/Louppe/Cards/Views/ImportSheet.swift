@@ -97,7 +97,7 @@ struct ImportSheet: View {
     @ViewBuilder private var actions: some View {
         let post = post, jobs = jobs(post)
         VStack(spacing: 10) {
-            if let added { Text(added).foregroundStyle(Color.quiet).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("added to album") }
+            if let added { Text(added).foregroundStyle(Color.quietOnGlass).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("added to album") }
             if let progress {
                 Button { importer.stop() } label: { wide(progress.isStopping ? "Stopping" : "Stop") }.buttonStyle(.bordered).tint(.primary).disabled(progress.isStopping)
             } else if let outcome {
@@ -186,13 +186,13 @@ struct ImportSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(CardWords.count(jobs.count)).font(.title3.weight(.semibold))
                     Text("\(CardWords.size(jobs.reduce(0) { $0 + $1.size })), \(CardWords.size(free)) free")
-                        .foregroundStyle(Color.quiet).monospacedDigit()
+                        .foregroundStyle(Color.quietOnGlass).monospacedDigit()
                     if let shown, let words = Self.hidden(jobs.count { job in !shown.contains(job.shot.id) && !job.files.contains { shown.contains(CardPhoto.file($0.kind, of: job.shot.id)) } }, of: jobs.count) {
-                        Text(words).foregroundStyle(Color.quiet)
+                        Text(words).foregroundStyle(Color.quietOnGlass)
                     }
-                    if let words = Self.oneFile(jobs.map(\.shot).filter(post.isOneFile), of: jobs.count, still: still) { Text(words).foregroundStyle(Color.quiet) }
-                    if let words = Self.bothFiles(post.bothFiles(jobs), of: jobs.count) { Text(words).foregroundStyle(Color.quiet) }
-                    if let words = Self.second(post.seconds(jobs), of: jobs.count) { Text(words).foregroundStyle(Color.quiet) }
+                    if let words = Self.oneFile(jobs.map(\.shot).filter(post.isOneFile), of: jobs.count, still: still) { Text(words).foregroundStyle(Color.quietOnGlass) }
+                    if let words = Self.bothFiles(post.bothFiles(jobs), of: jobs.count) { Text(words).foregroundStyle(Color.quietOnGlass) }
+                    if let words = Self.second(post.seconds(jobs), of: jobs.count) { Text(words).foregroundStyle(Color.quietOnGlass) }
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("import summary")
@@ -207,12 +207,12 @@ struct ImportSheet: View {
                 question("Import the other file of \(CardWords.count(others.count))", $rest, "rest",
                          others.count == 1 ? "It becomes a second photo in your library." : "They become second photos in your library.")
             }
-            if let words = CardWords.foreign(session.foreign) { Text(words).foregroundStyle(Color.quiet).accessibilityIdentifier("foreign") }
+            if let words = CardWords.foreign(session.foreign) { Text(words).foregroundStyle(Color.quietOnGlass).accessibilityIdentifier("foreign") }
             if block == nil { note(block, post) }
             if !post.assets.isEmpty, !jobs.isEmpty {
                 HStack(alignment: .firstTextBaseline) {
                     Text(post.assets.count == 1 ? "1 more is in your library already." : "\(post.assets.count) more are in your library already.")
-                        .foregroundStyle(Color.quiet).fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(Color.quietOnGlass).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     Button { showsAlbums = true } label: { Text("Add to Album").frame(minHeight: 44).contentShape(.rect).pointed(.rect(cornerRadius: 10, style: .continuous)) }
                 }
@@ -267,7 +267,7 @@ struct ImportSheet: View {
                 Text("RAW").tag(ImportParts.raw)
             }
             if textSize.isAccessibilitySize {
-                Text(name).font(.subheadline).foregroundStyle(Color.quiet)
+                Text(name).font(.subheadline).foregroundStyle(Color.quietOnGlass)
                 let chosen = parts == .both ? both : parts == .jpeg ? still : "RAW"
                 // The button of a menu picker is one line high and cuts off what wraps. This one grows with its text.
                 Menu { choice.pickerStyle(.inline).labelsHidden() } label: {
@@ -279,13 +279,13 @@ struct ImportSheet: View {
                 }
                 .accessibilityLabel(name).accessibilityValue(chosen)
             } else {
-                Text(name).font(.subheadline).foregroundStyle(Color.quiet)
+                Text(name).font(.subheadline).foregroundStyle(Color.quietOnGlass)
                 choice.pickerStyle(.segmented).controlSize(.large)
             }
             // The choice is kept for the next card, and a card is often formatted after an import.
             if let words = Self.stays(parts, still: still, card: session.name) {
                 Text("\(words) It can only follow as a second photo.")
-                    .font(.footnote).foregroundStyle(Color.quiet).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).foregroundStyle(Color.quietOnGlass).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("parts note")
             }
         }
@@ -310,7 +310,7 @@ struct ImportSheet: View {
     private func question(_ title: String, _ answer: Binding<Bool>, _ identifier: String, _ consequence: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Toggle(title, isOn: answer).tint(.louppeFilledAccent).frame(minHeight: 44).accessibilityIdentifier(identifier)
-            Text(consequence).font(.footnote).foregroundStyle(Color.quiet).fixedSize(horizontal: false, vertical: true)
+            Text(consequence).font(.footnote).foregroundStyle(Color.quietOnGlass).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background(Color(uiColor: .secondarySystemFill), in: .rect(cornerRadius: 12))
@@ -352,9 +352,9 @@ struct ImportSheet: View {
         VStack(spacing: 12) {
             Text("\(progress.arrived) of \(progress.total)").font(.largeTitle.bold()).rolls(with: progress.arrived).accessibilityIdentifier("arrived")
             ProgressView(value: Double(progress.bytes), total: Double(max(1, progress.totalBytes))).moves(with: progress.bytes)
-            Text("\(CardWords.size(progress.bytes)) of \(CardWords.size(progress.totalBytes))").foregroundStyle(Color.quiet).monospacedDigit()
+            Text("\(CardWords.size(progress.bytes)) of \(CardWords.size(progress.totalBytes))").foregroundStyle(Color.quietOnGlass).monospacedDigit()
             Text(progress.isPaused ? "Paused while the app was in the background." : "Keep \(session.name) plugged in.")
-                .font(.subheadline).foregroundStyle(Color.quiet).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                .font(.subheadline).foregroundStyle(Color.quietOnGlass).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.top, 8)
     }
@@ -367,11 +367,11 @@ struct ImportSheet: View {
             // Why it cannot go on yet. Not twice, if the import ended for that reason.
             let jobs = jobs(post)
             if !jobs.isEmpty, let block = post.block(jobs, free: free), !block.isSaid(by: outcome.end) { note(block, post).padding(.bottom, 6) }
-            DrawnSymbol(name: words.symbol).font(.system(size: 44)).foregroundStyle(words.canGoOn ? Color.quiet : .yes).accessibilityHidden(true)
+            DrawnSymbol(name: words.symbol).font(.system(size: 44)).foregroundStyle(words.canGoOn ? Color.quietOnGlass : .yes).accessibilityHidden(true)
             Text(words.title).font(.title2.bold()).multilineTextAlignment(.center).accessibilityIdentifier("ending")
-            Text(words.details).foregroundStyle(Color.quiet).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("ending details")
+            Text(words.details).foregroundStyle(Color.quietOnGlass).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("ending details")
             if !words.canGoOn, post.hasPairs, let words = Self.stays(parts, still: Self.stillName(post), card: outcome.card) {
-                Text(words).foregroundStyle(Color.quiet).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("left on card")
+                Text(words).foregroundStyle(Color.quietOnGlass).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("left on card")
             }
             if !outcome.failures.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
@@ -379,7 +379,7 @@ struct ImportSheet: View {
                     ForEach(outcome.failures) { failure in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(failure.name)
-                            Text(failure.reason).font(.subheadline).foregroundStyle(Color.quiet).fixedSize(horizontal: false, vertical: true)
+                            Text(failure.reason).font(.subheadline).foregroundStyle(Color.quietOnGlass).fixedSize(horizontal: false, vertical: true)
                         }
                         .accessibilityElement(children: .combine)
                     }

@@ -56,7 +56,7 @@ struct AlbumSheet: View {
                 TextField("Name", text: $name, selection: $selection).focused($isNaming).submitLabel(.done).onSubmit(create).accessibilityIdentifier("album name")
                     .onChange(of: isNaming) { if isNaming { selection = TextSelection(range: name.startIndex..<name.endIndex) } }
                 if let twin {
-                    Text("You already have an album “\(twin.title)” with \(twin.words).").foregroundStyle(Color.quiet)
+                    Text("You already have an album “\(twin.title)” with \(twin.words).").foregroundStyle(Color.quietOnGlass)
                     Button("Add to It") { add(to: .existing(twin.id), title: twin.title) }
                     Button("Make a Second One") { add(to: .new(trimmed), title: trimmed) }
                 } else {
@@ -79,7 +79,7 @@ struct AlbumSheet: View {
         ContentUnavailableView {
             Label { Text(result.title) } icon: { DrawnSymbol(name: "checkmark.circle") }
         } description: {
-            Text(result.details).foregroundStyle(Color.quiet)
+            Text(result.details).foregroundStyle(Color.quietOnGlass)
         } actions: {
             Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).tint(.louppeFilledAccent)
         }
@@ -93,7 +93,7 @@ struct AlbumSheet: View {
         ContentUnavailableView {
             Label("Albums Need Full Access", systemImage: "rectangle.stack.badge.plus")
         } description: {
-            Text("With access to selected photos only, iOS does not let Louppe make albums. Your marks are kept.").foregroundStyle(Color.quiet)
+            Text("With access to selected photos only, iOS does not let Louppe make albums. Your marks are kept.").foregroundStyle(Color.quietOnGlass)
         } actions: {
             SettingsButton()
         }
@@ -173,7 +173,7 @@ struct AlbumRow: View {
             .frame(width: 48, height: 48).clipShape(.rect(cornerRadius: 8))
             Text(album.title)
             Spacer()
-            Text("\(album.count)").foregroundStyle(Color.quiet).monospacedDigit()
+            Text("\(album.count)").foregroundStyle(Color.quietOnGlass).monospacedDigit()
         }
         .contentShape(.rect)
         .pointed(.rect(cornerRadius: 8, style: .continuous))
