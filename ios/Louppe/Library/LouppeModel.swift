@@ -52,6 +52,9 @@ final class LouppeModel {
     @ObservationIgnored private var writesSoon: Task<Void, Never>?
     /// How often photos had been deleted here when the lists were last set.
     @ObservationIgnored private var trueAt = -1
+    /// The first albums and the media types on Home are those of Photos, before all albums have been counted.
+    @ObservationIgnored private var hasFirstAlbums = false
+    @ObservationIgnored private var hasTypes = false
     /// Goes up with every change of a mark, and where it stood when the picks of an album were counted.
     @ObservationIgnored private var marks = 0
     @ObservationIgnored private var counted: [String: Int] = [:]
@@ -195,7 +198,7 @@ final class LouppeModel {
         remembered = nil
         (photos, trips, tripOf, bursts, homeTrips) = ([], [], [:], [:], [])
         (shelves, recentAlbums, mediaTypes, albums, albumPicks) = (nil, [], [], [], [:])
-        (isLoaded, isWhole) = (false, false)
+        (isLoaded, isWhole, hasFirstAlbums, hasTypes) = (false, false, false, false)
         // A look that is underway was begun with the other access.
         deletions += 1
     }
@@ -234,19 +237,26 @@ final class LouppeModel {
         return tripPicks
     }
 
+    /// Everything on Home is what Photos says: at the end of a look, and before that as soon as the trips, the
+    /// first albums and the media types are. The hundreds of albums that Home does not show are not waited for.
+    private var isHomeTrue: Bool {
+        isLoaded && (isWhole && shelves != nil && remembered == nil || shelves == nil && hasFirstAlbums && hasTypes)
+    }
+
     /// The photos whose pictures Home shows, as Photos has them now. Nil while any of it is from last time.
     var homeCovers: (trips: [String], albums: [String])? {
-        guard access == .full, isLoaded, shelves != nil, remembered == nil else { return nil }
+        guard access == .full, isHomeTrue else { return nil }
         return (homeTrips.flatMap(\.covers), recentAlbums.prefix(Self.firstAlbums).compactMap(\.cover))
     }
 
-    /// Keeps what Home shows for the next start, once all of it is true: every photo and album read, the marks
-    /// too, and nothing deleted here since. Asked after each look at the library and when the app leaves the front.
+    /// Keeps what Home shows for the next start, once all of it is true, the marks are read and nothing was
+    /// deleted here since. Asked when the trips, the first albums and the media types are there, after each look
+    /// at the library and when the app leaves the front, so that a short first visit leaves a Home behind too.
     func remember() {
-        guard access == .full, isWhole, shelves != nil, remembered == nil, !isWaitingForFile, trueAt == deletions,
+        guard access == .full, isHomeTrue, !isWaitingForFile, trueAt == deletions,
               PHPhotoLibrary.shared().unavailabilityReason == nil else { return }
-        // Nothing to draw from, and an older picture must not outlive it.
-        guard !photos.isEmpty else { return forgetFile() }
+        // Nothing to draw from, and an older picture must not outlive it. Whether there is nothing is known at the end.
+        guard !photos.isEmpty else { return isWhole ? forgetFile() : () }
         let albums = Array(recentAlbums.prefix(Self.firstAlbums)), trips = tripPicks
         var picks: [String: Int] = [:]
         for trip in homeTrips { picks[trip.id] = trips[trip.id] }
@@ -262,6 +272,11 @@ final class LouppeModel {
         written = memory
         let order = HomeMemory.order()
         Task.detached(priority: .utility) { memory.write(order) }
+    }
+
+    /// The pictures of what Home shows, for the next start.
+    private func keepCovers() {
+        if let covers = homeCovers { CoverPack.shared.keep(covers.trips.map { Cover(id: $0, shape: .trip) } + covers.albums.map { Cover(id: $0, shape: .album) }) }
     }
 
     /// A moment after the picks of the albums on Home have been counted, for all of them at once.
@@ -318,15 +333,20 @@ final class LouppeModel {
         let first = Task.detached(priority: .userInitiated) { isFirst ? PhotoLibrary.firstAlbums(Self.firstAlbums, memory) : [] }
         let types = Task.detached(priority: .userInitiated) { () -> [PhotoLibrary.Album] in _ = await first.value; return isFirst ? PhotoLibrary.types() : [] }
         if isFirst {
+            (hasFirstAlbums, hasTypes) = (false, false)
             Task {
                 let first = await first.value
                 await ImageLoader.shared.prepare(first.compactMap(\.cover))
                 if self.shelves == nil, !first.isEmpty, recentAlbums != first { recentAlbums = first }
                 if self.shelves == nil, !first.isEmpty { LaunchLog.mark(.albums) }
                 let types = await types.value
-                guard self.shelves == nil, !types.isEmpty else { return }
-                if mediaTypes != types { mediaTypes = types }
-                LaunchLog.mark(.types)
+                guard self.shelves == nil else { return }
+                if !types.isEmpty, mediaTypes != types { mediaTypes = types }
+                if !types.isEmpty { LaunchLog.mark(.types) }
+                // Home may be all true now, long before the last album is counted.
+                (hasFirstAlbums, hasTypes) = (recentAlbums == first, mediaTypes == types)
+                remember()
+                keepCovers()
             }
         }
         // A change to albums alone leaves the photos and trips as they are.
@@ -345,7 +365,7 @@ final class LouppeModel {
         // From here on nothing on Home is from last time.
         if remembered != nil { remembered = nil }
         remember()
-        if let covers = homeCovers { CoverPack.shared.keep(covers.trips.map { Cover(id: $0, shape: .trip) } + covers.albums.map { Cover(id: $0, shape: .album) }) }
+        keepCovers()
         LaunchLog.counts(photos: photos.count, albums: albums.count)
         readAhead()
         // What was read stays for the next start. If something kept from before proves wrong, it is gone, and this looks again.
@@ -395,6 +415,9 @@ final class LouppeModel {
         (isLoaded, isWhole, trueAt) = (true, true, before)
         LaunchLog.mark(.trips)
         LaunchLog.mark(.whole)
+        // The albums on Home may have been true for a while.
+        remember()
+        keepCovers()
         return covers
     }
 
@@ -418,8 +441,10 @@ final class LouppeModel {
         tripOf = Dictionary(trips.flatMap { trip in trip.photos.map { ($0.id, trip.id) } }) { first, _ in first }
         (self.photos, self.trips) = (photos, trips)
         show(trips)
-        isLoaded = true
+        (isLoaded, trueAt) = (true, before)
         LaunchLog.mark(.trips)
+        remember()
+        keepCovers()
     }
 
     /// Whether all photos since this day have been read.
