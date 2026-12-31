@@ -96,8 +96,10 @@ struct TripFinder: Sendable {
         var today: DateInterval?
         for photo in photos.sorted(by: { $0.date < $1.date }) {
             if let today, photo.date >= today.start, photo.date < today.end { days[days.count - 1].photos.append(photo); continue }
-            let start = calendar.startOfDay(for: photo.date), number = calendar.dateComponents([.day], from: reference, to: start).day ?? 0
-            today = calendar.dateInterval(of: .day, for: photo.date)
+            let day = calendar.dateInterval(of: .day, for: photo.date) ?? DateInterval(start: calendar.startOfDay(for: photo.date), duration: 86400)
+            today = day
+            // Midnights are whole days apart, but for an hour when the clocks change. The calendar takes far longer to count them.
+            let number = Int((day.start.timeIntervalSince(reference) / 86400).rounded())
             if days.last?.number != number { days.append(Day(number: number)) }
             days[days.count - 1].photos.append(photo)
         }
