@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// Everything Louppe asks of the Photos library. It writes albums, and deletes the photos he tells it to.
 enum PhotoLibrary {
-    struct Album: Identifiable, Hashable, Sendable {
+    struct Album: Identifiable, Hashable, Codable, Sendable {
         let id: String
         let title: String
         let count: Int
@@ -99,20 +99,57 @@ enum PhotoLibrary {
     /// By date, the oldest first.
     static func allPhotos() -> [Photo] { photos(everything()) }
 
-    fileprivate static func everything() -> PHFetchResult<PHAsset> { PHAsset.fetchAssets(with: options()) }
+    static func everything() -> PHFetchResult<PHAsset> { PHAsset.fetchAssets(with: options()) }
 
-    /// The same, with what tells later whether any of them has changed. They are read from the newest on, and
-    /// `newest` hears a few times what there is so far.
+    /// The same, with what tells later whether any of them has changed. Those known from last time are only brought
+    /// up to date. Else they are read from the newest on. `newest` hears a few times what there is so far.
     static func allPhotos(noting memory: LibraryMemory, newest: ([Photo]) -> Void) -> (photos: [Photo], look: LibraryMemory.Look) {
-        let look = LibraryMemory.Look(changes: memory.changes, found: everything())
-        var found: [Photo] = [], first = look.found.count
+        if let look = memory.look() {
+            let all = look.photos.all
+            var part = 2000
+            while part < all.count { newest(all.suffix(part)); part *= 2 }
+            return (all, look)
+        }
+        let changes = memory.changes, token = LibraryHistory.now, read = Date.now, all = everything()
+        var found: [Photo] = [], first = all.count
         while first > 0 {
-            let before = max(0, first - max(2000, look.found.count - first))
-            found = photos(look.found, before..<first) + found
+            let before = max(0, first - max(2000, all.count - first))
+            found = photos(all, before..<first) + found
             first = before
             if first > 0 { newest(found) }
         }
-        return (found, look)
+        return (found, LibraryMemory.Look(changes: changes, photos: KeptLibrary.Photos(all: found, others: all.count - found.count, token: token, read: read), found: all))
+    }
+
+    /// The list with these photos as they are now. Each may be new, changed, hidden or gone.
+    static func renew(_ all: [Photo], _ names: Set<String>) -> [Photo] {
+        func now(_ predicate: NSPredicate) -> [Photo] {
+            let options = options()
+            options.predicate = predicate
+            return photos(PHAsset.fetchAssets(with: options))
+        }
+        var new = now(NSPredicate(format: "localIdentifier IN %@", Array(names))), left = all.filter { !names.contains($0.id) }
+        // Photos taken at the same moment stand in an order that only Photos knows, so all of that moment are asked for.
+        let moments = Set(new.map(\.date)), shared = moments.filter { moment in contains(left, moment) || new.count { $0.date == moment } > 1 }
+        if !shared.isEmpty {
+            new = new.filter { !shared.contains($0.date) } + now(NSPredicate(format: "creationDate IN %@", shared.map { $0 as NSDate }))
+            new.sort { $0.date < $1.date }
+            left.removeAll { shared.contains($0.date) }
+        }
+        var merged: [Photo] = [], next = 0
+        merged.reserveCapacity(left.count + new.count)
+        for photo in left {
+            while next < new.count, new[next].date < photo.date { merged.append(new[next]); next += 1 }
+            merged.append(photo)
+        }
+        return merged + new[next...]
+    }
+
+    /// Whether one of these, which stand by date, was taken at this moment.
+    private static func contains(_ photos: [Photo], _ moment: Date) -> Bool {
+        var low = 0, high = photos.count
+        while low < high { let middle = (low + high) / 2; if photos[middle].date < moment { low = middle + 1 } else { high = middle } }
+        return low < photos.count && photos[low].date == moment
     }
 
     /// What files photos consist of, as Photos tells it without opening or downloading one. It says the
@@ -171,14 +208,21 @@ enum PhotoLibrary {
     /// Counting takes several questions to Photos, so an album in which nothing changed is not counted again.
     private static func album(_ collection: PHAssetCollection, _ memory: LibraryMemory?) -> Album {
         // Only his own albums are known to say reliably that they changed.
-        guard let memory, collection.assetCollectionType == .album, collection.assetCollectionSubtype == .albumRegular else { return count(collection).album }
-        if let known = memory.album(collection.localIdentifier) { return known }
-        let changes = memory.changes, found = count(collection)
-        memory.keep(found.album, collection, found.assets, since: changes)
-        return found.album
+        guard let memory, collection.assetCollectionType == .album, collection.assetCollectionSubtype == .albumRegular else { return count(collection) }
+        let stamp = stamp(collection)
+        if let known = memory.album(collection.localIdentifier, stamp) { return known }
+        let settlings = memory.settlings, found = count(collection)
+        memory.keep(found, stamp, since: settlings)
+        return found
     }
 
-    private static func count(_ collection: PHAssetCollection) -> (album: Album, assets: PHFetchResult<PHAsset>) {
+    static func stamp(_ collection: PHAssetCollection) -> KeptLibrary.Stamp {
+        KeptLibrary.Stamp(title: collection.localizedTitle, estimate: collection.estimatedAssetCount, start: collection.startDate, end: collection.endDate)
+    }
+
+    static func ownAlbums() -> PHFetchResult<PHAssetCollection> { PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: nil) }
+
+    private static func count(_ collection: PHAssetCollection) -> Album {
         let assets = PHAsset.fetchAssets(in: collection, options: options()), videos = assets.countOfAssets(with: .video), count = assets.countOfAssets(with: .image) + videos
         var cover: PHAsset?
         if count > 0 {
@@ -186,9 +230,12 @@ enum PhotoLibrary {
             if collection.assetCollectionType == .album { cover = PHAsset.fetchKeyAssets(in: collection, options: nil)?.firstObject }
             cover = cover ?? assets.lastObject
         }
-        return (Album(id: collection.localIdentifier, title: collection.localizedTitle ?? "Untitled", count: count, videos: videos,
-                      cover: cover?.localIdentifier, canAdd: collection.canPerform(.addContent), end: collection.endDate ?? assets.lastObject?.creationDate), assets)
+        return Album(id: collection.localIdentifier, title: collection.localizedTitle ?? "Untitled", count: count, videos: videos,
+                     cover: cover?.localIdentifier, canAdd: collection.canPerform(.addContent), end: collection.endDate ?? assets.lastObject?.creationDate)
     }
+
+    /// Nil when the album is gone.
+    static func count(ofAlbum id: String) -> Album? { collection(id).map(count) }
 
     private static func albums(_ type: PHAssetCollectionType, _ subtype: PHAssetCollectionSubtype) -> [PHAssetCollection] {
         var found: [PHAssetCollection] = []
@@ -222,6 +269,7 @@ enum PhotoLibrary {
     /// The first of his own albums by their newest photos, without a look into the others. Hundreds take
     /// seconds to count, and Home shows about ten.
     static func firstAlbums(_ most: Int, _ memory: LibraryMemory) -> [Album] {
+        memory.settle()
         var all: [PHAssetCollection] = []
         _ = ownShelf { all.append($0); return Album(id: $0.localIdentifier, title: "", count: 0, cover: nil, canAdd: false) }
         // One without a date, such as Favorites, has to be looked into to find its place.
@@ -241,6 +289,7 @@ enum PhotoLibrary {
     /// Every album Photos lets an app see. There is no way to its People. Picks only ever go into his own,
     /// since what is added to a shared album is sent to others.
     static func shelves(_ memory: LibraryMemory? = nil) -> (own: Shelf, others: [Shelf], types: [Album]) {
+        memory?.settle()
         func shelf(_ id: String, _ title: String, _ albums: [PHAssetCollection]) -> Shelf { Shelf(id: id, title: title, entries: albums.map { .album(album($0, memory)) }) }
         let own = ownShelf(memory)
         // A computer puts albums here by cable. They are in no list of his own.
@@ -248,9 +297,14 @@ enum PhotoLibrary {
         return (own, [
             shelf("shared", "Shared Albums", albums(.album, .albumCloudShared)),
             shelf("synced", "From My Mac", synced),
-        ], mediaTypes.flatMap { type, symbol in
-            albums(.smartAlbum, type).map { var found = album($0, memory); found.symbol = symbol; return found }.filter { $0.count > 0 }
-        })
+        ], types())
+    }
+
+    /// The media types that hold something. All of them are counted in the time of ten albums, and Home shows them all.
+    static func types() -> [Album] {
+        mediaTypes.flatMap { type, symbol in
+            albums(.smartAlbum, type).map { var found = count($0); found.symbol = symbol; return found }.filter { $0.count > 0 }
+        }
     }
 
     /// How many of these photos are in an album. An album holds one shot of a burst and stands for all of
@@ -385,53 +439,6 @@ enum PhotoLibrary {
     }
 
     private final class Placeholder: @unchecked Sendable { var id: String? }
-}
-
-/// What was read from Photos and has not changed since. Photos says of each change which photos and albums
-/// it was about, and only those are read again.
-final class LibraryMemory: @unchecked Sendable {
-    /// All photos, as they were after so many changes.
-    struct Look: @unchecked Sendable { let changes: Int; let found: PHFetchResult<PHAsset> }
-
-    private struct Known { let album: PhotoLibrary.Album, collection: PHAssetCollection, assets: PHFetchResult<PHAsset> }
-
-    private let lock = NSLock()
-    private var count = 0
-    private var look: Look?
-    private var albums: [String: Known] = [:]
-
-    /// How many changes there were. What was being read during one may be old, and is not kept.
-    var changes: Int { lock.withLock { count } }
-    /// No photo came, went or changed since they were all read.
-    var hasAllPhotos: Bool { lock.withLock { look != nil } }
-
-    func album(_ id: String) -> PhotoLibrary.Album? { lock.withLock { albums[id]?.album } }
-
-    func keep(_ album: PhotoLibrary.Album, _ collection: PHAssetCollection, _ assets: PHFetchResult<PHAsset>, since changes: Int) {
-        lock.withLock { if changes == count { albums[album.id] = Known(album: album, collection: collection, assets: assets) } }
-    }
-
-    func keep(_ new: Look) { lock.withLock { if new.changes == count { look = new } } }
-
-    func take(_ change: PHChange) {
-        // With access to selected photos only, a change may be another selection.
-        if PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited { return forget() }
-        let (look, albums) = lock.withLock { () -> (Look?, [String: Known]) in
-            count += 1
-            return (self.look, self.albums)
-        }
-        // Not under the lock: the main thread asks too, and a large change takes a moment to compare.
-        let isOther = look.map { change.changeDetails(for: $0.found) != nil } ?? false
-        let others = albums.filter { change.changeDetails(for: $0.value.assets) != nil || change.changeDetails(for: $0.value.collection) != nil }.keys
-        lock.withLock {
-            // What was read after the change began to count is new already.
-            if isOther, self.look?.changes == look?.changes { self.look = nil }
-            for id in others where self.albums[id]?.assets === albums[id]?.assets { self.albums[id] = nil }
-        }
-    }
-
-    /// With other access there may be other photos in everything.
-    func forget() { lock.withLock { count += 1; look = nil; albums = [:] } }
 }
 
 /// Tells the app when the library changes underneath it.

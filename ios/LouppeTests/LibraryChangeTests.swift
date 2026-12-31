@@ -55,6 +55,51 @@ import XCTest
         XCTAssertEqual(PhotoLibrary.photos(inAlbum: album).count, 8)
     }
 
+    // MARK: The list from last time
+
+    /// Home and the grids believe the kept list, so it has to equal what a first start reads, whatever happened meanwhile.
+    func testAStartFromTheKeptListGivesWhatAFullReadGives() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), start = Date() - 4000
+        defer { KeptLibrary.delete(file) }
+        // As a new start of the app: nothing in memory, only the file.
+        func compare(_ step: String, isFirst: Bool = false) async throws {
+            let (photos, own, types, isKept) = await Task.detached { () -> ([Photo], PhotoLibrary.Shelf, [PhotoLibrary.Album], Bool) in
+                let memory = LibraryMemory(file: file), read = KeptLibrary.read(file)?.photos?.read
+                let (photos, look) = PhotoLibrary.allPhotos(noting: memory) { _ in }
+                memory.keep(look)
+                let shelves = PhotoLibrary.shelves(memory)
+                _ = await memory.save()
+                return (photos, shelves.own, shelves.types, look.photos.read == read)
+            }.value
+            XCTAssertEqual(isKept, !isFirst, "\(step): read from the file")
+            XCTAssertTrue(photos == PhotoLibrary.allPhotos(), "\(step): photos")
+            let now = PhotoLibrary.shelves()
+            XCTAssertEqual(own, now.own, step)
+            XCTAssertEqual(types, now.types, step)
+        }
+        func change(_ step: String, _ body: @escaping @Sendable () -> Void) async throws {
+            try await PHPhotoLibrary.shared().performChanges(body)
+            try await compare(step)
+        }
+        try await compare("first", isFirst: true)
+        // A photo that was hidden or deleted is named by Photos as changed, and does not come back. iOS asks before
+        // either, so no test here does it.
+        let all = PhotoLibrary.allPhotos()
+        XCTAssertTrue(PhotoLibrary.renew(all + [Photo(id: "GONE/L0/001", date: .now)], ["GONE/L0/001"]) == all)
+        // Six photos of two moments: only Photos knows their order.
+        let ids = try await Self.make((0..<3).map { Self.jpeg(0.1 * Double($0)) }, date: start) + Self.make((0..<3).map { Self.jpeg(0.5 + 0.1 * Double($0)) }, date: start)
+        let album = try await PhotoLibrary.add(ids, to: .new("Kept \(UUID().uuidString.prefix(4))")).album
+        try await compare("six new ones in a new album")
+        let assets = PhotoAssets.fetch(ids)
+        nonisolated(unsafe) let some = ids.compactMap { assets[$0] }
+        try await change("another day") { PHAssetChangeRequest(for: some[2]).creationDate = start - 86_400 * 400 }
+        try await change("one taken out of the album, the album renamed") {
+            let request = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [album], options: nil).firstObject.flatMap { PHAssetCollectionChangeRequest(for: $0) }
+            request?.removeAssets([some[0]] as NSArray)
+            request?.title = "Kept again"
+        }
+    }
+
     // MARK: Edits and deletions
 
     private func color(_ id: String) async -> String {
