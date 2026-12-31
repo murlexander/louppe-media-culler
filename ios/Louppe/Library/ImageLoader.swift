@@ -83,6 +83,14 @@ final class ImageLoader {
         return found
     }
 
+    /// A finger is on a trip or an album. What its grid opens with is read while the tap ends: the newest photos, as
+    /// many as an iPad shows.
+    func expect(_ photos: [Photo]) async {
+        let ids = photos.suffix(80).filter { !$0.isScreenshot }.suffix(40).map(\.id)
+        await prepare(ids)
+        glance(ids)
+    }
+
     /// Drops pictures of photos that were edited or deleted in Photos since they were loaded.
     func refresh() async {
         let old = assets

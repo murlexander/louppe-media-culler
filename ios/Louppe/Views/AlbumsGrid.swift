@@ -40,7 +40,7 @@ struct AlbumsGrid: View {
                 Section {
                     ForEach(shelf.entries) { entry in
                         switch entry {
-                        case .album(let album): Button { opening.show(album, in: model, then: open) } label: { AlbumCard(album: album, isOpening: opening.slow == album.id) }.buttonStyle(.plain)
+                        case .album(let album): Button { opening.show(album, in: model, then: open) } label: { AlbumCard(album: album, isOpening: opening.slow == album.id) }.buttonStyle(ReadsAhead { opening.touch(album, in: model) })
                         case .folder(let folder): NavigationLink(value: Page.folder(folder.id)) { AlbumFolderCard(folder: folder) }.buttonStyle(.plain)
                         }
                     }
@@ -61,13 +61,28 @@ struct AlbumsGrid: View {
     /// The same album once that takes long enough to be shown. Most open before the eye could take in a wheel.
     private(set) var slow: String?
     @ObservationIgnored private var work: Task<Void, Never>?
+    @ObservationIgnored private var early: (id: String, at: ContinuousClock.Instant, list: Task<Source, Never>)?
+
+    /// A finger is down on it. Until the tap ends, a good part of the list is there.
+    func touch(_ album: PhotoLibrary.Album, in model: LouppeModel) {
+        guard id == nil else { return }
+        early?.list.cancel()
+        early = (album.id, .now, Task {
+            let source = await model.source(for: album)
+            await ImageLoader.shared.expect(source.photos)
+            return source
+        })
+    }
 
     func show(_ album: PhotoLibrary.Album, in model: LouppeModel, then open: @escaping (Source) -> Void) {
         guard id == nil else { return }
         id = album.id
+        // One from a finger that then scrolled may be out of date.
+        let early = early.flatMap { $0.id == album.id && .now - $0.at < .seconds(2) ? $0.list : nil }
+        self.early = nil
         work = Task {
             let wait = Task { try? await Task.sleep(for: .milliseconds(200)); if !Task.isCancelled { slow = album.id } }
-            let source = await model.source(for: album)
+            let source = if let early { await early.value } else { await model.source(for: album) }
             wait.cancel()
             (id, slow) = (nil, nil)
             if !Task.isCancelled { open(source) }

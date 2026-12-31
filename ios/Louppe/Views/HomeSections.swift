@@ -132,6 +132,16 @@ struct HomeButton: ButtonStyle {
     }
 }
 
+/// Looks like a plain button and tells when a finger comes down, a tenth of a second before the tap is one.
+struct ReadsAhead: ButtonStyle {
+    let read: () -> Void
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.75 : 1)
+            .onChange(of: configuration.isPressed) { if configuration.isPressed { read() } }
+    }
+}
+
 /// Trips side by side.
 struct TripRows: View {
     @Environment(LouppeModel.self) private var model
@@ -145,7 +155,8 @@ struct TripRows: View {
             ForEach(Array(stride(from: 0, to: trips.count, by: columns)), id: \.self) { first in
                 GridRow {
                     ForEach(trips[first..<min(first + columns, trips.count)]) { trip in
-                        NavigationLink(value: Page.source(trip)) { TripCard(source: trip, picks: picks[trip.id] ?? 0) }.buttonStyle(.plain)
+                        NavigationLink(value: Page.source(trip)) { TripCard(source: trip, picks: picks[trip.id] ?? 0) }
+                            .buttonStyle(ReadsAhead { Task { await ImageLoader.shared.expect(trip.photos) } })
                     }
                     // A last row that is not full keeps the width of the columns.
                     ForEach(min(columns, trips.count - first)..<columns, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }

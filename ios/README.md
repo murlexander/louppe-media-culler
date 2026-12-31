@@ -18,7 +18,7 @@ Keys on iPad: arrows move, starting at the newest photo in view, F is Yes, D is 
 
 Trips, dates, albums and cards all open in one grid, which follows Apple’s Photos.
 
-- **Order.** Oldest on top, newest at the bottom. The grid opens at the bottom. Photos that all fit on the screen start at the top.
+- **Order.** Oldest on top, newest at the bottom. The grid opens at the bottom. Photos that all fit on the screen start at the top. Its newest photos are read from the moment a finger is on the trip or album, before the tap ends.
 - **Rows.** There are no headings and no gaps between days. The rows line up on the newest photo, so the last row is always full and the empty places are at the start of the first one. Where everything fits, the first row starts at its first place instead.
 - **The line under the title.** At the bottom it says how many photos there are, and higher up the dates of the photos in view, by the clock where each was taken. With a filter on, and while a card is read or photos are grouped, it says that instead.
 - **Sizes.** Upright, an iPhone goes from 1 over 2, 3, 4 and 6 to 8 photos in a row, and an iPad mini from 1 over 2, 4, 5, 6, 8 and 11 to 15. Another width gets the numbers whose tiles come nearest in size. As in Photos, an iPhone starts at 3 and an iPad mini at 5. Tiles under 84 points have no circle to mark with.
