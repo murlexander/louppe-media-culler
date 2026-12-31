@@ -107,7 +107,7 @@ extension LaunchLog {
         private var covers: Double?
         private var last: Double?, gap = 0.0
         private var cpuAtFrame: Double?
-        private var isWritten = false
+        private var isWritten = false, isAsked = false
         /// Leaving and coming back.
         private var left: Double?, back: (at: Double, cpu: Double, active: Double?, frame: Double?, ticks: Int)?
 
@@ -121,7 +121,10 @@ extension LaunchLog {
                 if link == nil { DispatchQueue.main.async { if mark == .body { self.listen() }; self.run() } }
                 // An opening without access to photos, or one that fails, has no end of its own. Counted from here,
                 // since iOS may hold a process that it started ahead of time for hours before Home is asked for.
-                if mark == .body { Task { try? await Task.sleep(for: .seconds(20)); finish() } }
+                if mark == .body {
+                    isAsked = true
+                    Task { try? await Task.sleep(for: .seconds(20)); finish() }
+                }
             }
         }
 
@@ -146,6 +149,8 @@ extension LaunchLog {
             let now = Clock.now
             if let last, shown["frame"] != nil { gap = max(gap, now - last) }
             last = now
+            // What was set before Home was asked for its content is not on the screen before Home is.
+            guard isAsked else { return }
             for index in waiting.indices { waiting[index].ticks += 1 }
             for one in waiting where one.ticks >= 2 {
                 // Of the covers the last time counts, of all others the first.
