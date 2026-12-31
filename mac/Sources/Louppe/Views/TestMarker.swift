@@ -40,9 +40,6 @@ struct ThumbnailRender {
     let hasImage: Bool
 }
 
-/// Placed-badge evidence for tile geometry.
-typealias BrowserBadgeMarker = TestMarker<BrowserBadgeRole>
-
 /// The Open in Maps button's frame.
 typealias OpenInMapsTestMarker = TestMarker<Void>
 #endif

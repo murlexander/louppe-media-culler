@@ -69,7 +69,7 @@ private final class PlayerTimeObserverBox: @unchecked Sendable {
     deinit { remove() }
 }
 
-/// Publishes only when playback starts or stops. The controller itself also
+/// Publishes only when playback starts or stops, or takes another file. The controller itself also
 /// publishes 20 times a second while it plays, too often for every Grid tile.
 @MainActor
 final class PlayStatePublication: ObservableObject {}
@@ -85,7 +85,9 @@ final class VideoPlaybackController: ObservableObject {
     private static let maximumRememberedPositions = 128
 
     @Published private(set) var itemID: String?
-    @Published private(set) var contentRevision: PhotoContentRevision?
+    @Published private(set) var contentRevision: PhotoContentRevision? {
+        willSet { if newValue != contentRevision { playStatePublication.objectWillChange.send() } }
+    }
     @Published private(set) var isPlaying = false {
         willSet { if newValue != isPlaying { playStatePublication.objectWillChange.send() } }
     }

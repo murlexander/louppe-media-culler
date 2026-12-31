@@ -620,37 +620,40 @@ outside `items`, so code that changes one on a published photo must call
 `publishMetadataMutation` in the same main-actor turn. `reviewStateRevision` is
 not the signal: a filter change advances it too.
 
-## Lazy thumbnail invalidation
+## Browser and Grid tiles
 
-On macOS 26, realized `LazyVStack` rows retained stale badges/current frames
-until recreation (e.g. Grid and back). `BrowserRow` therefore observes the
-store directly through `@ObservedObject`; do not restore a plain `ForEach`
-subtree. Every publication reaches every realized tile, so `BrowserRow` and
-`GridCell` only read a `MediaTileState`, and SwiftUI rebuilds the tile inside
-(`BrowserTile`, `GridTile`) when that differs: a step rebuilds two tiles, a mark
-one. `GridCell` also observes `PlayStatePublication`, which tells its Play button
-that playback started or stopped, not the 20 time updates a second. A tile shows nothing of the store that isn't in `MediaTileState`; a value
-read elsewhere in its body goes stale. Child views that observe the store
-themselves (cue icons, the context menu) and environment values need no entry.
-`MediaTileStateTests` compares a kept tile's pixels and accessibility with a
-fresh one after a change to each input and after random changes.
+An item's tile is one AppKit view, `MediaTileView`: a layer for the picture, one
+for each badge, one for the caption, and a pointer surface that is the view
+itself. Grid adds a button for the decision. A hosted SwiftUI tile cost 2 to 3
+times as much per view switch and scroll. Only Play's glass, a playing video and
+an Apple Photos picture are hosted (`MediaTilePart`), made for one photo and
+dropped with it.
 
-A host takes its next photo without `.id`, so SwiftUI updates the tile
-instead of rebuilding it. State that belongs to one photo is keyed inside the
-tile: `ThumbnailView` by `contentRevision`, `PhotosThumbnailView` by asset ID,
-buttons by item ID, and `GridImmediateClickSurface.photoID` ends a press.
-New tile state needs the same; `TileRebindTests` refills hosts to check it.
-SwiftUI also updates an open context menu in place, and with VoiceOver on it
-moves a tile's accessibility elements to the next photo. So a tile whose menu was
-built or that VoiceOver read is replaced for its next photo (`TileMenuUse`).
-A hit test from another app asks a tile only `hitTest(_:)`, as every wheel event
-does. Requests are served while the main run loop runs and AppKit dispatches
-events between its runs, so a hit test inside the loop counts as a read. Counting
-wheel events too would rebuild every tile that scrolls by under the pointer.
-Opening tiles keep `.id`.
+- The collection watches the store, `qualityCuePublication` and
+  `PlayStatePublication`. After a publication every realized tile reads its
+  `MediaTileState` and cues, and draws only when they differ: a step draws two
+  tiles, a mark one. A tile shows nothing of the store that isn't in one of the
+  two.
+- Badges, and the drawings for audio, text and unsupported files, are SwiftUI
+  views. `MediaTilePictures` has SwiftUI draw each once, and every tile shows
+  copies of the layers it made; symbols and text in them become pictures.
+  SwiftUI rounds the parts of a badge to pixels where it lands, so a drawing
+  belongs to one quarter-pixel position. A new appearance, accent, contrast,
+  scale or language starts a new set. A set is emptied when it passes 16 MB.
+- The collection keeps the settings it drew for as plain values (`Settings`).
+  All copies of an `EnvironmentValues` share one cache, so reading a stored one
+  before the new one hides every change.
+- A tile takes its next photo in place. A press, keyboard focus and VoiceOver
+  elements end with the photo (`endPhoto`); the thumbnail's load and the hosted
+  parts end with its revision (`endPicture`). New state that belongs to one photo
+  needs the same. `TileRebindTests` checks it. `MediaTileStateTests` compares a
+  kept tile's pixels and accessibility with a fresh one after a change to each
+  input and after random changes.
+- `MediaTileMenu` and `MediaTileElement` are made when asked for, for the photo
+  shown, and never move to another.
+
 `PublicationTurnTests` counts store publication turns per action
-(`publicationTurnsForTesting`) and state reads (`BrowserRow`/`GridCell.didEvaluateBody`):
-a Gallery step is one turn and one read per realized row.
+(`publicationTurnsForTesting`): a Gallery step is one.
 
 Pointer, keyboard,
 Clear All, and undo must redraw controls without replacing `items`. Photo/rating
@@ -1169,14 +1172,11 @@ concurrent event monitor.
 
 Browser, Grid and read-only opening share `ReviewCollection`: one native
 vertical document with arithmetic section/row geometry and reusable
-`NSHostingView` cells. Only viewport cells plus one row of overscan are
+cells: `MediaTileView` for items, hosted SwiftUI for group headers. Only viewport cells plus one row of overscan are
 realized. A retired host stays in the window and takes an incoming tile in the
-same pass; removing and adding it costs more than the content. Controls inside a
-tile take no per-photo `.id`, which rebuilds them on every refill;
-`DecisionTargetStyle` replaces its button only while focused, or once it was
-pressed or accessibility read the tile. Leftovers receive
-an empty root before entering a viewport-sized reuse pool, releasing media tasks
-and store observations. A changed list or size sets the final scroll position
+same pass; removing and adding it costs more than the content. Leftovers let
+their photo go before entering a viewport-sized reuse pool, which releases
+media tasks. A changed list or size sets the final scroll position
 first, then realizes once. Hosts keep their content across projections of one
 `owner` when the entry is equal. Tiles on screen are built at once and overscan
 tiles one per frame; a row that scrolled out keeps its hosts until those need
@@ -1197,7 +1197,7 @@ The document opts out of AppKit responsive scrolling: main-actor cell realizatio
 does not promise the worker's extra overdraw region. Native wheel, momentum and
 scroller handling remain active.
 
-`GridImmediateClickSurface` commits first mouse-up synchronously; only the second
+A tile's `ClickView` commits first mouse-up synchronously; only the second
 click has `clickCount == 2`. Exclusive single/double SwiftUI `TapGesture` delays
 selection. Forward exact modifiers, reject drags beyond eight points, and return
 keyboard navigation ownership to the session.

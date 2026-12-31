@@ -190,21 +190,6 @@ final class TileRebindTests: XCTestCase {
         try await checkHeldElements()
     }
 
-    /// The same photo keeps its tile, or VoiceOver would lose its place.
-    func testOnlyAnotherPhotoReplacesATileThatWasRead() {
-        let use = TileMenuUse()
-        let first = use.identityOfNextTile(showing: "a")
-        XCTAssertEqual(use.identityOfNextTile(showing: "b"), first, "nothing read it")
-        use.wasReadByAccessibility = true
-        XCTAssertEqual(use.identityOfNextTile(showing: "b"), first)
-        let second = use.identityOfNextTile(showing: "c")
-        XCTAssertNotEqual(second, first)
-        XCTAssertEqual(use.identityOfNextTile(showing: "c"), second)
-        XCTAssertEqual(use.identityOfNextTile(showing: "a"), second, "nothing read the new tile")
-        use.wasReadByAccessibility = true
-        XCTAssertNotEqual(use.identityOfNextTile(showing: "b"), second)
-    }
-
     private func checkHeldElements() async throws {
         for mode in [ViewMode.gallery, .grid] {
             for change in ListChange.allCases {
@@ -293,13 +278,9 @@ final class TileRebindTests: XCTestCase {
         store.rebuildDerivedDataForTesting()
         store.setIndex(2)
         XCTAssertTrue(store.items.allSatisfy(\.isPlayableMedia))
-        let sizes = GridTileImageSizes()
-        func tile(_ index: Int) -> AnyView {
-            AnyView(GridCell(store: store, index: index, id: store.items[index].id, onPointerCurrentChange: {}, tileImageSizes: sizes)
-                .environment(\.accessibilityEnabled, true))
-        }
+        func tile(_ index: Int) -> some View { SelectionInteractionFixture.tile(index, of: store, .grid) }
         let host = NSHostingView(rootView: tile(0))
-        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 170, height: 200))
+        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 200, height: 260))
         defer { store.beginTerminationPreparation(); window.contentView = nil; window.close() }
         try await SelectionInteractionFixture.settle(host)
         func mouse(_ type: NSEvent.EventType, at point: CGPoint) throws { try send(type, at: point, to: window) }
@@ -309,9 +290,9 @@ final class TileRebindTests: XCTestCase {
             return CGPoint(x: frame.midX, y: frame.midY)
         }
         let surface = try XCTUnwrap(SelectionInteractionFixture.descendants(host)
-            .compactMap { $0 as? GridImmediateClickSurface.ClickView }.first { $0.bounds.height > 100 })
+            .compactMap { $0 as? MediaTileView }.first)
         let points = [
-            "photo": surface.convert(CGPoint(x: surface.bounds.minX + 30, y: surface.bounds.maxY - 12), to: nil),
+            "photo": surface.convert(CGPoint(x: 30, y: surface.bounds.width - 12), to: nil),
             "decision": try center(L10n.text("Change decision for \(store.items[0].displayName)")),
             "play": try center(L10n.text("Play \(L10n.label(store.items[0].mediaKind.singularLabel))")),
         ]
@@ -412,66 +393,6 @@ final class TileRebindTests: XCTestCase {
         }
     }
 
-    /// Whatever hands out an element of the tile must note that it did.
-    func testEveryWayToReadATileIsNoted() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 1)
-        let host = ReviewTileHost(rootView: AnyView(EmptyView()))
-        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 170, height: 200))
-        defer { store.beginTerminationPreparation(); window.contentView = nil; window.close() }
-        host.rootView = AnyView(GridCell(store: store, index: 0, id: store.items[0].id, onPointerCurrentChange: {}, tileImageSizes: GridTileImageSizes())
-            .environment(\.accessibilityEnabled, true)
-            .environment(\.tileMenuUse, host.menuUse))
-        try await SelectionInteractionFixture.settle(host)
-        let middle = try center(of: try XCTUnwrap(decision(of: store.items[0], in: host)), in: window)
-        let screen = window.convertPoint(toScreen: middle)
-
-        // Every getter of NSAccessibility, then every attribute of the older API.
-        var count: UInt32 = 0
-        let methods = try XCTUnwrap(protocol_copyMethodDescriptionList(try XCTUnwrap(NSProtocolFromString("NSAccessibility")), true, true, &count))
-        defer { free(methods) }
-        let getters = (0..<Int(count)).compactMap { index -> Selector? in
-            guard let name = methods[index].name, let types = methods[index].types, types[0] == 64, !name.description.contains(":") else { return nil }
-            return name
-        }
-        XCTAssertGreaterThan(getters.count, 80)
-        var reads: [(String, (NSView) -> Any?)] = getters.map { getter in
-            (getter.description, { $0.responds(to: getter) ? $0.perform(getter)?.takeUnretainedValue() : nil })
-        }
-        reads.append(("accessibilityHitTest:", { $0.accessibilityHitTest(screen) }))
-        let value = NSSelectorFromString("accessibilityAttributeValue:")
-        let names = (host.perform(NSSelectorFromString("accessibilityAttributeNames"))?.takeUnretainedValue() as? [String]) ?? []
-        for name in Set(names + ["AXChildren", "AXChildrenInNavigationOrder", "AXVisibleChildren", "AXSelectedChildren", "AXContents", "AXRows",
-                                 "AXColumns", "AXVisibleRows", "AXSelectedRows", "AXVisibleCells", "AXSelectedCells", "AXFocusedUIElement",
-                                 "AXSharedFocusElements", "AXCustomRotors", "AXSections"]) {
-            reads.append((name, { $0.perform(value, with: name)?.takeUnretainedValue() }))
-        }
-        /// An element of SwiftUI's own, not a view, window or value.
-        func handsOutAnElement(_ result: Any?) -> Bool {
-            if let list = result as? [Any] { return list.contains(where: handsOutAnElement) }
-            guard let object = result as? NSObject, !(object is NSResponder) else { return false }
-            return object.responds(to: NSSelectorFromString("accessibilityPerformPress"))
-        }
-        var handing: [String] = []
-        for view in SelectionInteractionFixture.descendants(host) {
-            for (name, read) in reads {
-                host.menuUse.wasReadByAccessibility = false
-                guard handsOutAnElement(read(view)) else { continue }
-                handing.append("\(type(of: view)).\(name)")
-                XCTAssertTrue(host.menuUse.wasReadByAccessibility, "\(type(of: view)).\(name) hands out an element unnoted")
-            }
-        }
-        XCTAssertGreaterThan(Set(handing).count, 2, "the read is real: \(handing)")
-        // Without keyboard focus in the tile this one has no element to give.
-        host.menuUse.wasReadByAccessibility = false
-        _ = host.accessibilityFocusedUIElement
-        XCTAssertTrue(host.menuUse.wasReadByAccessibility)
-        host.menuUse.wasReadByAccessibility = false
-        XCTAssertTrue(handsOutAnElement(window.accessibilityHitTest(screen)))
-        XCTAssertTrue(host.menuUse.wasReadByAccessibility, "a hit test from the window")
-    }
-
     /// SwiftUI answers a hit test on the window from the collection's outer view,
     /// and asks the tile only what AppKit asks for an ordinary click.
     /// Without the flag only the flag's own checks fail here: the element moves
@@ -519,18 +440,6 @@ final class TileRebindTests: XCTestCase {
         }
     }
 
-    /// Keyboard focus needs a key window, so only the rule is tested here.
-    func testWhatEndsWithTheTilesPhoto() {
-        func ends(_ pressed: Bool, _ wasPressed: Bool, _ focused: Bool, _ read: Bool) -> Bool {
-            DecisionTargetStyle.outlivesItsPhoto(isPressed: pressed, wasPressed: wasPressed, isFocused: focused, wasReadByAccessibility: read)
-        }
-        XCTAssertFalse(ends(false, false, false, false), "an untouched button stays")
-        XCTAssertTrue(ends(true, false, false, false))
-        XCTAssertTrue(ends(false, true, false, false))
-        XCTAssertTrue(ends(false, false, true, false))
-        XCTAssertTrue(ends(false, false, false, true))
-    }
-
     private func send(_ type: NSEvent.EventType, at point: CGPoint, to window: NSWindow) throws {
         NSApp.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
@@ -572,15 +481,13 @@ final class TileRebindTests: XCTestCase {
     func testTilesTradingPhotosKeepBothImageSizes() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
-        let items = try fixture.readyStore(count: 2).items, sizes = GridTileImageSizes()
-        func tile(_ index: Int) -> ThumbnailView {
-            ThumbnailView(item: items[index], isCurrent: false, onImageSizeChange: sizes.report)
-        }
+        let store = try fixture.readyStore(count: 2), items = store.items, sizes = GridTileImageSizes()
+        func tile(_ index: Int) -> some View { SelectionInteractionFixture.tile(index, of: store, .grid, sizes: sizes) }
         for item in items { _ = await ImagePipeline.shared.thumbnail(for: item) }
         let hosts = [NSHostingView(rootView: tile(0)), NSHostingView(rootView: tile(1))]
-        let content = NSView(frame: CGRect(x: 0, y: 0, width: 340, height: 170))
+        let content = NSView(frame: CGRect(x: 0, y: 0, width: 400, height: 260))
         for (index, host) in hosts.enumerated() {
-            host.frame = CGRect(x: 170 * index, y: 0, width: 170, height: 170)
+            host.frame = CGRect(x: 200 * index, y: 0, width: 200, height: 260)
             content.addSubview(host)
         }
         let window = SelectionInteractionFixture.mount(content, size: content.frame.size)
@@ -597,15 +504,18 @@ final class TileRebindTests: XCTestCase {
     }
 
     func testAPhotosTileNeverShowsThePreviousAsset() async throws {
-        let provider = OnePhotosImage()
+        let fixture = try SelectionInteractionFixture()
+        defer { fixture.remove() }
+        let provider = OnePhotosImage(), store = try fixture.readyStore(count: 2)
         let session = PhotosMediaSession(provider: provider, folder: FileManager.default.temporaryDirectory)
-        func tile(_ asset: String) -> some View {
-            ThumbnailView(item: PhotoItem(primaryFile: PhotoFile(id: asset, url: URL(fileURLWithPath: "/tmp/\(asset).jpg"),
+        store.items = ["loaded", "waiting"].map { asset in
+            PhotoItem(primaryFile: PhotoFile(id: asset, url: URL(fileURLWithPath: "/tmp/\(asset).jpg"),
                 captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 0,
-                photosMedia: PhotosMediaReference(assetID: asset, session: session))), isCurrent: false)
+                photosMedia: PhotosMediaReference(assetID: asset, session: session)))
         }
-        let host = NSHostingView(rootView: tile("loaded"))
-        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 170, height: 170))
+        store.rebuildDerivedDataForTesting()
+        let host = NSHostingView(rootView: SelectionInteractionFixture.tile(0, of: store, .grid))
+        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 200, height: 260))
         defer { window.contentView = nil; window.close() }
         func red() throws -> Double {
             let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
@@ -615,7 +525,7 @@ final class TileRebindTests: XCTestCase {
         }
         for _ in 0..<100 where try red() < 0.8 { try await Task.sleep(for: .milliseconds(20)); host.layoutSubtreeIfNeeded() }
         XCTAssertGreaterThan(try red(), 0.8)
-        host.rootView = tile("waiting")
+        host.rootView = SelectionInteractionFixture.tile(1, of: store, .grid)
         host.layoutSubtreeIfNeeded()
         XCTAssertLessThan(try red(), 0.1)
     }

@@ -37,69 +37,9 @@ struct QualityCueDetailsView: View {
     }
 }
 
-/// A tile's cue icons. They only inform: clicks and drags go to the photo
-/// beneath, the hover label names the cues, and Info has their values.
-struct QualityCueTileIcons: View {
-    @ObservedObject var store: SessionStore
-    /// Measured evidence publishes here; the store publishes everything else.
-    @ObservedObject private var cuePublication: QualityCuePublication
-    let item: PhotoItem
-    /// Browser wraps the icons to the width its badge layout offers.
-    var wraps = false
-
-    init(store: SessionStore, item: PhotoItem, wraps: Bool = false) {
-        self.store = store
-        cuePublication = store.qualityCuePublication
-        self.item = item
-        self.wraps = wraps
-    }
-
-    var body: some View {
-        let cues = store.qualityCues(for: item)
-        Group {
-            if !cues.isEmpty {
-                QualityCueIconRow(symbols: cues.map(\.kind.symbol), wraps: wraps)
-                    .foregroundStyle(.white)
-                    .allowsHitTesting(false)
-                    .overlay(HoverLabel(text: cues.map(\.title).joined(separator: "\n")))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityAddTraits(.isImage)
-                    .accessibilityLabel(L10n.text("Quality cues for \(item.displayName)"))
-                    .accessibilityValue(cues.map { "\($0.title): \($0.compactValue)" }.joined(separator: ", "))
-            }
-        }
-        // A photo that stays keeps its tile when the items change, which
-        // clears the priorities.
-        .onChange(of: QualityCueInterest(photoID: item.id, reset: store.qualityCueInterestReset), initial: true) {
-            store.prioritizeQualityCues(for: item)
-        }
-    }
-}
-
-private struct QualityCueInterest: Equatable {
-    let photoID: String
-    let reset: UInt64
-}
-
-/// A native tooltip that takes no clicks. SwiftUI's `help` needs a view that
-/// receives the pointer, which would also take the photo's clicks and drags.
-struct HoverLabel: NSViewRepresentable {
-    let text: String
-
-    final class LabelView: NSView {
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    }
-
-    func makeNSView(context: Context) -> LabelView {
-        let view = LabelView()
-        view.setAccessibilityElement(false)
-        view.toolTip = text
-        return view
-    }
-
-    func updateNSView(_ view: LabelView, context: Context) {
-        if view.toolTip != text { view.toolTip = text }
-    }
+/// Holds a native tooltip and takes no clicks: those go to the photo beneath.
+final class HoverLabel: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 /// The cue icons and their 36-point hover area. `wraps` flows them onto more

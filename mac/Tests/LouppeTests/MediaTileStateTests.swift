@@ -336,7 +336,6 @@ final class MediaTileStateTests: XCTestCase {
                 }
             }
             // The snapshot reads every tile; only refilled ones are under test.
-            kept.forgetReads()
         }
         XCTAssertGreaterThan(tested, 3)
         kept.close()
@@ -509,7 +508,7 @@ final class MediaTileStateTests: XCTestCase {
         let origin = try XCTUnwrap(view.window).convertPoint(toScreen: view.convert(area, to: nil).origin)
         let visible = try XCTUnwrap(view.window).convertToScreen(view.convert(area, to: nil))
         let texts = SelectionInteractionFixture.elements(view).compactMap { object -> String? in
-            if let label = object as? HoverLabel.LabelView {
+            if let label = object as? HoverLabel {
                 return label.convert(label.bounds, to: view).intersects(area) ? "hover \(label.toolTip ?? "")" : nil
             }
             guard !(object is NSView) else { return nil }
@@ -549,7 +548,6 @@ final class MediaTileStateTests: XCTestCase {
         let window: NSWindow
         let document: ReviewCollectionDocument
         private var clip: NSClipView { document.enclosingScrollView!.contentView }
-        private var hosts: [ReviewTileHost] { SelectionInteractionFixture.descendants(document).compactMap { $0 as? ReviewTileHost } }
 
         var offset: CGPoint { clip.bounds.origin }
 
@@ -574,8 +572,6 @@ final class MediaTileStateTests: XCTestCase {
             return element.flatMap { MediaTileStateTests.actions(of: $0).first { $0.name == name } }.map { action in { _ = action.handler?() } }
         }
 
-        func forgetReads() { for host in hosts { host.menuUse.wasReadByAccessibility = false } }
-
         func close() { window.contentView = nil; window.close() }
     }
 
@@ -589,7 +585,6 @@ final class MediaTileStateTests: XCTestCase {
         let document = try XCTUnwrap(SelectionInteractionFixture.descendants(host).compactMap { $0 as? ReviewCollectionDocument }.first)
         let collection = Collection(window: window, document: document)
         try await collection.settle()
-        collection.forgetReads()
         return collection
     }
 }

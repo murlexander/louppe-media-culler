@@ -22,7 +22,7 @@ final class DirectTouchInteractionTests: XCTestCase {
         let paths = store.items.map(\.primaryURL)
         var opens = 0
         let revision = store.items[1].contentRevision
-        let menu = NSHostingMenu(rootView: MediaTileContextMenu(store: store, index: 1, revision: revision, open: { opens += 1 }))
+        let menu = MediaTileMenu(store: store, index: 1, revision: revision) { opens += 1 }
         menu.update()
         XCTAssertEqual(menu.items.filter { !$0.isSeparatorItem }.count, 7)
         XCTAssertNotNil(try XCTUnwrap(menu.items.first { $0.title == L10n.text("Open With") }).submenu,
@@ -41,7 +41,7 @@ final class DirectTouchInteractionTests: XCTestCase {
         store.items.swapAt(0, 1)
         XCTAssertTrue(store.exportWillStart(mode: .copy))
         defer { store.finishExport(mode: .copy, movedIDs: [], requiresRecovery: false) }
-        let blocked = NSHostingMenu(rootView: MediaTileContextMenu(store: store, index: 1, revision: revision, open: {}))
+        let blocked = MediaTileMenu(store: store, index: 1, revision: revision) {}
         blocked.update()
         XCTAssertFalse(try XCTUnwrap(blocked.items.first { $0.title == L10n.text("Mark No") }).isEnabled)
         XCTAssertFalse(try XCTUnwrap(blocked.items.first { $0.title == L10n.text("Share…") }).isEnabled,

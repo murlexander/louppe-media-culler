@@ -38,8 +38,8 @@ struct ReviewCollectionRubberBand {
     let ended: () -> Void
 }
 
-/// A native vertical document with a bounded population of tiles. Photos get an
-/// AppKit `MediaTileView`; headers and other media are hosted SwiftUI cells.
+/// A native vertical document with a bounded population of tiles: an AppKit
+/// `MediaTileView` for every item, and hosted SwiftUI group headers.
 /// The projection/layout is independent of its state owner, so early read-only
 /// opening can supply the same bridge without constructing another SessionStore.
 struct ReviewCollection: NSViewRepresentable {
@@ -51,7 +51,7 @@ struct ReviewCollection: NSViewRepresentable {
     var tiles: MediaTileSource? = nil
     /// Read by the view that makes the collection, so a new accent updates it.
     private(set) var accent = NSColor.louppeAccentColor
-    let cell: (ReviewCollectionEntry) -> AnyView
+    var cell: (ReviewCollectionEntry) -> AnyView = { _ in AnyView(EmptyView()) }
     @Environment(\.self) private var environment
 
     func makeNSView(context: Context) -> ReviewCollectionScrollView {
@@ -116,39 +116,6 @@ final class ReviewCollectionScrollView: NSScrollView {
     }
 }
 
-final class ReviewTileHost: NSHostingView<AnyView> {
-    let menuUse = TileMenuUse()
-
-    // Every method of NSHostingView that hands out an element of the tile.
-    override func accessibilityChildren() -> [Any]? {
-        menuUse.wasReadByAccessibility = true
-        return super.accessibilityChildren()
-    }
-
-    override func accessibilityHitTest(_ point: NSPoint) -> Any? {
-        menuUse.wasReadByAccessibility = true
-        return super.accessibilityHitTest(point)
-    }
-
-    override func accessibilityChildrenInNavigationOrder() -> [any NSAccessibilityElementProtocol]? {
-        menuUse.wasReadByAccessibility = true
-        return super.accessibilityChildrenInNavigationOrder()
-    }
-
-    override var accessibilityFocusedUIElement: Any? {
-        menuUse.wasReadByAccessibility = true
-        return super.accessibilityFocusedUIElement
-    }
-
-    /// An accessibility hit test on the window asks a tile only this, and so
-    /// does AppKit for every wheel event. AppKit dispatches events between runs
-    /// of the main run loop; a request from another app is served inside one.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        if RunLoop.main.currentMode != nil { menuUse.wasReadByAccessibility = true }
-        return super.hitTest(point)
-    }
-}
-
 /// Retains only viewport cells, one row of overscan and a viewport-sized reuse
 /// pool. Offscreen hosts have EmptyView roots, releasing media interests and
 /// observed-object subscriptions before they enter the pool.
@@ -185,7 +152,6 @@ final class ReviewCollectionDocument: NSView {
         }
     }
     private var settings: Settings?
-    private var environment = EnvironmentValues()
     private var cell: (ReviewCollectionEntry) -> AnyView = { _ in AnyView(EmptyView()) }
     private var rubberBand: ReviewCollectionRubberBand?
     private var tiles: MediaTileSource?
@@ -288,7 +254,6 @@ final class ReviewCollectionDocument: NSView {
         self.style = style
         setAccessibilityLabel(style == .browser ? L10n.text("Browser") : L10n.text("Grid"))
         self.settings = settings
-        self.environment = environment
         self.cell = cell
         self.rubberBand = rubberBand
         observe(tiles?.store)
@@ -468,8 +433,8 @@ final class ReviewCollectionDocument: NSView {
 
     private func measure(_ view: AnyView, width: CGFloat) -> CGFloat {
         templateMeasurementCount += 1
-        measurement.rootView = AnyView(hostedContent(view)
-            .frame(width: width).fixedSize(horizontal: false, vertical: true))
+        guard let look else { return 0 }
+        measurement.rootView = look.hosted(view.frame(width: width).fixedSize(horizontal: false, vertical: true))
         measurement.invalidateIntrinsicContentSize()
         // The same SwiftUI text/header views produce the measurement and pixels.
         // Round only to the actual display pixel, never an assumed font metric.
@@ -547,7 +512,7 @@ final class ReviewCollectionDocument: NSView {
     }
 
     private func isTile(_ content: Content) -> Bool {
-        if case .item(let entry) = content { return tiles?.handles(entry) == true }
+        if case .item = content { return tiles != nil }
         return false
     }
 
@@ -607,7 +572,7 @@ final class ReviewCollectionDocument: NSView {
         let host = reusedHost(for: element.key, isTile: isTile) ?? {
             createdHostCount += 1
             if isTile { return MediaTileView(isGrid: tiles?.isGrid == true) }
-            let host = ReviewTileHost(rootView: AnyView(EmptyView()))
+            let host = NSHostingView(rootView: AnyView(EmptyView()))
             host.sizingOptions = []
             host.safeAreaRegions = []
             return host
@@ -652,42 +617,17 @@ final class ReviewCollectionDocument: NSView {
 
     private func bind(_ view: NSView, to content: Content) {
         contentBindCount += 1
-        guard let host = view as? ReviewTileHost else { return show(content, in: view) }
-        // SwiftUI updates the tile it already built. State that belongs to one
-        // photo is keyed by that photo inside the tile, except an open menu and
-        // what VoiceOver has read.
-        let (view, id): (AnyView, AnyHashable) = switch content {
-        case .item(let entry): (cell(entry), entry.id)
-        case .header(let id, let title): (AnyView(ReviewGroupHeader(title: title ?? "", style: style)), id)
+        guard let host = view as? NSHostingView<AnyView>, let look else { return show(content, in: view) }
+        let view = switch content {
+        case .item(let entry): cell(entry)
+        case .header(_, let title): AnyView(ReviewGroupHeader(title: title ?? "", style: style))
         }
-        // VoiceOver may also learn of an element without asking the tile.
-        if environment.accessibilityVoiceOverEnabled { host.menuUse.wasReadByAccessibility = true }
-        host.rootView = AnyView(hostedContent(view)
-            .environment(\.tileMenuUse, host.menuUse)
-            .id(host.menuUse.identityOfNextTile(showing: id))
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top))
-    }
-
-    private func hostedContent(_ content: AnyView) -> some View {
-        // Forward app presentation values, not the outer host's private AX
-        // context. Each independent hosting view owns its accessibility tree
-        // and reads system accessibility preferences from its native window.
-        content
-            .environment(\.locale, environment.locale)
-            .environment(\.layoutDirection, environment.layoutDirection)
-            .environment(\.displayScale, environment.displayScale)
-            .environment(\.dynamicTypeSize, environment.dynamicTypeSize)
-            .environment(\.colorScheme, environment.colorScheme)
-            .environment(\.font, environment.font)
-            .environment(\.isEnabled, environment.isEnabled)
-            .environment(\.mediaReadAccess, environment.mediaReadAccess)
-            .environment(\.accessibilityEnabled, true)
-            .tint(Color.louppeAccent)
+        host.rootView = look.hosted(view.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top))
     }
 
     private func recycle(_ host: NSView) {
         host.removeFromSuperview()
-        (host as? ReviewTileHost)?.rootView = AnyView(EmptyView())
+        (host as? NSHostingView<AnyView>)?.rootView = AnyView(EmptyView())
         (host as? MediaTileView)?.clear()
         reusePool.append(host)
     }

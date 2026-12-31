@@ -312,269 +312,6 @@ enum TileBadgeLayout {
     }
 }
 
-/// Where a tile draws its badges. Grid keeps them on the photo, one row
-/// where it fits (`GridTileBadges`); Browser's short slots use `BrowserTileBadges`.
-enum TileBadgePlacement: Equatable {
-    case grid
-    /// `reservesCueRow`: quality cues may occupy the photo's bottom leading corner.
-    case browser(reservesCueRow: Bool)
-
-    var isBrowser: Bool { self != .grid }
-}
-
-enum BrowserBadgeRole: Equatable {
-    case decision, stars, label, duration, cues
-}
-
-private struct BrowserBadgeRoleKey: LayoutValueKey {
-    static let defaultValue = BrowserBadgeRole.decision
-}
-
-/// Places Browser badges over the whole slot (`TileBadgeLayout.browserBadges`),
-/// sharing the fitted media rectangle with `TilePhotoLayout`.
-struct BrowserTileBadgeLayout: Layout {
-    let imageSize: CGSize?
-    let alignment: TileMediaAlignment
-    let reservesBottomRow: Bool
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        proposal.replacingUnspecifiedDimensions(by: CGSize(width: ReviewCollectionMetrics.browserTileWidth,
-                                                            height: ReviewCollectionMetrics.browserTileHeight))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let media = TileMediaGeometry.fittedRect(in: bounds, imageSize: imageSize, alignment: alignment)
-        let roles = subviews.map { $0[BrowserBadgeRoleKey.self] }
-        let metadata = subviews.indices.filter { roles[$0] == .stars || roles[$0] == .label }
-        let cueIndex = roles.firstIndex(of: .cues)
-        let plan = TileBadgeLayout.browserBadges(
-            slot: bounds, media: media, showsDecision: roles.contains(.decision),
-            metadata: metadata.map { index in
-                TileBadgeLayout.BrowserBadgeSizing(ideal: subviews[index].sizeThatFits(.unspecified),
-                                                   isCompactBesideMedia: roles[index] == .label) {
-                    subviews[index].sizeThatFits(ProposedViewSize(width: $0, height: nil))
-                }
-            },
-            durationWidth: roles.firstIndex(of: .duration).map { subviews[$0].sizeThatFits(.unspecified).width },
-            cues: cueIndex.map { index in { subviews[index].sizeThatFits(ProposedViewSize(width: $0, height: nil)) } },
-            reservesBottomRow: reservesBottomRow,
-            // Up to 4 points short of the 122-point column's edge.
-            overhang: ReviewCollectionMetrics.browserHorizontalInset - 4)
-        var rects: [Int: CGRect] = [:]
-        for (index, rect) in zip(metadata, plan.metadata) { rects[index] = rect }
-        if let index = roles.firstIndex(of: .decision) { rects[index] = plan.decision }
-        if let index = roles.firstIndex(of: .duration) { rects[index] = plan.duration }
-        if let cueIndex {
-            rects[cueIndex] = plan.cues ?? CGRect(x: media.minX + TileBadgeLayout.inset,
-                                                  y: media.maxY - TileBadgeLayout.inset, width: 0, height: 0)
-        }
-        for (index, subview) in subviews.enumerated() {
-            guard let rect = rects[index] else { continue }
-            subview.place(at: rect.origin, anchor: .topLeading, proposal: ProposedViewSize(rect.size))
-        }
-    }
-}
-
-/// Browser's decision, stars, color label, duration and quality cues, laid
-/// out together so none covers another or the cues' 36-point hover area. None
-/// takes clicks; drags and selection belong to the media beneath.
-struct BrowserTileBadges: View {
-    let imageSize: CGSize?
-    let alignment: TileMediaAlignment
-    let reservesCueRow: Bool
-    let showsDecision: Bool
-    let ratingState: PhotoItemRatingState
-    let starRatingState: PhotoItemStarRatingState
-    let colorLabelState: PhotoItemColorLabelState
-    let showsColorNames: Bool
-    let duration: (TimeInterval?, MediaKind)?
-    /// Interactive quality-cue icons; every other badge ignores clicks.
-    var cues: AnyView?
-
-    var body: some View {
-        BrowserTileBadgeLayout(imageSize: imageSize, alignment: alignment,
-                               reservesBottomRow: reservesCueRow) {
-            if showsDecision {
-                RatingBadge(rating: ratingState.effectiveRating, isMixed: ratingState == .mixed,
-                            size: TileBadgeLayout.height)
-                    .allowsHitTesting(false)
-                    .browserBadgeRole(.decision)
-            }
-            if starRatingState != .unrated {
-                // Upright only where the capsule can't fit beside a portrait.
-                ViewThatFits(in: .horizontal) {
-                    TileStarBadge(state: starRatingState)
-                    TileStarBadge(state: starRatingState, isVertical: true)
-                }
-                .foregroundStyle(.white)
-                .shadow(radius: 1)
-                .accessibilityHidden(true)
-                .allowsHitTesting(false)
-                .browserBadgeRole(.stars)
-            }
-            if colorLabelState != .none {
-                // A color name too long for its place is shortened, never
-                // replaced by a bare swatch; VoiceOver reads the label from
-                // the tile itself.
-                ViewThatFits(in: .horizontal) {
-                    TileColorLabelBadge(state: colorLabelState, showsName: showsColorNames)
-                    TileColorLabelBadge(state: colorLabelState, showsName: showsColorNames, isCompact: true)
-                }
-                .foregroundStyle(.white)
-                .shadow(radius: 1)
-                .accessibilityHidden(true)
-                .allowsHitTesting(false)
-                .browserBadgeRole(.label)
-            }
-            if let duration {
-                MediaDurationBadge(duration: duration.0, mediaKind: duration.1)
-                    .allowsHitTesting(false)
-                    .browserBadgeRole(.duration)
-            }
-            if let cues {
-                cues.browserBadgeRole(.cues)
-            }
-        }
-    }
-}
-
-/// What Grid's badges show; a change re-measures them.
-struct GridTileBadgeContent: Hashable {
-    var stars: PhotoItemStarRatingState
-    var label: PhotoItemColorLabelState
-    var showsColorNames: Bool
-    var duration: String?
-}
-
-/// Places Grid's stars, color label and duration over the fitted media
-/// (`TileBadgeLayout.gridBadges`); the duration keeps its corner. Badge
-/// sizes are measured once per content, not on every placement.
-struct GridTileBadgeLayout: Layout {
-    let controls: TileBadgeLayout.GridControls
-    let content: GridTileBadgeContent
-
-    struct Cache {
-        var content: GridTileBadgeContent
-        var forms: [Int: TileBadgeLayout.GridBadgeForms]
-        var duration: CGSize?
-    }
-
-    func makeCache(subviews: Subviews) -> Cache {
-        var cache = Cache(content: content, forms: [:], duration: nil)
-        for (index, subview) in subviews.enumerated() {
-            switch subview[BrowserBadgeRoleKey.self] {
-            case .stars, .label:
-                cache.forms[index] = TileBadgeLayout.GridBadgeForms(
-                    full: subview.sizeThatFits(.unspecified),
-                    compact: subview.sizeThatFits(ProposedViewSize(width: TileBadgeLayout.height, height: nil)))
-            case .duration:
-                cache.duration = subview.sizeThatFits(.unspecified)
-            default:
-                break
-            }
-        }
-        return cache
-    }
-
-    func updateCache(_ cache: inout Cache, subviews: Subviews) {
-        if cache.content != content || cache.forms.count + (cache.duration == nil ? 0 : 1) != subviews.count {
-            cache = makeCache(subviews: subviews)
-        }
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
-        proposal.replacingUnspecifiedDimensions()
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
-        let metadata = cache.forms.keys.sorted()
-        let rects = TileBadgeLayout.gridBadges(media: bounds, metadata: metadata.compactMap { cache.forms[$0] },
-                                               durationSize: cache.duration, controls: controls)
-        for (index, rect) in zip(metadata, rects) {
-            // A dropped badge takes its empty form (nothing drawn).
-            subviews[index].place(at: rect?.origin ?? bounds.origin, anchor: .topLeading,
-                                  proposal: ProposedViewSize(rect?.size ?? .zero))
-        }
-        if let index = subviews.indices.first(where: { subviews[$0][BrowserBadgeRoleKey.self] == .duration }),
-           let size = cache.duration {
-            subviews[index].place(
-                at: CGPoint(x: bounds.maxX - TileBadgeLayout.inset, y: bounds.maxY - TileBadgeLayout.inset),
-                anchor: .bottomTrailing, proposal: ProposedViewSize(size))
-        }
-    }
-}
-
-/// Grid's noninteractive stars, color label and duration.
-struct GridTileBadges: View {
-    let starRatingState: PhotoItemStarRatingState
-    let colorLabelState: PhotoItemColorLabelState
-    let showsColorNames: Bool
-    let duration: (TimeInterval?, MediaKind)?
-    let controls: TileBadgeLayout.GridControls
-
-    var body: some View {
-        GridTileBadgeLayout(controls: controls, content: GridTileBadgeContent(
-            stars: starRatingState, label: colorLabelState, showsColorNames: showsColorNames,
-            duration: duration.map { MediaDurationFormat.display($0.0) })) {
-            if let duration {
-                MediaDurationBadge(duration: duration.0, mediaKind: duration.1)
-                    .browserBadgeRole(.duration)
-            }
-            if starRatingState != .unrated {
-                // Full, upright, or nothing where the layout drops it.
-                ViewThatFits(in: .horizontal) {
-                    TileStarBadge(state: starRatingState)
-                    TileStarBadge(state: starRatingState, isVertical: true)
-                    Color.clear.frame(width: 0, height: 0)
-                }
-                .foregroundStyle(.white)
-                .shadow(radius: 1)
-                .browserBadgeRole(.stars)
-            }
-            if colorLabelState != .none {
-                // Shortened where narrow, never a bare swatch with
-                // Differentiate Without Color.
-                ViewThatFits(in: .horizontal) {
-                    TileColorLabelBadge(state: colorLabelState, showsName: showsColorNames)
-                    TileColorLabelBadge(state: colorLabelState, showsName: showsColorNames, isCompact: true)
-                    Color.clear.frame(width: 0, height: 0)
-                }
-                .foregroundStyle(.white)
-                .shadow(radius: 1)
-                .browserBadgeRole(.label)
-            }
-        }
-        .allowsHitTesting(false)
-    }
-}
-
-/// Roles and test markers shared by Browser and Grid badge layouts.
-private extension View {
-    func browserBadgeRole(_ role: BrowserBadgeRole) -> some View {
-        #if LOUPPE_TEST_SEAMS
-        background { if TileEvidence.mountsMarkers { BrowserBadgeMarker(role).allowsHitTesting(false) } }
-            .layoutValue(key: BrowserBadgeRoleKey.self, value: role)
-        #else
-        layoutValue(key: BrowserBadgeRoleKey.self, value: role)
-        #endif
-    }
-}
-
-/// Places the Grid decision target (first subview) and its badge (second)
-/// from `TileBadgeLayout`, so layout and drag hit testing share one rule.
-struct DecisionBadgeLayout: Layout {
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        proposal.replacingUnspecifiedDimensions()
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let rects = [TileBadgeLayout.decisionTarget(inPhoto: bounds), TileBadgeLayout.decisionBadge(inPhoto: bounds)]
-        for (subview, rect) in zip(subviews, rects) {
-            subview.place(at: rect.origin, anchor: .topLeading, proposal: ProposedViewSize(rect.size))
-        }
-    }
-}
-
 /// A realized cell owns validated pixels even after the shared NSCache evicts
 /// its entry. Only a content revision change retires those retained pixels.
 struct ThumbnailImageState {
@@ -600,21 +337,6 @@ struct ThumbnailImageState {
     }
 }
 
-/// A tile's pixels, held by reference: taking cached pixels for the next photo
-/// during its first render must not cause a second one.
-@MainActor
-final class RetainedThumbnail {
-    var state: ThumbnailImageState?
-
-    func image(for item: PhotoItem, revision: PhotoContentRevision) -> NSImage? {
-        if state?.revision != revision {
-            state = ThumbnailImageState(revision: revision, image: item.hasVisualPreview
-                ? ImagePipeline.shared.cachedThumbnail(for: item) : nil)
-        }
-        return state?.image
-    }
-}
-
 #if LOUPPE_TEST_SEAMS
 /// Marker views cost real time in every tile of a scroll. The feel tests turn
 /// them off and read which revisions last rendered with pixels instead.
@@ -627,218 +349,8 @@ enum TileEvidence {
 }
 #endif
 
-/// Async-loading thumbnail tile with a yes/no/undecided badge overlay.
-/// The whole photo fits inside the tile (letterboxed, never cropped).
-struct ThumbnailView: View {
-    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
-    @Environment(\.mediaReadAccess) private var mediaReadAccess
-    let item: PhotoItem
-    var isCurrent: Bool
-    /// Part of a multi-selection: same accent as the current photo, dimmed.
-    var isSelected: Bool = false
-    /// Grid supplies its own interactive badge above the tile's click target.
-    var showsRatingBadge: Bool = true
-    var videoPlayback: VideoPlaybackController?
-    private let mediaAlignment: TileMediaAlignment
-    private let badgePlacement: TileBadgePlacement
-    private let browserCues: AnyView?
-    /// Grid's own controls over the media, which its badges keep clear of.
-    private let gridControls: TileBadgeLayout.GridControls
-    private let tileOverlay: AnyView
-    private let onImageSizeChange: (@MainActor (CGSize?, PhotoContentRevision, ObjectIdentifier) -> Void)?
-    /// Scalar projections make metadata changes visible to SwiftUI even
-    /// though the PhotoItem's lock-backed storage reference stays identical.
-    private let ratingState: PhotoItemRatingState
-    private let starRatingState: PhotoItemStarRatingState
-    private let colorLabelState: PhotoItemColorLabelState
-
-    @State private var retained = RetainedThumbnail()
-    @State private var loadCount = 0
-    /// Apple Photos tiles load through their own session, not ImagePipeline.
-    @State private var photosImageSize: (revision: PhotoContentRevision, size: CGSize)?
-
-    init(
-        item: PhotoItem,
-        marks: PhotoItemMetadataState? = nil,
-        isCurrent: Bool,
-        isSelected: Bool = false,
-        showsRatingBadge: Bool = true,
-        videoPlayback: VideoPlaybackController? = nil,
-        mediaAlignment: TileMediaAlignment = .center,
-        badgePlacement: TileBadgePlacement = .grid,
-        browserCues: AnyView? = nil,
-        gridControls: TileBadgeLayout.GridControls = .init(),
-        tileOverlay: AnyView = AnyView(EmptyView()),
-        onImageSizeChange: (@MainActor (CGSize?, PhotoContentRevision, ObjectIdentifier) -> Void)? = nil
-    ) {
-        self.item = item
-        self.isCurrent = isCurrent
-        self.isSelected = isSelected
-        self.showsRatingBadge = showsRatingBadge
-        self.videoPlayback = videoPlayback
-        self.mediaAlignment = mediaAlignment
-        self.badgePlacement = badgePlacement
-        self.browserCues = browserCues
-        self.gridControls = gridControls
-        self.tileOverlay = tileOverlay
-        self.onImageSizeChange = onImageSizeChange
-        let marks = marks ?? item.metadataState
-        self.ratingState = marks.decision
-        self.starRatingState = marks.stars
-        self.colorLabelState = marks.color
-    }
-
-    var body: some View {
-        let revision = item.contentRevision
-        // Cached pixels show in the first frame, without a placeholder.
-        let _ = loadCount
-        let displayedImage = retained.image(for: item, revision: revision)
-        let imageSize = item.primaryFile.photosMedia != nil
-            ? (photosImageSize?.revision == revision ? photosImageSize?.size : nil)
-            : TileMediaGeometry.imageSize(for: item, loadedImage: displayedImage)
-        TilePhotoLayout(imageSize: imageSize, alignment: mediaAlignment) {
-            ZStack {
-                Group {
-                    if let reference = item.primaryFile.photosMedia {
-                        PhotosThumbnailView(reference: reference) { size in
-                            photosImageSize = (revision, size)
-                        }
-                        // It keeps its image until the next one loads.
-                        .id(reference.assetID)
-                        .clipShape(RoundedRectangle(cornerRadius: thumbnailCornerRadius))
-                    } else if item.isText {
-                        VStack(spacing: 8) {
-                            Image(systemName: "doc.text")
-                                .font(.system(size: 28, weight: .light))
-                            Text(item.fileTypeLabel)
-                                .font(.system(size: 14, design: .serif))
-                        }
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Color.appBackground)
-                    } else if item.isAudio, item.audioIsPlayable {
-                        AudioThumbnail(item: item, adaptsToShortSlot: badgePlacement.isBrowser,
-                                       showsPlayback: gridControls.showsPlayback)
-                    } else if !item.isSupported {
-                        UnsupportedThumbnail(item: item)
-                    } else if let displayedImage {
-                        Image(nsImage: displayedImage)
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .clipShape(
-                                RoundedRectangle(cornerRadius: thumbnailCornerRadius)
-                            )
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        RoundedRectangle(cornerRadius: thumbnailCornerRadius)
-                            .fill(Color(nsColor: .quaternaryLabelColor))
-                            .overlay {
-                                Image(systemName: "photo")
-                                    .foregroundStyle(.secondary)
-                            }
-                    }
-                }
-                if let videoPlayback, item.isVideo, item.videoIsPlayable {
-                    GridVideoPlaybackOverlay(
-                        item: item,
-                        playback: videoPlayback
-                    )
-                }
-            }
-            .reviewTileSelectionOutline(isCurrent: isCurrent, isSelected: isSelected)
-            .overlay(alignment: .topTrailing) {
-                if showsRatingBadge, !badgePlacement.isBrowser {
-                    RatingBadge(
-                        rating: ratingState.effectiveRating,
-                        isMixed: ratingState == .mixed,
-                        size: TileBadgeLayout.height
-                    )
-                    .padding(TileBadgeLayout.inset)
-                }
-            }
-            .overlay {
-                if !badgePlacement.isBrowser {
-                    GridTileBadges(
-                        starRatingState: starRatingState, colorLabelState: colorLabelState,
-                        showsColorNames: differentiateWithoutColor,
-                        duration: item.isVideo || item.isAudio ? (item.duration, item.mediaKind) : nil,
-                        controls: gridControls)
-                }
-            }
-            .allowsHitTesting(showsRatingBadge)
-            .accessibilityHidden(!showsRatingBadge)
-            .overlay { tileOverlay }
-        }
-        .overlay {
-            if case .browser(let reservesCueRow) = badgePlacement {
-                BrowserTileBadges(
-                    imageSize: imageSize, alignment: mediaAlignment, reservesCueRow: reservesCueRow,
-                    showsDecision: showsRatingBadge, ratingState: ratingState,
-                    starRatingState: starRatingState, colorLabelState: colorLabelState,
-                    showsColorNames: differentiateWithoutColor,
-                    duration: item.isVideo || item.isAudio ? (item.duration, item.mediaKind) : nil,
-                    cues: browserCues)
-                    .accessibilityHidden(!showsRatingBadge)
-            }
-        }
-        .onChange(of: imageSize, initial: true) { _, size in onImageSizeChange?(size, revision, ObjectIdentifier(retained)) }
-        .onChange(of: revision) { old, new in
-            onImageSizeChange?(nil, old, ObjectIdentifier(retained))
-            onImageSizeChange?(imageSize, new, ObjectIdentifier(retained))
-        }
-        .onDisappear { onImageSizeChange?(nil, revision, ObjectIdentifier(retained)) }
-        #if LOUPPE_TEST_SEAMS
-        .background {
-            let _ = TileEvidence.note(revision, hasImage: displayedImage != nil)
-            if TileEvidence.mountsMarkers {
-                ThumbnailRenderMarker(ThumbnailRender(revision: revision, hasImage: displayedImage != nil))
-                    .accessibilityHidden(true)
-                    .allowsHitTesting(false)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-        #endif
-        .task(id: revision) {
-            guard item.primaryFile.photosMedia == nil else { return }
-            let requestedItem = item
-            let requestedRevision = requestedItem.contentRevision
-            // Usually the first render already took the cached pixels.
-            guard requestedItem.hasVisualPreview,
-                  retained.image(for: requestedItem, revision: requestedRevision) == nil else { return }
-            // The camera's own small picture is here long before the photo.
-            let small = ImagePipeline.isJPEGOnCamera(requestedItem)
-                ? await ImagePipeline.shared.headerPreview(for: requestedItem, sourceAccess: mediaReadAccess) : nil
-            guard !Task.isCancelled else { return }
-            if let small {
-                retained.state?.accept(small, revision: requestedRevision)
-                loadCount += 1
-            }
-            let loaded = await ImagePipeline.shared.thumbnail(
-                for: requestedItem, sourceAccess: mediaReadAccess
-            )
-            guard !Task.isCancelled else { return }
-            retained.state?.accept(loaded ?? small, revision: requestedRevision)
-            loadCount += 1
-        }
-    }
-}
-
-private struct GridVideoPlaybackOverlay: View {
-    let item: PhotoItem
-    @ObservedObject var playback: VideoPlaybackController
-
-    var body: some View {
-        if playback.isActive(item) {
-            NativeVideoPlayer(player: playback.player, controls: .none)
-                .clipShape(RoundedRectangle(cornerRadius: thumbnailCornerRadius))
-                .allowsHitTesting(false)
-        }
-    }
-}
-
 struct MediaDurationBadge: View {
     let duration: TimeInterval?
-    let mediaKind: MediaKind
 
     var body: some View {
         Text(MediaDurationFormat.display(duration))
@@ -849,27 +361,42 @@ struct MediaDurationBadge: View {
             .frame(height: TileBadgeLayout.height)
             .mediaBadgeBackdrop(Capsule(), role: .glyph)
             .shadow(radius: 1)
-            .accessibilityLabel(L10n.text("\(L10n.label(mediaKind.singularLabel)) duration: \(MediaDurationFormat.accessibility(duration))"))
+    }
+}
+
+struct TextThumbnail: View {
+    let type: String
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "doc.text")
+                .font(.system(size: 28, weight: .light))
+            Text(type)
+                .font(.system(size: 14, design: .serif))
+        }
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.appBackground)
     }
 }
 
 /// A lightweight, non-decoding tile for a playable audio file. Audio has no
 /// visual preview, so keeping it out of ImagePipeline preserves the thumbnail
 /// queue for photos and video first frames.
-private struct AudioThumbnail: View {
-    let item: PhotoItem
-    /// Browser's short slot drops text rather than run it into the decision
-    /// and duration badges; Grid keeps the full tile.
-    var adaptsToShortSlot = false
+struct AudioThumbnail: View {
+    let type: String
+    let duration: TimeInterval?
     /// Grid's Play sits at the center: the waveform goes under it and the
     /// text below its target, dropping lines that would reach the duration.
-    var showsPlayback = false
+    /// Browser's short slot drops text rather than run it into the decision
+    /// and duration badges.
+    let isGrid: Bool
 
     var body: some View {
         RoundedRectangle(cornerRadius: thumbnailCornerRadius)
             .fill(Color(nsColor: .quaternaryLabelColor))
             .overlay {
-                if showsPlayback, !adaptsToShortSlot {
+                if isGrid {
                     AudioUnderPlaybackLayout {
                         waveform
                         ViewThatFits(in: .vertical) {
@@ -879,9 +406,9 @@ private struct AudioThumbnail: View {
                         }
                         .multilineTextAlignment(.center)
                         // Measures the duration badge drawn over this tile.
-                        MediaDurationBadge(duration: item.duration, mediaKind: item.mediaKind).hidden()
+                        MediaDurationBadge(duration: duration).hidden()
                     }
-                } else if adaptsToShortSlot {
+                } else {
                     ViewThatFits(in: .vertical) {
                         content(lines: 2)
                         content(lines: 1)
@@ -890,10 +417,6 @@ private struct AudioThumbnail: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 6)
                     .padding(.vertical, TileBadgeLayout.inset + TileBadgeLayout.height)
-                } else {
-                    content(lines: 2)
-                        .multilineTextAlignment(.center)
-                        .padding(6)
                 }
             }
     }
@@ -910,7 +433,7 @@ private struct AudioThumbnail: View {
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.secondary)
             if lines > 1 {
-                Text(item.fileTypeLabel)
+                Text(type)
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
@@ -926,7 +449,7 @@ private struct AudioThumbnail: View {
                     .foregroundStyle(.secondary)
             }
             if lines > 1 {
-                Text(item.fileTypeLabel)
+                Text(type)
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
@@ -975,7 +498,7 @@ private struct AudioUnderPlaybackLayout: Layout {
 
 /// Grey placeholder tile shown for recognised-but-unpreviewable files.
 struct UnsupportedThumbnail: View {
-    let item: PhotoItem
+    let type: String
 
     var body: some View {
         RoundedRectangle(cornerRadius: thumbnailCornerRadius)
@@ -988,7 +511,7 @@ struct UnsupportedThumbnail: View {
                     Text(L10n.text("File isn't supported"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                    Text(item.fileTypeLabel)
+                    Text(type)
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.tertiary)
                 }

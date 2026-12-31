@@ -8,7 +8,9 @@ struct MediaTileLook {
     let currentInk, selectedInk, placeholder, caption: CGColor
     /// A selected (not current) outline is dashed.
     let dashesSelection: Bool
+    /// A stored `EnvironmentValues` doesn't keep this.
     let isEnabled: Bool
+    private let environment: EnvironmentValues
 
     init(_ environment: EnvironmentValues, pictures: MediaTilePictures) {
         func resolved(_ color: Color) -> CGColor { color.resolve(in: environment).cgColor }
@@ -24,6 +26,25 @@ struct MediaTileLook {
         caption = resolved(.secondary)
         dashesSelection = environment.accessibilityDifferentiateWithoutColor
         isEnabled = environment.isEnabled
+        self.environment = environment
+    }
+
+    /// Content for a hosting view inside the collection. It gets the app's
+    /// presentation values, not the outer host's private accessibility context:
+    /// each hosting view owns its accessibility tree and reads the system's
+    /// accessibility preferences from its window.
+    func hosted(_ content: some View) -> AnyView {
+        AnyView(content
+            .environment(\.locale, environment.locale)
+            .environment(\.layoutDirection, environment.layoutDirection)
+            .environment(\.displayScale, environment.displayScale)
+            .environment(\.dynamicTypeSize, environment.dynamicTypeSize)
+            .environment(\.colorScheme, environment.colorScheme)
+            .environment(\.font, environment.font)
+            .environment(\.isEnabled, isEnabled)
+            .environment(\.mediaReadAccess, environment.mediaReadAccess)
+            .environment(\.accessibilityEnabled, true)
+            .tint(Color.louppeAccent))
     }
 
     /// Whether tiles have to be drawn again.
@@ -65,6 +86,11 @@ final class MediaTilePictures {
         case cues([String], columns: Int)
         case dashedOutline(CGSize)
         case placeholder
+        case duration(TimeInterval?)
+        /// Media without a picture of its own fill the photo's place.
+        case text(String, CGSize)
+        case audio(String, duration: TimeInterval?, isGrid: Bool, CGSize)
+        case unsupported(String, CGSize)
     }
 
     /// SwiftUI rounds each part of a badge to whole pixels where it lands, so
@@ -246,6 +272,14 @@ final class MediaTilePictures {
                     .reviewTileSelectionOutline(isCurrent: false, isSelected: true)
             case .placeholder:
                 Image(systemName: "photo").foregroundStyle(.secondary)
+            case .duration(let duration):
+                MediaDurationBadge(duration: duration)
+            case .text(let type, let size):
+                TextThumbnail(type: type).frame(width: size.width, height: size.height)
+            case .audio(let type, let duration, let isGrid, let size):
+                AudioThumbnail(type: type, duration: duration, isGrid: isGrid).frame(width: size.width, height: size.height)
+            case .unsupported(let type, let size):
+                UnsupportedThumbnail(type: type).frame(width: size.width, height: size.height)
             }
         }
         .environment(\.layoutDirection, environment.layoutDirection)

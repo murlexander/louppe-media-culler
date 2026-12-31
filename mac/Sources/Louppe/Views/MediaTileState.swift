@@ -1,18 +1,9 @@
 import Foundation
 
-/// Everything a Browser or Grid tile shows of the store. `BrowserRow` and
-/// `GridCell` read it when the store publishes and when the current photo, the
-/// selection or marks change, and rebuild the tile only when it differs, so the
-/// rule for `BrowserTile` and `GridTile` is:
-///
-/// - What they show comes from here. A store value read in their `body` instead
-///   would go stale; add it here.
-/// - The store they hold is for actions and for child views that observe it
-///   (`QualityCueTileIcons`, `MediaTileContextMenu`).
-/// - An action first checks that the list still holds this photo at `index`.
-///
-/// View state and environment values (layout direction, appearance, language,
-/// accent) need no entry: SwiftUI re-runs a body that reads them.
+/// Everything a Browser or Grid tile shows of the store, besides its quality
+/// cues. `MediaTileView` reads it after every publication, `reviewWillChange`
+/// included, and draws again only when it differs, so a store value the tile reads anywhere else would go
+/// stale: add it here. Appearance, language and accent are in `MediaTileLook`.
 struct MediaTileState: Equatable {
     let index: Int
     /// All that the scan and pairing know, but none of what copies of an item
@@ -25,7 +16,8 @@ struct MediaTileState: Equatable {
     let canRate: Bool
     /// Room kept for cue icons, also while there are none.
     let reservesCueRow: Bool
-    /// Grid's Play button. `GridCell` also observes `PlayStatePublication` for it.
+    /// Grid shows the video in place of its picture, playing or paused.
+    let isInPlayer: Bool
     let isPlaying: Bool
 
     /// Nil when the list no longer holds the photo there: a tile reads the
@@ -42,6 +34,7 @@ struct MediaTileState: Equatable {
         isSelected = store.selectedIndices.contains(index)
         canRate = store.canRate
         reservesCueRow = item.mediaKind == .photo && store.qualityCuePreferences.hasEnabledRules
-        isPlaying = store.videoPlayback.isPlaying && store.videoPlayback.isActive(item)
+        isInPlayer = store.videoPlayback.isActive(item)
+        isPlaying = isInPlayer && store.videoPlayback.isPlaying
     }
 }

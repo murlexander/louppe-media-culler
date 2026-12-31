@@ -1,83 +1,10 @@
 import SwiftUI
 
-/// SwiftUI updates an open context menu in place, so a tile that took another
-/// photo would hand that photo to the menu of the one before. A tile whose menu
-/// was built is therefore replaced, not updated, for its next photo: the menu
-/// keeps its own photo's actions, however it was opened and until it closes.
-@MainActor
-final class TileMenuUse {
-    private var wasBuilt = false
-    private var identity = 0
-    private var shownID: AnyHashable?
-    /// VoiceOver may hold one of the tile's controls from now on.
-    var wasReadByAccessibility = false
-
-    func noteBuilt() { wasBuilt = true }
-
-    /// With VoiceOver on, SwiftUI moves the elements of a kept tile to the next
-    /// photo, so a tile it has read is built again for another photo.
-    func identityOfNextTile(showing id: AnyHashable) -> Int {
-        if wasBuilt || (wasReadByAccessibility && id != shownID) {
-            identity += 1
-            wasBuilt = false
-            // What was read belongs to the tile replaced here.
-            wasReadByAccessibility = false
-        }
-        shownID = id
-        return identity
-    }
-}
-
-private struct TileMenuUseKey: EnvironmentKey {
-    static let defaultValue: TileMenuUse? = nil
-}
-
-extension EnvironmentValues {
-    var tileMenuUse: TileMenuUse? {
-        get { self[TileMenuUseKey.self] }
-        set { self[TileMenuUseKey.self] = newValue }
-    }
-}
-
 extension SessionStore {
     /// A menu or a VoiceOver element can outlive the list it was made for, and
     /// its index then belongs to another photo.
     func holdsItem(_ revision: PhotoContentRevision, at index: Int) -> Bool {
         items.indices.contains(index) && items[index].contentRevision == revision
-    }
-}
-
-/// Native menus expose modifier-click and review actions to touch and pointer
-/// users without requiring a keyboard or relying on hover.
-struct MediaTileContextMenu: View {
-    @Environment(\.tileMenuUse) private var tileMenuUse
-    @ObservedObject var store: SessionStore
-    let index: Int
-    let revision: PhotoContentRevision
-    let open: () -> Void
-
-    private var isCurrentItem: Bool { store.holdsItem(revision, at: index) }
-
-    var body: some View {
-        let _ = tileMenuUse?.noteBuilt()
-        Button(L10n.text("Show in Gallery")) {
-            if isCurrentItem { open() }
-        }
-        Button(store.selectedIndices.contains(index)
-               ? L10n.text("Remove from Selection") : L10n.text("Add to Selection")) {
-            if isCurrentItem { store.toggleSelection(of: index) }
-        }
-        Divider()
-        ShareOriginalsButton(store: store, origin: .item(index: index, revision: revision))
-        OpenWithMenu(store: store, origin: .item(index: index, revision: revision))
-        Divider()
-        ForEach(MediaTileAccessibility.RatingAction.allCases, id: \.self) { action in
-            Button(L10n.label(action.rawValue)) {
-                if isCurrentItem { store.rate(action.rating, at: index) }
-            }
-                .disabled(!store.canRate)
-        }
-        .disabled(!isCurrentItem)
     }
 }
 

@@ -77,8 +77,11 @@ in `SessionStoreOwner`, which never publishes, and passes it to every view.
 | `Sources/Louppe/Views/MetadataPanel.swift` | Info panel (filename header, photo histogram, camera, exposure row, fields) |
 | `Sources/Louppe/Views/HistogramView.swift` | Photo-only histogram, RAW source tag, and the Gallery focus-peaking and clipping toggles |
 | `Sources/Louppe/Views/CameraQualityWarningsView.swift` | Shared cue evidence in Info/tile popovers, accessible tile glyphs, and independent settings |
-| `Sources/Louppe/Views/ThumbnailView.swift` | Async thumbnail tile + rating badge |
-| `Sources/Louppe/Views/MediaTileAccessibility.swift` | Shared VoiceOver descriptions and open/rate/select actions for Browser/Grid tiles |
+| `Sources/Louppe/Views/MediaTileView.swift` | One Browser/Grid tile: picture, badges, caption, pointer, VoiceOver |
+| `Sources/Louppe/Views/MediaTileLook.swift` | A tile's colors, and the pictures of its badges |
+| `Sources/Louppe/Views/MediaTileMenu.swift` | A tile's context menu |
+| `Sources/Louppe/Views/ThumbnailView.swift` | Badge placement, rating badge, and the drawings for audio, text and unsupported files |
+| `Sources/Louppe/Views/MediaTileAccessibility.swift` | Shared VoiceOver descriptions for Browser/Grid tiles |
 | `Sources/Louppe/Views/FullImageView.swift` | Large photo with fit / 100% / phone-size zoom |
 | `Sources/Louppe/Views/ActualSizeImageView.swift` | Persistent AppKit scroll view that displays source-pixel tiles and carries pan position across photos |
 | `Sources/Louppe/Views/VideoPlayerView.swift` | Native AVPlayerView bridge for Gallery/Grid playback |
@@ -1424,14 +1427,14 @@ precedence over the remembered position; it keeps the opening's verified folder.
   measured height, so it covers no source row and never meets Help.
 - Filter owns Quality cues and Capture bursts; Sort retains ordering and exact/
   similar groups. Any chosen cue intersects the ordinary facets. Browser/Grid
-  glyphs take no clicks (`HoverLabel` is a native tooltip that passes them on);
+  glyphs take no clicks (`HoverLabel` holds a native tooltip and passes them on);
   names and values are in Info.
   Analysis statuses remain internal/filter state; tiles and Info show only matching
   cues, with no checked badge or empty quality-cues section.
   Browser/Grid cues sit inside each photo at bottom left, with stars/color at
   top left and Yes/No at top right. Grid keeps that one row. Browser lays out
-  decision, stars, color and duration together (`BrowserTileBadges`,
-  `TileBadgeLayout.browserBadges`): stars and color move into the spare slot
+  decision, stars, color and duration together
+  (`TileBadgeLayout.browserBadges`): stars and color move into the spare slot
   width past a narrow portrait's trailing edge, or wrap above the cue/duration
   row, and the top row rises above a short photo, so no badge covers another
   or the cues' whole 36-point target. The side column is always trailing, so
@@ -1544,17 +1547,15 @@ precedence over the remembered position; it keeps the opening's verified folder.
   and wider trailing gaps. Do not add custom equal-width spacers. The Browser or
   Folders button and Info share one trailing capsule, each on its panel's side.
 - Browser/Grid share `ReviewCollection`, a native vertical document with indexed
-  section geometry and a bounded set of reusable SwiftUI hosts. Stable entry and
+  section geometry and a bounded set of reusable cells. Stable entry and
   physical-file identities drive direct follow and viewport restoration.
   Reordering and resizing retain a visible current tile; a manually scrolled-away
   viewport keeps its own position. Grid pointer selection, decision and Play
   actions record their final current identity after synchronous filtering; only
   that identity skips follow. A transaction returning to the observed current
   cannot suppress later keyboard navigation to another item.
-  `BrowserRow` and `GridCell` observe `SessionStore` directly so badges/current
-  frames update without rebuilding the collection projection; each rebuilds its
-  tile only when its `MediaTileState` differs. Reuse clears old
-  roots before assigning new entries. Read-only opening supplies the same native
+  Tiles follow `SessionStore` without rebuilding the collection projection, and
+  each draws again only when its `MediaTileState` differs. Read-only opening supplies the same native
   bridge from its separate state owner. See `Docs/PERFORMANCE.md`.
 - While a folder opens, `RootView` keeps one `SessionView` (and its single key
   monitor) mounted from the first opening preview through Ready. Its toolbar
@@ -1568,7 +1569,7 @@ precedence over the remembered position; it keeps the opening's verified folder.
   scan-time fields, disabled until Ready, without starting its pipelines.
 - Grid control drags use existing tile frames and fixed Rating/Play regions;
   avoid per-control `GeometryReader`. Every native multi-click Button activation
-  cycles rating once. `GridImmediateClickSurface` commits the first mouse-up
+  cycles rating once. A tile's `ClickView` commits the first mouse-up
   immediately and opens only on the second click; exclusive SwiftUI single/double
   gestures delay selection.
 - Share… (`OriginalFilesSharing.swift`) uses the same targets and off-main

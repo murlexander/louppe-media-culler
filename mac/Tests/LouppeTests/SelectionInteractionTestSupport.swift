@@ -53,24 +53,13 @@ final class SelectionInteractionFixture {
         return store
     }
 
-    /// One item's tile: a photo in a collection of its own, as Browser or Grid
-    /// makes it, any other file as the SwiftUI tile it still has.
-    @ViewBuilder
+    /// One photo's tile in a collection of its own, as Browser or Grid makes it.
     static func tile(_ index: Int, of store: SessionStore, _ mode: ViewMode, sizes: GridTileImageSizes = GridTileImageSizes()) -> some View {
-        let id = store.items[index].id, entry = ReviewCollectionEntry(id: id, index: index, physicalFileIDs: store.items[index].physicalFileIDs)
-        let tiles = MediaTileSource(store: store, isGrid: mode == .grid, open: { store.setIndex($0) }, imageSizes: sizes)
-        Group {
-            if tiles.handles(entry) {
-                ReviewCollection(
-                    projection: ReviewCollectionProjection(sections: [ReviewCollectionSection(id: "tile", title: nil, entries: [entry])]),
-                    style: mode == .grid ? .grid(thumbnailSize: 150) : .browser, tiles: tiles) { _ in AnyView(EmptyView()) }
-            } else if mode == .grid {
-                GridCell(store: store, index: index, id: id, onPointerCurrentChange: {}, tileImageSizes: sizes)
-            } else {
-                BrowserRow(store: store, index: index, id: id) { store.setIndex(index) }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        let entry = ReviewCollectionEntry(id: store.items[index].id, index: index, physicalFileIDs: store.items[index].physicalFileIDs)
+        let projection = ReviewCollectionProjection(sections: [ReviewCollectionSection(id: "tile", title: nil, entries: [entry])])
+        return ReviewCollection(
+            projection: projection, style: mode == .grid ? .grid(thumbnailSize: 150) : .browser,
+            tiles: MediaTileSource(store: store, isGrid: mode == .grid, open: { store.setIndex($0) }, imageSizes: sizes))
         .environment(\.accessibilityEnabled, true)
     }
 
