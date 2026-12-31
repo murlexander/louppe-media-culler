@@ -92,33 +92,33 @@ struct HistogramSection: View {
         }
     }
 
-    @ViewBuilder
+    /// The chart and the spinner both stay mounted: every step waits for a new
+    /// histogram, and putting either in lays out all of Info.
     private var chart: some View {
-        if let analysis {
-            LuminanceHistogramView(
-                analysis: analysis,
-                source: source
-            )
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(
-                    L10n.text("Luminance histogram")
-                )
-                .accessibilityValue(HistogramAccessibility.value(analysis: analysis, source: source))
-        } else if loadFailed {
-            HStack(spacing: 6) {
-                Image(systemName: "exclamationmark.triangle")
-                    .foregroundStyle(.secondary)
-                Text(L10n.text("Histogram unavailable"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityElement(children: .combine)
-        } else {
-            ProgressView()
-                .controlSize(.small)
+        ZStack {
+            if analysis == nil, loadFailed {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .foregroundStyle(.secondary)
+                    Text(L10n.text("Histogram unavailable"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityLabel(L10n.text("Calculating histogram"))
+                .accessibilityElement(children: .combine)
+            } else {
+                LuminanceHistogramView(analysis: analysis, source: source)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(L10n.text("Luminance histogram"))
+                    .accessibilityValue(analysis.map { HistogramAccessibility.value(analysis: $0, source: source) } ?? "")
+                    .accessibilityHidden(analysis == nil)
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .opacity(analysis == nil ? 1 : 0)
+                    .accessibilityLabel(L10n.text("Calculating histogram"))
+                    .accessibilityHidden(analysis != nil)
+            }
         }
     }
 
@@ -159,12 +159,13 @@ struct HistogramSection: View {
 }
 
 private struct LuminanceHistogramView: View {
-    let analysis: HistogramAnalysis
+    /// Nil draws nothing.
+    let analysis: HistogramAnalysis?
     let source: HistogramAnalysisSource
 
     var body: some View {
         Canvas { context, size in
-            guard let maximum = analysis.bins.max(), maximum > 0 else {
+            guard let analysis, let maximum = analysis.bins.max(), maximum > 0 else {
                 return
             }
             let binWidth = size.width / CGFloat(analysis.bins.count)

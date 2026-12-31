@@ -133,7 +133,8 @@ struct SessionView: View {
                     // The inspector has its own hosting view: hide it under
                     // the progress panel explicitly.
                     .accessibilityHidden(isCoveredByProgressPanel)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // A minimum of its own, or the window's asks Info for one.
+                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                     .background(Color.appBackground)
                     .inspectorColumnWidth(min: 260, ideal: 280, max: 380)
             }
