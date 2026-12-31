@@ -22,10 +22,9 @@ struct FlowTouch: Equatable, Sendable {
     /// The same below it. Down is nearer, because a thumb that works low has little room under it.
     static let reachDown: CGFloat = 48
     static let releaseDown: CGFloat = 28
-    /// The least a push may ever be, however little room there is, and the room that it needs,
+    /// The least a push may ever be, however little room there is. It needs six points more than that,
     /// because a finger at the very edge of the screen is not felt well.
     static let leastReach: CGFloat = 22
-    static let leastRoom: CGFloat = 28
     /// Vertical travel at which a stroke counts as one that decides. No push is shorter, also where a
     /// thumb that drifted while it slid is past the reach already.
     static let turn: CGFloat = 24

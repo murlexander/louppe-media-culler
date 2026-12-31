@@ -142,8 +142,6 @@ struct ViewerScreen: View {
     @State private var presses = Presses()
     /// Where Yes and No stand in the window.
     @State private var places: [Decision: CGRect] = [:]
-    /// What the system keeps free at the lower edge.
-    @State private var edge: CGFloat = 0
     /// Zoomed in far enough to judge sharpness.
     @State private var isClose = false
     private let scan: Scan
@@ -160,7 +158,7 @@ struct ViewerScreen: View {
     /// A phone on its side: the photo takes the whole height, and everything else stands beside it.
     private var isLow: Bool { heightClass == .compact }
     /// An iPad or an open iPhone Duo held sideways: the buttons stand at the right edge, where the
-    /// thumb is, and the photo takes their row. A Duo that stands half open keeps them below the fold.
+    /// thumb is, and the photo takes their rows. A Duo that stands half open keeps them below the fold.
     @State private var isSideways = false
 
     var body: some View {
@@ -229,7 +227,6 @@ struct ViewerScreen: View {
         .background { Color.surround.opacity(1 - Double(min(pull, 300)) / 500).ignoresSafeArea() }
         .background { keys }
         .background { FingerWatching(fingers: thumb.fingers, thumb: thumb) }
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { edge = $0 }
         #if DEBUG
         .background { if FlickClock.isOn { TouchWatching() } }
         #endif
@@ -242,35 +239,32 @@ struct ViewerScreen: View {
     }
 
     /// The photo, the strip under it, and one row for the thumbs. Undo stands over the black at the top left, as in
-    /// the grid, and what a stack needs at the top right.
+    /// the grid, and what a stack needs at the top right. On an iPad on its side all of them stand in a column at the
+    /// right, and the photo takes the rest of the screen.
     private var upright: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                undoButton
-                shareButton
-                Spacer(minLength: 4)
-                if isStack { stackMenu }
-                deleteButton
+            if !isSideways {
+                HStack(spacing: 8) {
+                    undoButton
+                    shareButton
+                    Spacer(minLength: 4)
+                    if isStack { stackMenu }
+                    deleteButton
+                }
+                .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 8)
+                // Beside the buttons of an iPad window that does not fill the screen.
+                .containerCornerOffset(.leading, sizeToFit: true)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
-            .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 8)
-            // Beside the buttons of an iPad window that does not fill the screen.
-            .containerCornerOffset(.leading, sizeToFit: true)
-            // In the middle of the photo, not of the window.
-            .overlay { if isSideways { position.padding(.horizontal, 120).padding(.trailing, Self.column) } }
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             // One tree for both places of the buttons, so that a turned iPad keeps the zoom.
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
-                    photoArea
+                    photoArea.ignoresSafeArea(edges: isSideways ? .top : [])
                     if isStack { stackRow }
-                    rail.padding(.bottom, isSideways ? lift : 0)
+                    rail.padding(.bottom, isSideways ? Self.lift : 0)
                 }
-                if isSideways {
-                    VStack(spacing: 12) { yes; no }
-                        .frame(width: Self.column - 30).frame(maxHeight: 460)
-                        .padding(.leading, 14).padding(.trailing, 16).padding(.vertical, 12)
-                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                }
+                .ignoresSafeArea(edges: isSideways ? .bottom : [])
+                if isSideways { column }
             }
             if !isSideways {
                 controls
@@ -279,10 +273,24 @@ struct ViewerScreen: View {
             }
         }
         .onGeometryChange(for: Bool.self) { $0.size.width > $0.size.height && $0.size.width >= 700 && $0.foldAcross == nil } action: { isSideways = $0 }
+        // The clock would lie on the photo.
+        .statusBarHidden(isSideways)
     }
 
-    /// How much of an iPad on its side Yes and No take, with the black around them.
-    private static let column: CGFloat = 106
+    /// Narrow, since every point of it is taken from the photo.
+    private var column: some View {
+        VStack(spacing: 0) {
+            position.padding(.bottom, 12)
+            VStack(spacing: 8) { undoButton; shareButton; deleteButton }
+            Spacer(minLength: 16)
+            VStack(spacing: 12) { yes; no }.frame(width: 76).frame(maxHeight: 460).layoutPriority(1)
+            Spacer(minLength: 0)
+        }
+        .frame(width: 98)
+        .padding(.leading, 4).padding(.trailing, 4).padding(.top, 16).padding(.bottom, 12)
+        .ignoresSafeArea(edges: .top)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
 
     /// A phone on its side: all buttons stand at the right, under one thumb, and the strip runs along the lower edge
     /// from one side to the other.
@@ -303,19 +311,18 @@ struct ViewerScreen: View {
                 .padding(.leading, 10).padding(.trailing, 12).padding(.top, 12).padding(.bottom, 4)
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             }
-            // As low as it can be: with less room a push down gets so short that a slanted slide marks No.
             Rail(viewer: viewer, decisions: model.decisions, widest: .infinity) { walk($0) }
                 .ignoresSafeArea(edges: .horizontal)
-                .padding(.bottom, 14)
+                .padding(.bottom, Self.lift)
         }
         .ignoresSafeArea(edges: .bottom)
     }
 
     private var rail: some View { Rail(viewer: viewer, decisions: model.decisions) { walk($0) } }
 
-    /// A strip with nothing under it stands just high enough for the shortest push down from its
-    /// lowest part. The bar of the system at the edge takes most of that.
-    private var lift: CGFloat { max(0, FlowTouch.leastRoom - edge) }
+    /// How far above the edge a strip with nothing under it stands. With less room a push down gets so short that
+    /// a slanted slide marks No.
+    private static let lift: CGFloat = 14
 
     private var photoArea: some View {
         pane
@@ -366,23 +373,30 @@ struct ViewerScreen: View {
             shots
             onlyThis.padding(.horizontal, 16).padding(.top, 8).dynamicTypeSize(...DynamicTypeSize.accessibility2)
         } else {
-            HStack(spacing: 0) { shots; onlyThis.fixedSize(horizontal: true, vertical: false).padding(.top, 8).padding(.trailing, 16) }
+            HStack(spacing: 0) {
+                shots
+                HStack(spacing: 8) { if isSideways { stackMenu }; onlyThis.fixedSize(horizontal: true, vertical: false) }.padding(.top, 8).padding(.trailing, 16)
+            }
         }
     }
 
     private var position: some View {
         VStack(spacing: 1) {
-            Text("\(viewer.place + 1) of \(viewer.count)").font(.headline).monospacedDigit()
-            // A narrow phone and the largest text leave room for the time only.
-            // The day stands above the grid.
-            ViewThatFits(in: .horizontal) {
-                if !textSize.isAccessibilitySize { Text(viewer.photo.when(.dateTime.day().month().hour().minute())) }
+            Text("\(viewer.place + 1) of \(viewer.count)").font(.headline).monospacedDigit().foregroundStyle(.white)
+            if isSideways, !isLow {
+                Text(viewer.photo.when(.dateTime.day().month()))
                 Text(viewer.photo.when(.dateTime.hour().minute()))
+            } else {
+                // A narrow phone and the largest text leave room for the time only.
+                // The day stands above the grid.
+                ViewThatFits(in: .horizontal) {
+                    if !textSize.isAccessibilitySize { Text(viewer.photo.when(.dateTime.day().month().hour().minute())) }
+                    Text(viewer.photo.when(.dateTime.hour().minute()))
+                }
             }
-            .font(.caption).foregroundStyle(Color.quiet)
-            PhotoStatus(id: viewer.photo.id).font(.caption).foregroundStyle(Color.quiet)
+            PhotoStatus(id: viewer.photo.id)
         }
-        .foregroundStyle(.white)
+        .font(.caption).foregroundStyle(Color.quiet)
         .lineLimit(1).minimumScaleFactor(0.6)
         // The black hears a thumb that comes down on it.
         .allowsHitTesting(false)

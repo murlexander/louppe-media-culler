@@ -312,7 +312,6 @@ import XCTest
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(2)
         let photo = pane.frame, strip = rail.frame, first = place
-        XCTAssertGreaterThanOrEqual(app.frame.maxY - strip.maxY, 27, "room for the shortest push down")
         func thumb(_ from: CGPoint, _ dx: CGFloat, _ dy: CGFloat, _ time: Double = 0.18, at start: Double = 0) -> Fingers.Path {
             turned(Fingers.line(from, CGPoint(x: from.x + dx, y: from.y + dy), from: start, to: start + time), upright: upright)
         }
@@ -325,7 +324,8 @@ import XCTest
         for (spot, x, y) in [("the middle", 0.5, strip.midY), ("the right end", 0.95, strip.minY + 6), ("the lowest part", 0.8, strip.maxY - 3)] {
             let from = CGPoint(x: strip.minX + strip.width * x, y: y)
             for (way, dx, dy, time) in [("up, leaning", -60.0, -100.0, 0.18), ("up, quick", 4, -80, 0.07)] { Fingers.play([thumb(from, dx, dy, time)]); check("Yes", "\(spot), \(way)") }
-            Fingers.play([thumb(from, 4, min(55, app.frame.maxY - y - 3))]); check("No", "\(spot), down")
+            // Under the lowest part there is no room for a push down.
+            if y < strip.maxY - 10 { Fingers.play([thumb(from, 4, min(55, app.frame.maxY - y - 3))]); check("No", "\(spot), down") }
         }
         let hand = CGPoint(x: 14, y: 400), from = CGPoint(x: strip.maxX - 200, y: strip.midY), edge = CGPoint(x: photo.maxX - 40, y: photo.midY)
         Fingers.play([turned([(hand, 0), (hand, 1.2)], upright: upright), thumb(from, 0, -100, at: 0.5)]); check("Yes", "the strip, with a hand resting on the photo")

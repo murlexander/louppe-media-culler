@@ -13,8 +13,8 @@ struct StrokeSimulation {
 
     /// Where fingers land: all over the photo and the black, or along the strip.
     static func landings(on place: FlowTouch.Place, _ screen: Screen) -> [CGPoint] {
-        // The strip of a phone on its side runs along the lower edge.
-        let isWide = screen.size.width > screen.size.height, strip: CGFloat = !isWide ? 110 : screen.size.height < 500 ? 38 : 48
+        // On its side, the strip runs along the lower edge.
+        let strip: CGFloat = screen.size.width > screen.size.height ? 38 : 110
         let rows = place == .photo ? [0.07, 0.25, 0.5, 0.75, 0.93].map { $0 * screen.size.height } : [screen.size.height - strip]
         return rows.flatMap { y in [0.06, 0.3, 0.5, 0.7, 0.94].map { CGPoint(x: $0 * screen.size.width, y: y) } }
     }
