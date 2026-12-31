@@ -67,25 +67,29 @@ import UIKit
 
     /// A photo began to open from the grid or to go back to it, and came to rest. One line for each, with how long
     /// it took and the longest wait between two frames meanwhile.
-    private static var spans: [String: (began: TimeInterval, last: TimeInterval, longest: TimeInterval, frames: Int)] = [:]
+    private static var spans: [String: (began: TimeInterval, last: TimeInterval, longest: TimeInterval, frames: Int, stood: TimeInterval?)] = [:]
+    private static var stands: [String: () -> Bool] = [:]
     private static let beat = Beat()
 
-    static func began(_ what: String) {
+    /// `stands` is asked at every frame whether the photo has come to stand where it belongs, to the eye.
+    static func began(_ what: String, stands: (() -> Bool)? = nil) {
         guard path != nil else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        spans[what] = (now, now, 0, 0)
+        spans[what] = (now, now, 0, 0, nil)
+        self.stands[what] = stands
         beat.start()
     }
 
     static func ended(_ what: String, _ how: String = "") {
         guard path != nil, let span = spans.removeValue(forKey: what) else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        lines.append(String(format: "%@ took=%.1f longest=%.1f frames=%d %@", what, (now - span.began) * 1000, max(span.longest, now - span.last) * 1000, span.frames, how))
+        stands[what] = nil
+        lines.append(String(format: "%@ took=%.1f stood=%.1f longest=%.1f frames=%d %@", what, (now - span.began) * 1000, ((span.stood ?? now) - span.began) * 1000, max(span.longest, now - span.last) * 1000, span.frames, how))
         write()
     }
 
     fileprivate static func beat(at now: TimeInterval) -> Bool {
-        for (what, span) in spans { spans[what] = (span.began, now, max(span.longest, now - span.last), span.frames + 1) }
+        for (what, span) in spans { spans[what] = (span.began, now, max(span.longest, now - span.last), span.frames + 1, span.stood ?? (stands[what]?() == true ? now : nil)) }
         return !spans.isEmpty
     }
 
