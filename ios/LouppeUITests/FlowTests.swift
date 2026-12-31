@@ -30,7 +30,7 @@ import XCTest
         sleep(1)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Grouping'")).firstMatch.waitForNonExistence(timeout: 240), "grouping finishes")
         // The largest text and an upright iPad have them in the menu.
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == '29 hidden' OR identifier == 'filter type'")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["filter type"].waitForExistence(timeout: 10))
     }
 
     private var notice: String { app.staticTexts.matching(NSPredicate(format: "identifier == 'notice'")).firstMatch.label }

@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// What the grid shows: a menu with photos, videos and the file types, and beside it one of the three marks. A
-/// second tap takes a mark back, and “All” in the menu a type. It stands in the bar beside the way back, and in a
-/// narrow window in a line of its own above the grid.
+/// What the grid shows: a button with a menu of photos, videos, the file types and the hidden pictures, and beside it
+/// one of the three marks. A second tap takes a mark back, and “All” in the menu a type. It stands in the bar beside
+/// the way back, and in a narrow window in a line of its own above the grid.
 struct FilterRow: View {
     let counts: FilterCounts
     var isOnCard = false
@@ -12,7 +12,6 @@ struct FilterRow: View {
     /// Set in the bar: how wide the window is.
     var bar: CGFloat?
     @Binding var filter: GridFilter
-    @Environment(\.dynamicTypeSize) private var textSize
 
     /// A card has both from the start, dimmed while there are none, so that the menu is there at once and
     /// nothing moves under a thumb.
@@ -24,11 +23,9 @@ struct FilterRow: View {
         let offered = counts.offeredKinds
         return pairs == nil || offered.contains { $0.video == nil } ? offered : counts.allKinds.filter { $0.video == nil } + offered
     }
-    /// A trip whose photos are all of one type has nothing to choose.
-    private var offersTypes: Bool { offersMedia || !kinds.isEmpty || hidesInMenu }
-
-    /// The bar of an upright iPad and the largest text have no room for the button that shows the hidden pictures.
-    private var hidesInMenu: Bool { counts.hiddenCount > 0 && (textSize.isAccessibilitySize || bar.map { $0 < GridScreen.wide } == true) }
+    /// A trip whose photos are all of one type has nothing to choose, and the button is dimmed. Hidden pictures may be
+    /// found a moment later, and the marks stay where they are.
+    private var offersTypes: Bool { offersMedia || !kinds.isEmpty || counts.hiddenCount > 0 }
 
     struct Pairs {
         /// What lies beside the RAWs: JPEG or HEIF.
@@ -75,22 +72,17 @@ struct FilterRow: View {
     private func row(_ room: Room, isFull: Bool = false) -> some View {
         // Not in a GlassEffectContainer: there, the glass of the marks took the taps of the menu that opens over it.
         HStack(spacing: 6) {
-            if offersTypes { capsule(isOn: isTypeChosen) { types(room, isFull: isFull) } }
+            types.modifier(InBar())
             capsule {
                 // The signs of the tiles, without words.
                 ForEach(GridFilter.Mark.allCases, id: \.self) { mark in
-                    segment(nil, room, counts.marks[mark, default: 0], shown: number(at: mark, room, isFull: isFull), symbol: mark.symbol,
+                    segment(room, counts.marks[mark, default: 0], shown: number(at: mark, room, isFull: isFull), symbol: mark.symbol,
                             isOn: filter.mark == mark, fill: mark.fill, label: GridFilter.name(mark), identifier: "filter \(mark)") { filter.toggle(mark) }
-                }
-            }
-            if counts.hiddenCount > 0, !hidesInMenu {
-                capsule(isOn: showsHidden) {
-                    segment("\(counts.hiddenCount) hidden", room, isAlone: true, isOn: showsHidden, identifier: "hidden", action: toggleHidden)
                 }
             }
         }
         .fixedSize()
-        .moves(with: filter).moves(with: counts.marks).moves(with: counts.hiddenCount)
+        .moves(with: filter).moves(with: counts.marks)
     }
 
     /// Unmarked has none: the title says how many the choice shows. No number says that there are none.
@@ -105,24 +97,20 @@ struct FilterRow: View {
     private var showsHidden: Bool { filter.what == .everything }
     private func toggleHidden() { filter = GridFilter(what: showsHidden ? .all : .everything) }
 
-    /// With `isOn` for one that has a single button: then the colour fills the whole of it.
-    private func capsule(isOn: Bool? = nil, @ViewBuilder _ content: () -> some View) -> some View {
-        HStack(spacing: 0, content: content).padding(.horizontal, isOn == nil ? 3 : 0)
-            .glassEffect(isOn == true ? .regular.tint(.louppeFilledAccent).interactive() : .regular.interactive(), in: .capsule)
-            // In the bar, iOS would take a tap on a dimmed mark for one on the bar, and scroll the grid to its start.
-            .contentShape(.capsule).onTapGesture {}
+    private func capsule(@ViewBuilder _ content: () -> some View) -> some View {
+        HStack(spacing: 0, content: content).padding(.horizontal, 3).modifier(InBar())
     }
 
     /// `count` is what a tap shows. VoiceOver says it, and none can’t be chosen.
-    private func segment(_ text: String?, _ room: Room, _ count: Int? = nil, shown: String? = nil, symbol: String? = nil, isAlone: Bool = false, isOn: Bool,
-                         fill: Color = .louppeFilledAccent, label: String? = nil, identifier: String, action: @escaping () -> Void) -> some View {
+    private func segment(_ room: Room, _ count: Int, shown: String?, symbol: String, isOn: Bool,
+                         fill: Color, label: String, identifier: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            FilterLabel(text: text, count: shown, symbol: symbol, isOn: isOn, fill: fill, isAlone: isAlone, width: room.width, padding: room.padding)
+            FilterLabel(count: shown, symbol: symbol, isOn: isOn, fill: fill, width: room.width, padding: room.padding)
         }
         .buttonStyle(.plain)
         .disabled(count == 0 && !isOn)
-        .accessibilityLabel(label ?? text ?? "")
-        .accessibilityValue(count.map(String.init) ?? "")
+        .accessibilityLabel(label)
+        .accessibilityValue("\(count)")
         .accessibilityAddTraits(isOn ? .isSelected : [])
         .accessibilityIdentifier(identifier)
     }
@@ -154,13 +142,9 @@ struct FilterRow: View {
         }
     }
 
-    private var isTypeChosen: Bool { filter.what != .all && filter.what != .everything }
-
-    private func types(_ room: Room, isFull: Bool) -> some View {
-        let isChosen = isTypeChosen, several = filter.chosen.count
-        let name = isChosen ? GridFilter(what: filter.what).name(besidePairs: counts.hasPairs) : "All"
-        // The largest text has no line under the title, so the count stands here.
-        let large = name + (!room.hasCounts ? "" : isFull ? " " + String(repeating: "0", count: String(counts.total).count) : " \(counts.matching)")
+    /// Only the sign, as in Louppe on the Mac. In colour it says that something is left out, and the title says what.
+    private var types: some View {
+        let isChosen = filter.what != .all && filter.what != .everything, name = isChosen ? GridFilter(what: filter.what).name(besidePairs: counts.hasPairs) : "All"
         return Menu {
             Toggle("All", isOn: Binding { filter.what == .all } set: { _ in filter.what = .all })
             if offersMedia {
@@ -168,14 +152,16 @@ struct FilterRow: View {
                 choice("Videos", "\(counts.videos)", .videos).disabled(counts.videos == 0)
             }
             Section { kindChoices }
-            if hidesInMenu { Toggle("\(counts.hiddenCount) hidden", isOn: Binding { showsHidden } set: { _ in toggleHidden() }) }
+            if counts.hiddenCount > 0 { Section { Toggle("Show \(counts.hiddenCount) Hidden", isOn: Binding { showsHidden } set: { _ in toggleHidden() }) } }
             pairChoices
         } label: {
-            FilterLabel(text: textSize.isAccessibilitySize ? large : several > 1 ? "\(several) types" : isChosen ? name : "Type", isOn: isChosen, opensMenu: true, isAlone: true, width: room.width, padding: room.padding)
+            Image(systemName: "line.3.horizontal.decrease").font(.body.weight(.medium))
+                .foregroundStyle(isChosen || showsHidden ? AnyShapeStyle(Color.louppeAccent) : offersTypes ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+                .frame(minWidth: 44, minHeight: 44).contentShape(.circle).pointed(.circle)
         }
-        .menuOrder(.fixed)
+        .menuOrder(.fixed).disabled(!offersTypes)
         .buttonStyle(.plain)
-        .accessibilityLabel("Type")
+        .accessibilityLabel("Filter")
         .accessibilityValue("\(name), \(counts.matching)")
         .accessibilityIdentifier("filter type")
     }
@@ -185,32 +171,34 @@ struct FilterRow: View {
     }
 }
 
+private struct InBar: ViewModifier {
+    func body(content: Content) -> some View {
+        content.glassEffect(.regular.interactive(), in: .capsule)
+            // In the bar, iOS would take a tap on a dimmed mark for one on the bar, and scroll the grid to its start.
+            .contentShape(.capsule).onTapGesture {}
+    }
+}
+
 private struct FilterLabel: View {
     @Environment(\.isEnabled) private var isEnabled
-    var text: String?
     var count: String?
-    var symbol: String?
+    var symbol: String
     var isOn: Bool
-    var fill = Color.louppeFilledAccent
-    var opensMenu = false
-    /// Nothing else is in its capsule, which has the colour then.
-    var isAlone = false
+    var fill: Color
     var width: CGFloat
     var padding: CGFloat
 
     var body: some View {
         HStack(spacing: 4) {
-            if let symbol { Image(systemName: symbol).imageScale(.medium) }
-            if let text { Text(text) }
+            Image(systemName: symbol).imageScale(.medium)
             if let count { Text(count).rolls(with: count) }
-            if opensMenu { Image(systemName: "chevron.down").imageScale(.small) }
         }
         .font(.subheadline.weight(.medium))
         .foregroundStyle(isOn ? .white : .primary)
         .lineLimit(1).fixedSize()
-        .padding(.horizontal, isAlone ? padding + 6 : padding)
-        .frame(minWidth: width, minHeight: isAlone ? 44 : 36)
-        .background(isOn && !isAlone ? fill : .clear, in: .capsule)
+        .padding(.horizontal, padding)
+        .frame(minWidth: width, minHeight: 36)
+        .background(isOn ? fill : .clear, in: .capsule)
         // On the way from dark to white, the words can't be read.
         .animation(.easeOut(duration: 0.1), value: isOn)
         .opacity(isEnabled ? 1 : 0.4)
