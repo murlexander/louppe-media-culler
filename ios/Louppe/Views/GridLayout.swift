@@ -4,10 +4,13 @@ import UIKit
 /// is worked out by arithmetic, so a jump to any place in a very long library costs the same as staying put.
 final class GridLayout: UICollectionViewLayout {
     let columns: Int
-    /// The tile that must stay where it is while the layout changes, and its place on screen.
-    var anchor: (index: Int, center: CGFloat)?
     /// The height between the bars. Photos that all fit there stand from the first place on.
     var room: CGFloat = 0
+
+    /// While the tiles change size: how large they are now, as a part of their size here, and where the tile under the
+    /// fingers stands. The others keep their places around it. Only the drawing changes, `frame(at:)` does not.
+    struct Zoom: Equatable { var index: Int, scale: CGFloat, center: CGPoint, alpha: CGFloat, isBelow = false }
+    var zoom: Zoom? { didSet { if zoom != oldValue { invalidateLayout() } } }
 
     /// Width by height of the photo on a tile. Only a single column asks: there each photo has its own shape.
     let ratio: (Int) -> CGFloat
@@ -24,6 +27,7 @@ final class GridLayout: UICollectionViewLayout {
     /// The empty places before the first photo. The rows line up on the newest one: the last row is full.
     private var shift = 0
     private var height: CGFloat = 0
+    private var isWorkedOut = false
 
     init(columns: Int, ratio: @escaping (Int) -> CGFloat) {
         self.columns = columns
@@ -36,7 +40,9 @@ final class GridLayout: UICollectionViewLayout {
     private var isRightToLeft: Bool { collectionView?.effectiveUserInterfaceLayoutDirection == .rightToLeft }
 
     override func prepare() {
-        guard let collectionView else { return }
+        // A zoom asks again for every frame, and the rows are the same.
+        guard let collectionView, zoom == nil || !isWorkedOut else { return }
+        isWorkedOut = zoom != nil
         side = (collectionView.bounds.width - Self.gap * CGFloat(columns - 1)) / CGFloat(columns)
         tallest = 0.85 * collectionView.bounds.height
         count = collectionView.numberOfSections == 0 ? 0 : collectionView.numberOfItems(inSection: 0)
@@ -97,7 +103,9 @@ final class GridLayout: UICollectionViewLayout {
     }
 
     override func layoutAttributesForElements(in rect: CGRect) -> [UICollectionViewLayoutAttributes]? {
-        tiles(from: rect.minY, to: rect.maxY).map { layoutAttributesForItem(at: IndexPath(item: $0, section: 0))! }
+        // Which tiles reach into it at their full size.
+        func full(_ y: CGFloat) -> CGFloat { zoom.map { frame(at: $0.index).midY + (y - $0.center.y) / $0.scale } ?? y }
+        return tiles(from: full(rect.minY), to: full(rect.maxY)).map { layoutAttributesForItem(at: IndexPath(item: $0, section: 0))! }
     }
 
     /// How many photos of a single column start above a height, by halving, as there may be thousands.
@@ -112,9 +120,23 @@ final class GridLayout: UICollectionViewLayout {
 
     override func layoutAttributesForItem(at indexPath: IndexPath) -> UICollectionViewLayoutAttributes? {
         let attributes = UICollectionViewLayoutAttributes(forCellWith: indexPath)
-        attributes.frame = frame(at: indexPath.item)
+        let own = frame(at: indexPath.item)
+        attributes.frame = own
+        if let zoom {
+            let middle = frame(at: zoom.index)
+            attributes.center = CGPoint(x: zoom.center.x + (own.midX - middle.midX) * zoom.scale, y: zoom.center.y + (own.midY - middle.midY) * zoom.scale)
+            attributes.transform = CGAffineTransform(scaleX: zoom.scale, y: zoom.scale)
+            attributes.alpha = zoom.alpha
+            attributes.zIndex = zoom.isBelow ? -1 : 0
+        }
         return attributes
     }
+
+    /// The tile as it is drawn now.
+    func shownFrame(at index: Int) -> CGRect { zoom == nil ? frame(at: index) : layoutAttributesForItem(at: IndexPath(item: index, section: 0))!.frame }
+
+    /// How high the whole picture of a photo is drawn, of which a square shows the middle.
+    func pictureHeight(at index: Int) -> CGFloat { isFeed ? size(at: index).height : side / min(1, max(0.1, ratio(index))) }
 
     override func shouldInvalidateLayout(forBoundsChange newBounds: CGRect) -> Bool {
         newBounds.width != collectionView?.bounds.width || isFeed && newBounds.height != collectionView?.bounds.height
@@ -130,9 +152,5 @@ final class GridLayout: UICollectionViewLayout {
     /// Where to scroll so that the anchor stays put, within the ends of the content.
     func offset(keeping anchor: (index: Int, center: CGFloat)) -> CGFloat {
         max(-(collectionView?.adjustedContentInset.top ?? 0), min(frame(at: anchor.index).midY - anchor.center, end))
-    }
-
-    override func targetContentOffset(forProposedContentOffset proposed: CGPoint) -> CGPoint {
-        anchor.map { CGPoint(x: 0, y: offset(keeping: $0)) } ?? proposed
     }
 }

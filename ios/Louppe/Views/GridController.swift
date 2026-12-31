@@ -108,6 +108,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         guard collectionView.bounds.size != size else { return }
         // A new window size keeps the reader's place.
         let wasFlying = collectionView.isDecelerating
+        endZoom()
         hasMoved = hasMoved || size.width > 0
         size = collectionView.bounds.size
         guard size.width > 0 else { return }
@@ -179,7 +180,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     /// A finger is on the grid, the grid still runs, or a tap has just marked and the next one may follow.
     /// Photos that arrive now would end the flight or put another photo under the finger.
     private var isHeld: Bool {
-        collectionView.isTracking || collectionView.isDragging || collectionView.isDecelerating || collectionView.isScrollAnimating || marked.map { .now - $0 < Scan.markingPause } == true
+        isPinching || zoom != nil || collectionView.isTracking || collectionView.isDragging || collectionView.isDecelerating || collectionView.isScrollAnimating || marked.map { .now - $0 < Scan.markingPause } == true
     }
     private var marked: ContinuousClock.Instant?
     private var waiting: Task<Void, Never>?
@@ -209,7 +210,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     }
 
     private func index(ofFirst photo: String) -> Int? { stacks.lastIndex { $0.photos[0].id == photo } }
-    private func frameInView(of index: Int) -> CGRect { layout.frame(at: index).offsetBy(dx: 0, dy: -collectionView.contentOffset.y) }
+    private func frameInView(of index: Int) -> CGRect { layout.shownFrame(at: index).offsetBy(dx: 0, dy: -collectionView.contentOffset.y) }
 
     /// The tile that a tap means, and where he saw it.
     private func aim(of point: CGPoint) -> (index: Int, frame: CGRect)? {
@@ -225,6 +226,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     private func takeIn() { noticingMoves(takeInNow) }
 
     private func takeInNow() {
+        endZoom()
         guard coming != stacks else {
             layout.makeRoom(room)
             if reading == nil { collectionView.contentOffset.y = layout.end }
@@ -409,36 +411,151 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         act(stacks[index.item], .open)
     }
 
+    // MARK: The size of the tiles
+
+    /// The change under way, and how the grid was before, for fingers that go back.
+    private var zoom: GridZoom?
+    private var origin: (density: Int, layout: GridLayout, top: CGFloat, end: CGFloat)?
+    /// What the scale of the fingers was when the tiles had the size they have now.
+    private var grip: CGFloat = 1
+    /// Beyond the largest and the smallest tiles the grid gives a little and springs back.
+    private var stretched: Int?
+    private var isPinching = false
+    private lazy var spring = Spring { [weak self] in self?.settle($0, isThere: $1) }
+
     @objc private func pinched(_ pinch: UIPinchGestureRecognizer) {
-        guard pinch.state == .changed else { return }
-        guard pinch.scale > 1.28 || pinch.scale < 0.78 else { return }
-        step(larger: pinch.scale > 1, around: pinch.location(in: collectionView))
-        pinch.scale = 1
+        guard !stacks.isEmpty else { return }
+        if UIAccessibility.isReduceMotionEnabled {
+            guard pinch.state == .changed, pinch.scale > 1.28 || pinch.scale < 0.78 else { return }
+            step(larger: pinch.scale > 1, around: pinch.location(in: collectionView))
+            return pinch.scale = 1
+        }
+        switch pinch.state {
+        case .began:
+            spring.stop()
+            isPinching = true
+            // Two fingers that move together would scroll as well.
+            collectionView.panGestureRecognizer.isEnabled = false
+            collectionView.setContentOffset(collectionView.contentOffset, animated: false)
+            touched(true)
+            grip = pinch.scale / (zoom.map { $0.scale(at: $0.part) } ?? 1)
+        case .changed:
+            follow(pinch.scale / grip, pinch)
+        case .ended, .cancelled, .failed:
+            isPinching = false
+            collectionView.panGestureRecognizer.isEnabled = true
+            if let zoom {
+                let speed = pinch.velocity / max(0.01, pinch.scale) / zoom.way
+                spring.run(from: zoom.part, to: zoom.part + speed * 0.12 > 0.5 ? 1 : 0, speed: speed)
+            } else if let stretched, let now = layout.zoom, now.index == stretched {
+                spring.run(from: now.scale - 1, to: 0, speed: 0)
+            } else { touched(false) }
+        default: break
+        }
+    }
+
+    private func follow(_ scale: CGFloat, _ pinch: UIPinchGestureRecognizer) {
+        pass()
+        if zoom == nil {
+            // Fingers that only rest are never quite still.
+            guard stretched != nil || abs(log(scale)) > 0.02 else { return }
+            let point = pinch.location(in: collectionView)
+            guard let next = Self.density(after: density, larger: scale > 1, width: collectionView.bounds.width) else { return stretch(scale, around: point) }
+            letGo()
+            start(next, around: point)
+        }
+        guard let zoom else { return }
+        let part = zoom.part(at: scale)
+        if part >= 1 {
+            // The next step begins with the next move, once these tiles have been on the screen.
+            grip *= zoom.scale(at: 1)
+            arrive()
+        } else if part < 0 { goBack() } else { zoom.show(part) }
+    }
+
+    private func stretch(_ scale: CGFloat, around point: CGPoint) {
+        guard let index = stretched ?? collectionView.indexPathForItem(at: point)?.item else { return }
+        stretched = index
+        let own = layout.frame(at: index)
+        layout.zoom = GridLayout.Zoom(index: index, scale: 1 + 0.08 * tanh(1.5 * log(scale)), center: CGPoint(x: own.midX, y: own.midY), alpha: 1)
+    }
+
+    private func letGo() {
+        guard stretched != nil else { return }
+        stretched = nil
+        layout.zoom = nil
+    }
+
+    private func settle(_ value: CGFloat, isThere: Bool) {
+        if let zoom {
+            zoom.show(value)
+            if isThere { if value > 0.5 { arrive() } else { goBack() } }
+        } else if stretched != nil {
+            layout.zoom?.scale = 1 + value
+            if isThere { letGo() }
+        }
+        if isThere { touched(false) }
+    }
+
+    /// Ends what is under way at once, before the grid gets other photos or another size.
+    private func endZoom() {
+        spring.stop()
+        letGo()
+        if zoom != nil { arrive() }
+    }
+
+    /// The grid has its new size.
+    private func arrive() {
+        zoom?.end()
+        (zoom, origin) = (nil, nil)
+        densityChanged(density)
+        collectionView.layoutIfNeeded()
+        note()
+        showDates()
+        refresh()
+    }
+
+    /// The grid is as it was. It may have been scrolled a little meanwhile.
+    private func goBack() {
+        guard let zoom, let origin else { return }
+        let top = origin.top + collectionView.contentOffset.y - origin.end
+        density = origin.density
+        zoom.layout.zoom = nil
+        collectionView.setCollectionViewLayout(origin.layout, animated: false)
+        origin.layout.prepare()
+        collectionView.contentOffset.y = max(-collectionView.adjustedContentInset.top, min(top, origin.layout.end))
+        collectionView.layoutIfNeeded()
+        zoom.end()
+        (self.zoom, self.origin) = (nil, nil)
+        refresh()
     }
 
     func step(larger: Bool, around point: CGPoint? = nil) {
-        if let next = Self.density(after: density, larger: larger, width: collectionView.bounds.width) { setDensity(next, around: point) }
+        endZoom()
+        guard !stacks.isEmpty, let next = Self.density(after: density, larger: larger, width: collectionView.bounds.width) else { return }
+        start(next, around: point)
+        if UIAccessibility.isReduceMotionEnabled { arrive() } else { spring.run(from: 0, to: 1, speed: 0) }
     }
 
     /// Changes the tile size around a point, or around the middle of the screen, where a grid at its end stays there.
-    private func setDensity(_ next: Int, around point: CGPoint?) {
-        density = next
-        densityChanged(next)
+    private func start(_ next: Int, around point: CGPoint?) {
         hasMoved = true
-        var anchor = anchor ?? (index: max(0, stacks.count - 1), center: -.infinity)
+        var anchor = anchor ?? (index: stacks.count - 1, center: -.infinity)
         if let point, let index = collectionView.indexPathForItem(at: point)?.item {
             anchor = (index, layout.frame(at: index).midY - collectionView.contentOffset.y)
         }
-        let layout = makeLayout()
-        layout.anchor = anchor
-        stopCaching()
-        pass()
-        func finish() { layout.anchor = nil; note(); showDates() }
-        collectionView.setCollectionViewLayout(layout, animated: !UIAccessibility.isReduceMotionEnabled) { [weak self] _ in
-            finish()
-            self?.refresh()
+        let old = layout, top = collectionView.contentOffset.y, before = density
+        density = next
+        let new = makeLayout()
+        zoom = GridZoom(collectionView, around: anchor.index, to: new) {
+            stopCaching()
+            pass()
+            collectionView.setCollectionViewLayout(new, animated: false)
+            new.prepare()
+            collectionView.contentOffset.y = new.offset(keeping: anchor)
         }
-        if UIAccessibility.isReduceMotionEnabled { finish() }
+        origin = (before, old, top, collectionView.contentOffset.y)
+        collectionView.layoutIfNeeded()
         refresh()
     }
 
