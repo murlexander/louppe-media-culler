@@ -89,7 +89,8 @@ extension CameraFinder: ICDeviceBrowserDelegate {
             reader.tell(inner)
             let card = LoggedCard(inner)
             cards[ObjectIdentifier(device)] = card
-            center?.connect(card, needsAccess: true)
+            // `Drives` gives the same number for a card reader.
+            center?.connect(card, needsAccess: true).drive = device.uuidString.map { Drive(id: $0.uppercased(), name: device.name ?? "") }
         }
     }
 

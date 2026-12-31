@@ -24,6 +24,8 @@ import Observation
         didSet { Awake.keep(id, state == .listing) }
     }
     private(set) var shots: [String: CardPhoto] = [:]
+    /// The drive that a folder lies on.
+    var drive: Drive?
     /// The names of all shots.
     private(set) var ids: Set<String> = []
     /// In the order they were taken: every shot, or each of its files.
@@ -74,6 +76,7 @@ import Observation
     }
 
     var isConnected: Bool { state != .disconnected }
+    var isClosed: Bool { if case .closed = state { true } else { false } }
     /// Said beside a list that is there but may lack something.
     var problem: String? { lost ?? gap }
     /// Something broke off, and `open` tries once more.

@@ -12,6 +12,11 @@ import Observation
     private(set) var hasNoAnswer = false
     private(set) var sessions: [CardSession] = []
     let importer: Importer
+    private let drives = Drives()
+    /// Drives that Louppe can’t open by itself, once it is clear that no other way leads to them.
+    private var closed: [Drive] = []
+    /// Those of them that are still there, and not open.
+    var waiting: [Drive] { closed.filter { drive in drives.all.contains(drive) && !sessions.contains { $0.isConnected && !$0.isClosed && ($0.drive?.id == drive.id || $0.name == drive.name) } } }
     /// Where the choice below is remembered.
     static let separateKey = "raw and jpeg separately"
     private static let accessKey = "camera access"
@@ -43,6 +48,16 @@ import Observation
         guard !isStarted else { return }
         began = .now
         finder?.start(center: self)
+        // Without a finder this is a test of something else.
+        guard finder != nil else { return }
+        drives.arrived = { [weak self] drive, folder in
+            guard let self else { return }
+            closed.removeAll { $0.id == drive.id }
+            closed.append(drive)
+            // `ICDeviceBrowser` was first, or he was.
+            if let folder, waiting.contains(drive) { open(folder: folder, on: drive) }
+        }
+        drives.start()
     }
 
     /// Returns once a card that was plugged in before the start of the app is here. iOS names it about a tenth of a second
@@ -113,11 +128,14 @@ import Observation
     }
 
     /// A folder chosen by hand. iOS says nothing when its drive is pulled out, so it is looked at.
+    /// `drive` is the one he tapped, or the one it was found on again.
     @discardableResult
-    func open(folder: URL) -> CardSession {
+    func open(folder: URL, on drive: Drive? = nil) -> CardSession {
         // The same folder chosen twice is one card.
         if let open = sessions.first(where: { $0.isConnected && (($0.card as? LoggedCard)?.inner as? FolderCard)?.isAt(folder) == true }) { return open }
         let session = connect(LoggedCard(FolderCard(folder)))
+        // Once iOS lets it in, which it does from there on.
+        session.drive = drives.remember(folder, meant: drive)
         if watch == nil {
             watch = Task { [weak self] in
                 while !Task.isCancelled {
@@ -160,6 +178,7 @@ import Observation
     private func hand(_ new: CardSession, to old: CardSession) {
         guard let card = new.handOver() else { return }
         sessions.removeAll { $0 === new }
+        old.drive = new.drive
         old.reconnect(card)
     }
 }

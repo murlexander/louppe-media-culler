@@ -35,7 +35,7 @@ struct CardsSection: View {
                         devices(posts).frame(idealWidth: 150)
                         ChooseFolderButton(padding: padding, open: open).fixedSize()
                     }
-                    .moves(with: cards.sessions.map { "\($0.id) \($0.state) \($0.photos.count)" })
+                    .moves(with: cards.sessions.map { "\($0.id) \($0.state) \($0.photos.count)" } + cards.waiting.map(\.id))
                     // As wide as the page: a row that grew from its middle threw the button to the left when a card came.
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -50,13 +50,14 @@ struct CardsSection: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility3)
     }
 
-    private func devices(_ posts: [CardPost]) -> some View {
+    @ViewBuilder private func devices(_ posts: [CardPost]) -> some View {
         ForEach(posts, id: \.session.id) { post in
             let session = post.session
             Button { open(session) } label: { CardPill(session: session, picks: post.open.count, imported: post.assets.count) }
                 .buttonStyle(.plain)
                 .reached { open(session) }
         }
+        ForEach(cards.waiting) { DrivePill(drive: $0, open: open) }
     }
 
     @ViewBuilder private var nothing: some View {
@@ -125,13 +126,7 @@ struct CardPill: View {
             }
             .lineLimit(textSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.85)
         }
-        .foregroundStyle(isUsable ? AnyShapeStyle(.white) : AnyShapeStyle(Color.quiet))
-        .padding(.leading, 14).padding(.trailing, 20).padding(.vertical, 6)
-        .frame(minHeight: 50)
-        .glassEffect(.regular.tint(isUsable ? .louppeFilledAccent : nil).interactive(), in: .capsule)
-        .contentShape(.capsule)
-        .pointed(.capsule)
-        .accessibilityElement(children: .combine)
+        .asPill(isUsable: isUsable)
         .accessibilityIdentifier("card")
     }
 
@@ -152,6 +147,48 @@ struct CardPill: View {
         case .closed: "exclamationmark.triangle"
         default: session.isCamera ? "camera" : "sdcard"
         }
+    }
+}
+
+/// A drive that iOS shows only in Files. It opens iOS’s own picker, where he chooses the drive itself.
+private struct DrivePill: View {
+    @Environment(LouppeModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var textSize
+    let drive: Drive
+    let open: (CardSession) -> Void
+    @State private var isChoosing = false
+
+    var body: some View {
+        Button(action: choose) {
+            HStack(spacing: 8) {
+                if !textSize.isAccessibilitySize { Image(systemName: "externaldrive").font(.body.weight(.medium)).frame(width: 24).accessibilityHidden(true) }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(drive.name).font(.subheadline.weight(.semibold))
+                    Text("Choose in Files").font(.caption)
+                }
+                .lineLimit(textSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.85)
+            }
+            .asPill(isUsable: true)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("drive")
+        .reached(open: choose)
+        .modifier(FolderChoosing(isChoosing: $isChoosing, drive: drive, open: open))
+    }
+
+    private func choose() { FolderChoosing.begin($isChoosing, in: model, on: drive, then: open) }
+}
+
+private extension View {
+    /// Filled with the app’s color while it can be used.
+    func asPill(isUsable: Bool) -> some View {
+        foregroundStyle(isUsable ? AnyShapeStyle(.white) : AnyShapeStyle(Color.quiet))
+            .padding(.leading, 14).padding(.trailing, 20).padding(.vertical, 6)
+            .frame(minHeight: 50)
+            .glassEffect(.regular.tint(isUsable ? .louppeFilledAccent : nil).interactive(), in: .capsule)
+            .contentShape(.capsule)
+            .pointed(.capsule)
+            .accessibilityElement(children: .combine)
     }
 }
 
@@ -176,6 +213,7 @@ struct ChooseFolderButton: View {
 struct FolderChoosing: ViewModifier {
     @Environment(LouppeModel.self) private var model
     @Binding var isChoosing: Bool
+    var drive: Drive?
     let open: (CardSession) -> Void
     @State private var problem: String?
 
@@ -183,15 +221,15 @@ struct FolderChoosing: ViewModifier {
         content
             .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.folder]) { result in
                 switch result {
-                case .success(let folder): open(model.cards.open(folder: folder))
+                case .success(let folder): open(model.cards.open(folder: folder, on: drive))
                 case .failure(let error): problem = error.localizedDescription
                 }
             }
             .alert("Folder Not Opened", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) { } message: { Text(problem ?? "") }
     }
 
-    static func begin(_ isChoosing: Binding<Bool>, in model: LouppeModel, then open: (CardSession) -> Void) {
-        if let folder = scripted { open(model.cards.open(folder: folder)) } else { isChoosing.wrappedValue = true }
+    static func begin(_ isChoosing: Binding<Bool>, in model: LouppeModel, on drive: Drive? = nil, then open: (CardSession) -> Void) {
+        if let folder = scripted { open(model.cards.open(folder: folder, on: drive)) } else { isChoosing.wrappedValue = true }
     }
 
     /// For tests, which cannot use iOS's own picker: `POCKET_CHOOSE` is the folder that a tap chooses.
