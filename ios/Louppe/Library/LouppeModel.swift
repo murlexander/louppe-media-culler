@@ -539,10 +539,10 @@ final class LouppeModel {
     }
 
     /// Days as a name, for a trip without a place and for an album from a card.
-    nonisolated static func name(of days: Range<Date>, in zone: TimeZone) -> String { days.formatted(style(zone).day().month(.wide)) }
+    nonisolated static func name(of days: Range<Date>, in zone: TimeZone) -> String { days.formatted(style(zone).day().month(.abbreviated)) }
 
     nonisolated static func format(_ dates: Range<Date>, in zone: TimeZone = .current) -> String {
-        dates.formatted(style(zone).day().month(.wide).year())
+        dates.formatted(style(zone).day().month(.abbreviated).year())
     }
 
     func source(for album: PhotoLibrary.Album) async -> Source { await Self.source(album: album.id, title: album.title) }
@@ -568,7 +568,7 @@ final class LouppeModel {
     func title(ofLast days: Int, now: Date = .now) -> String { Self.title(from: Self.first(ofLast: days, now: now), to: now) }
 
     private static func title(from start: Date, to end: Date) -> String {
-        (days(from: start, to: end).start..<max(start, end)).formatted(style(.current).day().month(.wide))
+        (days(from: start, to: end).start..<max(start, end)).formatted(style(.current).day().month(.abbreviated))
     }
 
     /// Screenshots do not count, because the grid hides them.
