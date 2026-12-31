@@ -22,7 +22,7 @@ struct LouppeApp: App {
                 model.cards.start()
                 support.begin()
                 counts.begin()
-                // StoreKit takes the most, so it waits until Home has everything.
+                // Nobody waits for StoreKit or the server, so they come when Home has everything.
                 await model.opening?.value
                 tips.begin()
                 counts.sendNext()

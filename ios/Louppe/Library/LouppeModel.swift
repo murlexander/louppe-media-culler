@@ -115,14 +115,15 @@ final class LouppeModel {
 
     /// The marks come first, before anything can change or delete by them.
     private func read() {
-        do {
+        // Read twice, the file would bring back a mark that he has taken away in between.
+        if isWaitingForFile { do {
             let loaded = try file.load()
             isWaitingForFile = false
             take(loaded)
         } catch {
             problem = "Your earlier marks can’t be read right now. Louppe keeps trying, and what you mark meanwhile is added to them."
             save()
-        }
+        } }
         readAccess()
     }
 

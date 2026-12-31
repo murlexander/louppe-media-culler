@@ -44,7 +44,7 @@ final class Tips {
         self.tipped = tipped
     }
 
-    /// Hears of tips from now on. The first use of StoreKit takes long, so the app has it wait until Home stands.
+    /// Hears of tips from now on. The app does this once Home has everything.
     func begin() {
         guard asking == nil else { return }
         shop.listen { [weak self] in self?.take(.completed) }
