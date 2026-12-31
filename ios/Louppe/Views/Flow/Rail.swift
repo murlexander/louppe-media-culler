@@ -48,7 +48,7 @@ private struct WheelFace: View {
         Canvas { context, size in
             let radius = min(size.width, widest) / 2, centre = CGPoint(x: size.width / 2, y: size.height / 2 - 1)
             let round = radius / sin(Self.rim), middle = viewer.lie(at)
-            func place(_ lie: Double) -> (x: CGFloat, y: CGFloat, face: CGFloat)? {
+            @MainActor func place(_ lie: Double) -> (x: CGFloat, y: CGFloat, face: CGFloat)? {
                 let angle = CGFloat(lie - middle) * FlowTouch.pitch / round
                 guard abs(angle) < Self.rim else { return nil }
                 return (centre.x + round * sin(angle), centre.y + Self.drop * (1 - cos(angle)), cos(angle))
