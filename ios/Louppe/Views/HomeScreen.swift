@@ -65,7 +65,7 @@ struct HomeScreen: View {
         }
         .sheet(isPresented: $asksForDates) { DatesSheet { path.append(.source($0)) } }
         .sheet(isPresented: $picksMore) { LimitedPicker().ignoresSafeArea() }
-        .modifier(SupportHosting(sheet: $support, isHome: isHome, isElsewhere: !path.isEmpty || asksForDates || picksMore))
+        .modifier(SupportHosting(sheet: $support, isHome: isHome, isElsewhere: !path.isEmpty || asksForDates || picksMore || choosesFolder))
         .task(id: [model.isLoaded, model.isWhole]) { await goBack() }
         .onChange(of: path) {
             if case .source = path.last { return }
