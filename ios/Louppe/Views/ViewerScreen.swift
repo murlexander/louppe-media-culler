@@ -526,8 +526,8 @@ struct ViewerScreen: View {
             if touch.isClosing { pull = touch.fall }
         case .ended(let tap, let falling, let across):
             running?.cancel()
-            let wasResting = viewer.stroke?.isResting == true && !caught, speed = -Double(across / FlowTouch.step)
-            let isFlick = spin.isHeld && abs(viewer.stroke?.offset ?? 0) >= Spin.shortest && abs(across) > FlowTouch.quick && !reduceMotion
+            let wasResting = viewer.stroke?.isResting == true && !caught, speed = -Double(across / (viewer.stroke?.step ?? FlowTouch.pitch))
+            let isFlick = spin.isHeld && abs(viewer.stroke?.offset ?? 0) >= FlowTouch.far && abs(across) > FlowTouch.quick && !reduceMotion
             if viewer.stroke?.closes(speed: falling) == true {
                 viewer.aim(nil)
                 leave()

@@ -118,12 +118,12 @@ import XCTest
         nothingIsMarked("rapid flicking")
 
         // A long flick runs on, and a push that lands on the running wheel only stops it.
-        let end = CGPoint(x: rail.frame.maxX - 60, y: rail.frame.midY), wide = CGVector(dx: -200, dy: 0)
-        Fingers.play([stroke(from: end, by: wide, taking: 0.15)]); sleep(2)
+        let end = CGPoint(x: rail.frame.maxX - 60, y: rail.frame.midY), wide = CGVector(dx: -120, dy: 0)
+        Fingers.play([stroke(from: end, by: wide, taking: 0.2)]); sleep(2)
         let far = place
         XCTAssertGreaterThan(far, first + 12, "a long flick runs on")
-        let long = Fingers.line(end, CGPoint(x: end.x + wide.dx, y: end.y), from: 0, to: 0.15), wheel = middle(rail)
-        Fingers.play([long, Fingers.line(wheel, CGPoint(x: wheel.x, y: wheel.y - 90), from: 0.3, to: 0.42)]); usleep(600_000)
+        let long = Fingers.line(end, CGPoint(x: end.x + wide.dx, y: end.y), from: 0, to: 0.2), wheel = middle(rail)
+        Fingers.play([long, Fingers.line(wheel, CGPoint(x: wheel.x, y: wheel.y - 90), from: 0.35, to: 0.47)]); usleep(600_000)
         let stopped = place
         sleep(1)
         XCTAssertEqual(place, stopped, "the wheel stands still")
@@ -204,7 +204,7 @@ import XCTest
             XCTAssertEqual(place, first + 4, "\(name): four photos on, and none by the push")
             XCTAssertEqual(mark, wanted, name)
             undo.tap()
-            Fingers.play([stroke(from: CGPoint(x: rail.frame.midX - 60, y: rail.frame.midY), by: CGVector(dx: 120, dy: 0), taking: 0.5)])
+            Fingers.play([stroke(from: CGPoint(x: rail.frame.midX - 34, y: rail.frame.midY), by: CGVector(dx: 68, dy: 0), taking: 0.5)])
             XCTAssertEqual(place, first)
         }
         // One on and one back is a slide too, and far down after that is No and not the way out.

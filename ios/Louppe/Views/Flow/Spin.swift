@@ -3,8 +3,6 @@ import QuartzCore
 /// How the wheel under the photo turns: with the thumb, on by itself after a long flick, and into place.
 /// It never marks. A finger that lands anywhere stops it at the photo in view.
 @MainActor @Observable final class Spin {
-    /// A flick that has gone through fewer photos than this is one of those that go photo by photo.
-    static let shortest = 3
     /// How long a flick runs on, in seconds of its own speed, and how many photos it goes at most.
     static let coasting = 0.38
     static let farthest = 25.0

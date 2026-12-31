@@ -54,6 +54,8 @@ final class AreaView: UIView, Ground {
     private var start = CGPoint.zero
     private var began: TimeInterval = 0, last: TimeInterval = 0
     private var across = PaceMeter(0, time: 0), down = PaceMeter(0, time: 0)
+    /// Where the finger was along the row in the last moments.
+    private var trail: [(place: CGFloat, time: TimeInterval)] = []
     private var strayed = false
     /// The finger came down while another one was there. It can tap, and nothing else.
     private var onlyTaps = false
@@ -100,6 +102,7 @@ final class AreaView: UIView, Ground {
         (began, last, strayed) = (touch.timestamp, touch.timestamp, false)
         start = place(touch)
         (across, down) = (PaceMeter(start.x, time: began), PaceMeter(start.y, time: began))
+        trail = [(start.x, began)]
         guard !onlyTaps else { return }
         stroke(.began(start, on: ground.place, width: ground.bounds.width, above: start.y,
                       below: touch.window.map { $0.bounds.maxY - start.y } ?? .infinity))
@@ -111,6 +114,8 @@ final class AreaView: UIView, Ground {
         last = finger.timestamp
         across.move(to: point.x, at: last)
         down.move(to: point.y, at: last)
+        trail.removeAll { last - $0.time > 0.08 }
+        trail.append((point.x, last))
         if hypot(point.x - start.x, point.y - start.y) > FlowTouch.slop { strayed = true }
         if !onlyTaps { stroke(.moved(point, speed: across.speed, time: last)) }
     }
@@ -121,7 +126,14 @@ final class AreaView: UIView, Ground {
         let tap = ground?.place == .strip && !strayed && finger.timestamp - began < 0.5 ? side : nil
         // A finger that stopped before it lifts has no speed any more.
         let isMoving = finger.timestamp - last < PaceMeter.close
-        if onlyTaps { if let tap { stroke(.tapped(tap)) } } else { stroke(.ended(tap: tap, falling: isMoving ? down.speed ?? 0 : 0, across: isMoving ? across.speed ?? 0 : 0)) }
+        if onlyTaps { if let tap { stroke(.tapped(tap)) } } else { stroke(.ended(tap: tap, falling: isMoving ? down.speed ?? 0 : 0, across: isMoving ? pace : 0)) }
+    }
+
+    /// The speed to the right as the finger lifts. Two reports close together would give a chance one, so it
+    /// takes the last moments together.
+    private var pace: CGFloat {
+        guard let first = trail.first, let end = trail.last, end.time - first.time >= 0.02 else { return across.speed ?? 0 }
+        return (end.place - first.place) / (end.time - first.time)
     }
 
     func cancelled(_ touches: Set<UITouch>) { if let finger, touches.contains(finger) { end() } }
