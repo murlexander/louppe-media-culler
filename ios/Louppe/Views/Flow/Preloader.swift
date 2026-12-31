@@ -56,6 +56,7 @@ import Foundation
 
     func aim(at place: Int, in ids: [String], heading: Int) {
         guard !ids.isEmpty else { return stop() }
+        Foreground.shared.moved = .now
         let kept = Set(ids[Self.kept(around: place, count: ids.count)])
         for (id, entry) in requests where !kept.contains(id) {
             cancel(entry.request)

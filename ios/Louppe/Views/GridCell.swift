@@ -107,6 +107,7 @@ final class GridCell: UICollectionViewCell {
         super.prepareForReuse()
         ImageLoader.shared.cancel(request)
         request = nil
+        if let face { CloudState.shared.leave(face.cover.id) }
         shown = nil
         face = nil
         picture.image = nil

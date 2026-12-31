@@ -85,7 +85,7 @@ actor Analyzer {
         while start < unknown.count, !Task.isCancelled {
             let slice = Array(unknown[start..<min(start + batch, unknown.count)])
             start += batch
-            await Foreground.shared.waitForUse()
+            await Foreground.shared.waitForUseAtRest()
             let assets = PhotoAssets.fetch(slice.map(\.id))
             let readings = await withTaskGroup(of: (Photo, PhotoReading)?.self) { group in
                 var waiting = slice.makeIterator()
@@ -93,7 +93,7 @@ actor Analyzer {
                     guard let photo = waiting.next() else { return }
                     let asset = assets[photo.id], old = month(of: photo)[photo.id]
                     group.addTask(priority: .utility) {
-                        await Foreground.shared.waitForUse()
+                        await Foreground.shared.waitForUseAtRest()
                         guard !Task.isCancelled else { return nil }
                         if CardPhoto.isOnCard(photo.id) { return await PictureReader.read(onCard: photo).map { (photo, $0) } }
                         guard let asset else { return nil }

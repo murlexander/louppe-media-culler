@@ -400,6 +400,13 @@ final class ImageLoader {
         next()
     }
 
+    /// The tile that asked shows another photo now. Each answer reads from a file, and nobody waits for this one.
+    func leave(_ id: String) {
+        guard waiting[id]?.count == 1, let place = line.lastIndex(of: id) else { return }
+        line.remove(at: place)
+        waiting[id] = nil
+    }
+
     /// Photos may have been downloaded or sent off since.
     func forget() { known = [] }
 
@@ -409,7 +416,7 @@ final class ImageLoader {
         while running < 2, !line.isEmpty {
             running += 1
             Task {
-                await Foreground.shared.waitForUse()
+                await Foreground.shared.waitForUseAtRest()
                 guard let id = line.popLast() else { running -= 1; return }
                 let isAway = await Self.isAway(ImageLoader.shared.asset(id))
                 running -= 1
