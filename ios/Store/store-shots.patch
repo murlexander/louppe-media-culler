@@ -1,0 +1,245 @@
+--- a/README.md
++++ b/README.md
+@@ -1,6 +1,6 @@
+ # iPhone and iPad Store screenshots
+ 
+-Status, 27 December 2026: the final set is done, from TestFlight build 1.0 (212), commit 01a70b8. 132 files in 11 languages passed `check_exports.py`. They are in the iOS 1.0 draft in App Store Connect since 27 December 2026 (`scripts/upload.py <tab id>`), not submitted. Take them again if the app looks different at the App Store release. iPad captures use four photos in a row, so that the grid isn’t half empty.
++Status, 27 December 2026: the final set is done, from TestFlight build 1.0 (212), commit 01a70b8. 132 files in 11 languages passed `check_exports.py`. They are in the iOS 1.0 draft in App Store Connect since 27 December 2026 (`scripts/upload.py <tab id>`), not submitted. The app looks different since; what to retake is in the app repository, `ios/Store/pictures.md`. iPad captures use four photos in a row, so that the grid isn’t half empty.
+ 
+ ## Final run
+ 
+@@ -8,6 +8,7 @@
+ 
+ ```sh
+ ~/.push-worktrees/heavy --limit 40 /usr/bin/python3 scripts/capture.py --commit <sha>
++mv exports/final exports/build-212
+ /usr/bin/python3 scripts/compose.py
+ for l in exports/final/*; do for d in iphone ipad; do /usr/bin/python3 ~/.claude/skills/app-store-screenshots/scripts/check_exports.py $l/$d --target $d || echo "FAILED $l $d"; done; done
+ /usr/bin/python3 scripts/contact.py exports/final en-US <output.jpg>
+@@ -28,7 +29,8 @@
+ | `raw/build-212/` | the captures that `exports/final/` was made from |
+ | `exports/draft/` | English, German, Japanese and Arabic drafts, each file named `draft-…` |
+ | `exports/final/` | the Store files, once composed |
++| `exports/build-212/` | the set of 27 December 2026, needed by `upload.py --replace` |
+ 
+ Never upload `exports/draft/`. All its pictures are stand-ins: some show people, other photos or the old name in the iPad status bar.
+ 
+-The app is in English only, so every Store language shows the English app under a translated caption. If the app gets translated, `capture.py` takes every language it finds, but the UI test presses some buttons by their English names. Those buttons then need accessibility identifiers: Yes, No, Two at once, Add to Album, Create and Add, Done and Close.
++The app is in English only, so every Store language shows the English app under a translated caption. If the app gets translated, `capture.py` takes every language it finds, but the UI test presses some buttons by their English names. Those buttons then need accessibility identifiers: Yes, No, Play, Pause, Add to Album, Create and Add, Done and Close.
+--- a/scripts/captions.json
++++ b/scripts/captions.json
+@@ -1,14 +1,14 @@
+ {
+  "_": "Phone and iPad share the captions. {} is Yes in green and [] No in red, as in the Mac set. | is a line break on the phone. ui is the language of the capture: the app is in English only. Outside English, no native speaker has read these.",
+- "en-US": {"ui": "en", "01-choose": "Choose the photos to keep", "02-yes-no": "{Yes} or [No]|on every shot", "03-sharp": "See which one is sharp", "04-import": "Import only the photos and videos you want", "05-home": "Your trips are already here", "06-album": "Put your picks in an album"},
+- "en-GB": {"ui": "en", "01-choose": "Choose the photos to keep", "02-yes-no": "{Yes} or [No]|on every shot", "03-sharp": "See which one is sharp", "04-import": "Import only the photos and videos you want", "05-home": "Your trips are already here", "06-album": "Put your picks in an album"},
+- "de-DE": {"ui": "en", "01-choose": "Wähle, welche Fotos bleiben", "02-yes-no": "{Ja} oder [Nein]|für jedes Foto", "03-sharp": "Sieh, welches Foto scharf ist", "04-import": "Importiere nur Fotos und Videos, die du möchtest", "05-home": "Deine Reisen sind schon da", "06-album": "Lege deine Auswahl in ein Album"},
+- "fr-FR": {"ui": "en", "01-choose": "Choisissez les photos à garder", "02-yes-no": "{Oui} ou [Non]|pour chaque photo", "03-sharp": "Voyez laquelle est nette", "04-import": "N’importez que les photos et vidéos voulues", "05-home": "Vos voyages sont déjà là", "06-album": "Placez votre sélection dans un album"},
+- "es-ES": {"ui": "en", "01-choose": "Elige qué fotos conservar", "02-yes-no": "{Sí} o [No]|en cada foto", "03-sharp": "Mira cuál está nítida", "04-import": "Importa solo las fotos y los vídeos que quieras", "05-home": "Tus viajes ya están aquí", "06-album": "Guarda tu selección en un álbum"},
+- "es-MX": {"ui": "en", "01-choose": "Elige qué fotos conservar", "02-yes-no": "{Sí} o [No]|en cada foto", "03-sharp": "Mira cuál está nítida", "04-import": "Importa solo las fotos y los videos que quieras", "05-home": "Tus viajes ya están aquí", "06-album": "Guarda tu selección en un álbum"},
+- "pt-BR": {"ui": "en", "01-choose": "Escolha quais fotos manter", "02-yes-no": "{Sim} ou [Não]|em cada foto", "03-sharp": "Veja qual está nítida", "04-import": "Importe só as fotos e os vídeos que quiser", "05-home": "Suas viagens já estão aqui", "06-album": "Coloque as escolhidas em um álbum"},
+- "ja": {"ui": "en", "01-choose": "残したい写真を選ぶ", "02-yes-no": "1枚ごとに|{はい}か[いいえ]", "03-sharp": "ピントが合った1枚を見分ける", "04-import": "残す写真と動画だけを読み込む", "05-home": "旅行はもう見つかっています", "06-album": "選んだ写真をアルバムに追加"},
+- "zh-Hans": {"ui": "en", "01-choose": "挑选要保留的照片", "02-yes-no": "每张照片都|标{是}或[否]", "03-sharp": "看出哪一张更清晰", "04-import": "只导入想留下的|照片和视频", "05-home": "您的旅行|已经在这里", "06-album": "把选中的照片|放进相簿"},
+- "hi": {"ui": "en", "01-choose": "चुनें कि कौन-सी फ़ोटो रखनी हैं", "02-yes-no": "हर फ़ोटो पर|{हाँ} या [नहीं]", "03-sharp": "देखें कि कौन-सी साफ़ है", "04-import": "सिर्फ़ पसंदीदा फ़ोटो और वीडियो लाएँ", "05-home": "आपकी यात्राएँ पहले से यहाँ हैं", "06-album": "पसंदीदा फ़ोटो एल्बम में डालें"},
+- "ar-SA": {"ui": "en", "01-choose": "اختر الصور التي تريد الاحتفاظ بها", "02-yes-no": "{نعم} أو [لا]|لكل صورة", "03-sharp": "شاهد أيهما أوضح", "04-import": "استورد ما تريده فقط من صور وفيديو", "05-home": "رحلاتك موجودة هنا بالفعل", "06-album": "ضع ما اخترته في ألبوم"}
++ "en-US": {"ui": "en", "01-choose": "Choose the photos to keep", "02-yes-no": "{Yes} or [No]|on every shot", "03-sharp": "Zoom in to check the focus", "04-import": "Import only the photos and videos you want", "05-home": "Your trips are already here", "06-album": "Put your picks in an album", "07-map": "See your trips on a map", "08-video": "Play videos and choose them too"},
++ "en-GB": {"ui": "en", "01-choose": "Choose the photos to keep", "02-yes-no": "{Yes} or [No]|on every shot", "03-sharp": "Zoom in to check the focus", "04-import": "Import only the photos and videos you want", "05-home": "Your trips are already here", "06-album": "Put your picks in an album", "07-map": "See your trips on a map", "08-video": "Play videos and choose them too"},
++ "de-DE": {"ui": "en", "01-choose": "Wähle, welche Fotos bleiben", "02-yes-no": "{Ja} oder [Nein]|für jedes Foto", "03-sharp": "Zoome hinein und prüfe die Schärfe", "04-import": "Importiere nur Fotos und Videos, die du möchtest", "05-home": "Deine Reisen sind schon da", "06-album": "Lege deine Auswahl in ein Album", "07-map": "Sieh deine Reisen auf einer Karte", "08-video": "Spiele Videos ab und wähle sie aus"},
++ "fr-FR": {"ui": "en", "01-choose": "Choisissez les photos à garder", "02-yes-no": "{Oui} ou [Non]|pour chaque photo", "03-sharp": "Zoomez pour vérifier la netteté", "04-import": "N’importez que les photos et vidéos voulues", "05-home": "Vos voyages sont déjà là", "06-album": "Placez votre sélection dans un album", "07-map": "Voyez vos voyages sur une carte", "08-video": "Lisez et triez aussi vos vidéos"},
++ "es-ES": {"ui": "en", "01-choose": "Elige qué fotos conservar", "02-yes-no": "{Sí} o [No]|en cada foto", "03-sharp": "Amplía para comprobar el enfoque", "04-import": "Importa solo las fotos y los vídeos que quieras", "05-home": "Tus viajes ya están aquí", "06-album": "Guarda tu selección en un álbum", "07-map": "Mira tus viajes en un mapa", "08-video": "Reproduce y elige también tus vídeos"},
++ "es-MX": {"ui": "en", "01-choose": "Elige qué fotos conservar", "02-yes-no": "{Sí} o [No]|en cada foto", "03-sharp": "Amplía para revisar el enfoque", "04-import": "Importa solo las fotos y los videos que quieras", "05-home": "Tus viajes ya están aquí", "06-album": "Guarda tu selección en un álbum", "07-map": "Mira tus viajes en un mapa", "08-video": "Reproduce y elige también tus videos"},
++ "pt-BR": {"ui": "en", "01-choose": "Escolha quais fotos manter", "02-yes-no": "{Sim} ou [Não]|em cada foto", "03-sharp": "Amplie para conferir o foco", "04-import": "Importe só as fotos e os vídeos que quiser", "05-home": "Suas viagens já estão aqui", "06-album": "Coloque as escolhidas em um álbum", "07-map": "Veja suas viagens em um mapa", "08-video": "Reproduza e escolha também seus vídeos"},
++ "ja": {"ui": "en", "01-choose": "残したい写真を選ぶ", "02-yes-no": "1枚ごとに|{はい}か[いいえ]", "03-sharp": "拡大してピントを確認", "04-import": "残す写真と動画だけを読み込む", "05-home": "旅行はもう見つかっています", "06-album": "選んだ写真をアルバムに追加", "07-map": "旅行を地図で見る", "08-video": "動画も再生して選べる"},
++ "zh-Hans": {"ui": "en", "01-choose": "挑选要保留的照片", "02-yes-no": "每张照片都|标{是}或[否]", "03-sharp": "放大照片|检查对焦", "04-import": "只导入想留下的|照片和视频", "05-home": "您的旅行|已经在这里", "06-album": "把选中的照片|放进相簿", "07-map": "在地图上|查看旅行", "08-video": "视频也能|播放和挑选"},
++ "hi": {"ui": "en", "01-choose": "चुनें कि कौन-सी फ़ोटो रखनी हैं", "02-yes-no": "हर फ़ोटो पर|{हाँ} या [नहीं]", "03-sharp": "ज़ूम करके फ़ोकस जाँचें", "04-import": "सिर्फ़ पसंदीदा फ़ोटो और वीडियो लाएँ", "05-home": "आपकी यात्राएँ पहले से यहाँ हैं", "06-album": "पसंदीदा फ़ोटो एल्बम में डालें", "07-map": "अपनी यात्राएँ नक्शे पर देखें", "08-video": "वीडियो भी चलाकर चुनें"},
++ "ar-SA": {"ui": "en", "01-choose": "اختر الصور التي تريد الاحتفاظ بها", "02-yes-no": "{نعم} أو [لا]|لكل صورة", "03-sharp": "كبّر الصورة للتحقق من وضوحها", "04-import": "استورد ما تريده فقط من صور وفيديو", "05-home": "رحلاتك موجودة هنا بالفعل", "06-album": "ضع ما اخترته في ألبوم", "07-map": "شاهد رحلاتك على الخريطة", "08-video": "شغّل الفيديوهات واختر منها أيضًا"}
+ }
+--- a/scripts/capture.py
++++ b/scripts/capture.py
+@@ -1,5 +1,5 @@
+ #!/usr/bin/python3
+-"""Raw captures of the six Store screens on an iPhone and a 13-inch iPad, in every language the app has.
++"""Raw captures of the eight Store screens on an iPhone and a 13-inch iPad, in every language the app has.
+ 
+   ~/.push-worktrees/heavy --limit 40 /usr/bin/python3 scripts/capture.py --commit <sha>
+   ~/.push-worktrees/heavy --limit 40 /usr/bin/python3 scripts/capture.py --app <path to a simulator Louppe.app>
+@@ -16,8 +16,8 @@
+ WORK=Path.home()/'.louppe-worktrees/store-shots'/f'run-{os.getpid()}'
+ BUNDLE='com.alexandermarkin.louppe'
+ DEVICES={'iphone':('iPhone-17-Pro',(1206,2622)),'ipad':('iPad-Pro-13-inch-M5-12GB',(2064,2752))}
+-SCREENS=['01-choose','02-yes-no','03-sharp','04-import','05-home','06-album']
+-TESTS={'test1TripAndHome':['01-choose','02-yes-no','05-home','06-album'],'test2Compare':['03-sharp'],'test3Card':['04-import']}
++SCREENS=['01-choose','02-yes-no','03-sharp','04-import','05-home','06-album','07-map','08-video']
++TESTS={'test1TripAndHome':['01-choose','02-yes-no','05-home','06-album','07-map'],'test2Zoom':['03-sharp'],'test3Card':['04-import','08-video']}
+ REGION={'en':'en_US','es':'es_ES','pt':'pt_BR','pt-BR':'pt_BR','zh-Hans':'zh_CN','hi':'hi_IN','ar':'ar_SA','ja':'ja_JP','de':'de_DE','fr':'fr_FR'}
+ os.environ.setdefault('DEVELOPER_DIR','/Applications/Xcode.app/Contents/Developer')
+ made=[]
+@@ -100,7 +100,7 @@
+         if not p.exists(): raise SystemExit(f'{kind} {language}: {s} is missing')
+         got=struct.unpack('>II',p.read_bytes()[16:24])
+         if got!=size: raise SystemExit(f'{p} is {got}, not {size}')
+-    say('six captures in',ROOT/'raw'/kind/language)
++    say(len(SCREENS),'captures in',ROOT/'raw'/kind/language)
+ 
+ def clean():
+     for u in made:
+--- a/scripts/compose.py
++++ b/scripts/compose.py
+@@ -12,7 +12,7 @@
+ CHROME=sorted((Path.home()/'Library/Caches/ms-playwright').glob('chromium_headless_shell-*/*/chrome-headless-shell'))[-1]
+ SRGB=ImageCms.createProfile('sRGB');SRGB_BYTES=ImageCms.ImageCmsProfile(SRGB).tobytes()
+ COPY={k:v for k,v in json.loads((ROOT/'scripts/captions.json').read_text()).items() if k!='_'}
+-SCENES=['01-choose','02-yes-no','03-sharp','04-import','05-home','06-album']
++SCENES=['01-choose','02-yes-no','03-sharp','04-import','05-home','06-album','07-map','08-video']
+ # canvas; side margin of the text; brand top and size; caption top, height, largest size; capture top, width; corner, bezel
+ LOOK={'iphone':dict(W=1206,H=2622,side=84,mt=70,ms=38,ct=134,ch=300,size=136,top=488,w=942,r=132,b=13),
+       'ipad':dict(W=2064,H=2752,side=132,mt=76,ms=48,ct=150,ch=330,size=174,top=530,w=1596,r=46,b=20)}
+--- a/scripts/runner/StoreShots/StoreShots.swift
++++ b/scripts/runner/StoreShots/StoreShots.swift
+@@ -1,6 +1,6 @@
+ import XCTest
+ 
+-/// Opens the six screens of the Store set and saves each as the simulator shows it. It has no target app: it drives
++/// Opens the eight screens of the Store set and saves each as the simulator shows it. It has no target app: it drives
+ /// whatever build of Louppe is installed, so the app is never edited or built for it. `capture.py` runs it and sets
+ /// SHOTS (folder for the pictures), CARD (folder of the test card), LANGUAGE and LOCALE.
+ ///
+@@ -14,6 +14,8 @@
+     private let marks = "YYY-NYNYN--Y" + "Y-Y-NYNN-NYN"
+     /// The brick wall with the window, the last photo of the first day.
+     private let shown = 12
++    /// The sharp one of the two photos of the steps with pots.
++    private let sharp = 23
+ 
+     override func setUp() async throws { continueAfterFailure = false; XCUIDevice.shared.orientation = .portrait }
+     override func tearDown() async throws { app.terminate() }
+@@ -30,9 +32,9 @@
+         XCTAssertGreaterThan(app.windows.firstMatch.frame.width, XCUIScreen.main.screenshot().image.size.width - 2, "the window fills the screen")
+     }
+ 
+-    private func shot(_ name: String) throws {
++    private func shot(_ name: String, after seconds: UInt32 = 4) throws {
+         // Long enough for notices to go and for large pictures to come.
+-        sleep(4)
++        sleep(seconds)
+         let folder = URL(fileURLWithPath: given["SHOTS"]!)
+         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+         try XCUIScreen.main.screenshot().pngRepresentation.write(to: folder.appendingPathComponent(name + ".png"))
+@@ -81,12 +83,14 @@
+ 
+     private func createAlbum() {
+         app.buttons["Create and Add"].tap()
+-        let done = app.buttons["Done"]
+-        XCTAssertTrue(done.waitForExistence(timeout: 30)); done.tap(); sleep(1)
++        // The sheet closes by itself, and has a Done only when there is something to read.
++        XCTAssertTrue(app.textFields["album name"].waitForNonExistence(timeout: 30)); sleep(2)
++        let done = app.buttons["Done"].firstMatch
++        if done.exists { done.tap(); sleep(1) }
+         if app.collectionViews["picks"].exists, !isPad { app.buttons["Close"].firstMatch.tap(); sleep(1) }
+     }
+ 
+-    /// Shots 6, 2, 1 and 5 share their marks, so they come from one run of the app's store.
++    /// Shots 6, 2, 1, 5 and 7 share their marks, so they come from one run of the app's store.
+     func test1TripAndHome() throws {
+         start()
+         // Two albums that Home and the album sheet can show.
+@@ -111,25 +115,30 @@
+         createAlbum()
+         app.navigationBars.buttons.firstMatch.tap(); sleep(2)
+         try shot("05-home")
++        app.buttons["all Trips"].firstMatch.tap()
++        let map = app.descendants(matching: .any)["map"].firstMatch
++        XCTAssertTrue(map.waitForExistence(timeout: 10)); sleep(2); map.tap()
++        // Apple's map comes over the network.
++        try shot("07-map", after: 20)
+     }
+ 
+-    /// The shaken photo beside the sharp one, both three times as large at the oak leaf.
+-    func test2Compare() throws {
+-        start(grouped: true, store: store + "-compare")
++    /// The sharp photo of two that look alike, three times as large at the oak leaf.
++    func test2Zoom() throws {
++        start(store: store + "-zoom")
+         openTrip("Toronto")
+-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Grouping'")).firstMatch.waitForNonExistence(timeout: 120))
+-        sleep(2)
+         // The steps with pots are the only photos of this minute; capture.py passes the words for it.
+         let pair = tiles.matching(NSPredicate(format: "label CONTAINS %@", given["PAIR"]!)).firstMatch
+         for _ in 0..<6 where !(pair.exists && pair.isHittable) { app.collectionViews["grid"].swipeUp(velocity: .slow); sleep(1) }
+-        XCTAssertTrue(pair.exists, "the pair at \(given["PAIR"]!)")
+-        pair.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).tap(); sleep(2)
+-        let two = app.buttons["Two at once"]
+-        XCTAssertTrue(two.waitForExistence(timeout: 5), "the pair was not grouped")
+-        two.tap(); sleep(1)
+-        pane.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: pane.frame.width * 0.12, dy: min(pane.frame.width * 1.5, pane.frame.height) * 0.08)).doubleTap()
+-        sleep(2)
+-        app.buttons["Yes"].firstMatch.tap()
++        XCTAssertTrue(pair.exists, "the photos at \(given["PAIR"]!)")
++        pair.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).tap()
++        XCTAssertTrue(place.waitForExistence(timeout: 10)); sleep(1)
++        if !place.label.hasPrefix("\(sharp) of") { step(1) }
++        // A Yes goes on to the next photo.
++        app.buttons["Yes"].firstMatch.tap(); usleep(700_000); step(-1)
++        XCTAssertTrue(place.label.hasPrefix("\(sharp) of"), place.label)
++        // The photo is 2:3 and stands in the middle of the pane, the leaf a little to the right of its middle and below it.
++        let width = min(pane.frame.width, pane.frame.height / 1.5)
++        pane.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: width * 0.107, dy: width * 0.086)).doubleTap()
+         try shot("03-sharp")
+     }
+ 
+@@ -147,5 +156,12 @@
+         }
+         XCTAssertTrue(app.buttons["import picks"].firstMatch.label.contains("\(frames.count)"), "the number to import")
+         try shot("04-import")
++        let video = try XCTUnwrap(tiles.allElementsBoundByIndex.first { $0.label.hasPrefix("Video") }, "the video is in view")
++        video.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).tap()
++        XCTAssertTrue(place.waitForExistence(timeout: 10)); sleep(1)
++        app.buttons["Play"].firstMatch.tap()
++        XCTAssertTrue(app.buttons["Pause"].firstMatch.waitForExistence(timeout: 20), "the video plays")
++        // It is six seconds long.
++        try shot("08-video", after: 2)
+     }
+ }
+--- a/scripts/upload.py
++++ b/scripts/upload.py
+@@ -1,13 +1,15 @@
+ #!/usr/bin/python3
+-"""upload.py <tab id> [language …]: puts exports/final/ into the iOS draft in App Store Connect, in order, then reads it back.
++"""upload.py <tab id> [--replace <folder>] [language …]: puts exports/final/ into the iOS draft in App Store Connect, in order, then reads it back.
+ Needs a tab signed in to appstoreconnect.apple.com in Executor Browse. It touches only the iOS version that is being
+ prepared, never the Mac app, and never submits. A set that holds the same files already is left alone; a set with
+-anything else stops the script, so that nothing is replaced unseen."""
++anything else stops the script, so that nothing is replaced unseen. With --replace exports/build-212, a set that holds
++exactly the files of that folder is emptied first."""
+ import hashlib,json,os,subprocess,sys,time
+ from concurrent.futures import ThreadPoolExecutor
+ from pathlib import Path
+ ROOT=Path(__file__).resolve().parents[1];FINAL=ROOT/'exports/final';KINDS={'iphone':'APP_IPHONE_61','ipad':'APP_IPAD_PRO_3GEN_129'}
+-tab,only=sys.argv[1],sys.argv[2:]
++tab,only=sys.argv[1],sys.argv[2:];old=None
++if '--replace' in only: i=only.index('--replace');old=Path(only[i+1]).resolve();del only[i:i+2]
+ proc=subprocess.Popen([os.path.expanduser('~/.local/bin/executor-browse-mcp')],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True);number=0
+ def ask(method,params):
+     global number;number+=1;proc.stdin.write(json.dumps({'jsonrpc':'2.0','id':number,'method':method,'params':params})+'\n');proc.stdin.flush()
+@@ -30,7 +32,7 @@
+ version=page('''const v=(await go('apps/6820131477/appStoreVersions?limit=20')).data.filter(x=>x.attributes.platform=='IOS'&&x.attributes.appStoreState=='PREPARE_FOR_SUBMISSION');if(v.length!=1)throw new Error('iOS drafts: '+v.length);
+ return (await go('appStoreVersions/'+v[0].id+'/appStoreVersionLocalizations?limit=50')).data.map(x=>[x.attributes.locale,x.id])''')
+ SETS='''const s=(await go('appStoreVersionLocalizations/'+T.loc+'/appScreenshotSets?limit=50')).data.filter(x=>x.attributes.screenshotDisplayType==T.type);
+-if(!s.length)return {set:null,has:[]};const a=(await go('appScreenshotSets/'+s[0].id+'/appScreenshots?limit=20')).data;return {set:s[0].id,has:a.map(x=>[x.attributes.fileName,x.attributes.sourceFileChecksum,x.attributes.assetDeliveryState?.state,(x.attributes.assetDeliveryState?.errors||[]).map(e=>e.code)])}'''
++if(!s.length)return {set:null,has:[]};const a=(await go('appScreenshotSets/'+s[0].id+'/appScreenshots?limit=20')).data;return {set:s[0].id,has:a.map(x=>[x.attributes.fileName,x.attributes.sourceFileChecksum,x.attributes.assetDeliveryState?.state,(x.attributes.assetDeliveryState?.errors||[]).map(e=>e.code),x.id])}'''
+ def put(job):
+     op,data=job
+     args=['curl','-sS','-f','-X',op['method'],op['url'],'--data-binary','@-']
+@@ -39,9 +41,11 @@
+ todo=[(l,i,k) for l,i in version if not only or l in only for k in KINDS];missing=[l for l,_ in version if not (FINAL/l).is_dir()]
+ if missing: sys.exit(f'no pictures for {missing}')
+ for lang,loc,kind in todo:
+-    files=sorted((FINAL/lang/kind).glob('0*.jpg'));sums=[hashlib.md5(p.read_bytes()).hexdigest() for p in files];assert len(files)==6
++    files=sorted((FINAL/lang/kind).glob('0*.jpg'));sums=[hashlib.md5(p.read_bytes()).hexdigest() for p in files];assert 1<=len(files)<=10
+     now=page(SETS,loc=loc,type=KINDS[kind])
+     if [h[1] for h in now['has']]==sums: print(lang,kind,'is there already',flush=True);continue
++    if now['has'] and old and [h[1] for h in now['has']]==[hashlib.md5(p.read_bytes()).hexdigest() for p in sorted((old/lang/kind).glob('0*.jpg'))]:
++        page('''for(const id of T.ids)await go('appScreenshots/'+id,'DELETE');return 1''',ids=[h[4] for h in now['has']]);now['has']=[];print(lang,kind,'old set removed',flush=True)
+     if now['has']: sys.exit(f'{lang} {kind} holds something else: {now["has"]}')
+     made=page('''const s=T.set||(await go('appScreenshotSets','POST',{type:'appScreenshotSets',attributes:{screenshotDisplayType:T.type},relationships:{appStoreVersionLocalization:{data:{type:'appStoreVersionLocalizations',id:T.loc}}}})).data.id;
+ const out=[];for(const f of T.files){const d=(await go('appScreenshots','POST',{type:'appScreenshots',attributes:{fileName:f[0],fileSize:f[1]},relationships:{appScreenshotSet:{data:{type:'appScreenshotSets',id:s}}}})).data;out.push([d.id,d.attributes.uploadOperations])}return out''',

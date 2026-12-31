@@ -1,13 +1,26 @@
-Louppe helps people choose which of their photos to keep, and which photos and videos to import from a camera or card. It shares its App Store record with Louppe for Mac. No account or sign-in is needed.
+Louppe helps people choose which of their photos and videos to keep, and which to import from a camera or card. It shares its App Store record with Louppe for Mac. No account or sign-in. Everything is free.
 
-1. Tap Continue and allow access to all photos. With access to selected photos only, iOS does not let the app make albums; everything else works.
-2. The Home screen offers dates, trips and albums. The app finds trips from the dates and places of the photos, on the device. If the test library has no trip, choose dates or an album.
-3. In the grid, tap a photo to open it. Slide sideways to go through the photos, then up for Yes or down for No in the same touch, or press the Yes and No buttons. Undo takes a mark back. The library shows photos only. Videos appear when a camera or card is connected.
-4. Photos marked Yes can be added to a new or existing album.
-5. The menu in the grid can delete the photos marked No. iOS always asks first, and the photos stay in Recently Deleted for 30 days.
+NO CAMERA NEEDED
+1. Tap Continue and allow access to all photos.
+2. Home lists dates, trips and albums. Trips come from the dates and places of the photos, worked out on the device. If the test library has no trip, tap Custom under Dates or open an album.
+3. In the grid, tap a photo. Slide sideways to go through the photos, then up for Yes or down for No in the same touch, or press Yes and No. Undo takes a mark back. A video has a Play button and plays in place.
+4. Tap the row of Yes photos at the bottom (on a wide iPad they stand beside the grid), then Add to Album. Share opens the iOS share sheet.
+5. To try the import: put some photos in a folder in the Files app, tap Choose Folder on Home and choose it. It behaves like a card. Mark photos, then tap Import.
+6. If trips have places, the Trips heading opens a map of them.
+On iPad a trackpad, a mouse, a keyboard and the menu bar work too.
 
-Cameras and card readers (optional): connect one with a cable or adapter. iOS asks for access to cameras once. The app uses this permission only to read photos from the connected device through Apple's ImageCaptureCore. It does not take pictures and never changes anything on the camera or card. Without this hardware, everything else can be reviewed.
+DELETING
+The bin in the viewer deletes the photo in view. Hold it to collect several and be asked once when the viewer closes. "Delete" with a number under the grid deletes the photos marked No. The menu at the top right can also delete the unmarked ones, after a question of its own. Every deletion goes through PhotoKit, so iOS always asks first, and the photos stay in Recently Deleted for 30 days. Nothing on a card or camera is ever written or deleted.
 
-Optional tips: scroll to the end of Home and tap Support Louppe. The three tips are the same consumable in-app purchases as in the Mac app. They unlock nothing, and all features work without them. The same page links to the privacy policy.
+PERMISSIONS
+Photos, full access: the app finds trips across the library, shows albums, adds to albums and deletes what the user chooses. The system picker cannot do this. With selected photos only, the app works, but iOS does not let it make albums.
+Camera: asked only after a tap on "Allow Cameras and Cards". iOS requires it for ImageCaptureCore, which reads a camera or card reader on a cable. The app never takes pictures.
 
-The app uses the network only for Apple's in-app purchases, to let Photos download the original of a photo that is shared or of a video that the user plays, for Apple's map of the user's trips, and for five anonymous usage counts. After a first session of marking photos, the next visit to Home asks once whether to share them. Nothing is sent before Share is tapped, and the switch under Support Louppe changes the choice. Each count is sent once and has only a week, with no photos, IDs or device details.
+NETWORK
+- Apple's in-app purchases, for the tips.
+- Apple's map (MapKit), when Trips is opened.
+- iCloud Photos, through PhotoKit: the original of a photo or video the user shares, or of a video after a tap on Play. Browsing downloads nothing.
+- Five anonymous usage counts, only after the user taps Share. Home asks once, on the visit after the first mark. Each count is sent once and holds its name, "ios" and a week: no photos, IDs or device details. The switch is under Support Louppe. In App Review and TestFlight the question appears, but nothing is sent.
+
+TIPS
+At the end of Home, tap Support Louppe. The three consumable tips are the ones in the Mac app. They unlock nothing. After at least two weeks of use, a short letter from the developer may mention them. The same page has the privacy policy and a contact address.
