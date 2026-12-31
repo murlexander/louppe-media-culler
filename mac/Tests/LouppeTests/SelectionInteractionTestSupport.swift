@@ -188,7 +188,10 @@ final class FollowedValues {
             ("star counts", { store in "\(StarRating.allCases.map { store.starCount($0) }) \(store.unratedStarCount)" }),
             ("color counts", { store in "\(PhotoColorLabel.allCases.map { store.colorCount($0) }) \(store.noColorCount)" }),
             ("Undo", { "\($0.canUndo)" }),
-            ("toolbar", { "\($0.drawMarkControls())" }),
+            ("toolbar", { "\($0.drawWindowFrame())" }),
+            ("the filter", { "\($0.isFilterActive) \($0.filterCanReset) \($0.filter.searchText)" }),
+            ("its result", { "\($0.visibleIndices) \($0.gridGroups.map(\.entries.count)) \($0.visibleGroups.count)" }),
+            ("the strip", { "\($0.browserEntries.map(\.id)) \($0.currentVisiblePosition ?? -1)" }),
             ("Clear Stars and Labels", { "\($0.canClearArchiveStarsAndLabels)" }),
         ]
         for mode in [CleanUpMode.selection, .trashNo, .keepOnlyYes] {

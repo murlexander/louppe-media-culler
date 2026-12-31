@@ -92,7 +92,8 @@ struct FilterView: View {
     }
 
     var body: some View {
-        let _ = store.reviewStateRevision // The counts below sit in nested closures.
+        // What the nested closures below read.
+        let _ = (store.reviewStateRevision, store.filter, store.visibleIndices)
         CompactToolbarPopover(title: L10n.text("Filter"), height: 560,
                               done: { store.isFilterPresented = false },
                               reset: resetFilter, canReset: canResetFilter) {

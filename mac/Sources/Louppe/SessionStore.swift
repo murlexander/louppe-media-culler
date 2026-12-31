@@ -218,17 +218,23 @@ final class SaveActivity: ObservableObject {
 @MainActor
 final class QualityCuePublication: ObservableObject {}
 
-/// The current photo, the selection and the marks, apart from the store: a step
-/// or a mark redraws only the views whose own `body` reads them. Older systems may not follow a
-/// read in a closure, such as a toolbar's.
+/// The current photo, the selection, the marks, the filter and its result, apart
+/// from the store: a change redraws only the views whose own `body` reads it.
+/// Older systems may not follow a read in a closure, such as a toolbar's.
 @MainActor @Observable
 final class FollowedState {
     fileprivate(set) var currentIndex = 0
     fileprivate(set) var selectedIndices: Set<Int> = []
     fileprivate(set) var reviewStateRevision: UInt64 = 0
+    fileprivate(set) var filter = PhotoFilter()
+    fileprivate(set) var visibleIndices: [Int] = []
+    fileprivate(set) var visibleGroups: [PhotoGroup] = []
+    fileprivate(set) var gridGroups: [PreparedSessionIndex.VisibleGroup] = []
+    fileprivate(set) var visibleGroupTitles: [Int: String] = [:]
 
-    /// For a caller that must not follow the current photo.
+    /// For a caller that must not follow the current photo or the filter.
     fileprivate var unfollowedIndex: Int { _currentIndex }
+    fileprivate var hidesEveryItem: Bool { _visibleIndices.isEmpty }
 }
 
 /// The app's single source of truth: the loaded session (photos + ratings),
@@ -360,8 +366,8 @@ final class SessionStore: ObservableObject {
         }
     }
     private let followed = FollowedState()
-    /// Sends when the current photo, the selection or marks change, for whatever
-    /// isn't a view body. `objectWillChange` stays silent then.
+    /// Sends when the current photo, the selection, marks or the filter change, for
+    /// whatever isn't a view body. `objectWillChange` stays silent then.
     let reviewWillChange = ObservableObjectPublisher()
 
     var currentIndex: Int {
@@ -369,20 +375,35 @@ final class SessionStore: ObservableObject {
         set {
             guard newValue != followed.unfollowedIndex else { return }
             reviewWillChange.send()
-            if media(at: newValue) != currentMedia { objectWillChange.send() }
             followed.currentIndex = newValue
+            redrawWindowFrameIfNeeded()
             currentIndexDidChange()
         }
     }
 
-    /// All that the window's frame (toolbar, Info's presence) shows of the
-    /// current photo. It differs on few steps, which redraw everything; a view
-    /// that reads it does not follow the current photo.
-    struct CurrentMedia: Equatable { let kind: MediaKind, isPlayable: Bool }
-    var currentMedia: CurrentMedia? { media(at: followed.unfollowedIndex) }
+    /// What the window's frame (toolbar, Info's presence) shows of the current
+    /// photo and the marks. Few steps, marks and filters change it, and they
+    /// redraw the window. `SessionView` must not read those any other way.
+    struct WindowFrame: Equatable {
+        let mediaKind: MediaKind?
+        let isPlayable, canUndo, hasDecisions: Bool
+    }
+    private var drawnWindowFrame: WindowFrame?
 
-    private func media(at index: Int) -> CurrentMedia? {
-        visibleItem(at: index).map { CurrentMedia(kind: $0.mediaKind, isPlayable: $0.isPlayableMedia) }
+    private var windowFrame: WindowFrame {
+        let item = visibleItem(at: followed.unfollowedIndex), counts = archiveReviewCounts
+        return WindowFrame(mediaKind: item?.mediaKind, isPlayable: item?.isPlayableMedia == true,
+                           canUndo: hasUndoStep, hasDecisions: counts.yes + counts.no + counts.mixed > 0)
+    }
+
+    func drawWindowFrame() -> WindowFrame {
+        let frame = windowFrame
+        drawnWindowFrame = frame
+        return frame
+    }
+
+    private func redrawWindowFrameIfNeeded() {
+        if let drawnWindowFrame, drawnWindowFrame != windowFrame { objectWillChange.send() }
     }
 
     private func currentIndexDidChange() {
@@ -783,10 +804,14 @@ final class SessionStore: ObservableObject {
 
     /// The toolbar filter. Views only render `visibleIndices`; `items` stays
     /// the full list so ratings and the sidecar are never affected by filtering.
-    @Published var filter = PhotoFilter() {
-        didSet {
-            guard filter != oldValue else { return }
-            var newNonSearch = filter
+    var filter: PhotoFilter {
+        get { followed.filter }
+        set {
+            let oldValue = followed.filter
+            guard newValue != oldValue else { return }
+            reviewWillChange.send()
+            followed.filter = newValue
+            var newNonSearch = newValue
             var oldNonSearch = oldValue
             newNonSearch.searchText = ""
             oldNonSearch.searchText = ""
@@ -813,7 +838,10 @@ final class SessionStore: ObservableObject {
         }
     }
     /// Indices into `items` that pass the current filter, in the chosen sort order.
-    @Published private(set) var visibleIndices: [Int] = []
+    private(set) var visibleIndices: [Int] {
+        get { followed.visibleIndices }
+        set { followed.visibleIndices = newValue }
+    }
     /// Advances whenever review metadata or the visible projection changes,
     /// including background recovery. Live scope summaries (the Export sheet)
     /// refresh on it until their inputs freeze.
@@ -821,25 +849,9 @@ final class SessionStore: ObservableObject {
     /// follows them; a mark itself changes no published value.
     var reviewStateRevision: UInt64 { followed.reviewStateRevision }
 
-    /// What the window's toolbar shows of the marks. A mark that changes it
-    /// redraws the window; `SessionView` must not read marks any other way.
-    struct MarkControls: Equatable { let canUndo, hasDecisions: Bool }
-    private var drawnMarkControls: MarkControls?
-
-    private var markControls: MarkControls {
-        let counts = archiveReviewCounts
-        return MarkControls(canUndo: hasUndoStep, hasDecisions: counts.yes + counts.no + counts.mixed > 0)
-    }
-
-    func drawMarkControls() -> MarkControls {
-        let controls = markControls
-        drawnMarkControls = controls
-        return controls
-    }
-
     private func advanceReviewState() {
         reviewWillChange.send()
-        if markControls != drawnMarkControls { objectWillChange.send() }
+        redrawWindowFrameIfNeeded()
         followed.reviewStateRevision &+= 1
     }
 
@@ -853,12 +865,21 @@ final class SessionStore: ObservableObject {
     /// Same visible order, split into runs of the active sort key's value
     /// (days, cameras, subfolders…) for the Grid view. Rebuilt only when
     /// filter/sort/session structure changes, not on selection drag.
-    @Published private(set) var visibleGroups: [PhotoGroup] = []
+    private(set) var visibleGroups: [PhotoGroup] {
+        get { followed.visibleGroups }
+        set { followed.visibleGroups = newValue }
+    }
     /// Stable, already-indexed Grid cells; sections borrow Browser entries.
-    @Published private(set) var gridGroups: [PreparedSessionIndex.VisibleGroup] = []
+    private(set) var gridGroups: [PreparedSessionIndex.VisibleGroup] {
+        get { followed.gridGroups }
+        set { followed.gridGroups = newValue }
+    }
     /// Item index → header title for the Browser strip, covering every group
     /// start (including the first). Empty when division is off.
-    @Published private(set) var visibleGroupTitles: [Int: String] = [:]
+    private(set) var visibleGroupTitles: [Int: String] {
+        get { followed.visibleGroupTitles }
+        set { followed.visibleGroupTitles = newValue }
+    }
 
     /// The multi-selection (absolute indices into `items`). Empty is the
     /// normal single-photo state: the selection is just `currentIndex`.
@@ -2129,11 +2150,12 @@ final class SessionStore: ObservableObject {
         // When a filter matches nothing there is deliberately no current
         // photo; returning the previously current hidden item would expose it
         // in the Info panel and make keyboard actions target it invisibly.
-        visibleItem(at: currentIndex)
+        _ = visibleIndices
+        return visibleItem(at: currentIndex)
     }
 
     private func visibleItem(at index: Int) -> PhotoItem? {
-        guard !visibleIndices.isEmpty, items.indices.contains(index),
+        guard !followed.hidesEveryItem, items.indices.contains(index),
               preparedIndex.location(forItemIndex: index) != nil else { return nil }
         return items[index]
     }
@@ -2151,7 +2173,8 @@ final class SessionStore: ObservableObject {
     }
 
     var currentVisiblePosition: Int? {
-        preparedIndex.location(forItemIndex: currentIndex)?.position
+        _ = visibleIndices
+        return preparedIndex.location(forItemIndex: currentIndex)?.position
     }
 
     var isFilterActive: Bool {
@@ -2254,7 +2277,8 @@ final class SessionStore: ObservableObject {
     /// Stable Browser row identities are rebuilt with the prepared visibility
     /// generation, not on every unrelated `SessionStore` publication.
     var browserEntries: [PreparedSessionIndex.VisibleEntry] {
-        preparedIndex.visibleEntries
+        _ = visibleIndices
+        return preparedIndex.visibleEntries
     }
 
     private func setSelectionIndices(_ indices: Set<Int>) {
@@ -3574,6 +3598,7 @@ final class SessionStore: ObservableObject {
         visibleGroups = preparedIndex.visibleGroups
         gridGroups = preparedIndex.visibleGridGroups
         visibleGroupTitles = preparedIndex.visibleGroupTitles
+        redrawWindowFrameIfNeeded()
         rebuildFilteredCleanUpAvailability()
         rebuildSelectedCleanUpAvailability()
     }

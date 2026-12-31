@@ -80,14 +80,14 @@ struct SessionView: View {
     var toolbarAvailability: SessionToolbarAvailability {
         let opening = isOpening
         let live = !store.isProgressFlowLocking
-        let marks = store.drawMarkControls()
+        let frame = store.drawWindowFrame()
         return SessionToolbarAvailability(
             folder: live && !store.isFileOperationRunning,
             filter: live && !opening,
             sort: live && !opening,
             viewPicker: live,
-            undo: live && !opening && !store.isFileOperationRunning && marks.canUndo,
-            clearAll: live && !opening && !store.isFileOperationRunning && marks.hasDecisions,
+            undo: live && !opening && !store.isFileOperationRunning && frame.canUndo,
+            clearAll: live && !opening && !store.isFileOperationRunning && frame.hasDecisions,
             leadingPaneToggle: effectiveViewMode.hasBrowser || hasLeadingPaneFolders || openingHasFolders,
             info: live,
             cleanUp: live && !opening && store.canCleanUp,
@@ -107,11 +107,8 @@ struct SessionView: View {
                                          mediaKind: opening.currentItem?.mediaKind,
                                          isPlayable: false)
         }
-        return ReviewShortcutContext(
-            viewMode: store.viewMode,
-            mediaKind: store.currentMedia?.kind,
-            isPlayable: store.currentMedia?.isPlayable == true
-        )
+        let frame = store.drawWindowFrame()
+        return ReviewShortcutContext(viewMode: store.viewMode, mediaKind: frame.mediaKind, isPlayable: frame.isPlayable)
     }
 
     #if LOUPPE_TEST_SEAMS
@@ -453,7 +450,7 @@ struct SessionView: View {
 
     private var hasInfoItem: Bool {
         if let opening { return opening.currentItem != nil }
-        return store.currentMedia != nil
+        return store.drawWindowFrame().mediaKind != nil
     }
 
     private var infoPresented: Binding<Bool> {
@@ -588,13 +585,7 @@ struct SessionView: View {
         }
 
         ToolbarItemGroup(placement: .navigation) {
-            ToolbarButton(look: filterLook) { look in
-                Button { store.isFilterPresented.toggle() } label: {
-                    ToolbarStateIcon(symbol: look.symbol, isActive: look.isActive)
-                }
-                .accessibilityValue(look.isActive ? L10n.text("Active") : L10n.text("Not active"))
-            }
-            .equatable()
+            FilterToolbarButton(store: store, isEnabled: toolbarAvailability.filter)
             .popover(isPresented: $store.isFilterPresented, arrowEdge: .bottom) {
                 // Toolbar popovers follow the Mac's language, not the window's, and
                 // take the direction only from inside their content.
@@ -712,13 +703,6 @@ struct SessionView: View {
         look.name = folderButtonTitle
         look.nameWidth = nameWidth
         return look
-    }
-
-    var filterLook: ToolbarButtonLook {
-        ToolbarButtonLook(isEnabled: toolbarAvailability.filter, symbol: ToolbarStateIcon.filterSymbol,
-                          title: L10n.text("Filter Media"),
-                          help: L10n.text("Filter media by date, type, duration, subfolder, camera, or lens"),
-                          isActive: store.isFilterActive)
     }
 
     var sortLook: ToolbarButtonLook {
@@ -1693,6 +1677,25 @@ struct ReviewStatus: View {
             text += L10n.text("  ·  grouped review")
         }
         return text
+    }
+}
+
+/// The filter's state, followed here and not by the window.
+private struct FilterToolbarButton: View {
+    @ObservedObject var store: SessionStore
+    let isEnabled: Bool
+
+    var body: some View {
+        ToolbarButton(look: ToolbarButtonLook(
+            isEnabled: isEnabled, symbol: ToolbarStateIcon.filterSymbol, title: L10n.text("Filter Media"),
+            help: L10n.text("Filter media by date, type, duration, subfolder, camera, or lens"),
+            isActive: store.isFilterActive)) { look in
+            Button { store.isFilterPresented.toggle() } label: {
+                ToolbarStateIcon(symbol: look.symbol, isActive: look.isActive)
+            }
+            .accessibilityValue(look.isActive ? L10n.text("Active") : L10n.text("Not active"))
+        }
+        .equatable()
     }
 }
 
