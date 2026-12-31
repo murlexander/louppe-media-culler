@@ -111,6 +111,7 @@ final class GridCell: UICollectionViewCell {
         shown = nil
         face = nil
         picture.image = nil
+        for layer in [layer, picture.layer, ring.layer, border.layer] { layer.removeAllAnimations() }
     }
 
     private static let symbols = symbols(20), largeSymbols = symbols(28)
@@ -138,7 +139,7 @@ final class GridCell: UICollectionViewCell {
         light.layer.borderWidth = 5
         light.isUserInteractionEnabled = false
         contentView.addSubview(light)
-        UIView.animate(withDuration: 0.6, delay: 0.5, options: .curveEaseIn) { light.alpha = 0 } completion: { _ in light.removeFromSuperview() }
+        UIView.animate(withDuration: 0.4, delay: 0.45, options: .curveEaseIn) { light.alpha = 0 } completion: { _ in light.removeFromSuperview() }
     }
 
     /// The length of a video, in the place where a stack says how many of its shots are out.
@@ -179,6 +180,8 @@ final class GridCell: UICollectionViewCell {
                        card: card, width: bounds.width, style: traitCollection.userInterfaceStyle, contrast: traitCollection.accessibilityContrast)
         // A mark asks every tile in view, and mostly one of them has changed.
         guard new != face else { return checkCloud(cover.id) }
+        let isMarked = face?.cover.id == cover.id && face?.decision != decision && face?.width == bounds.width && window != nil
+        let oldRing = ring.image, oldAlpha = picture.alpha, oldBorder = border.layer.borderWidth
         face = new
         // An edit in Photos keeps the name of a photo and changes its version. Larger tiles need a larger picture.
         let version = "\(cover.id) \(edits) \(size)"
@@ -218,6 +221,27 @@ final class GridCell: UICollectionViewCell {
         isFileBesideMark = onlyYes != nil || bounds.width < 60 && decision != nil
         border.layer.borderColor = (isFocused ? UIColor.louppeAccent : .yesFill).resolvedColor(with: traitCollection).cgColor
         setNeedsLayout()
+        if isMarked { land(from: oldRing, alpha: oldAlpha, border: oldBorder) }
+    }
+
+    /// A mark lands on its tile with a small press, and is there from the first moment.
+    private func land(from image: UIImage?, alpha: CGFloat, border width: CGFloat) {
+        func turn(_ layer: CALayer, _ key: String, from: Any?) {
+            let turn = CABasicAnimation(keyPath: key)
+            turn.fromValue = from
+            turn.duration = 0.18
+            turn.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(turn, forKey: key)
+        }
+        if alpha != picture.alpha { turn(picture.layer, "opacity", from: picture.layer.presentation()?.opacity ?? Float(alpha)) }
+        if width != border.layer.borderWidth { turn(border.layer, "borderWidth", from: width) }
+        guard ring.image !== image, ring.image != nil, !UIAccessibility.isReduceMotionEnabled else { return }
+        let press = CASpringAnimation(perceptualDuration: 0.28, bounce: 0.35)
+        press.keyPath = "transform.scale"
+        press.fromValue = face?.decision == nil ? 0.85 : 0.6
+        press.toValue = 1
+        press.duration = press.settlingDuration
+        ring.layer.add(press, forKey: "press")
     }
 
     /// The name of the one file this is about, if it is about one.

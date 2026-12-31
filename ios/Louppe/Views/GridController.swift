@@ -332,27 +332,35 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     }
 
     /// Scrolls only if the tile is not already in full view, so that coming back changes nothing.
-    func reveal(_ id: String, animated: Bool) {
+    /// Says whether the grid is on its way there now.
+    @discardableResult func reveal(_ id: String, animated: Bool) -> Bool {
         if coming != stacks { takeIn() }
-        guard let index = index(of: id) else { return }
+        guard let index = index(of: id) else { return false }
         let frame = layout.frame(at: index)
         let visible = collectionView.bounds.inset(by: collectionView.adjustedContentInset)
         // Of a whole photo, most is enough: it may be higher than the room between the bars.
         let isInView = layout.columns == 1 ? visible.intersection(frame).height > 0.6 * min(frame.height, visible.height) : visible.contains(frame.insetBy(dx: 0, dy: 1))
-        guard !isInView else { return }
+        guard !isInView else { return false }
         let animated = animated && !UIAccessibility.isReduceMotionEnabled
         hasMoved = true
         collectionView.scrollToItem(at: IndexPath(item: index, section: 0), at: frame.minY < visible.minY ? .top : .bottom, animated: animated)
         if !animated { note(); showDates() }
+        return animated
     }
 
     /// Shows where something just changed.
     func point(to id: String) {
-        reveal(id, animated: true)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-            guard let self, let index = index(of: id) else { return }
-            (collectionView.cellForItem(at: IndexPath(item: index, section: 0)) as? GridCell)?.flash()
-        }
+        pointing = id
+        // Where it has to scroll there, the ring waits for the end of that.
+        if !reveal(id, animated: true) { flash() }
+    }
+    private var pointing: String?
+
+    private func flash() {
+        guard let id = pointing else { return }
+        pointing = nil
+        guard let index = index(of: id) else { return }
+        (collectionView.cellForItem(at: IndexPath(item: index, section: 0)) as? GridCell)?.flash()
     }
 
     /// The tile of a photo, or the nearest one before it where the filter leaves that photo out.
@@ -395,6 +403,8 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         let fromEdge = collectionView.effectiveUserInterfaceLayoutDirection == .rightToLeft ? point.x - frame.minX : frame.maxX - point.x
         if frame.width >= GridCell.smallestMarkable, fromEdge < corner, frame.maxY - point.y < corner {
             impact.impactOccurred(intensity: 0.7)
+            // The next one of a row of marks must not be late.
+            impact.prepare()
             marked = .now
             // As in Louppe, a shot with one file marked Yes gets the mark on both before a tap clears it.
             let shown = stack.cover(decisions).id
@@ -561,7 +571,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     // MARK: Scrolling
 
-    override func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { touched(true) }
+    override func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { touched(true); pointing = nil }
     override func scrollViewDidScroll(_ scrollView: UIScrollView) {
         // VoiceOver turns pages without a finger on the grid.
         guard scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating || scrollView.isScrollAnimating else { return }
@@ -592,7 +602,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     }
     override func scrollViewDidScrollToTop(_ scrollView: UIScrollView) { hasMoved = true; cameToRest() }
     override func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { if !decelerate { touched(false); cameToRest() } }
-    override func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) { note(); showDates() }
+    override func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) { note(); showDates(); flash() }
     override func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { touched(false); cameToRest() }
 
     // MARK: Data source
