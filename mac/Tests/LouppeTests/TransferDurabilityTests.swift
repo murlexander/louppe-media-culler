@@ -307,6 +307,9 @@ final class TransferDurabilityTests: XCTestCase {
         let record = "J~f J+d", separateRecord = "J~f J!d J+f J+d"
         let records = "J-f J-f J-f J~d J+d", refusedRecords = "J-f J-f J-f J~d J!d J+d"
         let completed = "J-f J-d J-f J-d J-f J-d"
+        // The plan and the end marker stay ahead of the rename that follows them,
+        // whose flush covers both.
+        let edge = "J-f J~d J~d J+d"
         for (count, injected, refusing, expected) in [
             (1, false, false, "\(record) T~f D+d \(record) D+d J-f J-d"),
             (1, true, false, "\(record) T+f D+d \(record) D+d J-f J-d"),
@@ -332,8 +335,8 @@ final class TransferDurabilityTests: XCTestCase {
             }
             XCTAssertEqual(result.copiedFiles, count, result.failureMessage ?? "")
             let signature = log.events.compactMap { fixture.classify($0) }.joined(separator: " ")
-            XCTAssertTrue(signature.contains(expected),
-                          "\(count) files, injected \(injected), refusing \(refusing): \(signature)")
+            XCTAssertEqual(signature, "\(edge) \(expected) \(edge) J-d",
+                           "\(count) files, injected \(injected), refusing \(refusing)")
         }
     }
 
@@ -627,7 +630,7 @@ private struct Fixture {
     /// f = file, d = directory.
     func classify(_ event: DurableFileIO.SyncEventForTesting) -> String? {
         let kind: String
-        if event.path.contains(journalMarker) {
+        if (event.path + "/").contains(journalMarker) {
             kind = "J"
         } else if event.path.contains(destinationMarker) {
             kind = event.isDirectory ? "D" : "T"

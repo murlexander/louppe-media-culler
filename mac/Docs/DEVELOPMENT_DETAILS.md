@@ -345,6 +345,10 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
   ExFAT and other volumes go one file at a time with their own flushes. So do
   photos with XMP in a Move, because retiring a sidecar checks which other photos
   still use it, and a batch would already have moved those.
+- On APFS a job's plan and its `committed` marker only stay ahead, by a barrier, of
+  the rename that follows (`.creating` to `.operation`, `.operation` to `.retired`),
+  and that rename's full flush covers both. If retiring fails, the marker gets its
+  own full flush. Elsewhere each keeps its own flushes.
 - On the exclusive-POSIX path, Move, Rename, Organize, and undo bind source,
   temporary, and target parents to open descriptors per active file. Generated
   Move XMP uses those bound writes/publication. Parent replacement stops work

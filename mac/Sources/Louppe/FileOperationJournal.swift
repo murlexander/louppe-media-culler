@@ -409,6 +409,7 @@ enum FileOperationJournal {
         /// may safely keep the resulting filesystem state. If the process dies
         /// before the journal directory is removed, launch recovery only
         /// removes the stale journal instead of undoing a completed operation.
+        /// Retiring the operation, which comes next, makes the marker durable.
         func markCommitted() throws {
             let record = CommitRecord(
                 version: 1,
@@ -417,10 +418,9 @@ enum FileOperationJournal {
                     at: token.directory.appendingPathComponent("plan.json")
                 )
             )
-            try DurableFileIO.atomicWrite(
+            try FileOperationJournal.writeAhead(
                 FileOperationJournal.encoder.encode(record),
-                to: token.directory.appendingPathComponent("committed"),
-                fullSync: true
+                to: token.directory.appendingPathComponent("committed")
             )
         }
 
@@ -625,12 +625,9 @@ enum FileOperationJournal {
             guard encodedPlan.count <= maximumPlanBytes else {
                 throw JournalError.unsafePlan(creating)
             }
-            try DurableFileIO.atomicWrite(
-                encodedPlan,
-                to: creating.appendingPathComponent("plan.json"),
-                fullSync: true
-            )
-            // The completed plan becomes discoverable in one rename.
+            try writeAhead(encodedPlan, to: creating.appendingPathComponent("plan.json"))
+            // The completed plan becomes discoverable in one rename, and this
+            // flush covers both.
             try fm.moveItem(at: creating, to: active)
             try DurableFileIO.syncRenameDirectories(
                 from: creating,
@@ -653,6 +650,17 @@ enum FileOperationJournal {
             try? fm.removeItem(at: creating)
             throw error
         }
+    }
+
+    /// Writes a file of the operation that has to be durable before a rename that
+    /// follows. On APFS it is only kept ahead of that rename, whose own full
+    /// flush then covers both.
+    private static func writeAhead(_ data: Data, to url: URL) throws {
+        guard DurableFileIO.apfsVolume(of: url.deletingLastPathComponent()) != nil else {
+            return try DurableFileIO.atomicWrite(data, to: url, fullSync: true)
+        }
+        let result = try DurableFileIO.replace([DurableFileIO.prepareReplacement(data, for: url)], flushes: false)
+        if let failure = result.failure { throw failure }
     }
 
     static func remove(_ token: Token) throws {
@@ -721,9 +729,12 @@ enum FileOperationJournal {
         guard operationIsConsistent else { return true }
         do {
             try writer.markCommitted()
-            // A committed journal is safe even if cleanup fails. Recovery
-            // preserves the operation's result and removes only the journal.
-            try? remove(writer.token)
+            do { try remove(writer.token) } catch {
+                // A committed journal is safe even if cleanup fails. Recovery
+                // preserves the operation's result and removes only the journal.
+                // But the flush that would have sealed the marker didn't happen.
+                try DurableFileIO.syncDirectory(writer.token.directory, fullSync: true)
+            }
             return true
         } catch {
             return false

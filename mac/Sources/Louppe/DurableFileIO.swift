@@ -783,7 +783,9 @@ enum DurableFileIO {
     /// durable with one full flush. The barrier keeps every file's contents ahead
     /// of all the names, so a name never appears with torn contents (`fcntl(2)`).
     /// Stops at the first name that fails; `count` files before it are durable.
-    static func replace(_ prepared: [(temporary: URL, destination: URL)]) throws -> (count: Int, failure: (any Error)?) {
+    /// Without `flushes` they only stay ahead of whatever is written next.
+    static func replace(_ prepared: [(temporary: URL, destination: URL)],
+                        flushes: Bool = true) throws -> (count: Int, failure: (any Error)?) {
         guard let last = prepared.last else { return (0, nil) }
         let folder = last.destination.deletingLastPathComponent()
         let directory = try openDescriptor(folder, flags: O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW,
@@ -800,7 +802,7 @@ enum DurableFileIO {
             }
             count += 1
         }
-        if try !issue(F_FULLFSYNC, directory, path: folder.path) {
+        if try !issue(flushes ? F_FULLFSYNC : F_BARRIERFSYNC, directory, path: folder.path) {
             try syncDescriptor(directory, path: folder.path, fullSync: true)
         }
         return (count, failure)
