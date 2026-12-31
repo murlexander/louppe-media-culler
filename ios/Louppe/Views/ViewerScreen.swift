@@ -368,18 +368,25 @@ struct ViewerScreen: View {
             .offset(y: pull)
             .scaleEffect(1 - min(pull, 300) / 1500)
             .overlay {
-                if let leaning = viewer.leaning {
-                    // High up for either verdict, where a thumb that works low never covers it.
-                    VerdictSign(verdict: leaning, isArmed: viewer.verdict != nil, clears: clears(leaning))
-                        .frame(maxHeight: .infinity, alignment: .top)
-                        .padding(.top, 48)
-                        .allowsHitTesting(false)
+                ZStack {
+                    if let leaning = viewer.leaning {
+                        // High up for either verdict, where a thumb that works low never covers it.
+                        VerdictSign(verdict: leaning, isArmed: viewer.verdict != nil, clears: clears(leaning))
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .padding(.top, 48)
+                    }
                 }
+                .animation(.easeOut(duration: 0.12), value: viewer.leaning)
+                .allowsHitTesting(false)
             }
             .overlay {
-                if let verdict = viewer.verdict {
-                    Rectangle().strokeBorder(clears(verdict) ? Color(white: 0.6) : verdict == .yes ? Color.yes : .no, lineWidth: 5).allowsHitTesting(false)
+                ZStack {
+                    if let verdict = viewer.verdict {
+                        Rectangle().strokeBorder(clears(verdict) ? Color(white: 0.6) : verdict == .yes ? Color.yes : .no, lineWidth: 5)
+                    }
                 }
+                .animation(.easeOut(duration: 0.12), value: viewer.verdict)
+                .allowsHitTesting(false)
             }
             .overlay(alignment: .bottom) { Notices(text: $notice).padding(.bottom, viewer.photo.isVideo ? ClipBar.height + 18 : 8) }
     }
@@ -467,20 +474,21 @@ struct ViewerScreen: View {
 
     // MARK: Going on and marking
 
-    /// Goes on or back through all the photos, in place. An end is felt and said, once in a touch.
+    /// Goes on or back through all the photos, in place. An end is felt and said, once in a touch. After a mark
+    /// the hand has felt that, and two taps at once would be a blur.
     @discardableResult
-    private func walk(_ by: Int) -> Int {
+    private func walk(_ by: Int, isFelt: Bool = true) -> Int {
         guard by != 0 else { return 0 }
         let moved = viewer.walk(by)
         if moved != 0 {
             heading = by > 0 ? 1 : -1
             // What was said belonged to the photo before.
             notice = nil
-            Touch.next(opens: viewer.opens)
+            if isFelt { Touch.next(opens: viewer.opens) }
         }
         if moved != by, viewer.stroke == nil || !saidEnd {
             saidEnd = true
-            Touch.end()
+            if isFelt { Touch.end() }
             let what = viewer.photo.isVideo ? "video" : "photo"
             notice = by > 0 ? "Last \(what)" : "First \(what)"
         }
@@ -489,7 +497,7 @@ struct ViewerScreen: View {
 
     /// VoiceOver went on or back, and hears which photo came.
     private func say(_ by: Int, after words: String = "") {
-        guard walk(by) != 0 || !words.isEmpty else { return }
+        guard walk(by, isFelt: words.isEmpty) != 0 || !words.isEmpty else { return }
         AccessibilityNotification.Announcement("\(words)\(viewer.place + 1) of \(viewer.count), \(decision.name)").post()
     }
 
@@ -500,14 +508,16 @@ struct ViewerScreen: View {
     /// Yes or No from a button, a key or VoiceOver. The next photo comes on the way he goes, in its stack first and
     /// then in the next one. At either end the photo stays and says so. One that takes a mark away stays.
     private func answer(_ decision: Decision) {
-        let stays = clears(decision), words = mark(decision)
+        let stays = clears(decision), words = mark(decision, stays: stays)
         if stays { AccessibilityNotification.Announcement(words).post() } else { say(viewer.way, after: "\(words). ") }
     }
 
     /// Yes or No for the photo in view. The same mark again takes it away. Answers what was done.
-    private func mark(_ decision: Decision) -> String {
+    private func mark(_ decision: Decision, stays: Bool = true) -> String {
         let id = viewer.photo.id, clears = clears(decision)
-        model.change { $0.toggle(id, decision) }
+        // The button lights up or goes dark while the photo stays. For another photo it is right at once, and any
+        // `withAnimation` here, also one of nil, would first light it for that one.
+        if stays, !reduceMotion { withAnimation(.snappy(duration: 0.2)) { model.change { $0.toggle(id, decision) } } } else { model.change { $0.toggle(id, decision) } }
         if !clears { viewer.marked() }
         if clears { Touch.cleared() } else if decision == .yes { Touch.yes() } else { Touch.no() }
         return clears ? "Unmarked" : decision == .yes ? "Marked Yes" : "Marked No"

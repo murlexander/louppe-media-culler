@@ -60,6 +60,7 @@ import UIKit
 
 /// What lifting the finger would do, shown on the photo while a stroke decides.
 struct VerdictSign: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The mark the stroke points at, and whether it has gone far enough.
     let verdict: Decision
     let isArmed: Bool
@@ -85,6 +86,9 @@ struct VerdictSign: View {
                 .background(Color.black.opacity(0.7), in: .capsule)
         }
         .opacity(isArmed ? 1 : 0.75)
+        // It comes forward with the tap in the hand that says far enough.
+        .scaleEffect(isArmed || reduceMotion ? 1 : 0.88)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.18, extraBounce: 0.2), value: isArmed)
         .accessibilityHidden(true)
     }
 }
