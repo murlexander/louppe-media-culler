@@ -129,7 +129,7 @@ struct PhotoFileMetadataSnapshot: Equatable, Sendable {
 /// The only frequently changing part of a physical file. `PhotoItem` values
 /// contain substantially more immutable scan metadata, so keeping this small
 /// review-metadata value behind shared storage lets culling update one file
-/// without copying the entire `@Published [PhotoItem]` session. A lock makes
+/// without copying the entire session. A lock makes
 /// complete snapshots safe for detached persistence and pairing workers.
 private final class PhotoFileMetadataStorage: Equatable, @unchecked Sendable {
     static func == (lhs: PhotoFileMetadataStorage, rhs: PhotoFileMetadataStorage) -> Bool { lhs === rhs }

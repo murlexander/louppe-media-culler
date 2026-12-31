@@ -241,7 +241,20 @@ final class FollowedState {
 /// navigation, undo, view state, and persistence to the sidecar file.
 @MainActor
 final class SessionStore: ObservableObject {
-    @Published var phase: AppPhase = .welcome {
+    // First, because `objectWillChange` walks up to the first `@Published`.
+    /// Read-only browse state while a large folder opens. SessionView renders
+    /// it with the Ready toolbar; its changes are forwarded so that toolbar
+    /// (view picker, Browser toggle, progress) follows user navigation.
+    @Published private(set) var openingSession: OpeningSessionState? {
+        didSet {
+            guard openingSession !== oldValue else { return }
+            oldValue?.releaseItems()
+            openingSessionChanges = openingSession?.objectWillChange.sink { [weak self] _ in
+                self?.objectWillChange.send()
+            }
+        }
+    }
+    @Announced var phase: AppPhase = .welcome {
         didSet {
             if case .ready = phase { prefetchAroundCurrent() }
             else { cancelNeighbourPrefetch() }
@@ -264,20 +277,8 @@ final class SessionStore: ObservableObject {
             }
         }
     }
-    @Published private(set) var openingProgress: SessionOpeningProgress?
+    @Announced private(set) var openingProgress: SessionOpeningProgress?
     private(set) var openingMetrics: SessionOpeningMetrics?
-    /// Read-only browse state while a large folder opens. SessionView renders
-    /// it with the Ready toolbar; its changes are forwarded so that toolbar
-    /// (view picker, Browser toggle, progress) follows user navigation.
-    @Published private(set) var openingSession: OpeningSessionState? {
-        didSet {
-            guard openingSession !== oldValue else { return }
-            oldValue?.releaseItems()
-            openingSessionChanges = openingSession?.objectWillChange.sink { [weak self] _ in
-                self?.objectWillChange.send()
-            }
-        }
-    }
     private var openingSessionChanges: AnyCancellable?
 #if LOUPPE_TEST_SEAMS
     /// Main-queue turns in which the store published. Sends within one turn
@@ -351,7 +352,7 @@ final class SessionStore: ObservableObject {
     private var missedLocationIDs: Set<String> = []
     /// The map view's position, consent and located items.
     private(set) lazy var mapReview = MapReviewState(defaults: reviewDefaults)
-    @Published var items: [PhotoItem] = [] {
+    @Announced var items: [PhotoItem] = [] {
         didSet {
             itemsGeneration &+= 1
             if isUpdatingOnlyLocations { return }
@@ -427,7 +428,7 @@ final class SessionStore: ObservableObject {
         videoPlayback.stop()
         qualityCueShownPhotoDidChange()
     }
-    @Published var viewMode: ViewMode = .gallery {
+    @Announced var viewMode: ViewMode = .gallery {
         didSet {
             if viewMode != oldValue {
                 if viewMode == .map { mapReview.previousView = oldValue }
@@ -436,13 +437,13 @@ final class SessionStore: ObservableObject {
             }
         }
     }
-    @Published var showMetadataPanel = true {
+    @Announced var showMetadataPanel = true {
         didSet { if showMetadataPanel != oldValue { qualityCueShownPhotoDidChange() } }
     }
-    @Published var showBrowser = true
+    @Announced var showBrowser = true
     /// Remembered per Mac: someone who browses archives by folder keeps
     /// Folders after relaunch. Flat shoots still show only the Browser.
-    @Published var archiveLeadingPane: ArchiveLeadingPane = .browser {
+    @Announced var archiveLeadingPane: ArchiveLeadingPane = .browser {
         didSet {
             guard oldValue != archiveLeadingPane, Self.remembersLeadingPane(in: reviewDefaults) else { return }
             reviewDefaults.set(archiveLeadingPane.rawValue, forKey: Self.archiveLeadingPaneKey)
@@ -450,7 +451,7 @@ final class SessionStore: ObservableObject {
     }
     static let archiveLeadingPaneKey = "archive.leadingPane"
     /// Folders pane width; Browser keeps its fixed thumbnail column.
-    @Published var archiveFolderPaneWidth = ArchiveFolderPaneWidth.standard
+    @Announced var archiveFolderPaneWidth = ArchiveFolderPaneWidth.standard
     static let archiveFolderPaneWidthKey = "archive.folderPaneWidth"
     func commitArchiveFolderPaneWidth() {
         guard Self.remembersLeadingPane(in: reviewDefaults) else { return }
@@ -466,10 +467,10 @@ final class SessionStore: ObservableObject {
         return NSClassFromString("XCTestCase") == nil
 #endif
     }
-    @Published var archiveFolderIndex: ArchiveFolderIndex? { didSet { archiveExpansionSummaryCache = nil } }
-    @Published var archiveSelectedFolderID = "" { didSet { archiveExpansionSummaryCache = nil } }
-    @Published var archiveIncludesDescendants = true
-    @Published var archiveExpandedFolderIDs: Set<String> = [""] { didSet { archiveExpansionSummaryCache = nil } }
+    @Announced var archiveFolderIndex: ArchiveFolderIndex? { didSet { archiveExpansionSummaryCache = nil } }
+    @Announced var archiveSelectedFolderID = "" { didSet { archiveExpansionSummaryCache = nil } }
+    @Announced var archiveIncludesDescendants = true
+    @Announced var archiveExpandedFolderIDs: Set<String> = [""] { didSet { archiveExpansionSummaryCache = nil } }
     var archiveExpansionSummaryCache: ArchiveExpansionSummary?
     var archiveFolderProgressStorage: ArchiveFolderProgress?
     /// Next/previous/unfinished targets for menu and palette enablement,
@@ -478,7 +479,7 @@ final class SessionStore: ObservableObject {
     /// Bumped when a folder's completion may have changed; the outline then
     /// refreshes only its visible rows.
     var archiveFolderProgressRevision = 0
-    @Published var archiveNavigationWarning: String?
+    @Announced var archiveNavigationWarning: String?
     var archiveScopeIndices: [Int]? {
         didSet { rebuildArchiveCleanUpAvailability() }
     }
@@ -488,7 +489,7 @@ final class SessionStore: ObservableObject {
     /// Scoped items with stars or a color label, for Clear Stars and Labels.
     var archiveScopeHasStarsOrLabel: [Bool] = []
     var archiveScopeStarsOrLabelCount = 0
-    @Published var archiveNavigationCanReset = false
+    @Announced var archiveNavigationCanReset = false
     var archiveNavigationMemory: ArchiveNavigationMemory?
     var archiveNavigationRootIdentity: PinnedFolderIdentity?
     let archiveNavigationPersistence: ArchiveNavigationPersistence
@@ -498,35 +499,35 @@ final class SessionStore: ObservableObject {
     var archiveNavigationSequence: UInt64 = 0
     var archiveViewportGeneration = UUID()
     var archiveIsRestoringPosition = false
-    @Published var zoomMode: ZoomMode = .fit {
+    @Announced var zoomMode: ZoomMode = .fit {
         // Same neighbours: hand over so a running neighbour decode is kept.
         didSet { if zoomMode != oldValue { prefetchAroundCurrent(handingOver: true) } }
     }
-    @Published private(set) var photoZoomScale: CGFloat = 1
+    @Announced private(set) var photoZoomScale: CGFloat = 1
     private var lastGestureZoomPublication: CFAbsoluteTime = 0
-    @Published var showClippingWarnings = false
+    @Announced var showClippingWarnings = false
     /// Gallery focus-peaking strokes; off with each new folder, like clipping.
     /// Turning them off frees the cached layers; a store that never showed
     /// them never creates the pipeline.
-    @Published var showFocusPeaking = false {
+    @Announced var showFocusPeaking = false {
         didSet { if oldValue, !showFocusPeaking { FocusPeakingPipeline.shared.removeAll() } }
     }
     /// Speaks a state change that has no focused control to read it, such
     /// as an overlay toggled by its key.
     var announce: (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
     let actualSizeViewport = ActualSizeViewport()
-    @Published var gridThumbSize: CGFloat = 170
+    @Announced var gridThumbSize: CGFloat = 170
     /// Number of adaptive columns currently visible in the Grid view.
     /// GridView updates this from the actual available window width.
     // Navigation reads this value, but no view renders it. Publishing it would
     // force a redundant second grid redraw after every resize/thumbnail zoom.
     private(set) var gridColumnCount = 1
-    @Published var isExportPresented = false
+    @Announced var isExportPresented = false
     /// A clean Export, Rename, Organize or restore result shown in the
     /// session's status panel after its sheet closes. Reopening one of those
     /// sheets, starting another file operation or leaving the folder
     /// dismisses it; a new notice replaces it.
-    @Published private(set) var statusNotice: SessionStatusNotice?
+    @Announced private(set) var statusNotice: SessionStatusNotice?
     /// The folder the notice reports on.
     private var statusNoticeFolder: URL?
     /// The notice VoiceOver has heard; each notice is spoken once.
@@ -544,9 +545,9 @@ final class SessionStore: ObservableObject {
     /// How long the Export notice stays without a hovering pointer; captures
     /// and tests lengthen it. Rename and Organize notices stay until closed.
     var exportCompletionVisibleDuration: Duration = .seconds(6)
-    @Published var exportKeepersRequested = false
+    @Announced var exportKeepersRequested = false
     /// The running Export flow's owner, from `presentExport` to `endExportFlow`.
-    @Published private(set) var exportFlow: ExportFlowOwner?
+    @Announced private(set) var exportFlow: ExportFlowOwner?
     /// A Copy, Move or Metadata (XMP) result with problems waits for its
     /// sheet; the window stays locked until it attaches.
     @Published private(set) var isExportResultPending = false
@@ -556,37 +557,37 @@ final class SessionStore: ObservableObject {
     /// the "Stop copying?" dialog.
     let exportPanelRelay = ObservableRelay()
     private var exportPanelForwarding: AnyCancellable?
-    @Published var isOrganizePresented = false
-    @Published var isRenamePresented = false
-    @Published private(set) var sourceOrganizationLaunchConfiguration:
+    @Announced var isOrganizePresented = false
+    @Announced var isRenamePresented = false
+    @Announced private(set) var sourceOrganizationLaunchConfiguration:
         SourceOrganizationConfiguration?
     /// The searchable Command Palette. Its modal text field owns normal
     /// typing while the photo session remains unchanged behind it.
-    @Published var isActionPalettePresented = false
+    @Announced var isActionPalettePresented = false
     /// Alex's letter, while its sheet is up on Welcome.
-    @Published var supportLetter: SupportLetter?
-    @Published var isFilterPresented = false
-    @Published var isSortPresented = false
-    @Published var isReviewStatusPresented = false
+    @Announced var supportLetter: SupportLetter?
+    @Announced var isFilterPresented = false
+    @Announced var isSortPresented = false
+    @Announced var isReviewStatusPresented = false
     private var filterSearchFocusRequestGeneration: UInt64 = 0
     private var fulfilledFilterSearchFocusRequestGeneration: UInt64 = 0
     /// Whether same-named RAW and JPEG files are reviewed and acted on as one
     /// photo item. A fresh store starts with the safer per-file projection;
     /// the photographer can opt into pair-wide actions for this app lifetime.
-    @Published private(set) var rawJPEGPairingMode: RawJPEGPairingMode = .separate
-    @Published var pairingMetadataError: String?
+    @Announced private(set) var rawJPEGPairingMode: RawJPEGPairingMode = .separate
+    @Announced var pairingMetadataError: String?
     /// Open With / Open in Maps failures, shown as one short session alert.
-    @Published var originalHandoffAlert: OriginalHandoffAlert?
+    @Announced var originalHandoffAlert: OriginalHandoffAlert?
     /// Open With of more than 50 originals, awaiting confirmation.
-    @Published var pendingOpenWith: PendingOpenWith?
+    @Announced var pendingOpenWith: PendingOpenWith?
     /// The last confirmed request, so one confirmation never opens twice.
     var confirmedOpenWithID: UUID?
     /// The first transition to separate review may read metadata from hidden
     /// JPEG partners. The current session remains visible while this is true.
-    @Published private(set) var isChangingRawJPEGPairingMode = false
+    @Announced private(set) var isChangingRawJPEGPairingMode = false
     /// The "Divide into groups" switch at the end of the sort popover. One
     /// global setting: off hides every divider whatever the sort key is.
-    @Published var isGroupingEnabled = true {
+    @Announced var isGroupingEnabled = true {
         didSet {
             if isGroupingEnabled != oldValue { applyFilter() }
         }
@@ -594,23 +595,23 @@ final class SessionStore: ObservableObject {
     /// An opt-in review-only projection over the ordinary filtered session.
     /// It is intentionally separate from sort grouping: the photographer can
     /// always leave it and return to the exact normal order in one action.
-    @Published private(set) var groupedReviewMode: DuplicateBurstAnalysis.ReviewMode = .off
-    @Published private(set) var duplicateBurstAnalysisState: DuplicateBurstAnalysisState = .idle
+    @Announced private(set) var groupedReviewMode: DuplicateBurstAnalysis.ReviewMode = .off
+    @Announced private(set) var duplicateBurstAnalysisState: DuplicateBurstAnalysisState = .idle
     /// A perceptual hash distance. Lower values are stricter; a match is
     /// always labelled as likely rather than certain in the interface.
-    @Published private(set) var visualSimilarityDistance = 8
+    @Announced private(set) var visualSimilarityDistance = 8
     /// Consecutive still-photo capture times at or below this gap form one
     /// burst. Videos can still be found as exact byte duplicates, but are not
     /// inferred as still-photo bursts.
     static let burstGroupingIntervalKey = "review.burstGroupingInterval"
-    @Published private(set) var burstGroupingInterval: TimeInterval = 2
-    @Published private(set) var qualityCuePreferences = CameraQualityWarningPreferences()
+    @Announced private(set) var burstGroupingInterval: TimeInterval = 2
+    @Announced private(set) var qualityCuePreferences = CameraQualityWarningPreferences()
     // Publish coherent batches through objectWillChange, avoiding the measured
     // quadratic insertion cost of a growing @Published evidence dictionary.
     private(set) var qualityCueEvidence: [String: QualityCueEvidence] = [:]
     private(set) var qualityCueCheckingIDs: Set<String> = []
     let qualityCuePublication = QualityCuePublication()
-    @Published private(set) var isQualityCueAnalysisPaused = false
+    @Announced private(set) var isQualityCueAnalysisPaused = false
     private let usesDefaultQualityCueMeasurement: Bool
     private let qualityCueMeasurement: @Sendable (PhotoItem) async -> QualityCueEvidence
     private var qualityCueTask: Task<Void, Never>?
@@ -690,16 +691,16 @@ final class SessionStore: ObservableObject {
             if qualityCueFitWait != nil, needsQualityCueMeasurement(at: currentIndex) { wakeQualityCueRest() }
         }
     }
-    @Published var scanError: String?
+    @Announced var scanError: String?
     /// A legacy folder-path mismatch can be acknowledged only for the exact
     /// sidecar revision that produced the current welcome-screen message.
-    @Published private(set) var canOpenMismatchedSessionAnyway = false
+    @Announced private(set) var canOpenMismatchedSessionAnyway = false
     private var pendingLegacySidecarRelocationAuthorization:
         SessionPersistence.LegacySidecarRelocationAuthorization?
     /// A current-schema session can safely refuse same-path replacement
     /// ratings while still letting the photographer explicitly start over.
-    @Published private(set) var canOpenIdentityConflictAsNewSession = false
-    @Published private(set) var emptySessionReason: SessionEmptyReason?
+    @Announced private(set) var canOpenIdentityConflictAsNewSession = false
+    @Announced private(set) var emptySessionReason: SessionEmptyReason?
     /// A non-blocking warning when ratings are safe only in Louppe's backup,
     /// or are not currently persisted anywhere. A successful sidecar write
     /// clears it automatically.
@@ -709,15 +710,15 @@ final class SessionStore: ObservableObject {
     }
     /// Folders and media files the open review leaves out because macOS can't
     /// read their names. Each scan finds them again; they are never saved.
-    @Published private(set) var leftOut = LeftOutItems()
+    @Announced private(set) var leftOut = LeftOutItems()
     private var persistenceRejectedInvalidSnapshot = false
     /// Filename-only schema 1–3 ratings migrate automatically when every
     /// saved filename is still present in its original folder. Missing or
     /// unowned legacy entries require an explicit choice before anything is
     /// saved.
-    @Published private(set) var isLegacySessionMigrationConfirmationPresented = false
-    @Published private(set) var legacySessionMigrationMissingFileCount = 0
-    @Published private(set) var legacySessionMigrationUsesUnownedBackup = false
+    @Announced private(set) var isLegacySessionMigrationConfirmationPresented = false
+    @Announced private(set) var legacySessionMigrationMissingFileCount = 0
+    @Announced private(set) var legacySessionMigrationUsesUnownedBackup = false
     /// The missing files may be inside a left-out folder, so forgetting their
     /// decisions isn't offered: the folder can only be closed.
     var leftOutFoldersBlockLegacySessionMigration: Bool {
@@ -729,22 +730,21 @@ final class SessionStore: ObservableObject {
     /// This prevents a temporarily disconnected/moved original from losing
     /// its decision merely because another photo triggered an automatic save.
     private var retainedMissingSessionEntries: [SessionEntry] = []
-    /// Recovery verification resolves one record per file. A `@Published`
-    /// array copies the whole history on every element write, which made
-    /// batch recovery quadratic, so writes publish explicitly and mutate in place.
+    /// Recovery verification resolves one record per file, and
+    /// a batch publishes once, so writes publish explicitly.
     private var sessionRecoveryEntryStorage: [SessionRecoveryEntry] = []
     var sessionRecoveryEntries: [SessionRecoveryEntry] { sessionRecoveryEntryStorage }
-    @Published var isSessionRecoveryPresented = false
-    @Published private(set) var isSessionRecoveryNoticeDismissed = false
+    @Announced var isSessionRecoveryPresented = false
+    @Announced private(set) var isSessionRecoveryNoticeDismissed = false
     /// What this Ready session included from other folders' sidecars; nil
     /// when nothing contributed or the notice was dismissed.
-    @Published var nestedSessionMergeSummary: NestedSessionMerge.Summary?
+    @Announced var nestedSessionMergeSummary: NestedSessionMerge.Summary?
     /// Only the recovery banner and sheet show progress. A first-time rating's
     /// fingerprint must not redraw the window when there is nothing to recover.
     private(set) var sessionContentCheck: SessionContentCheckState = .idle {
         willSet { if !sessionRecoveryEntries.isEmpty { objectWillChange.send() } }
     }
-    @Published private(set) var automaticallyRestoredSessionFiles = 0
+    @Announced private(set) var automaticallyRestoredSessionFiles = 0
     private var sessionContentProofs: [String: SessionContentProof] = [:]
     private var sessionContentCapturedProofs: [String: SessionContentProof] = [:]
     private var sessionContentFailures = Set<String>()
@@ -772,7 +772,7 @@ final class SessionStore: ObservableObject {
             && activePersistenceSaveCount == 0
             && (hasLiveSession || retrySaveRequest != nil)
     }
-    @Published var recentFolders: [URL] = []
+    @Announced var recentFolders: [URL] = []
     private let recentFolderOperations: SecurityScopedFolderBookmarks.Operations
     private var recents: SecurityScopedFolderBookmarks.Recents
     private var recentsBeingResolved: [SecurityScopedFolderBookmarks.Entry] = []
@@ -780,7 +780,7 @@ final class SessionStore: ObservableObject {
     private var recentsToResolveAgain: [SecurityScopedFolderBookmarks.Entry] = []
     private var recentsVolumeObserver: AnyCancellable?
     /// Stored folders that haven't resolved yet. Welcome keeps their place.
-    @Published private(set) var pendingRecentCount = 0
+    @Announced private(set) var pendingRecentCount = 0
     let pinnedFolders: PinnedFoldersStore
     /// Background cache warm-up for pinned folders while Welcome is idle.
     let pinnedFolderPreparation: PinnedFolderPreparation
@@ -826,7 +826,7 @@ final class SessionStore: ObservableObject {
     }
     /// The toolbar sort menu. Reorders `visibleIndices` only — `items` keeps
     /// its scan order, so undo indices and the sidecar are unaffected.
-    @Published var sort = PhotoSort() {
+    @Announced var sort = PhotoSort() {
         didSet {
             if sort != oldValue {
                 filterDebounce?.cancel()
@@ -925,15 +925,15 @@ final class SessionStore: ObservableObject {
     }
     let cameraOpening = CameraOpening()
     /// Set while a camera's photos are open.
-    @Published var camera: CameraSession?
+    @Announced var camera: CameraSession?
     /// Why the open camera can't send photos right now.
-    @Published var cameraNotice: String?
+    @Announced var cameraNotice: String?
     /// Stops the Clean Up that runs on a camera, after the current photo.
-    @Published var cameraCleanUpStop: CancelFlag?
+    @Announced var cameraCleanUpStop: CancelFlag?
     #if LOUPPE_TEST_SEAMS
     var cameraTrashForTesting: (@Sendable (URL) throws -> URL)?
     #endif
-    @Published var isRefreshingCamera = false
+    @Announced var isRefreshingCamera = false
     /// Plugged in again while a refresh was running.
     var cameraThatCameBack: ConnectedCamera?
     /// The plugged-in camera with this key, as the start screen lists it.
@@ -943,10 +943,10 @@ final class SessionStore: ObservableObject {
     private let photosOrganization: any PhotosLibraryOrganizationClient
     let photosDeletion: any PhotosDeletionLibrary
     /// What the Clean Up confirmation of a Photos review names (`SessionStore+PhotosDeletion`).
-    @Published var photosDeletionPlan: PhotosDeletionPlan?
+    @Announced var photosDeletionPlan: PhotosDeletionPlan?
     /// Set while Louppe only asks what can be deleted, which Cancel stops.
-    @Published var photosDeletionCheck: CancelFlag?
-    @Published var isPhotosOrganizationPresented = false
+    @Announced var photosDeletionCheck: CancelFlag?
+    @Announced var isPhotosOrganizationPresented = false
     let photosOrganizationModel = PhotosOrganizationReviewModel()
     private var photosOrganizationContext: PhotosOrganizationContext?
     private var photosOrganizationLoadTask: Task<Void, Never>?
@@ -954,10 +954,10 @@ final class SessionStore: ObservableObject {
     private var photosOrganizationGeneration = UUID()
     /// Cancel was pressed on the album panel: the current update finishes
     /// and is checked first.
-    @Published private(set) var isPhotosOrganizationCancelling = false
+    @Announced private(set) var isPhotosOrganizationCancelling = false
     /// The album result waits for the window to have no sheet before its
     /// sheet reopens (`RootView`), so it never races the setup sheet closing.
-    @Published private(set) var isPhotosOrganizationResultPending = false
+    @Announced private(set) var isPhotosOrganizationResultPending = false
 
     private struct PhotosOrganizationContext: Sendable {
         let source: URL?
@@ -975,28 +975,28 @@ final class SessionStore: ObservableObject {
         }
     }
     private var photosChooserAfterFilter = false
-    @Published var isPhotosLibraryPresented = false
+    @Announced var isPhotosLibraryPresented = false
     /// An opening that ended without a review (Cancel or a failure) returns
     /// to the chooser once the window has no sheet (`RootView`).
-    @Published private(set) var isPhotosChooserReturnPending = false
-    @Published private(set) var photosBatch: PhotosReviewBatch?
+    @Announced private(set) var isPhotosChooserReturnPending = false
+    @Announced private(set) var photosBatch: PhotosReviewBatch?
     /// Only these files of `sourceFolder` are open; nil reviews the folder.
-    @Published private(set) var fileSelection: FileSelection?
-    @Published var photosReviewNetwork = false {
+    @Announced private(set) var fileSelection: FileSelection?
+    @Announced var photosReviewNetwork = false {
         didSet {
             guard photosReviewNetwork != oldValue else { return }
             reviewDefaults.set(photosReviewNetwork, forKey: PhotosNetworkPreferences.Keys.reviewImages)
             updatePhotosNetworkSettings()
         }
     }
-    @Published var photosOriginalNetwork = false {
+    @Announced var photosOriginalNetwork = false {
         didSet {
             guard photosOriginalNetwork != oldValue else { return }
             reviewDefaults.set(photosOriginalNetwork, forKey: PhotosNetworkPreferences.Keys.originals)
             updatePhotosNetworkSettings()
         }
     }
-    @Published private(set) var photosReviewGeneration: UInt64 = 0
+    @Announced private(set) var photosReviewGeneration: UInt64 = 0
     private var photosNetworkSettingsRevision: UInt64 = 0
     private var photosNetworkSettingsTask: Task<Void, Never>?
 
@@ -1039,7 +1039,7 @@ final class SessionStore: ObservableObject {
     let usageCounts: UsageCounts
     /// The launch's one ask, and the support letter due.
     let supportAsks: SupportAsks
-    @Published private(set) var activeFileOperation: FileOperationKind? {
+    @Announced private(set) var activeFileOperation: FileOperationKind? {
         didSet {
             updateFileOperationPowerActivity()
             if activeFileOperation != nil {
@@ -1063,11 +1063,11 @@ final class SessionStore: ObservableObject {
             }
         }
     }
-    @Published private(set) var xmpPublicationState:
+    @Announced private(set) var xmpPublicationState:
         XMPPublicationLifecycleState = .idle {
         didSet { updateFileOperationPowerActivity() }
     }
-    @Published private(set) var isSessionTransitioning = false {
+    @Announced private(set) var isSessionTransitioning = false {
         didSet {
             if isSessionTransitioning {
                 cancelNeighbourPrefetch()
@@ -1080,8 +1080,8 @@ final class SessionStore: ObservableObject {
             }
         }
     }
-    @Published private(set) var isPreparingForTermination = false
-    @Published private(set) var isRecoveringInterruptedOperations = false {
+    @Announced private(set) var isPreparingForTermination = false
+    @Announced private(set) var isRecoveringInterruptedOperations = false {
         didSet {
             updateFileOperationPowerActivity()
             if isRecoveringInterruptedOperations {
@@ -1094,13 +1094,13 @@ final class SessionStore: ObservableObject {
             }
         }
     }
-    @Published private(set) var operationRecoveryReport:
+    @Announced private(set) var operationRecoveryReport:
         FileOperationJournal.RecoveryReport?
     /// The worker's concrete reason for entering recovery. Launch recovery
     /// cannot always know why a previous process stopped, but an in-process
     /// I/O failure must not be reduced to a generic "interrupted" notice.
-    @Published private(set) var operationRecoveryCause: String?
-    @Published private(set) var recoveryNeedsAttention = false
+    @Announced private(set) var operationRecoveryCause: String?
+    @Announced private(set) var recoveryNeedsAttention = false
     /// True only while Louppe is actively changing state or checking an
     /// interrupted operation. A persistent recovery warning is deliberately
     /// not part of this gate: review and session management stay usable.
@@ -1541,17 +1541,17 @@ final class SessionStore: ObservableObject {
     /// remaps these keys after every organizer rescan.
     private var organizationOriginFolderPathBytesByFileID: [String: Data] = [:]
     private var organizationGeneration: UInt64 = 0
-    @Published private(set) var organizationProgress:
+    @Announced private(set) var organizationProgress:
         SourceOrganizationProgress?
     /// The pre-move save for a Rename or Organize started from its sheet is
     /// running: the sheet's actions wait and show "Saving review decisions…".
-    @Published private(set) var isSourceChangeSaving = false
+    @Announced private(set) var isSourceChangeSaving = false
     /// Undo's save failed before the restore began; the alert offers Retry.
-    @Published private(set) var sourceRestoreSaveFailure: SourceRestoreSaveFailure?
-    @Published var organizationError: String?
+    @Announced private(set) var sourceRestoreSaveFailure: SourceRestoreSaveFailure?
+    @Announced var organizationError: String?
     /// A Rename, Organize or restore that finished with problems, shown in
     /// its own sheet (`presentableSourceOperationProblem`).
-    @Published private(set) var sourceOperationProblem: SourceOperationProblem?
+    @Announced private(set) var sourceOperationProblem: SourceOperationProblem?
     #if LOUPPE_TEST_SEAMS
     /// Captures show the panel's Undo without a real undo record.
     var treatsNoticeAsNextUndoForTesting = false
@@ -1622,31 +1622,31 @@ final class SessionStore: ObservableObject {
     private var rawJPEGPairs: [(raw: PhotoFile, jpeg: PhotoFile)] = []
     var rawJPEGPairCount: Int { rawJPEGPairs.count }
 
-    @Published private(set) var availableTypes: [String] = []
-    @Published private(set) var availableMediaKinds: [MediaKind] = []
-    @Published private(set) var availableCameras: [String] = []
-    @Published private(set) var availableLenses: [String] = []
-    @Published private(set) var availableFilmSimulations: [FujiFilmSimulation] = []
-    @Published private(set) var availableSubfolders: [String] = []
-    @Published private(set) var availableCaptureDates: [Date] = []
-    @Published private(set) var availableCaptureYears: [CaptureYear] = []
-    @Published private(set) var captureDateRange: ClosedRange<Date>?
-    @Published private(set) var apertureRange: ClosedRange<Double>?
-    @Published private(set) var shutterRange: ClosedRange<Double>?
-    @Published private(set) var isoRange: ClosedRange<Double>?
-    @Published private(set) var durationRange: ClosedRange<Double>?
-    @Published private(set) var videoFrameRateRange: ClosedRange<Double>?
-    @Published private(set) var typeCounts: [String: Int] = [:]
-    @Published private(set) var mediaKindCounts: [MediaKind: Int] = [:]
-    @Published private(set) var cameraCounts: [String: Int] = [:]
-    @Published private(set) var lensCounts: [String: Int] = [:]
-    @Published private(set) var filmSimulationCounts: [FujiFilmSimulation: Int] = [:]
-    @Published private(set) var videoResolutionCounts: [String: Int] = [:]
-    @Published private(set) var videoCodecCounts: [String: Int] = [:]
-    @Published private(set) var subfolderCounts: [String: Int] = [:]
-    @Published private(set) var captureDateCounts: [Date: Int] = [:]
-    @Published private(set) var captureYearCounts: [CaptureYear: Int] = [:]
-    @Published private(set) var unknownDateCount = 0
+    @Announced private(set) var availableTypes: [String] = []
+    @Announced private(set) var availableMediaKinds: [MediaKind] = []
+    @Announced private(set) var availableCameras: [String] = []
+    @Announced private(set) var availableLenses: [String] = []
+    @Announced private(set) var availableFilmSimulations: [FujiFilmSimulation] = []
+    @Announced private(set) var availableSubfolders: [String] = []
+    @Announced private(set) var availableCaptureDates: [Date] = []
+    @Announced private(set) var availableCaptureYears: [CaptureYear] = []
+    @Announced private(set) var captureDateRange: ClosedRange<Date>?
+    @Announced private(set) var apertureRange: ClosedRange<Double>?
+    @Announced private(set) var shutterRange: ClosedRange<Double>?
+    @Announced private(set) var isoRange: ClosedRange<Double>?
+    @Announced private(set) var durationRange: ClosedRange<Double>?
+    @Announced private(set) var videoFrameRateRange: ClosedRange<Double>?
+    @Announced private(set) var typeCounts: [String: Int] = [:]
+    @Announced private(set) var mediaKindCounts: [MediaKind: Int] = [:]
+    @Announced private(set) var cameraCounts: [String: Int] = [:]
+    @Announced private(set) var lensCounts: [String: Int] = [:]
+    @Announced private(set) var filmSimulationCounts: [FujiFilmSimulation: Int] = [:]
+    @Announced private(set) var videoResolutionCounts: [String: Int] = [:]
+    @Announced private(set) var videoCodecCounts: [String: Int] = [:]
+    @Announced private(set) var subfolderCounts: [String: Int] = [:]
+    @Announced private(set) var captureDateCounts: [Date: Int] = [:]
+    @Announced private(set) var captureYearCounts: [CaptureYear: Int] = [:]
+    @Announced private(set) var unknownDateCount = 0
 
     var availableVideoResolutions: [String] {
         videoResolutionCounts.keys.sorted {
@@ -2691,7 +2691,6 @@ final class SessionStore: ObservableObject {
     /// evidence always wins: an estimate, or a failed measurement, never
     /// replaces evidence that has samples. The caller publishes.
     private func applyQualityCueResults(_ results: some Sequence<(String, QualityCueEvidence)>, persisting: Bool) {
-        // One borrowed value avoids a `@Published` read per result.
         let items = self.items
         let preferences = qualityCuePreferences
         let selectedCues = QualityCueMatch(filter.selectedQualityCues)
@@ -2947,7 +2946,6 @@ final class SessionStore: ObservableObject {
         // passes the filter (forward first, else the last visible one).
         if !preservingCurrent, !visibleIndices.isEmpty,
            preparedIndex.location(forItemIndex: currentIndex) == nil {
-            // One read: each `@Published` access costs far more than the comparison.
             let current = currentIndex
             currentIndex = visibleIndices.first(where: { $0 >= current }) ?? visibleIndices.last!
         }
@@ -3140,8 +3138,8 @@ final class SessionStore: ObservableObject {
         return Self.physicalFile(id: id, at: index, in: items)
     }
 
-    /// Batch paths pass one borrowed `items` value: each `@Published` read and
-    /// `individualFiles` array costs more than the lookup itself at 100k files.
+    /// Reads the two files directly: an `individualFiles` array costs more than
+    /// the lookup itself at 100k files.
     private static func physicalFile(id: String, at index: Int, in items: [PhotoItem]) -> PhotoFile? {
         guard items.indices.contains(index) else { return nil }
         if items[index].primaryFile.id == id { return items[index].primaryFile }
@@ -5579,7 +5577,7 @@ final class SessionStore: ObservableObject {
     /// the tallies' starting point and its changes become the Undo step.
     private func applyRating(_ rating: Rating, before: DecisionBeforeImages) {
         // One borrowed value: metadata lives in shared storage, so this never
-        // copies or republishes items, and avoids a `@Published` read per file.
+        // copies or republishes items.
         let items = self.items
         pushUndo(.metadata(.decision, before.changes, previousFileID: currentItemID))
         let now = Date()
@@ -5730,7 +5728,7 @@ final class SessionStore: ObservableObject {
     }
 
     /// Whether clearing every rating is awaiting confirmation in SessionView.
-    @Published var isClearAllRatingsConfirmationPresented = false
+    @Announced var isClearAllRatingsConfirmationPresented = false
     /// Items the pending confirmation names; counted once on request.
     private(set) var clearAllRatingsConfirmationCount = 0
 
@@ -5782,7 +5780,7 @@ final class SessionStore: ObservableObject {
     }
 
     /// Whether clearing stars and color labels is awaiting confirmation.
-    @Published var isClearStarsAndLabelsConfirmationPresented = false
+    @Announced var isClearStarsAndLabelsConfirmationPresented = false
     /// Items the pending confirmation names; counted once on request.
     private(set) var clearStarsAndLabelsConfirmationCount = 0
 
@@ -6058,18 +6056,18 @@ final class SessionStore: ObservableObject {
 
     /// Which clean-up action is awaiting the user's confirmation (drives the
     /// confirmation dialog in SessionView; set from the toolbar or menu bar).
-    @Published var pendingCleanUp: CleanUpMode?
+    @Announced var pendingCleanUp: CleanUpMode?
     /// A problem to report after a clean-up or its undo (some file couldn't
     /// be moved). Nil means the last operation went through completely.
-    @Published var cleanUpError: String?
+    @Announced var cleanUpError: String?
     /// A stale scan is safe to recover through the normal save-then-rescan
     /// path. It never retries the destructive action automatically.
-    @Published private(set) var cleanUpStalePhotos: [StaleCleanUpPhoto] = []
+    @Announced private(set) var cleanUpStalePhotos: [StaleCleanUpPhoto] = []
     /// Which photos the scoped Clean Up actions consider. Filtered is the safe
     /// default; the direct "Move Selected" action ignores this and always
     /// targets the effective selection.
-    @Published var cleanUpScope: CleanUpScope = .filtered
-    @Published private(set) var cleanUpProgress: CleanUpProgress? {
+    @Announced var cleanUpScope: CleanUpScope = .filtered
+    @Announced private(set) var cleanUpProgress: CleanUpProgress? {
         didSet {
             // Clean Up and its undo run as one progress flow each.
             switch (oldValue, cleanUpProgress) {

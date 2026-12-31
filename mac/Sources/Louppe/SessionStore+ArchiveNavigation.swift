@@ -179,7 +179,6 @@ extension SessionStore {
         guard let scope = archiveScopeIndices else { return }
         archiveScopeReviewStates = Array(repeating: nil, count: items.count)
         archiveScopeHasStarsOrLabel = Array(repeating: false, count: items.count)
-        // One read: each `@Published` access costs far more than the item.
         let items = items
         for index in scope where items.indices.contains(index) {
             updateArchiveReviewCount(at: index, state: items[index].ratingState)

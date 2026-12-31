@@ -44,8 +44,8 @@ final class ReviewCollectionProjection {
         self.sectionByPosition = sectionByPosition
     }
 
-    /// Takes one borrowed `items` value: each `@Published` read and each
-    /// `individualFiles` copy costs more than the entry itself.
+    /// Reads each file directly: an `individualFiles` copy costs more than the
+    /// entry itself.
     convenience init(groups: [PreparedSessionIndex.VisibleGroup], items: [PhotoItem], owner: ObjectIdentifier) {
         self.init(sections: groups.map { group in
             ReviewCollectionSection(id: group.id, title: group.title, entries: group.entries.compactMap { entry in
