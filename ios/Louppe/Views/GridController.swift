@@ -428,6 +428,10 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         datesChanged(days.map(GridTitle.dates))
     }
 
+    /// Under the viewer: the tile of the photo he rests on comes into view. What has arrived meanwhile waits,
+    /// as it does while a finger is on the grid.
+    func keepUp(with id: String) { if coming == stacks { reveal(id, animated: false) } }
+
     /// Scrolls only if the tile is not already in full view, so that coming back changes nothing.
     /// Says whether the grid is on its way there now.
     @discardableResult func reveal(_ id: String, animated: Bool) -> Bool {

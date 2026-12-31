@@ -246,6 +246,11 @@ struct ViewerScreen: View {
             }
             // A photo that comes while the one before is still on its way stands in its place at once.
             .onChange(of: viewer.photo.id) { if isShown { flight.comeToRest() } }
+            // After a moment on one photo. A run through many of them never gets here.
+            .task(id: viewer.photo.id) {
+                try? await Task.sleep(for: .milliseconds(400))
+                if !Task.isCancelled, isShown { flight.rested(on: viewer.stack.id) }
+            }
             .onChange(of: viewer.ids) {
                 // A scroll counts its photos from where it began.
                 if scroll.halt() { stop() }

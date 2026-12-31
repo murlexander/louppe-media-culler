@@ -372,6 +372,10 @@ import UIKit
         night = nil
     }
 
+    /// He rests on a photo in the viewer. The grid under it goes there, so that its tiles are read by the time the
+    /// photo comes back to them. While he goes through photos, nothing is done.
+    func rested(on tile: String) { if state == .resting { grid?.keepUp(with: tile) } }
+
     private func tidy() {
         guard let air, air.subviews.isEmpty else { return }
         air.removeFromSuperview()
