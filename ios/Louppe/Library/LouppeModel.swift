@@ -27,7 +27,7 @@ final class LouppeModel {
     enum Access { case unknown, denied, limited, full }
 
     private(set) var access: Access = .unknown
-    /// Home can be shown.
+    /// The photos and trips are those of Photos, the newest of them at least. Home stands before that.
     private(set) var isLoaded = false
     /// Nothing is missing any more. Before that, `photos` and `trips` lack the older ones.
     private(set) var isWhole = false
@@ -41,6 +41,22 @@ final class LouppeModel {
     private(set) var recentAlbums: [PhotoLibrary.Album] = []
     /// Videos, Selfies and the like, those that hold something.
     private(set) var mediaTypes: [PhotoLibrary.Album] = []
+    /// What Home showed last time, until Photos has said what there is now. Meanwhile `homeTrips`, `recentAlbums`,
+    /// `mediaTypes` and `albumPicks` are from it. Everything else here is only ever what Photos says.
+    private(set) var remembered: HomeMemory?
+    /// The trips that Home shows, as their cards show them.
+    private(set) var homeTrips: [HomeMemory.Trip] = []
+    @ObservationIgnored private var hasRecalled = false
+    /// What is on disk for the next start.
+    @ObservationIgnored private var written: HomeMemory?
+    @ObservationIgnored private var writesSoon: Task<Void, Never>?
+    /// How often photos had been deleted here when the lists were last set.
+    @ObservationIgnored private var trueAt = -1
+    /// Goes up with every change of a mark, and where it stood when the picks of an album were counted.
+    @ObservationIgnored private var marks = 0
+    @ObservationIgnored private var counted: [String: Int] = [:]
+    /// Waits for the marks to look once more.
+    @ObservationIgnored private var awaitsMarks: Task<Void, Never>?
     /// The albums that picks can be added to, also empty ones.
     private(set) var albums: [PhotoLibrary.Album] = []
     /// How many photos are marked Yes in each album that has been on screen.
@@ -142,11 +158,111 @@ final class LouppeModel {
     // MARK: Access
 
     private func readAccess() {
+        let before = access
         access = switch PHPhotoLibrary.authorizationStatus(for: .readWrite) {
         case .authorized: .full
         case .limited: .limited
         case .notDetermined: .unknown
         default: .denied
+        }
+        if access == .full { recall() } else { forgetHome(after: before) }
+    }
+
+    // MARK: Last time's Home
+
+    /// Read once, before Home is drawn for the first time, and only with access to all photos.
+    private func recall() {
+        guard !hasRecalled else { return }
+        hasRecalled = true
+        guard !isLoaded, shelves == nil, let memory = HomeMemory.read() else { return }
+        (remembered, written) = (memory, memory)
+        homeTrips = memory.trips
+        recentAlbums = memory.albums.map(\.album)
+        mediaTypes = memory.types.map(\.album)
+        albumPicks = memory.picks
+    }
+
+    /// Without access to all photos nothing is kept, and nothing that was read with it stays on the screen.
+    private func forgetHome(after before: Access) {
+        forgetFile()
+        guard remembered != nil || before == .full else { return }
+        remembered = nil
+        (photos, trips, tripOf, bursts, homeTrips) = ([], [], [:], [:], [])
+        (shelves, recentAlbums, mediaTypes, albums, albumPicks) = (nil, [], [], [], [:])
+        (isLoaded, isWhole) = (false, false)
+        // A look that is underway was begun with the other access.
+        deletions += 1
+        memory.forget()
+    }
+
+    private func forgetFile() {
+        HomeMemory.forget()
+        (written, counted) = (nil, [:])
+    }
+
+    /// One question to Photos about the pictures of last time, before anything else is read. A photo that was
+    /// deleted or hidden since leaves Home at once.
+    private func check(_ memory: HomeMemory) async {
+        let covers = Set(memory.trips.flatMap(\.covers) + memory.albums.compactMap(\.cover))
+        let gone = covers.subtracting(await ImageLoader.shared.look(Array(covers)).keys)
+        guard !gone.isEmpty, remembered != nil else { return }
+        let trips = homeTrips.map { var trip = $0; trip.covers.removeAll(where: gone.contains); return trip }
+        if !isLoaded, trips != homeTrips { homeTrips = trips }
+        let albums = recentAlbums.map { album in
+            guard let cover = album.cover, gone.contains(cover) else { return album }
+            return PhotoLibrary.Album(id: album.id, title: album.title, count: album.count, videos: album.videos, cover: nil, canAdd: album.canAdd, end: album.end, symbol: album.symbol)
+        }
+        if shelves == nil, albums != recentAlbums { recentAlbums = albums }
+    }
+
+    /// Home's trips are those of Photos from here on.
+    private func show(_ trips: [Source]) {
+        let shown = trips.prefix(HomeCount.mostTrips).map(HomeMemory.Trip.init)
+        if homeTrips != shown { homeTrips = shown }
+    }
+
+    /// The trip that Photos has now for one on Home. Nil while that is not known, and when it is gone.
+    func trip(_ shown: HomeMemory.Trip) -> Source? { isLoaded ? shown.now(among: trips, isWhole: isWhole) : nil }
+
+    /// How many photos of each trip on Home are marked Yes: last time's numbers until photos and marks are read.
+    var homePicks: [String: Int] {
+        if let remembered, !isLoaded || isWaitingForFile { return remembered.picks }
+        return tripPicks
+    }
+
+    /// The photos whose pictures Home shows, as Photos has them now. Nil while any of it is from last time.
+    var homeCovers: (trips: [String], albums: [String])? {
+        guard access == .full, isLoaded, shelves != nil, remembered == nil else { return nil }
+        return (homeTrips.flatMap(\.covers), recentAlbums.prefix(Self.firstAlbums).compactMap(\.cover))
+    }
+
+    /// Keeps what Home shows for the next start, once all of it is true: every photo and album read, the marks
+    /// too, and nothing deleted here since. Asked after each look at the library and when the app leaves the front.
+    func remember() {
+        guard access == .full, isWhole, shelves != nil, remembered == nil, !isWaitingForFile, trueAt == deletions,
+              PHPhotoLibrary.shared().unavailabilityReason == nil else { return }
+        // Nothing to draw from, and an older picture must not outlive it.
+        guard !photos.isEmpty else { return forgetFile() }
+        let albums = Array(recentAlbums.prefix(Self.firstAlbums)), trips = tripPicks
+        var picks: [String: Int] = [:]
+        for trip in homeTrips { picks[trip.id] = trips[trip.id] }
+        // A number counted before the last mark may be old, and is left out.
+        for album in albums where counted[album.id] == marks && albumPicks[album.id, default: 0] > 0 { picks[album.id] = albumPicks[album.id] }
+        let now = Date.now, memory = HomeMemory(trips: homeTrips, albums: albums.map(HomeMemory.Album.init), types: mediaTypes.map(HomeMemory.Album.init),
+                                                newest: photos.last { !$0.isScreenshot && $0.date <= now }?.date, picks: picks)
+        guard memory != written else { return }
+        written = memory
+        let order = HomeMemory.order()
+        Task.detached(priority: .utility) { memory.write(order) }
+    }
+
+    /// A moment after the picks of the albums on Home have been counted, for all of them at once.
+    private func rememberSoon() {
+        guard writesSoon == nil else { return }
+        writesSoon = Task {
+            try? await Task.sleep(for: .seconds(1))
+            writesSoon = nil
+            remember()
         }
     }
 
@@ -171,6 +287,10 @@ final class LouppeModel {
 
     func load() async {
         guard access == .full || access == .limited else { return }
+        #if DEBUG
+        // For a look at Home as it stands before the library is read.
+        if !isLoaded, let wait = ProcessInfo.processInfo.environment["POCKET_WAIT"].flatMap(Double.init) { try? await Task.sleep(for: .seconds(wait)) }
+        #endif
         if observer == nil {
             observer = LibraryObserver { [weak self, memory] change in
                 memory.take(change)
@@ -184,6 +304,7 @@ final class LouppeModel {
 
     private func look() async {
         looked = (.now, deletions)
+        if let remembered { await check(remembered) }
         let before = deletions, memory = memory, isFirst = self.shelves == nil
         // Hundreds of albums take longer than the trips, so Home opens with the few it shows.
         let first = Task.detached(priority: .userInitiated) { isFirst ? PhotoLibrary.firstAlbums(Self.firstAlbums, memory) : [] }
@@ -192,7 +313,7 @@ final class LouppeModel {
             Task {
                 let first = await first.value
                 await ImageLoader.shared.prepare(first.compactMap(\.cover))
-                if self.shelves == nil, !first.isEmpty { recentAlbums = first }
+                if self.shelves == nil, !first.isEmpty, recentAlbums != first { recentAlbums = first }
             }
         }
         // A change to albums alone leaves the photos and trips as they are.
@@ -203,13 +324,32 @@ final class LouppeModel {
         }
         CloudState.shared.forget()
         revision += 1
+        // Before the albums, which may be hundreds: a card says meanwhile what is left to import.
+        await compare()
         // The albums do not wait for the pictures of trips further down.
         async let further: Void = ImageLoader.shared.prepare(covers)
         await take(shelves.value)
         await further
-        await matchCloudNames()
-        await cards.importer.refresh()
+        // From here on nothing on Home is from last time.
+        if remembered != nil { remembered = nil }
+        remember()
         readAhead()
+    }
+
+    /// Compares the marks and the imports with the library, which needs both read: without the marks an imported
+    /// photo would lose its Yes, and photos would be looked for under names they no longer have. While the marks
+    /// are missing, it looks once more when they are there.
+    private func compare() async {
+        guard isWaitingForFile else {
+            await matchCloudNames()
+            return await cards.importer.refresh()
+        }
+        guard awaitsMarks == nil else { return }
+        awaitsMarks = Task {
+            while isWaitingForFile { try? await Task.sleep(for: .milliseconds(50)) }
+            awaitsMarks = nil
+            await load()
+        }
     }
 
     /// Reads all photos, finds the trips and answers with the covers of those. Nil when photos were deleted here
@@ -235,7 +375,8 @@ final class LouppeModel {
         guard before == deletions else { return nil }
         memory.keep(look)
         (self.photos, self.trips, self.tripOf, self.bursts) = (photos, trips, tripOf, bursts)
-        (isLoaded, isWhole) = (true, true)
+        show(trips)
+        (isLoaded, isWhole, trueAt) = (true, true, before)
         return covers
     }
 
@@ -258,6 +399,7 @@ final class LouppeModel {
         guard !isLoaded, before == deletions else { return }
         tripOf = Dictionary(trips.flatMap { trip in trip.photos.map { ($0.id, trip.id) } }) { first, _ in first }
         (self.photos, self.trips) = (photos, trips)
+        show(trips)
         isLoaded = true
     }
 
@@ -282,10 +424,14 @@ final class LouppeModel {
     /// Counts the photos marked Yes in an album that is on screen.
     func countPicks(in album: PhotoLibrary.Album) async {
         // An older pick may belong to a burst that has not been read yet. The next `revision` asks again.
-        guard isWhole else { return }
-        let picks = decisions.order.filter { !CardPhoto.isOnCard($0) }, bursts = bursts
+        // Nor before the marks are read: none of them is not the same as none marked.
+        guard isWhole, !isWaitingForFile else { return }
+        let picks = decisions.order.filter { !CardPhoto.isOnCard($0) }, bursts = bursts, stamp = marks
         let count = picks.isEmpty ? 0 : await Task.detached(priority: .userInitiated) { PhotoLibrary.count(of: picks, bursts: bursts, inAlbum: album.id) }.value
-        guard !Task.isCancelled, albumPicks[album.id] != count else { return }
+        guard !Task.isCancelled else { return }
+        counted[album.id] = stamp
+        rememberSoon()
+        guard albumPicks[album.id] != count else { return }
         albumPicks[album.id] = count
     }
 
@@ -375,6 +521,8 @@ final class LouppeModel {
     /// Screenshots do not count, because the grid hides them.
     func hasPhotos(inLast days: Int, now: Date = .now) -> Bool {
         let days = Self.days(from: Self.first(ofLast: days, now: now), to: now)
+        // Until the photos are read, the newest one of last time answers.
+        guard isLoaded else { return remembered?.newest.map { $0 >= days.start && $0 < days.end } ?? false }
         for photo in photos.reversed() where photo.date < days.end {
             if photo.date < days.start { return false }
             if !photo.isScreenshot { return true }
@@ -404,13 +552,26 @@ final class LouppeModel {
         }
     }
 
-    /// What was open when iOS closed the app, as Photos has it now. Nil when it is gone. A trip that got or lost
-    /// photos meanwhile is known by its days.
+    /// What was open when iOS closed the app, as Photos has it now. Nil when it is gone, and for a trip that
+    /// got or lost photos meanwhile until every photo is read.
     func find(_ was: Whereabouts) async -> Source? {
-        if case .trip(let days) = was.kind { return trips.first { if case .trip(let now) = $0.kind { now.intersects(days) } else { false } } }
+        if case .trip(let days) = was.kind { return Self.trip(was.id, days, among: trips, isWhole: isWhole) }
         if case .dates(let days) = was.kind, !knows(since: days.start) { return nil }
         let found = await current(Source(id: was.id, kind: was.kind, title: was.title, dates: "", photos: []))
         return found.photos.isEmpty ? nil : found
+    }
+
+    /// The trip that stands now where one was before: the same one, or, once every photo is read, the one that
+    /// holds the most of its time and at least half of it. Trips merge and split as photos come and go, and the
+    /// place one had in a list says nothing.
+    nonisolated static func trip(_ id: String, _ days: DateInterval, among trips: [Source], isWhole: Bool) -> Source? {
+        if let same = trips.first(where: { $0.id == id }) { return same }
+        guard isWhole else { return nil }
+        let near = trips.compactMap { trip -> (trip: Source, shared: TimeInterval)? in
+            guard case .trip(let now) = trip.kind, let shared = now.intersection(with: days)?.duration, shared > 0, shared * 2 >= days.duration else { return nil }
+            return (trip, shared)
+        }
+        return near.max { $0.shared < $1.shared }?.trip
     }
 
     /// Three photos spread over the trip, starting well inside it: first frames are often of a departure hall.
@@ -427,6 +588,7 @@ final class LouppeModel {
         body(&decisions)
         guard decisions != before else { return }
         isDirty = true
+        marks += 1
         if decisions.history.count >= before.history.count, decisions.history.last != before.history.last,
            let act = decisions.history.last?.act, [.yes, .no].contains(act) { gaveMark() }
         // The next try may be half a minute away, but it is true now.
@@ -499,6 +661,8 @@ final class LouppeModel {
     func forgetSteps(of deleted: Set<String>) {
         deletions += 1
         decisions.forgetSteps(of: deleted)
+        // What is kept for the next start may show one of them. The next look at the library keeps it anew.
+        forgetFile()
     }
 
     // MARK: The same photos on another phone

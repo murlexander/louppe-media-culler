@@ -2,12 +2,17 @@ import PhotosUI
 import SwiftUI
 
 /// What can stand over Home.
-enum Page: Hashable { case source(Source), trips, map, albums, folder(String) }
+enum Page: Hashable { case source(Source), trips, map, albums, folder(String), waiting(Wanted) }
+
+/// What he tapped on Home before Photos had been read: a trip as it stood there last time, or the last days.
+/// Its page waits for the photos and becomes their grid.
+enum Wanted: Hashable { case trip(HomeMemory.Trip), days(Int, Date) }
 
 struct HomeScreen: View {
     @Environment(LouppeModel.self) private var model
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var path: [Page] = []
     /// What was open when iOS closed the app, and the tile that its grid opens at until he leaves it.
     @SceneStorage(Whereabouts.key) private var kept: Data?
@@ -21,11 +26,16 @@ struct HomeScreen: View {
     /// By the keyboard or the menu bar. The button has a picker of its own.
     @State private var choosesFolder = false
     @State private var support: SupportSheet?
-    /// The width between the margins, which says how many trips and albums stand side by side.
-    @State private var width: CGFloat = 0
     @State private var isImporting = false
     /// How far the buttons of an iPad window reach into the page. There is no bar to hold them.
     @State private var windowButtons: CGFloat = 0
+    /// A grid has just taken the place of another page. A finger on its way there must not mark a photo.
+    @State private var isArriving = false
+    /// Everything on Home is what Photos says. What is corrected before that is corrected without a glide.
+    @State private var isSettled = false
+    /// Trips or albums have just changed places, and a tap may be meant for what stood there.
+    @State private var isMoving = false
+    @State private var moved = ContinuousClock.now
 
     var body: some View {
         @Bindable var model = model
@@ -48,12 +58,15 @@ struct HomeScreen: View {
                         case .source(let source):
                             // Another card in its place gets a screen of its own.
                             GridScreen(source: source, decisions: model.decisions, start: start, back: { if !path.isEmpty { path.removeLast() } }, show: { path = [.source($0.source)] }).id(source.id)
-                        case .trips: TripsScreen(room: room, open: { open($0, from: .trips) }) { if path == [.trips] { path.append(.map) } }
+                        // Not read yet is not none.
+                        case .trips: if model.isLoaded { TripsScreen(room: room, open: { open($0, from: .trips) }) { if path == [.trips] { path.append(.map) } } } else { Pause(title: "Trips") }
                         case .map: TripsMapScreen { open($0, from: .map) }.navigationTransition(.zoom(sourceID: Page.map, in: room))
                         case .albums: AlbumsScreen(folder: nil, open: open) { enter($0, from: .albums) }
                         case .folder(let id): AlbumsScreen(folder: id, open: open) { enter($0, from: .folder(id)) }
+                        case .waiting(let wanted): Pause(title: title(of: wanted)).task(id: [model.isLoaded, model.isWhole]) { find(wanted, on: page) }
                         }
                     }
+                    .allowsHitTesting(!isArriving)
                     // The grid has keys of its own.
                     .background {
                         if case .source = page {} else {
@@ -65,13 +78,32 @@ struct HomeScreen: View {
         }
         .sheet(isPresented: $asksForDates) { DatesSheet { path.append(.source($0)) } }
         .sheet(isPresented: $picksMore) { LimitedPicker().ignoresSafeArea() }
-        .modifier(SupportHosting(sheet: $support, isHome: isHome, isElsewhere: !path.isEmpty || asksForDates || picksMore || choosesFolder))
+        // No letter over a Home that is still last time's.
+        .modifier(SupportHosting(sheet: $support, isHome: isHome && model.isLoaded, isElsewhere: !path.isEmpty || asksForDates || picksMore || choosesFolder))
         .task(id: [model.isLoaded, model.isWhole]) { await goBack() }
         .onChange(of: path) {
             if case .source = path.last { return }
             (kept, start) = (nil, nil)
         }
-        .onChange(of: phase) { _, new in if new == .active { Task { await model.cameBack() } } }
+        .onChange(of: phase) { _, new in
+            if new == .active { Task { await model.cameBack() } } else {
+                model.remember()
+                // What he waited for should not open while he is away.
+                if case .waiting = path.last { path.removeLast() }
+            }
+        }
+        // Without access there is nothing to stand over the page that says so.
+        .onChange(of: model.access) { _, new in if new == .denied || new == .unknown { path = [] } }
+        .onChange(of: model.isWhole && model.shelves != nil && model.remembered == nil, initial: true) { isSettled = $1 }
+        .onChange(of: places) { old, _ in
+            guard !old.isEmpty else { return }
+            (isMoving, moved) = (true, .now)
+            Task {
+                try? await Task.sleep(for: .milliseconds(350))
+                // A later move has its own wait.
+                if moved.duration(to: .now) >= .milliseconds(340) { isMoving = false }
+            }
+        }
         .alert("Louppe", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) { } message: { Text(model.problem ?? "") }
     }
 
@@ -92,47 +124,63 @@ struct HomeScreen: View {
                 Text("Allow access in Settings to choose from your photos.").foregroundStyle(Color.quiet)
             } actions: { SettingsButton() }
         case .limited, .full:
-            ZStack { if !isHome { ProgressView() } else { library } }.animation(.easeOut(duration: 0.2), value: isHome)
+            // Home stands from the first frame. Only while the grid that was open may still take its place, a still
+            // page stands here, or a tap meant for Home would land on a photo.
+            ZStack { if let place = returning { Pause(title: place.title, isRoot: true) } else { library } }.animation(.easeOut(duration: 0.2), value: isHome)
         }
     }
 
     /// What decides how tall the parts of the page are. When one comes or goes, those below it glide.
-    private struct Parts: Equatable { var cards: [String], isCut: Bool, isImporting: Bool, hasAlbums: Bool, types: Int, trips: [String] }
-    private var parts: Parts {
-        Parts(cards: model.cards.sessions.map(\.id), isCut: model.cards.importer.interrupted != nil, isImporting: isImporting,
-              hasAlbums: model.shelves != nil, types: model.mediaTypes.count, trips: model.trips.prefix(8).map(\.id))
-    }
+    private struct Parts: Equatable { var cards: [String], isCut: Bool, isImporting: Bool }
+    private var parts: Parts { Parts(cards: model.cards.sessions.map(\.id), isCut: model.cards.importer.interrupted != nil, isImporting: isImporting) }
+    /// The same for what comes from Photos.
+    private struct Lists: Equatable { var hasAlbums: Bool, types: Int, trips: [String] }
+    private var lists: Lists { Lists(hasAlbums: model.shelves != nil, types: model.mediaTypes.count, trips: model.homeTrips.map(\.id)) }
+    /// What stands where among the trips, albums and media types.
+    private var places: [String] { model.homeTrips.map(\.id) + model.recentAlbums.prefix(16).map(\.id) + model.mediaTypes.map(\.id) }
+    /// Nothing is remembered and Photos has not been read: plain shapes stand for what will come.
+    private var isBlank: Bool { model.remembered == nil && !model.isLoaded }
 
     private var library: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                CardsSection { open($0.source) }
-                if model.access == .limited { limited }
-                if model.photos.isEmpty {
-                    ContentUnavailableView("No Photos", systemImage: "photo.on.rectangle")
-                } else {
-                    section(Text("Dates").font(.title2.bold())) { DatesRow(open: open, choose: { asksForDates = true }) }
-                    if !model.trips.isEmpty { section(heading("Trips", .trips)) { trips } }
-                    if model.shelves?.isEmpty != true { section(heading("Albums", .albums)) { albums } }
-                    if !model.mediaTypes.isEmpty { section(Text("Media Types").font(.title2.bold())) { MediaTypes(columns: HomeCount.columns(in: width, atLeast: textSize.isAccessibilitySize ? 280 : 160, spacing: 8), open: open) } }
+        // Measured before anything is drawn, or the first frame would have one column.
+        GeometryReader { space in
+            let width = max(0, space.size.width - 32)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 28) {
+                    CardsSection { open($0.source) }
+                    if model.access == .limited { limited }
+                    if model.isWhole, model.photos.isEmpty {
+                        ContentUnavailableView("No Photos", systemImage: "photo.on.rectangle")
+                    } else {
+                        Group {
+                            section(Text("Dates").font(.title2.bold())) { DatesRow(open: open, choose: { asksForDates = true }) }
+                            trips(in: width)
+                            albums(in: width)
+                            types(in: width)
+                        }
+                        .allowsHitTesting(!isMoving)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .moves(with: parts)
+                .animation(isSettled && !reduceMotion ? .snappy(duration: 0.25) : nil, value: lists)
+                .background { ImportWatch(isUnderway: $isImporting) }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                Button("Support Louppe") { support = .tips(isAnswer: false) }
+                    .buttonStyle(HomeButton(color: .quiet)).padding(.bottom, 12)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .moves(with: parts)
-            .background { ImportWatch(isUnderway: $isImporting) }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            Button("Support Louppe") { support = .tips(isAnswer: false) }
-                .buttonStyle(HomeButton(color: .quiet)).padding(.bottom, 12)
+            .contentMargins(.top, windowButtons, for: .scrollContent)
+            .onGeometryChange(for: CGFloat.self) { max(0, $0.containerCornerInsets.topLeading.height) } action: { windowButtons = $0 }
         }
-        .contentMargins(.top, windowButtons, for: .scrollContent)
-        .onGeometryChange(for: CGFloat.self) { max(0, $0.containerCornerInsets.topLeading.height) } action: { windowButtons = $0 }
     }
 
-    /// Home stays away until then, or the grid would take its place under a finger.
-    private var isReturning: Bool { !isBack && kept != nil && Whereabouts.isKept }
-    private var isHome: Bool { model.isLoaded && !isReturning }
+    /// What was open when iOS closed the app, while it is still being looked for.
+    private var returning: Whereabouts? {
+        guard !isBack, Whereabouts.isKept else { return nil }
+        return kept.flatMap { try? JSONDecoder().decode(Whereabouts.self, from: $0) }
+    }
+    private var isHome: Bool { returning == nil }
 
     /// Back to the grid that was open when iOS closed the app, before Home is shown. With a card connected he may
     /// have come for that, and without access he starts anew.
@@ -143,18 +191,61 @@ struct HomeScreen: View {
         let source = await model.find(was)
         // It may be further back than the newest photos, which come first.
         guard !isBack, source != nil || model.isWhole else { return }
+        if let source, path.isEmpty { arrive(at: source, was.tile) }
+        (kept, isBack) = (nil, true)
+    }
+
+    /// Puts a grid where another page stood, at once. For 350 ms it takes no touch.
+    private func arrive(at source: Source, _ tile: Whereabouts.Tile? = nil, inPlaceOf page: Page? = nil) {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
-            (kept, isBack) = (nil, true)
-            if let source, path.isEmpty { (start, path) = (was.tile, [.source(source)]) }
+            isArriving = true
+            if page == nil { (start, path, isBack) = (tile, [.source(source)], true) } else { path[path.count - 1] = .source(source) }
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            isArriving = false
+        }
+    }
+
+    /// The page that waits becomes the grid of what he tapped, if Photos has it, and leads back to Home if not.
+    /// Only while it is the page in front.
+    private func find(_ wanted: Wanted, on page: Page) {
+        guard model.isLoaded, path.last == page else { return }
+        switch wanted {
+        case .trip(let trip):
+            if let now = model.trip(trip) { arrive(at: now, inPlaceOf: page) } else if model.isWhole { path.removeLast() }
+        case .days(let days, let now):
+            if model.hasPhotos(inLast: days, now: now) { arrive(at: model.source(ofLast: days, now: now), inPlaceOf: page) } else { path.removeLast() }
+        }
+    }
+
+    private func title(of wanted: Wanted) -> String {
+        switch wanted {
+        case .trip(let trip): trip.title
+        case .days(let days, let now): model.source(ofLast: days, now: now).title
         }
     }
 
     /// Two quick taps open one grid, not two. A large album takes a moment to open. By then he may be
     /// somewhere else, and stays there.
     private func open(_ source: Source) {
+        // An album that came back without photos is gone from Photos, and leaves Home as the library is read.
+        if case .album = source.kind, source.photos.isEmpty { return }
         if path.isEmpty, !isBusy { path.append(.source(source)) }
+    }
+
+    /// A trip on Home may be one of last time. The grid is that of the trip Photos has now, and until Photos has
+    /// been read, a page waits for it.
+    private func open(_ trip: HomeMemory.Trip) {
+        guard path.isEmpty, !isBusy else { return }
+        if !model.isLoaded { path.append(.waiting(.trip(trip))) } else if let now = model.trip(trip) { path.append(.source(now)) }
+    }
+
+    private func open(last days: Int, from now: Date) {
+        guard path.isEmpty, !isBusy else { return }
+        path.append(model.isLoaded ? .source(model.source(ofLast: days, now: now)) : .waiting(.days(days, now)))
     }
 
     private var isBusy: Bool { asksForDates || picksMore || choosesFolder || support != nil }
@@ -195,25 +286,67 @@ struct HomeScreen: View {
         }
     }
 
-    @ViewBuilder private var trips: some View {
-        let columns = HomeCount.columns(in: width, atLeast: 320, spacing: 20), few = HomeCount.trips(of: model.trips.count, columns: columns)
-        TripRows(trips: Array(model.trips.prefix(few)), columns: columns, open: open)
+    @ViewBuilder private func trips(in width: CGFloat) -> some View {
+        let columns = HomeCount.columns(in: width, atLeast: 320, spacing: 20), all = model.homeTrips
+        if !all.isEmpty {
+            section(heading("Trips", .trips)) {
+                TripRows(trips: Array(all.prefix(HomeCount.trips(of: all.count, columns: columns))), columns: columns,
+                         touch: { trip in if let now = model.trip(trip) { Task { await ImageLoader.shared.expect(now.photos) } } }, open: open)
+            }
+        } else if isBlank {
+            section(heading("Trips", .trips)) { HomeBlank(part: .trips, columns: columns) }
+        }
     }
 
-    @ViewBuilder private var albums: some View {
-        let columns = HomeCount.columns(in: width, atLeast: AlbumsGrid.least(textSize), spacing: 12), few = HomeCount.albums(of: model.recentAlbums.count, columns: columns)
-        if model.shelves == nil, model.recentAlbums.isEmpty { ProgressView().frame(maxWidth: .infinity, minHeight: 200) } else {
-            AlbumsGrid(columns: columns, shelves: [PhotoLibrary.Shelf(id: "recent", title: "", entries: model.recentAlbums.prefix(few).map { .album($0) })], open: open)
+    @ViewBuilder private func albums(in width: CGFloat) -> some View {
+        let columns = HomeCount.columns(in: width, atLeast: AlbumsGrid.least(textSize), spacing: 12), all = model.recentAlbums
+        if !all.isEmpty {
+            section(heading("Albums", .albums)) {
+                AlbumsGrid(columns: columns, shelves: [PhotoLibrary.Shelf(id: "recent", title: "", entries: all.prefix(HomeCount.albums(of: all.count, columns: columns)).map { .album($0) })], open: open)
+            }
+        } else if model.shelves == nil, model.remembered == nil {
+            section(heading("Albums", .albums)) { HomeBlank(part: .albums, columns: columns) }
+        }
+    }
+
+    @ViewBuilder private func types(in width: CGFloat) -> some View {
+        let columns = HomeCount.columns(in: width, atLeast: textSize.isAccessibilitySize ? 280 : 160, spacing: 8)
+        if !model.mediaTypes.isEmpty {
+            section(Text("Media Types").font(.title2.bold())) { MediaTypes(columns: columns, open: open) }
+        } else if model.shelves == nil, model.remembered == nil {
+            section(Text("Media Types").font(.title2.bold())) { HomeBlank(part: .types, columns: columns) }
         }
     }
 
     private var limited: some View {
         HStack(alignment: .firstTextBaseline) {
             let videos = model.photos.count(where: \.isVideo)
-            Text("Louppe can see \(CardWords.count(model.photos.count - videos, videos))")
+            // The number takes its place before it is known.
+            Text("Louppe can see \(CardWords.count(model.isLoaded ? model.photos.count - videos : 100, videos))").redacted(reason: model.isLoaded ? [] : .placeholder)
             Spacer()
             Button("Choose More") { picksMore = true }.buttonStyle(.glass)
         }
+    }
+}
+
+/// Stands where something is on its way: its name, and a wheel once that takes longer than a glance. It takes
+/// no touch, so nothing can be tapped that another page is about to cover.
+private struct Pause: View {
+    let title: String
+    /// In the place of Home, which has no bar for the name.
+    var isRoot = false
+    @State private var isSlow = false
+
+    var body: some View {
+        Color.clear
+            .overlay { if isSlow { ProgressView() } }
+            .overlay(alignment: .top) { if isRoot { Text(title).font(.headline).lineLimit(1).frame(height: 44).padding(.horizontal, 60) } }
+            .navigationTitle(isRoot ? "Louppe" : title).navigationBarTitleDisplayMode(.inline)
+            .allowsHitTesting(false)
+            .task {
+                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+                isSlow = true
+            }
     }
 }
 
@@ -230,6 +363,8 @@ private struct DatesSheet: View {
     let open: (Source) -> Void
     @State private var start = Date()
     @State private var end = Date()
+    /// He chose a day himself, so the days are no longer set for him.
+    @State private var hasChosen = false
 
     private var source: Source { model.source(from: start, to: end) }
     /// Older photos may still be on their way.
@@ -238,8 +373,8 @@ private struct DatesSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                DatePicker("From", selection: $start, displayedComponents: .date)
-                DatePicker("To", selection: $end, displayedComponents: .date)
+                DatePicker("From", selection: Binding { start } set: { (start, hasChosen) = ($0, true) }, displayedComponents: .date)
+                DatePicker("To", selection: Binding { end } set: { (end, hasChosen) = ($0, true) }, displayedComponents: .date)
                 LabeledContent("Photos and Videos", value: isKnown ? "\(source.photos.count)" : "…")
             }
             .navigationTitle("Dates").navigationBarTitleDisplayMode(.inline)
@@ -251,8 +386,9 @@ private struct DatesSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .onAppear {
-            guard let last = model.photos.last?.date else { return }
+        // The week up to the newest photo, also when the photos are read after the sheet has opened.
+        .onChange(of: model.photos.last?.date, initial: true) { _, last in
+            guard let last, !hasChosen else { return }
             end = last
             start = Calendar.current.date(byAdding: .day, value: -6, to: last) ?? last
         }

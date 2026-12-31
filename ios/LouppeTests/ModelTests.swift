@@ -318,3 +318,36 @@ final class DecisionTests: XCTestCase {
         XCTAssertEqual(decisions["a2"], .yes, "one tap clears one shot")
     }
 }
+
+/// Home draws what it showed last time before Photos is read. That is a picture and nothing to open by.
+final class HomeMemoryTests: XCTestCase {
+    private let day = 86_400.0
+
+    /// A trip of Photos over these days, the first of them at midday.
+    private func trip(_ id: String, days: ClosedRange<Double>, photos: Int = 12) -> Source {
+        let first = start + days.lowerBound * day, last = start + days.upperBound * day
+        let all = (0..<photos).map { Photo(id: "\(id)-\($0)", date: first + (last.timeIntervalSince(first)) * Double($0) / Double(photos - 1)) }
+        return Source(id: "trip-" + id, kind: .trip(DateInterval(start: first, end: last)), title: id, dates: "", photos: all)
+    }
+
+    func testAStaleTripOpensItselfOrNothing() {
+        let oslo = trip("oslo", days: 40...44), rome = trip("rome", days: 20...26), bern = trip("bern", days: 1...3)
+        let remembered = [oslo, rome, bern].map(HomeMemory.Trip.init)
+        // Since then Oslo was deleted, Rome lost its first day and so has another name, and Lyon came, a day after Oslo ended.
+        let lyon = trip("lyon", days: 45...50), romeNow = trip("rome-later", days: 21...26, photos: 9)
+        let now = [lyon, romeNow, bern]
+
+        XCTAssertNil(remembered[0].now(among: now, isWhole: true), "a deleted trip opens nothing, also not the one in its place on Home")
+        XCTAssertEqual(remembered[1].now(among: now, isWhole: true)?.photos, romeNow.photos, "the grid has the photos of Photos, not the remembered number")
+        XCTAssertNil(remembered[1].now(among: now, isWhole: false), "known by its days only when no older trip can be the one")
+        XCTAssertEqual(remembered[2].now(among: now, isWhole: false)?.id, bern.id)
+
+        // A trip that reaches into the days of a deleted one is another trip, unless it holds half of them.
+        XCTAssertNil(remembered[0].now(among: [trip("late", days: 43...60)], isWhole: true))
+        XCTAssertEqual(remembered[0].now(among: [trip("late", days: 43...60), trip("early", days: 39...42.5)], isWhole: true)?.id, "trip-early")
+
+        // An album is asked for by the name Photos gave it, whatever was remembered about it.
+        let album = PhotoLibrary.Album(id: "album-1", title: "Then", count: 30, cover: "gone", canAdd: true, end: start)
+        XCTAssertEqual(HomeMemory.Album(album).album, album)
+    }
+}

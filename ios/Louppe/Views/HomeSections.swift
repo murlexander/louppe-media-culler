@@ -43,7 +43,8 @@ struct TopFade: ViewModifier {
 struct DatesRow: View {
     @Environment(LouppeModel.self) private var model
     @Environment(\.scenePhase) private var phase
-    let open: (Source) -> Void
+    /// So many days, counted back from this moment.
+    let open: (Int, Date) -> Void
     let choose: () -> Void
     @State private var now = Date.now
 
@@ -73,7 +74,7 @@ struct DatesRow: View {
     }
 
     private func day(_ title: String, _ days: Int, _ padding: CGFloat) -> some View {
-        let show = { open(model.source(ofLast: days, now: now)) }, hasPhotos = model.hasPhotos(inLast: days, now: now)
+        let show = { open(days, now) }, hasPhotos = model.hasPhotos(inLast: days, now: now)
         return Button(title, action: show)
             .buttonStyle(HomeButton(padding: padding)).disabled(!hasPhotos).reached(isOn: hasPhotos, open: show)
     }
@@ -145,22 +146,24 @@ struct ReadsAhead: ButtonStyle {
     }
 }
 
-/// Trips side by side.
+/// Trips side by side: those of Photos, or on Home those of last time until Photos has been read.
 struct TripRows: View {
     @Environment(LouppeModel.self) private var model
-    let trips: [Source]
+    let trips: [HomeMemory.Trip]
     let columns: Int
-    let open: (Source) -> Void
+    /// A finger is down on one.
+    var touch: (HomeMemory.Trip) -> Void = { _ in }
+    let open: (HomeMemory.Trip) -> Void
 
     var body: some View {
-        let picks = model.tripPicks
+        let picks = model.homePicks
         // Not a lazy grid. With one above the albums, the way back from an album moves Home by a few rows.
         Grid(alignment: .topLeading, horizontalSpacing: 20, verticalSpacing: 14) {
             ForEach(Array(stride(from: 0, to: trips.count, by: columns)), id: \.self) { first in
                 GridRow {
                     ForEach(trips[first..<min(first + columns, trips.count)]) { trip in
-                        Button { open(trip) } label: { TripCard(source: trip, picks: picks[trip.id] ?? 0) }
-                            .buttonStyle(ReadsAhead { Task { await ImageLoader.shared.expect(trip.photos) } })
+                        Button { open(trip) } label: { TripCard(trip: trip, picks: picks[trip.id] ?? 0) }
+                            .buttonStyle(ReadsAhead { touch(trip) })
                             .reached { open(trip) }
                     }
                     // A last row that is not full keeps the width of the columns.
@@ -171,26 +174,44 @@ struct TripRows: View {
     }
 }
 
+extension TripRows {
+    /// The trips of Photos, on the screens that show only those.
+    init(trips: [Source], columns: Int, open: @escaping (Source) -> Void) {
+        let found = Dictionary(trips.map { ($0.id, $0) }) { first, _ in first }
+        self.init(trips: trips.map(HomeMemory.Trip.init), columns: columns, touch: { trip in
+            if let photos = found[trip.id]?.photos { Task { await ImageLoader.shared.expect(photos) } }
+        }, open: { trip in found[trip.id].map(open) })
+    }
+}
+
 /// Three pictures of a trip, and beside them its name, dates and counts.
 struct TripCard: View {
     @Environment(\.dynamicTypeSize) private var textSize
-    let source: Source
+    @Environment(\.redactionReasons) private var redaction
+    let trip: HomeMemory.Trip
     let picks: Int
+
+    init(trip: HomeMemory.Trip, picks: Int) { (self.trip, self.picks) = (trip, picks) }
+    init(source: Source, picks: Int) { self.init(trip: HomeMemory.Trip(source), picks: picks) }
 
     var body: some View {
         // Large text needs the whole width.
-        let isLarge = textSize.isAccessibilitySize, videos = source.photos.count(where: \.isVideo), count = CardWords.count(source.photos.count - videos, videos)
+        let isLarge = textSize.isAccessibilitySize, count = CardWords.count(trip.photos - trip.videos, trip.videos)
         let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
             HStack(spacing: 2) {
-                ForEach(LouppeModel.covers(source.photos)) { LibraryImage(id: $0.id, size: .tile(300)).frame(width: isLarge ? 84 : 56, height: isLarge ? 112 : 76) }
+                // By the photo's own name, so that a picture stays when Photos confirms what was remembered.
+                ForEach(trip.covers, id: \.self) { id in
+                    Group { if redaction.contains(.placeholder) { Color(uiColor: .secondarySystemFill) } else { LibraryImage(id: id, size: .tile(300)) } }
+                        .frame(width: isLarge ? 84 : 56, height: isLarge ? 112 : 76)
+                }
             }
             .clipShape(.rect(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(source.title).font(.headline).lineLimit(isLarge ? nil : 2)
-                Text(source.dates).font(.subheadline).foregroundStyle(Color.quiet)
+                Text(trip.title).font(.headline).lineLimit(isLarge ? nil : 2)
+                Text(trip.dates).font(.subheadline).foregroundStyle(Color.quiet)
                 HStack(spacing: 8) {
-                    ViewThatFits(in: .horizontal) { Text(count).lineLimit(1); Text("\(source.photos.count) items").lineLimit(1) }.foregroundStyle(Color.quiet)
+                    ViewThatFits(in: .horizontal) { Text(count).lineLimit(1); Text("\(trip.photos) items").lineLimit(1) }.foregroundStyle(Color.quiet)
                     if picks > 0 { Text("\(picks) Yes").foregroundStyle(Color.yes) }
                 }
                 .font(.subheadline).monospacedDigit()
@@ -201,7 +222,46 @@ struct TripCard: View {
         .contentShape(.rect)
         .pointed(.rect(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(source.title), \(source.dates), \(count)" + (picks > 0 ? ", \(picks) marked Yes" : ""))
+        .accessibilityLabel("\(trip.title), \(trip.dates), \(count)" + (picks > 0 ? ", \(picks) marked Yes" : ""))
         .accessibilityIdentifier("trip")
+    }
+}
+
+/// Stands where trips, albums and media types will be when nothing is remembered, as on the first start: plain
+/// shapes of their size, still, and nothing to tap.
+struct HomeBlank: View {
+    enum Part { case trips, albums, types }
+    let part: Part
+    let columns: Int
+
+    var body: some View {
+        Group {
+            switch part {
+            case .trips:
+                let count = HomeCount.trips(of: HomeCount.mostTrips, columns: columns)
+                TripRows(trips: (0..<count).map { HomeMemory.Trip(id: "blank \($0)", title: "A place", dates: "1 to 10 January 2026", start: .distantPast, end: .distantPast, photos: 100, videos: 0, covers: ["1", "2", "3"]) },
+                         columns: columns) { _ in }
+            case .albums:
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: columns), alignment: .leading, spacing: 16) {
+                    ForEach(0..<HomeCount.albums(of: 12, columns: columns), id: \.self) { _ in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Color(uiColor: .secondarySystemFill).aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: 12, style: .continuous))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("An album").font(.subheadline.weight(.semibold)).lineLimit(1)
+                                Text("100").font(.footnote)
+                            }
+                        }
+                    }
+                }
+            case .types:
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
+                    ForEach(0..<6, id: \.self) { _ in
+                        Button {} label: { HStack(spacing: 8) { Text("Media type"); Spacer(minLength: 4); Text("100") } }.buttonStyle(HomeButton(padding: 14, fills: true))
+                    }
+                }
+            }
+        }
+        .redacted(reason: .placeholder)
+        .disabled(true).allowsHitTesting(false).accessibilityHidden(true)
     }
 }
