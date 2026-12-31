@@ -84,10 +84,10 @@ private struct LetterSheet: View {
             Text(letter == .first ? "Hey, Alex here" : "Hey, it’s Alex again").font(.title2.bold()).accessibilityAddTraits(.isHeader)
             switch letter {
             case .first:
-                Text("I’m a photographer, and I make Louppe. It’s free, and it will stay that way.")
-                Text("If you like it, you can help me keep building it.")
+                Text("I’m a photographer, and I made Louppe to pick the good photos quickly when there are too many.")
+                Text("It’s free, and it will stay that way. If it saves you time, you can support my work.")
             case .again:
-                Text("I hope Louppe has been useful. If you’d like to help me keep building it, you can leave a tip.")
+                Text("I hope Louppe saves you time. If it does, you can support my work with a tip.")
             }
         } actions: {
             Button(action: tip) { wide("Leave a Tip") }.buttonStyle(.borderedProminent).tint(.louppeFilledAccent)
@@ -132,7 +132,7 @@ struct TipSheet: View {
         @Bindable var counts = counts
         SupportPage {
             Text(isAnswer ? "Leave a Tip" : "Hey, Alex here").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-            if !isAnswer { Text("I’m a photographer, and I make Louppe. It’s free, and tips help me keep building it.") }
+            if !isAnswer { Text("I’m a photographer, and I made Louppe to pick the good photos quickly when there are too many. It’s free. If it saves you time, a tip supports my work.") }
             Text("A tip is paid once and unlocks nothing.").foregroundStyle(Color.quiet)
             switch tips.purchase {
             case .none, .running: EmptyView()
