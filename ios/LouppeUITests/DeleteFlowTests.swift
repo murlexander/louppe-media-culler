@@ -254,7 +254,7 @@ import XCTest
         XCTAssertTrue(yes.waitForNonExistence(timeout: 5))
         waitForTiles(none)
         // Away from all of them.
-        hold(middle, to: CGPoint(x: middle.x, y: middle.y + 90))
+        hold(middle, to: CGPoint(x: middle.x, y: middle.y + (aim.y < middle.y ? 90 : -90)))
         XCTAssertTrue(yes.waitForNonExistence(timeout: 5))
         waitForTiles(none)
         // Half of the way towards Yes is enough.

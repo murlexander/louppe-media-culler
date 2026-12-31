@@ -80,7 +80,7 @@ struct HoldTouch {
             if under.count == 1 || distance(point, under[1]) - distance(point, nearest) >= Self.margin / 2 { return aimed = nearest.choice }
         }
         // Or heading for one: far enough, not past it, and plainly for that one and not its neighbour.
-        // Never for Delete, which stands straight above a finger at the right edge: that one has to be reached.
+        // Never for Delete, which stands straight above or below a finger at the right edge: that one has to be reached.
         let angles = targets.map { target in (target: target, angle: Self.angle(way, CGVector(dx: target.frame.midX - origin.x, dy: target.frame.midY - origin.y))) }.sorted { $0.angle < $1.angle }
         func holds(_ target: Target, _ angle: Double, extra: Double) -> Bool {
             guard target.choice != .delete else { return false }
@@ -112,8 +112,8 @@ struct HoldTouch {
     }
 }
 
-/// Where the photo and the elements stand, in the window. The row is always above the photo, where a thumb
-/// that came from below hides neither, and always in the same order.
+/// Where the photo and the elements stand, in the window. The row is above the photo, where a thumb that came
+/// from below hides neither, and under a photo so far up that the row would reach into the bar. Its order is always the same.
 struct HoldLayout: Equatable {
     static let side: CGFloat = 60, gap: CGFloat = 12, apart: CGFloat = 22
     /// The room an element takes as it grows under the finger.
@@ -122,17 +122,18 @@ struct HoldLayout: Equatable {
     var photo: CGRect
     var elements: [HoldTouch.Target]
 
-    /// `ratio` is the photo's width by its height, and `room` what the edges of the screen leave.
-    init(tile: CGRect, ratio: CGFloat, room: CGRect, choices: [HoldChoice]) {
-        let side = Self.side, spare = side * (Self.grown - 1) / 2
+    /// `ratio` is the photo's width by its height, `room` what the edges of the screen leave, and `bar` where the bar over the grid ends.
+    init(tile: CGRect, ratio: CGFloat, room: CGRect, bar: CGFloat, choices: [HoldChoice]) {
+        let side = Self.side, spare = side * (Self.grown - 1) / 2, row = side + Self.gap + spare
         // The photo whole, a little larger than it lay in its tile. Small tiles grow more: he has to see which it is.
         let ratio = ratio > 0 ? ratio : 1, filled = ratio > tile.width / max(tile.height, 1) ? CGSize(width: tile.height * ratio, height: tile.height) : CGSize(width: tile.width, height: tile.width / ratio)
         let grown = max(1.3, 150 / max(1, min(filled.width, filled.height)))
-        let most = CGSize(width: room.width, height: room.height - side - Self.gap - spare)
+        let most = CGSize(width: room.width, height: room.height - row)
         let scale = min(grown, most.width / filled.width, most.height / filled.height)
         let size = CGSize(width: filled.width * scale, height: filled.height * scale)
         let x = max(room.minX, min(room.maxX - size.width, tile.midX - size.width / 2))
-        let y = max(room.minY + spare + side + Self.gap, min(room.maxY - size.height, tile.midY - size.height / 2))
+        let wished = tile.midY - size.height / 2, isBelow = wished - row < bar && size.height + row <= room.maxY - bar
+        let y = isBelow ? max(bar, min(room.maxY - row - size.height, wished)) : max(room.minY + row, min(room.maxY - size.height, wished))
         let photo = CGRect(origin: CGPoint(x: x, y: y), size: size)
         self.photo = photo
         // No and Yes over the middle of the photo, so that left and right mean the same wherever it lies.
@@ -141,7 +142,7 @@ struct HoldLayout: Equatable {
         let left = room.minX + spare - (photo.midX + places[0]), right = room.maxX - spare - (photo.midX + places.last! + side)
         let shift = left > 0 ? left : min(0, right)
         elements = zip(choices.filter { $0 != .delete } + choices.filter { $0 == .delete }, places).map { choice, place in
-            HoldTouch.Target(choice: choice, frame: CGRect(x: photo.midX + place + shift, y: photo.minY - Self.gap - side, width: side, height: side))
+            HoldTouch.Target(choice: choice, frame: CGRect(x: photo.midX + place + shift, y: isBelow ? photo.maxY + Self.gap : photo.minY - Self.gap - side, width: side, height: side))
         }
     }
 }
@@ -265,7 +266,7 @@ private struct HoldElement: ButtonStyle {
         guard let window = grid.view.window, let tile = grid.tileInView(stack.id) else { return nil }
         (self.stack, self.photo, self.grid) = (stack, photo, grid)
         let room = window.bounds.inset(by: window.safeAreaInsets).insetBy(dx: 10, dy: 8)
-        let layout = HoldLayout(tile: tile.frame, ratio: photo.aspectRatio, room: room, choices: CardPhoto.isOnCard(photo.id) ? [.no, .yes] : [.no, .yes, .delete])
+        let layout = HoldLayout(tile: tile.frame, ratio: photo.aspectRatio, room: room, bar: grid.tileRoom(in: nil).minY, choices: CardPhoto.isOnCard(photo.id) ? [.no, .yes] : [.no, .yes, .delete])
         (face, host) = Self.elements(layout, lit: lit)
         touch = HoldTouch(origin: finger ?? .zero, targets: layout.elements)
 
@@ -274,13 +275,13 @@ private struct HoldElement: ButtonStyle {
         curtain.accessibilityViewIsModal = true
         dim.frame = curtain.bounds
         dim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        dim.backgroundColor = UIColor.black.withAlphaComponent(0.6)
+        dim.backgroundColor = UIColor.black.withAlphaComponent(0.8)
         dim.alpha = 0
         // Where the photo stood: as dark as the photos around it, not the paper under the grid.
         let place = tile.frame.intersection(grid.tileRoom(in: nil))
         if !place.isNull {
             let gap = UIView(frame: place)
-            gap.backgroundColor = UIColor.black.withAlphaComponent(0.7)
+            gap.backgroundColor = UIColor.black.withAlphaComponent(0.85)
             dim.addSubview(gap)
         }
         hero.image = tile.image ?? ImageLoader.shared.ready(photo.id)
@@ -479,7 +480,7 @@ private struct HoldElement: ButtonStyle {
         guard !isWarm else { return }
         isWarm = true
         let tile = CGRect(x: window.bounds.midX - 50, y: window.bounds.midY, width: 100, height: 100)
-        let (face, host) = elements(HoldLayout(tile: tile, ratio: 1, room: window.bounds, choices: HoldChoice.allCases), lit: [])
+        let (face, host) = elements(HoldLayout(tile: tile, ratio: 1, room: window.bounds, bar: 0, choices: HoldChoice.allCases), lit: [])
         host.view.frame = window.bounds
         host.view.isUserInteractionEnabled = false
         host.view.accessibilityElementsHidden = true

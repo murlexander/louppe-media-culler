@@ -12,17 +12,20 @@ final class HoldTests: XCTestCase {
         // Tiles in the middle, at both edges, in the top row and as wide as the screen, pressed in their middle and near a corner.
         for tile in [CGRect(x: 134, y: 400, width: 134, height: 134), CGRect(x: 0, y: 170, width: 134, height: 134), CGRect(x: 268, y: 640, width: 134, height: 134), CGRect(x: 0, y: 300, width: 402, height: 268)] {
             for origin in [CGPoint(x: tile.midX, y: tile.midY), CGPoint(x: tile.minX + 12, y: tile.maxY - 12)] {
-                let targets = HoldLayout(tile: tile, ratio: 1.5, room: room, choices: HoldChoice.allCases).elements
+                let targets = HoldLayout(tile: tile, ratio: 1.5, room: room, bar: 160, choices: HoldChoice.allCases).elements
+                // The row stands under a photo at the top, and everything about it is turned upside down.
+                let up: CGFloat = targets[0].frame.midY < tile.midY ? 1 : -1
+                XCTAssertEqual(up, tile.minY == 170 ? -1 : 1, "the side of the row, tile \(tile.origin)")
                 func end(_ path: Path) -> HoldTouch.Outcome {
                     var touch = HoldTouch(origin: origin, targets: targets)
                     for (point, time) in path { touch.move(to: point, after: time) }
                     return touch.lift(after: path.last!.time)
                 }
-                /// A slide from where the finger was, so far in a direction, in degrees from the right and upwards.
+                /// A slide from where the finger was, so far in a direction, in degrees from the right and towards the row.
                 func slide(_ degrees: Double, _ length: CGFloat, from start: Double = 0.3, to finish: Double = 0.8) -> Path {
                     (1...24).map { step in
                         let part = CGFloat(step) / 24, way = length * part
-                        return (CGPoint(x: origin.x + way * cos(degrees * .pi / 180), y: origin.y - way * sin(degrees * .pi / 180)), start + (finish - start) * Double(part))
+                        return (CGPoint(x: origin.x + way * cos(degrees * .pi / 180), y: origin.y - up * way * sin(degrees * .pi / 180)), start + (finish - start) * Double(part))
                     }
                 }
                 let name = "tile \(tile.origin) pressed at \(origin)"
@@ -43,17 +46,17 @@ final class HoldTests: XCTestCase {
                     let path: Path = (1...24).map { (CGPoint(x: origin.x + (target.frame.midX - origin.x) * CGFloat($0) / 24, y: origin.y + (target.frame.midY - origin.y) * CGFloat($0) / 24), 0.3 + Double($0) / 48) }
                     XCTAssertEqual(end(path), .choose(target.choice), "to \(target.choice), \(name)")
                 }
-                // From under the middle of No and Yes: straight up is neither, and a little to a side is that one,
+                // From under the middle of No and Yes: straight towards them is neither, and a little to a side is that one,
                 // long before the finger is there.
-                var touch = HoldTouch(origin: CGPoint(x: (targets[0].frame.midX + targets[1].frame.midX) / 2, y: targets[0].frame.maxY + 110), targets: targets)
+                var touch = HoldTouch(origin: CGPoint(x: (targets[0].frame.midX + targets[1].frame.midX) / 2, y: targets[0].frame.midY + up * 140), targets: targets)
                 for (side, meant) in [(0.0, HoldTouch.Outcome.close), (-22, .choose(.no)), (22, .choose(.yes))] {
-                    for step in 1...24 { touch.move(to: CGPoint(x: touch.origin.x + side * CGFloat(step) / 24, y: touch.origin.y - 70 * CGFloat(step) / 24), after: 0.3 + Double(step) / 48) }
-                    XCTAssertEqual(touch.lift(after: 0.8), meant, "70 points up and \(side) aside, \(name)")
+                    for step in 1...24 { touch.move(to: CGPoint(x: touch.origin.x + side * CGFloat(step) / 24, y: touch.origin.y - up * 70 * CGFloat(step) / 24), after: 0.3 + Double(step) / 48) }
+                    XCTAssertEqual(touch.lift(after: 0.8), meant, "70 points towards the row and \(side) aside, \(name)")
                 }
-                // Delete has to be reached. Straight up under it is how a thumb scrolls in the right column.
-                touch = HoldTouch(origin: CGPoint(x: targets[2].frame.midX, y: targets[2].frame.maxY + 110), targets: targets)
-                for step in 1...24 { touch.move(to: CGPoint(x: touch.origin.x, y: touch.origin.y - 80 * CGFloat(step) / 24), after: 0.3 + Double(step) / 48) }
-                XCTAssertEqual(touch.lift(after: 0.8), .close, "80 points up under Delete, \(name)")
+                // Delete has to be reached. Straight towards it is how a thumb scrolls in the right column.
+                touch = HoldTouch(origin: CGPoint(x: targets[2].frame.midX, y: targets[2].frame.midY + up * 140), targets: targets)
+                for step in 1...24 { touch.move(to: CGPoint(x: touch.origin.x, y: touch.origin.y - up * 80 * CGFloat(step) / 24), after: 0.3 + Double(step) / 48) }
+                XCTAssertEqual(touch.lift(after: 0.8), .close, "80 points towards Delete, \(name)")
             }
         }
     }
