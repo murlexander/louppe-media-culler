@@ -6,7 +6,7 @@ import Foundation
     let session: CardSession
     private let importer: Importer
     private let decisions: Decisions
-    /// In post order, whole shots.
+    /// By the time they were taken, whole shots.
     let picks: [String]
     /// Shots with marks on their files. Those say what he wants, so the choice for pairs is not about them.
     private let own: Set<String>
@@ -20,7 +20,7 @@ import Foundation
     let missing: [CardPhoto]
     /// Marked Yes and in the library, by their names there.
     let assets: [String]
-    /// The photos that still have to be imported, in post order, by the names `picture` gives them.
+    /// The photos that still have to be imported, in the same order, by the names `picture` gives them.
     let left: [String]
 
     /// The screen asks for this at every mark, so it goes over the picks once.
@@ -29,7 +29,8 @@ import Foundation
         let known = model.cards.importer, decisions = model.decisions
         (importer, self.decisions) = (known, decisions)
         // Only what this card holds now, and of that each file whose own mark is Yes.
-        let all = session.shots, picked = decisions.picked(of: all), past = known.past
+        let all = session.shots, past = known.past
+        let picked = decisions.picked(of: all).sorted { ($0.shot.photo.date, $0.shot.id) < ($1.shot.photo.date, $1.shot.id) }
         var own = Set<String>(), late = Set<String>(), open: [CardPhoto] = [], missing: [CardPhoto] = [], assets: [String] = [], left: [String] = []
         for (shot, isByFile) in picked {
             let id = shot.id, files = shot.files(.both), past = past(id), there = past.there, found = past.assets(files)
@@ -102,7 +103,7 @@ import Foundation
     /// Pairs of which only the other file is imported so far.
     func rest(_ parts: ImportParts) -> [CardPhoto] { shots.filter { !late.contains($0.id) && importer.hasRest($0, parts) } }
 
-    /// What a tap on Import brings, in post order. `again` and `rest` are his answers to two questions:
+    /// What a tap on Import brings, in the same order. `again` and `rest` are his answers to two questions:
     /// see `Importer.job`.
     func jobs(_ parts: ImportParts, again: Bool = false, rest: Bool = false) -> [Importer.Job] {
         shots.compactMap { shot in

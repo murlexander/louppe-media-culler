@@ -54,7 +54,7 @@ struct GridScreen: View {
     @State private var viewing: Viewing?
     @State private var focus: String?
     @State private var showsPost = false
-    /// More picks than one row holds open at full height, where they can be put in order at once.
+    /// More picks than one row holds open at full height.
     @State private var postHeight = PresentationDetent.medium
     @State private var showsAlbums = false
     @State private var showsImport = false
@@ -87,7 +87,7 @@ struct GridScreen: View {
     private var isAlbum: Bool { if case .album = source.kind { true } else { false } }
     /// Of a card, only those that still have to be imported.
     private var picks: [String] { picks(post) }
-    private func picks(_ post: CardPost?) -> [String] { isOnCard ? post?.left ?? [] : model.picks(in: scan.ids) }
+    private func picks(_ post: CardPost?) -> [String] { isOnCard ? post?.left ?? [] : scan.inOrder(model.picks(in: scan.ids)) }
     /// Of a card, the picks that an import would bring now, and those in the library by their names there.
     /// It goes over every shot and pick, so each part of the screen asks for it once.
     private var post: CardPost? { session.map { CardPost($0, model: model) } }

@@ -453,8 +453,10 @@ private struct ImportWatch: View {
     }
 
     func picker(_ name: String, _ day: Binding<Date>) -> some View {
-        DatePicker(name, selection: Binding { day.wrappedValue } set: { day.wrappedValue = $0; hasChosen = true }, displayedComponents: .date)
+        DatePicker(name, selection: chosen(day), displayedComponents: .date)
     }
+
+    func chosen(_ day: Binding<Date>) -> Binding<Date> { Binding { day.wrappedValue } set: { day.wrappedValue = $0; hasChosen = true } }
 }
 
 /// Any other days, in the line of the buttons for the last days. Only a wide window has the room.
@@ -465,17 +467,38 @@ struct DaysInLine: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            HStack(spacing: 4) {
-                days.picker("From", days.$start)
-                Text("–").foregroundStyle(Color.quiet).accessibilityHidden(true)
-                days.picker("To", days.$end)
-            }
-            .labelsHidden().fixedSize()
+            DayButton(name: "From", day: days.chosen(days.$start))
+            DayButton(name: "To", day: days.chosen(days.$end))
             let count = days.count ?? 0, show = { open(days.source) }
-            Button(count == 0 ? "Open" : "Open \(count)", action: show)
+            Button(action: show) {
+                HStack(spacing: 5) {
+                    Text("\(count)").rolls(with: count)
+                    Image(systemName: "chevron.forward").imageScale(.small).fontWeight(.semibold)
+                }
+            }
+                .accessibilityLabel("Open " + CardWords.count(count))
                 .monospacedDigit().buttonStyle(HomeButton(padding: 14)).disabled(count == 0).reached(isOn: count > 0, open: show)
         }
         .onChange(of: days.newest, initial: true) { days.follow() }
+    }
+}
+
+/// One of the two days, which opens a calendar.
+private struct DayButton: View {
+    let name: String
+    @Binding var day: Date
+    @State private var isOpen = false
+
+    var body: some View {
+        let open = { isOpen = true }
+        Button(day.formatted(.dateTime.day().month(.abbreviated).year()), action: open)
+            .monospacedDigit().buttonStyle(HomeButton(padding: 14)).reached(open: open)
+            .accessibilityLabel(name).accessibilityValue(day.formatted(date: .complete, time: .omitted))
+            .popover(isPresented: $isOpen) {
+                DatePicker(name, selection: $day, displayedComponents: .date)
+                    .datePickerStyle(.graphical).labelsHidden().frame(width: 320).padding(8)
+            }
+            .onChange(of: day) { isOpen = false }
     }
 }
 

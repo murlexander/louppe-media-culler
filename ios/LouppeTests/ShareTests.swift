@@ -90,7 +90,7 @@ private final class Asked: @unchecked Sendable {
 
     // MARK: From a card
 
-    /// Marks for whole pairs, for one file of a pair, and for a video, in the order of the post.
+    /// Marks for whole pairs, for one file of a pair, and for a video, by the time they were taken.
     func testACardGivesTheJPEGOfAPairAndTheRAWThatIsMarkedAlone() async throws {
         var files = Shots.pairs(3)
         files.append(("DCIM/100_FUJI/DSCF0009.MOV", Shots.movie(seconds: 3)))
@@ -105,8 +105,7 @@ private final class Asked: @unchecked Sendable {
         XCTAssertEqual(Set(shared), Set(model.decisions.picks(in: Set(session.shots.keys)).map { $0 == id("DSCF0001.JPG") ? CardPhoto.file(.raw, of: $0) : $0 }))
 
         let made = try await maker().make(shared.map { model.shareItem($0, pictures) }, in: folder) { _ in }
-        let expected = model.decisions.picks(in: Set(session.shots.keys)).map { [id("DSCF0003.JPG"): "DSCF0003.JPG", id("DSCF0010.RAF"): "DSCF0010.RAF", id("DSCF0001.JPG"): "DSCF0001.RAF", id("DSCF0009.MOV"): "DSCF0009.MOV"][$0]! }
-        XCTAssertEqual(names(made), expected)
+        XCTAssertEqual(names(made), ["DSCF0001.RAF", "DSCF0003.JPG", "DSCF0010.RAF", "DSCF0009.MOV"], "by the time they were taken")
         for url in made.files { XCTAssertEqual(try Data(contentsOf: url), files.first { $0.path.hasSuffix(url.lastPathComponent) }!.data, url.lastPathComponent) }
         XCTAssertEqual(model.decisions.picks(in: Set(session.shots.keys)).count, 4, "the marks stay")
 

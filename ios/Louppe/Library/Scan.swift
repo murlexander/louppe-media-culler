@@ -9,7 +9,9 @@ final class Scan {
     /// Where the choice to group is remembered, for every source.
     static let groupingKey = "group similar"
 
-    private(set) var source: Source
+    private(set) var source: Source { didSet { places = nil } }
+    /// Where each photo stands, made when it is first asked for.
+    @ObservationIgnored private var places: [String: Int]?
     private(set) var ids: Set<String>
     /// The photos shown, in the order they are shown. Without grouping every stack holds one.
     private(set) var stacks: [Stack] = []
@@ -95,6 +97,14 @@ final class Scan {
         // The type he chose may have no photos now, as RAW + JPEG has none once they are apart.
         if case .kind(let kind) = filter.what, !source.photos.contains(where: { $0.files == kind }) { filter.what = .all }
         settle()
+    }
+
+    /// These of its photos as they stand in the grid.
+    func inOrder(_ ids: [String]) -> [String] {
+        guard ids.count > 1 else { return ids }
+        let places = places ?? Dictionary(source.photos.enumerated().map { ($1.id, $0) }) { first, _ in first }
+        self.places = places
+        return ids.sorted { places[$0, default: .max] < places[$1, default: .max] }
     }
 
     private static func marks(of ids: Set<String>, in source: Source, _ decisions: Decisions) -> [String: Decision] {

@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// The photos marked Yes, in the order an album gets them.
+/// The photos marked Yes, as they stand in the grid.
 struct PostPanel: View {
     @Environment(LouppeModel.self) private var model
     let picks: [String]
@@ -35,8 +35,7 @@ struct PostPanel: View {
                     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.vertical, 10)
-                PicksView(picks: picks, reorder: { ids in model.change { $0.reorder(ids) } },
-                          remove: { id in model.change { $0.mark([id], nil) } })
+                PicksView(picks: picks, remove: { id in model.change { $0.mark([id], nil) } })
                     .ignoresSafeArea(edges: .bottom)
             }
         }
@@ -61,27 +60,23 @@ struct PostPanel: View {
     }
 }
 
-/// The picks as a grid that can be put in order by dragging.
+/// The picks as a grid.
 struct PicksView: UIViewControllerRepresentable {
     let picks: [String]
-    var reorder: ([String]) -> Void
     var remove: (String) -> Void
 
     func makeUIViewController(context: Context) -> PicksController { PicksController() }
 
     func updateUIViewController(_ controller: PicksController, context: Context) {
-        controller.reorder = reorder
         controller.remove = remove
         controller.show(picks)
     }
 }
 
 final class PicksController: UICollectionViewController {
-    var reorder: ([String]) -> Void = { _ in }
     var remove: (String) -> Void = { _ in }
     private var picks: [String] = []
     private var edits: [Int] = []
-    private let impact = UIImpactFeedbackGenerator(style: .light)
 
     init() {
         let layout = UICollectionViewCompositionalLayout { _, environment in
@@ -94,8 +89,6 @@ final class PicksController: UICollectionViewController {
             return section
         }
         super.init(collectionViewLayout: layout)
-        // The controller's own recognizer waits too long and has no edge scrolling; see `drag`.
-        installsStandardGestureForInteractiveMovement = false
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -107,9 +100,6 @@ final class PicksController: UICollectionViewController {
         collectionView.register(PickCell.self, forCellWithReuseIdentifier: "pick")
         collectionView.allowsSelection = false
         collectionView.accessibilityIdentifier = "picks"
-        let press = UILongPressGestureRecognizer(target: self, action: #selector(drag))
-        press.minimumPressDuration = 0.18
-        collectionView.addGestureRecognizer(press)
     }
 
     func show(_ picks: [String]) {
@@ -117,7 +107,7 @@ final class PicksController: UICollectionViewController {
         guard picks != self.picks || edits != self.edits else { return }
         let old = self.picks, change = picks.difference(from: old)
         func take() { (self.edits, self.picks) = (edits, picks) }
-        // What goes or comes makes the others close up or give way. Many at once, or another order, is a new list.
+        // What goes or comes makes the others close up or give way. Many at once is a new list.
         guard change.count <= 12, change.insertions.isEmpty || change.removals.isEmpty, view.window != nil, !UIAccessibility.isReduceMotionEnabled else { take(); return collectionView.reloadData() }
         collectionView.performBatchUpdates {
             // Not before: the list first asks how many there were.
@@ -129,48 +119,13 @@ final class PicksController: UICollectionViewController {
                 }
             }
         }
-        refreshNumbers()
-    }
-
-    @objc private func drag(_ press: UILongPressGestureRecognizer) {
-        let point = press.location(in: collectionView)
-        switch press.state {
-        case .began:
-            guard let index = collectionView.indexPathForItem(at: point), collectionView.beginInteractiveMovementForItem(at: index) else { return }
-            impact.impactOccurred()
-            Self.spring { self.collectionView.cellForItem(at: index)?.transform = CGAffineTransform(scaleX: 1.08, y: 1.08) }
-        case .changed: collectionView.updateInteractiveMovementTargetPosition(point)
-        case .ended: collectionView.endInteractiveMovement(); refreshNumbers()
-        default: collectionView.cancelInteractiveMovement(); refreshNumbers()
-        }
-    }
-
-    private static func spring(_ change: @escaping () -> Void) {
-        UIView.animate(springDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.25, bounce: 0.15, options: .allowUserInteraction, animations: change)
-    }
-
-    private func refreshNumbers() {
-        for index in collectionView.indexPathsForVisibleItems {
-            guard let cell = collectionView.cellForItem(at: index) as? PickCell else { continue }
-            Self.spring { cell.transform = .identity }
-            configure(cell, at: index.item)
-        }
-    }
-
-    private func move(_ item: Int, to target: Int) {
-        var order = picks
-        order.insert(order.remove(at: item), at: target)
-        reorder(order)
+        for index in collectionView.indexPathsForVisibleItems { (collectionView.cellForItem(at: index) as? PickCell).map { configure($0, at: index.item) } }
     }
 
     private func configure(_ cell: PickCell, at item: Int) {
         let id = picks[item]
-        cell.show(id, number: item + 1) { [weak self] in self?.remove(id) }
-        var actions: [UIAccessibilityCustomAction] = []
-        if item > 0 { actions.append(.init(name: "Move earlier") { [weak self] _ in self?.move(item, to: item - 1); return true }) }
-        if item < picks.count - 1 { actions.append(.init(name: "Move later") { [weak self] _ in self?.move(item, to: item + 1); return true }) }
-        actions.append(.init(name: "Remove") { [weak self] _ in self?.remove(id); return true })
-        cell.accessibilityCustomActions = actions
+        cell.show(id) { [weak self] in self?.remove(id) }
+        cell.accessibilityCustomActions = [.init(name: "Remove") { [weak self] _ in self?.remove(id); return true }]
         cell.accessibilityLabel = "Photo \(item + 1) of \(picks.count)"
     }
 
@@ -186,16 +141,10 @@ final class PicksController: UICollectionViewController {
     override func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
         if let cell = cell as? PickCell, indexPath.item < picks.count { configure(cell, at: indexPath.item) }
     }
-
-    override func collectionView(_ collectionView: UICollectionView, moveItemAt source: IndexPath, to destination: IndexPath) {
-        picks.insert(picks.remove(at: source.item), at: destination.item)
-        reorder(picks)
-    }
 }
 
 final class PickCell: UICollectionViewCell {
     private let picture = UIImageView()
-    private let number = UILabel()
     private let button = UIButton(type: .system)
     private var version: String?
     private var remove: () -> Void = {}
@@ -207,12 +156,6 @@ final class PickCell: UICollectionViewCell {
         picture.layer.cornerRadius = 8
         picture.layer.cornerCurve = .continuous
         picture.backgroundColor = .secondarySystemFill
-        number.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
-        number.textColor = .white
-        number.textAlignment = .center
-        number.backgroundColor = UIColor.black.withAlphaComponent(0.55)
-        number.layer.cornerRadius = 11
-        number.clipsToBounds = true
         var style = UIButton.Configuration.plain()
         style.image = UIImage(systemName: "xmark.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 19)
             .applying(UIImage.SymbolConfiguration(paletteColors: [.white, UIColor.black.withAlphaComponent(0.55)])))
@@ -220,7 +163,7 @@ final class PickCell: UICollectionViewCell {
         button.configuration = style
         button.isPointerInteractionEnabled = true
         button.addAction(UIAction { [weak self] _ in self?.remove() }, for: .touchUpInside)
-        for view in [picture, number, button] { contentView.addSubview(view) }
+        for view in [picture, button] { contentView.addSubview(view) }
         isAccessibilityElement = true
         accessibilityTraits = .image
         accessibilityIdentifier = "pick"
@@ -232,16 +175,12 @@ final class PickCell: UICollectionViewCell {
         super.layoutSubviews()
         let bounds = contentView.bounds
         picture.frame = bounds
-        let width = max(22, number.intrinsicContentSize.width + 12)
         let mirrored = effectiveUserInterfaceLayoutDirection == .rightToLeft
-        number.frame = CGRect(x: mirrored ? bounds.maxX - width - 6 : 6, y: 6, width: width, height: 22)
         button.frame = CGRect(x: mirrored ? 0 : bounds.maxX - 40, y: 0, width: 40, height: 40)
     }
 
-    func show(_ id: String, number: Int, remove: @escaping () -> Void) {
+    func show(_ id: String, remove: @escaping () -> Void) {
         self.remove = remove
-        self.number.text = "\(number)"
-        setNeedsLayout()
         let version = "\(id) \(PhotoEdits.shared.count[id, default: 0])"
         guard version != self.version else { return }
         self.version = version

@@ -151,24 +151,7 @@ import XCTest
 
     // MARK: Albums
 
-    /// A picture of an element in 64 greys, without the corners, where a pick has its number and its button.
-    private func greys(_ element: XCUIElement) -> [Double] {
-        let picture = element.screenshot().image.cgImage!, width = picture.width, height = picture.height
-        let middle = picture.cropping(to: CGRect(x: width / 4, y: height / 4, width: width / 2, height: height / 2))!
-        var pixels = [UInt8](repeating: 0, count: 64)
-        let context = CGContext(data: &pixels, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 8, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
-        context.interpolationQuality = .medium
-        context.draw(middle, in: CGRect(x: 0, y: 0, width: 8, height: 8))
-        return pixels.map(Double.init)
-    }
-
-    /// Which of the pictures from before stands in each place now.
-    private func order(_ now: [[Double]], among before: [[Double]]) -> [Int] {
-        func apart(_ a: [Double], _ b: [Double]) -> Double { zip(a, b).reduce(0) { $0 + abs($1.0 - $1.1) } }
-        return now.map { one in before.indices.min { apart(one, before[$0]) < apart(one, before[$1]) }! }
-    }
-
-    /// Picks are put in order and go into a new album.
+    /// Picks go into a new album.
     func testPicksBecomeAnAlbum() {
         let store = UUID().uuidString, title = "Flow \(UUID().uuidString.prefix(4))"
         start(store); openBansko()
@@ -181,12 +164,7 @@ import XCTest
             post.tap()
         }
         let pick = app.descendants(matching: .any).matching(identifier: "pick")
-        XCTAssertTrue(pick.element(boundBy: 2).waitForExistence(timeout: 5)); sleep(2)
-        let before = (0..<3).map { greys(pick.element(boundBy: $0)) }
-        XCTAssertEqual(order(before, among: before), [0, 1, 2], "three different pictures")
-        pick.element(boundBy: 0).press(forDuration: 0.4, thenDragTo: pick.element(boundBy: 2), withVelocity: .slow, thenHoldForDuration: 0.4); sleep(1)
-        shot("10-reordered")
-        XCTAssertEqual(order((0..<3).map { greys(pick.element(boundBy: $0)) }, among: before), [1, 2, 0], "the first one is the last")
+        XCTAssertTrue(pick.element(boundBy: 2).waitForExistence(timeout: 5))
         app.buttons["Add to Album"].tap()
         let name = app.textFields["album name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))

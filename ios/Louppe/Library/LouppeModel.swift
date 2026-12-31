@@ -683,7 +683,7 @@ final class LouppeModel {
         return !isUnsaved && !isDirty
     }
 
-    /// The picks of one source, in post order.
+    /// The picks of one source.
     func picks(in ids: Set<String>) -> [String] { decisions.picks(in: ids) }
 
     /// How many photos of each trip are marked Yes.
