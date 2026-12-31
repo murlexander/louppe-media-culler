@@ -334,12 +334,12 @@ final class FlowTouchTests: XCTestCase {
     func testAPushAfterThePhotosRanOnIsAboutThePhotoInView() {
         let from = CGPoint(x: 60, y: 700)
         var touch = Stroking(at: from)
-        XCTAssertEqual(slide(&touch, from: from, by: CGVector(dx: -38, dy: 0)).photos, 1)
+        XCTAssertEqual(slide(&touch, from: from, by: CGVector(dx: -38, dy: 0)).photos, 2)
         XCTAssertEqual(touch.move(to: CGPoint(x: 7, y: 688)), 1, "a step at a slant, which a push would take back")
         XCTAssertEqual((1...5).map { _ in touch.runOn(width: 440) }, [0, 0, 0, 0, 1])
         XCTAssertEqual(touch.move(to: CGPoint(x: 7, y: 640)), 0)
         XCTAssertTrue(touch.touch.isDeciding)
-        XCTAssertEqual(touch.offset, 3)
+        XCTAssertEqual(touch.offset, 4)
     }
 }
 

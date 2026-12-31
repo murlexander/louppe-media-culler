@@ -44,12 +44,16 @@ struct FlowTouch: Equatable, Sendable {
     /// and from there on the wheel may run on.
     static let brief: TimeInterval = 0.25
     static let far = 4
+    /// A thumb that has kept to its place on the strip for this long rests, and the wheel clicks into place
+    /// under it. The first photo then comes a little later than the next ones, so a push may stray as it sets off.
+    static let resting: (way: CGFloat, time: TimeInterval) = (2, 0.2)
     /// A finger that stopped the wheel marks nothing for this long: he only caught it.
     static let catching: TimeInterval = 0.3
     /// How often `runOn` is asked while a finger is down.
     static let tick = Duration.milliseconds(75)
 
     private struct Step: Equatable, Sendable { var time: TimeInterval, from: Int }
+    private struct Stay: Equatable, Sendable { var place: CGFloat, since: TimeInterval = 0, ticks = 0 }
     private struct Seen: Equatable, Sendable { var recent: [Step], hasScrolled: Bool }
 
     enum Place: Equatable, Sendable { case strip, photo }
@@ -91,6 +95,9 @@ struct FlowTouch: Equatable, Sendable {
     /// When the finger set off, and whether that was a moment ago.
     private var setOff: TimeInterval = 0
     private var isBrief = true
+    /// Where on the strip the thumb last came to, when, and for how many ticks it has been there.
+    private var stay: Stay
+    private var isAtRest = true
     /// When the finger landed on a wheel that was running on, until it may mark.
     private var caughtAt: TimeInterval?
     /// The push went far enough to mark, at some moment of this touch.
@@ -117,7 +124,7 @@ struct FlowTouch: Equatable, Sendable {
     /// `above` and `below` are what lies over and under the finger, up to the edges of the screen.
     init(at start: CGPoint, on place: Place, above: CGFloat = .infinity, below: CGFloat = .infinity, caughtAt: TimeInterval? = nil) {
         (self.start, self.place, self.caughtAt) = (start, place, caughtAt)
-        (point, origin, anchor) = (start, start.x, start)
+        (point, origin, anchor, stay) = (start, start.x, start, Stay(place: start.x))
         // A finger cannot leave the screen, so where it ends soon three quarters of the room are enough.
         func reach(_ usual: CGFloat, _ room: CGFloat) -> CGFloat { min(usual, max(Self.leastReach, (room * 0.75).rounded())) }
         reachUp = reach(Self.reachUp, above)
@@ -153,6 +160,8 @@ struct FlowTouch: Equatable, Sendable {
         gone = point.x - self.point.x
         self.point = point
         if phase == .resting { setOff = time }
+        if time - stay.since > Self.resting.time { click() }
+        if abs(point.x - stay.place) > Self.resting.way { stay = Stay(place: point.x, since: time) }
         isBrief = time - setOff < Self.brief
         let before = offset
         switch phase {
@@ -183,6 +192,8 @@ struct FlowTouch: Equatable, Sendable {
     /// Called every `tick` while the finger is down on a strip or a photo of this width. A thumb that slid to
     /// an end and stays there waits a moment, then goes on slowly, then faster. Returns the step it took.
     mutating func runOn(width: CGFloat) -> Int {
+        stay.ticks += 1
+        if stay.ticks == 3 { click() }
         let side = point.x > width - Self.edge ? 1 : point.x < Self.edge ? -1 : 0
         guard phase == .stepping, side != 0, abs(point.x - start.x) > Self.edge else {
             (ticks, ended, runs) = (0, 0, 0)
@@ -235,12 +246,20 @@ struct FlowTouch: Equatable, Sendable {
         }
     }
 
+    /// The thumb rests on the strip, and the photo in view comes to its middle.
+    private mutating func click() {
+        guard place == .strip, phase == .stepping else { return }
+        (origin, isAtRest) = (point.x + CGFloat(offset) * step, true)
+    }
+
     /// The photos follow the finger: moving left goes on. A photo gives way only when the finger is a
     /// quarter step past its border, so none flickers.
     private mutating func follow(_ speed: CGFloat?) {
         let before = offset, place = (origin - point.x) / step + 0.5
-        if place >= CGFloat(offset) + 1.25 { offset = Int((place - 0.25).rounded(.down)) }
-        if place < CGFloat(offset) - 0.25 { offset = Int((place + 0.25).rounded(.down)) }
+        let past = self.place == .strip && isAtRest ? 0.4 : 0.25
+        if place >= CGFloat(offset) + 1 + past { offset = Int((place - 0.25).rounded(.down)) }
+        if place < CGFloat(offset) - past { offset = Int((place + 0.25).rounded(.down)) }
+        if offset != before { isAtRest = false }
         if self.place == .photo { pace(speed, from: before) } else if isBrief, abs(before) < 2, abs(offset) < Self.far { offset = offset.signum() }
     }
 

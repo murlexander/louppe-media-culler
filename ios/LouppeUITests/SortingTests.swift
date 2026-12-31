@@ -204,7 +204,9 @@ import XCTest
             XCTAssertEqual(place, first + 4, "\(name): four photos on, and none by the push")
             XCTAssertEqual(mark, wanted, name)
             undo.tap()
-            Fingers.play([stroke(from: CGPoint(x: rail.frame.midX - 34, y: rail.frame.midY), by: CGVector(dx: 68, dy: 0), taking: 0.5)])
+            // It rests first. Without that the simulator plays the first half late, and what is left is a flick.
+            let left = CGPoint(x: rail.frame.midX - 34, y: rail.frame.midY)
+            Fingers.play([[(left, 0)] + Fingers.line(left, CGPoint(x: left.x + 70, y: left.y), from: 0.1, to: 0.7)])
             XCTAssertEqual(place, first)
         }
         // One on and one back is a slide too, and far down after that is No and not the way out.
