@@ -126,7 +126,7 @@ import XCTest
         if item(name).label != name { XCTAssertEqual(item(name).label, "\(name), \(detail)", line: line) }
     }
 
-    /// Well away from the menu, which on a phone reaches over the title: a tap there turned grouping on.
+    /// Well away from the menu, which on a phone reaches over the title.
     private func closeMenu() { app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.7)).tap(); sleep(1) }
 
     /// iOS’s own question about so many photos.

@@ -144,6 +144,17 @@ final class Scan {
         return Removal.choices(among: here, marks: marks, canDelete: canDelete, isWaiting: isWaiting)
     }
 
+    /// Whether `removals` has any. The bar asks each time it is drawn, so the first photo that could go is enough.
+    func hasRemovals(_ decisions: Decisions) -> Bool {
+        guard source.card == nil else { return false }
+        let marks = decisions.marks
+        return stacks.contains { $0.photos.contains { photo in
+            let id = photo.id
+            guard marks[id] != .yes, canDelete[id]?.isFree == true else { return false }
+            return !passing([photo], marks, (fresh[id] ?? readings[id]).map { [id: $0] } ?? [:]).isEmpty
+        } }
+    }
+
     private func passing(_ photos: [Photo], _ marks: [String: Decision], _ known: [String: PhotoReading]) -> [Photo] {
         Filtered(photos, filter, marks: marks, settled: marks, kinds: kinds, readings: known).shown
     }

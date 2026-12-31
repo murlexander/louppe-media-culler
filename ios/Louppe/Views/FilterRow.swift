@@ -1,17 +1,15 @@
 import SwiftUI
 
-/// What the grid shows: a button with a menu of photos, videos, the file types and the hidden pictures, and beside it
-/// one of the three marks. A second tap takes a mark back, and “All” in the menu a type. It stands in the bar beside
-/// the way back, and in a narrow window in a line of its own above the grid.
-struct FilterRow: View {
+/// What the grid shows: a button in the bar, beside the way back, with a menu of photos, videos, the file types, the
+/// hidden pictures and grouping. “All” takes a type back.
+struct FilterMenu: View {
     let counts: FilterCounts
     var isOnCard = false
     var isListing = false
     /// Set for a card with pairs: whether their files are one photo or two.
     var pairs: Pairs?
-    /// Set in the bar, where the menu and the marks are items of their own: how wide the window is, and which of them this is.
-    var bar: (width: CGFloat, isMenu: Bool)?
     @Binding var filter: GridFilter
+    @Binding var isGrouped: Bool
 
     /// A card has both from the start, dimmed while there are none, so that the menu is there at once and
     /// nothing moves under a thumb.
@@ -30,98 +28,9 @@ struct FilterRow: View {
         @Binding var isSeparate: Bool
     }
 
-    /// From the roomiest to the tightest.
-    private struct Room {
-        var hasCounts = true
-        var width: CGFloat = 44, padding: CGFloat = 8
-        static let all = [Room(), Room(padding: 6), Room(width: 36, padding: 6), Room(hasCounts: false), Room(hasCounts: false, width: 36, padding: 6), Room(hasCounts: false, width: 32, padding: 5)]
-    }
-
-    var body: some View {
-        Group {
-            if let bar {
-                // iOS gives it the glass and the size of its other buttons.
-                if bar.isMenu { menu { Image(systemName: Self.sign) }.tint(isFiltering ? .louppeAccent : .primary) } else { steady(bar.width < GridScreen.wide ? Room(width: 36, padding: 6) : Room()) }
-            } else {
-                line
-            }
-        }
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Filter")
-    }
-
-    /// Full counts keep the row from changing its form when a mark brings one more digit.
-    private func steady(_ room: Room) -> some View {
-        ZStack(alignment: .leading) {
-            row(room, isFull: true).hidden()
-            row(room)
-        }
-    }
-
-    private var line: some View {
-        ViewThatFits(in: .horizontal) {
-            ForEach(Room.all.indices, id: \.self) { steady(Room.all[$0]).padding(.horizontal, 12) }
-            ScrollView(.horizontal) { row(Room.all.last!) }
-                .scrollIndicators(.hidden)
-                .scrollClipDisabled()
-                .contentMargins(.horizontal, 12, for: .scrollContent)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 4)
-    }
-
-    private func row(_ room: Room, isFull: Bool = false) -> some View {
-        // Not in a GlassEffectContainer: there, the glass of the marks took the taps of the menu that opens over it.
-        HStack(spacing: 6) {
-            if bar == nil {
-                menu {
-                    Image(systemName: Self.sign).font(.body.weight(.medium)).foregroundStyle(isFiltering ? Color.louppeAccent : .primary)
-                        .frame(minWidth: 44, minHeight: 44).contentShape(.circle).pointed(.circle)
-                }
-                .buttonStyle(.plain).modifier(InBar())
-            }
-            capsule {
-                // The signs of the tiles, without words.
-                ForEach(GridFilter.Mark.allCases, id: \.self) { mark in
-                    segment(room, counts.marks[mark, default: 0], shown: number(at: mark, room, isFull: isFull), symbol: mark.symbol,
-                            isOn: filter.mark == mark, fill: mark.fill, label: GridFilter.name(mark), identifier: "filter \(mark)") { filter.toggle(mark) }
-                }
-            }
-        }
-        .fixedSize()
-        .moves(with: filter).moves(with: counts.marks)
-    }
-
-    /// Unmarked has none: the title says how many the choice shows. No number says that there are none.
-    private func number(at mark: GridFilter.Mark, _ room: Room, isFull: Bool) -> String? {
-        guard room.hasCounts, mark != .unmarked else { return nil }
-        if isFull { return String(repeating: "0", count: String(counts.total).count) }
-        let count = counts.marks[mark, default: 0]
-        return count == 0 ? nil : "\(count)"
-    }
-
     /// They come among all others, each at its time and whatever it is marked.
     private var showsHidden: Bool { filter.what == .everything }
     private func toggleHidden() { filter = GridFilter(what: showsHidden ? .all : .everything) }
-
-    private func capsule(@ViewBuilder _ content: () -> some View) -> some View {
-        HStack(spacing: 0, content: content).padding(.horizontal, 3).modifier(InBar())
-    }
-
-    /// `count` is what a tap shows. VoiceOver says it, and none can’t be chosen.
-    private func segment(_ room: Room, _ count: Int, shown: String?, symbol: String, isOn: Bool,
-                         fill: Color, label: String, identifier: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            FilterLabel(count: shown, symbol: symbol, isOn: isOn, fill: fill, width: room.width, padding: room.padding)
-        }
-        .buttonStyle(.plain)
-        .disabled(count == 0 && !isOn)
-        .accessibilityLabel(label)
-        .accessibilityValue("\(count)")
-        .accessibilityAddTraits(isOn ? .isSelected : [])
-        .accessibilityIdentifier(identifier)
-    }
 
     /// He may choose several, so the menu stays open.
     private var kindChoices: some View {
@@ -150,11 +59,10 @@ struct FilterRow: View {
         }
     }
 
-    /// Only the sign, as in Louppe on the Mac. It is in colour while a choice is on, and the title says which.
-    private static let sign = "line.3.horizontal.decrease"
+    /// Grouping leaves nothing out, so it is no choice here.
     private var isFiltering: Bool { filter.what != .all }
 
-    private func menu(@ViewBuilder label: () -> some View) -> some View {
+    var body: some View {
         let name = isFiltering ? GridFilter(what: filter.what).name(besidePairs: counts.hasPairs) : "All"
         return Menu {
             Toggle("All", isOn: Binding { filter.what == .all } set: { _ in filter.what = .all })
@@ -165,17 +73,104 @@ struct FilterRow: View {
             Section { kindChoices }
             if counts.hiddenCount > 0 { Section { Toggle("Show \(counts.hiddenCount) Hidden", isOn: Binding { showsHidden } set: { _ in toggleHidden() }) } }
             pairChoices
+            Section { Toggle("Group Similar", isOn: $isGrouped).accessibilityIdentifier("group") }
         } label: {
-            label()
+            // Only the sign, as in Louppe on the Mac. It is in colour while a choice is on, and the title says which.
+            Label("Filter", systemImage: "line.3.horizontal.decrease")
         }
         .menuOrder(.fixed)
+        .tint(isFiltering ? .louppeAccent : .primary)
         .accessibilityLabel("Filter")
         .accessibilityValue("\(name), \(counts.matching)")
         .accessibilityIdentifier("filter type")
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Filter")
     }
 
     private func howMany(_ kind: FileKind) -> String {
         CardWords.count(counts.kinds[kind, default: 0])
+    }
+}
+
+/// One of the three marks, to see only photos with it. A second tap takes it back. They stand in the bar beside the
+/// menu, and in a narrow window in a line of their own above the grid.
+struct FilterRow: View {
+    let counts: FilterCounts
+    /// Set in the bar: how wide the window is.
+    var bar: CGFloat?
+    @Binding var filter: GridFilter
+
+    /// From the roomiest to the tightest.
+    private struct Room {
+        var hasCounts = true
+        var width: CGFloat = 44, padding: CGFloat = 8
+        static let all = [Room(), Room(padding: 6), Room(width: 36, padding: 6), Room(hasCounts: false)]
+    }
+
+    var body: some View {
+        Group {
+            if let bar {
+                steady(bar < GridScreen.wide ? Room(width: 36, padding: 6) : Room())
+            } else {
+                line
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Filter")
+    }
+
+    /// Full counts keep the row from changing its form when a mark brings one more digit.
+    private func steady(_ room: Room) -> some View {
+        ZStack(alignment: .leading) {
+            row(room, isFull: true).hidden()
+            row(room)
+        }
+    }
+
+    private var line: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach(Room.all.indices, id: \.self) { steady(Room.all[$0]).padding(.horizontal, 12) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 4)
+    }
+
+    private func row(_ room: Room, isFull: Bool = false) -> some View {
+        HStack(spacing: 0) {
+            // The signs of the tiles, without words.
+            ForEach(GridFilter.Mark.allCases, id: \.self) { mark in
+                segment(room, counts.marks[mark, default: 0], shown: number(at: mark, room, isFull: isFull), symbol: mark.symbol,
+                        isOn: filter.mark == mark, fill: mark.fill, label: GridFilter.name(mark), identifier: "filter \(mark)") { filter.toggle(mark) }
+            }
+        }
+        // Not in a GlassEffectContainer: there, the glass took the taps of the menu that opens over it.
+        .padding(.horizontal, 3).modifier(InBar())
+        .fixedSize()
+        .moves(with: filter).moves(with: counts.marks)
+    }
+
+    /// Unmarked has none: the title says how many the choice shows. No number says that there are none.
+    private func number(at mark: GridFilter.Mark, _ room: Room, isFull: Bool) -> String? {
+        guard room.hasCounts, mark != .unmarked else { return nil }
+        if isFull { return String(repeating: "0", count: String(counts.total).count) }
+        let count = counts.marks[mark, default: 0]
+        return count == 0 ? nil : "\(count)"
+    }
+
+    /// `count` is what a tap shows. VoiceOver says it, and none can’t be chosen.
+    private func segment(_ room: Room, _ count: Int, shown: String?, symbol: String, isOn: Bool,
+                         fill: Color, label: String, identifier: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            FilterLabel(count: shown, symbol: symbol, isOn: isOn, fill: fill, width: room.width, padding: room.padding)
+        }
+        .buttonStyle(.plain)
+        .disabled(count == 0 && !isOn)
+        .accessibilityLabel(label)
+        .accessibilityValue("\(count)")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityIdentifier(identifier)
     }
 }
 

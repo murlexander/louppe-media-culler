@@ -157,6 +157,11 @@ struct Decisions: Equatable, Sendable {
     /// Those of these photos that have a mark, also a pair with only one file marked.
     func marked(in ids: Set<String>) -> [String] { Self.names(Array(marks.keys), in: ids) }
 
+    /// The same as whether there is one, which the first of them answers.
+    func hasMarks(in ids: Set<String>) -> Bool {
+        marks.keys.contains { ids.contains($0) || CardPhoto.isOnCard($0) && !Self.names([$0], in: ids).isEmpty }
+    }
+
     func canUndo(in ids: Set<String>) -> Bool { history.reversed().contains { $0.touches(ids) } }
 
     /// Whether Undo has something to take back here that he did after this moment.

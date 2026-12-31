@@ -29,7 +29,6 @@ import XCTest
         // Kinds may be known from an earlier test while the prints are not.
         sleep(1)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Grouping'")).firstMatch.waitForNonExistence(timeout: 240), "grouping finishes")
-        // The largest text and an upright iPad have them in the menu.
         XCTAssertTrue(app.buttons["filter type"].waitForExistence(timeout: 10))
     }
 

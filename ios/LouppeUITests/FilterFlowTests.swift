@@ -23,7 +23,6 @@ import XCTest
     }
 
     private var tiles: XCUIElementQuery { app.cells.matching(identifier: "tile") }
-    private var grid: XCUIElement { app.collectionViews["grid"] }
     private func filter(_ name: String) -> XCUIElement { app.buttons["filter \(name)"] }
     private func count(_ name: String) -> String? { filter(name).value as? String }
 
@@ -31,16 +30,7 @@ import XCTest
     private func tapCircle(_ frame: CGRect) {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.minX + frame.width * 0.86, dy: frame.minY + frame.height * 0.86)).tap()
     }
-    /// The row is longer than a small screen.
-    private func tap(_ name: String) {
-        let button = filter(name)
-        let line = app.coordinate(withNormalizedOffset: .zero), width = grid.frame.width
-        for _ in 0..<4 where button.frame.minX < 0 || button.frame.maxX > width {
-            let y = button.frame.midY, back = button.frame.minX < 0
-            line.withOffset(CGVector(dx: width * (back ? 0.3 : 0.7), dy: y)).press(forDuration: 0.05, thenDragTo: line.withOffset(CGVector(dx: width * (back ? 0.8 : 0.2), dy: y)))
-        }
-        button.tap()
-    }
+    private func tap(_ name: String) { filter(name).tap() }
 
     /// The import brings every Yes, whatever the filter shows, and says so.
     func test4TheImportSaysWhatTheFilterHides() throws {
