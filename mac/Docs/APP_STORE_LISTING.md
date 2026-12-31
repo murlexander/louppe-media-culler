@@ -6,8 +6,10 @@
 promotional text, description and What’s New for 15 locales: the 11 live ones and
 Polish, Korean, Italian and Dutch, which go out with 1.16. It replaces the text of
 24 December. Names, subtitles and keywords of the 11 live locales are unchanged.
+Since 31 December the promotional text, the description and What’s New open with
+the task, choosing the good photos quickly, in Alex’s own voice.
 
-- What’s New leads with cameras on a cable, speed and the map. The description
+- What’s New leads with getting to the best photos faster, then cameras on a cable, speed and the map. The description
   names cameras and the map, and says that six anonymous counts are sent only
   after Share. The old “no app analytics” sentence is gone, because it would be false.
 - The speed line gives one absolute figure from the changelog (Yes or No in Gallery,

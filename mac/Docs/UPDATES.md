@@ -96,13 +96,17 @@ Stable releases also update [Homebrew](HOMEBREW.md).
 ## GitHub release notes
 
 Follow [the 1.9.0 note](https://github.com/murlexander/louppe-media-culler/releases/tag/v1.9.0):
-title `Louppe vX.Y.Z`, one benefit sentence, a few **What’s new** bullets,
+title `Louppe vX.Y.Z`, Alex’s opening, a few **What’s new** bullets,
 **Download** instructions with minimum macOS, and a changelog link
 (`blob/vX.Y.Z/mac/CHANGELOG.md`, which had no `mac/` up to 1.15.0).
-Begin GitHub release notes with:
-`You can support me: [tip me on Revolut](https://revolut.me/murlexander).`
-Keep the support request in that opening line; omit passing tipping or
-cross-distribution payment explanations from the feature bullets.
+Begin the changelog entry and the GitHub release notes with the same two or three
+sentences as Alex: how this version gets someone to their best photos faster.
+On GitHub only, end that opening with
+`If it saves you time, you can [support my work](https://revolut.me/murlexander).`
+The changelog also shows in the update window, which never asks for support.
+Each bullet starts with what the person can now do sooner or more easily, then
+names the feature. Keep the support request in the opening; omit tipping and
+cross-distribution payment explanations from the bullets.
 Keep beta limits and safety caveats that affect users; put technical detail in
 the changelog. Check signing claims for each version: before 1.8.0, first
 launch needed right-click; 1.8.0 onward is signed and notarized.

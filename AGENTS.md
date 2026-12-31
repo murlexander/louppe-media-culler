@@ -65,6 +65,19 @@ The owner and several agents often work on this checkout at the same time.
   Test results, SHAs, install steps and backups belong in the chat report or
   commit message.
 
+## Public text
+
+READMEs, release notes, Store text and the apps' letters answer one question: how
+does this help someone with too many photos and videos choose the right ones
+quickly? Say that first, name the feature second, and leave out what doesn't help.
+
+- Write as Alex, in the first person, never “we”. Greet once (“Hey, Alex here”).
+- Ask for support only after naming the help: “If it saves you time, you can
+  support my work”. Louppe stays free; a tip unlocks nothing.
+- Never claim a speed or a saving that wasn't measured, and invent nothing about Alex.
+- Requirements, limits, file safety and privacy stay plain, complete and exact.
+- Store names, subtitles and keywords keep the words people search for.
+
 ## Commits
 
 - The repository, `murlexander/louppe-media-culler`, is public. Never commit

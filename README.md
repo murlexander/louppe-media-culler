@@ -1,18 +1,18 @@
 # Louppe
 
-Louppe is a free, open-source app for Mac, iPhone and iPad that helps you choose which photos and videos to keep.
+Hey, I’m Alex, a photographer. I made Louppe to pick the good photos and videos quickly when there are too many. It’s a free, open-source app for Mac, iPhone and iPad.
 
 ![Louppe Gallery on a Mac showing a Fujifilm RAW of a tea glass on a windowsill, with stars, color label, quality cues, RAW histogram and camera settings in Info](mac/Docs/Media/2026-11-04/gallery-info.png)
 
 ![Three Louppe screens on an iPhone: Home with a connected camera, dates, trips and albums, the grid of a trip with photos marked Yes and No, and one photo in the viewer with the No and Yes buttons](ios/Docs/Media/iphone.webp)
 
-On a Mac, browse photos without importing a library, choose which to keep, and
-copy keepers or send rejects to Trash. Review RAW+JPEG, video, audio, and
-read-only text alongside your photos.
+On a Mac, open a folder and start looking, with no import to wait for. Press F
+for Yes or D for No, then copy your keepers or send the rest to the Trash.
+RAW+JPEG pairs, video, audio, and read-only text all fit in the same pass.
 [Watch the walkthrough](https://louppe.eu/#review-demo).
 
 On an iPhone or iPad, open a trip, an album, or a card or camera on USB-C, mark
-photos Yes or No, and collect the keepers in an album or import them.
+photos Yes or No, and import only the good ones or put them in an album.
 
 ## Install
 
@@ -69,6 +69,6 @@ Contributions are welcome. See the [contribution guide](CONTRIBUTING.md).
 [MIT license](LICENSE). Place names in the iPhone and iPad app come from
 [GeoNames](https://www.geonames.org) under CC BY 4.0.
 
-Created by [Alex Markin](https://alex-markin.com). You can
-[support Louppe](https://revolut.me/murlexander).
+I’m [Alex Markin](https://alex-markin.com). Louppe is free for everyone. If it
+saves you time, you can [support my work](https://revolut.me/murlexander).
 [Contact Alex](mailto:alex@louppe.eu) · [Privacy](https://louppe.eu/privacy/#app) · [Security](SECURITY.md)

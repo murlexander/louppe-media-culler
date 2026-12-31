@@ -1135,7 +1135,7 @@ precedence over the remembered position; it keeps the opening's verified folder.
   existing file-operation gate and automatic-update preferences, Store builds
   open the App Store, and review builds keep updates disabled. Support reuses
   the Store tip window or direct tip URL and says in Alex's voice that
-  Louppe is free and tips help him keep building it. Settings does not start purchases.
+  Louppe is free and a tip supports his work if it saves people time. Settings does not start purchases.
   Shortcut subsections start collapsed. Searching or selecting a keyboard key
   reveals matching actions. The shortcut search field does not take focus when
   Settings opens or scrolls; click it to edit. VoiceOver can explicitly focus it.
