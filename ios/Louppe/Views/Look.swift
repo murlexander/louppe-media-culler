@@ -68,6 +68,15 @@ extension View {
     func rolls(with value: some Equatable) -> some View { monospacedDigit().contentTransition(.numericText()).modifier(Moves(value: value, duration: 0.13)) }
 }
 
+/// The sign that something is done, which draws itself as it comes.
+struct DrawnSymbol: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let name: String
+    @State private var isDrawn = false
+
+    var body: some View { Image(systemName: name).symbolEffect(.drawOn, isActive: !isDrawn && !reduceMotion).onAppear { isDrawn = true } }
+}
+
 /// A square or free picture from the library.
 struct LibraryImage: View {
     let id: String
@@ -76,12 +85,13 @@ struct LibraryImage: View {
     @State private var image: UIImage?
 
     var body: some View {
+        let picture = image ?? ImageLoader.shared.ready(id)
         Color(uiColor: .secondarySystemFill)
             .overlay {
-                if let image = image ?? ImageLoader.shared.ready(id) {
-                    Image(uiImage: image).resizable().aspectRatio(contentMode: fill ? .fill : .fit)
-                }
+                if let picture { Image(uiImage: picture).resizable().aspectRatio(contentMode: fill ? .fill : .fit) }
             }
+            // One that had to be read fades in. One at hand is there with the rest of the screen.
+            .animation(.easeOut(duration: 0.15), value: picture == nil)
             .clipped()
             .contentShape(.rect)
             .task(id: "\(id) \(PhotoEdits.shared.count[id, default: 0])") {

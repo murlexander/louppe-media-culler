@@ -33,6 +33,7 @@ struct AlbumSheet: View {
             Group {
                 if let result { done(result) } else if model.access == .limited { limited } else { form }
             }
+            .moves(with: result == nil)
             .navigationTitle(result == nil ? "Add \(picks.count) to Album" : "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -77,7 +78,7 @@ struct AlbumSheet: View {
 
     private func done(_ result: Result) -> some View {
         ContentUnavailableView {
-            Label(result.title, systemImage: "checkmark.circle")
+            Label { Text(result.title) } icon: { DrawnSymbol(name: "checkmark.circle") }
         } description: {
             Text(result.details).foregroundStyle(Color.quiet)
         } actions: {

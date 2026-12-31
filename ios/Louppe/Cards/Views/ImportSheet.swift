@@ -29,6 +29,8 @@ struct ImportSheet: View {
     private var importer: Importer { model.cards.importer }
     private var post: CardPost { CardPost(session, model: model) }
     private var jobs: [Importer.Job] { post.jobs(parts, again: again, rest: rest) }
+    /// Before, during and after.
+    private var stage: Int { progress != nil ? 1 : outcome != nil ? 2 : 0 }
     private var progress: Importer.Progress? { importer.progress(of: session) }
     private var outcome: Importer.Outcome? { importer.outcome(of: session) }
     /// Its list broke off, so the import waits for him to have it read once more.
@@ -43,6 +45,7 @@ struct ImportSheet: View {
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { heights[.header] = $0 }
         }
         .frame(idealHeight: height)
+        .moves(with: stage).moves(with: parts).moves(with: again).moves(with: rest)
         // On glass they are plain fills, not glass again.
         .buttonBorderShape(.capsule)
         .presentationDetents([.height(height)])
@@ -340,7 +343,7 @@ struct ImportSheet: View {
         return VStack(spacing: 10) {
             // Why it cannot go on yet. Not twice, if the import ended for that reason.
             if !jobs.isEmpty, let block = post.block(jobs, free: free), !block.isSaid(by: outcome.end) { note(block, post).padding(.bottom, 6) }
-            Image(systemName: words.symbol).font(.system(size: 44)).foregroundStyle(words.canGoOn ? Color.quiet : .yes).accessibilityHidden(true)
+            DrawnSymbol(name: words.symbol).font(.system(size: 44)).foregroundStyle(words.canGoOn ? Color.quiet : .yes).accessibilityHidden(true)
             Text(words.title).font(.title2.bold()).multilineTextAlignment(.center).accessibilityIdentifier("ending")
             Text(words.details).foregroundStyle(Color.quiet).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("ending details")
             if !words.canGoOn, post.hasPairs, let words = Self.stays(parts, still: Self.stillName(post), card: outcome.card) {
