@@ -1,4 +1,5 @@
 import Observation
+import Photos
 import SwiftUI
 
 /// One source on screen: what is shown, in order. Each photo stands alone, or alike ones are gathered into
@@ -250,10 +251,10 @@ final class Scan {
 
     /// Asks Photos for the file types, for the filter alone. Two may be under way after a change in
     /// Photos, and the later one counts whichever ends first.
-    func readKinds(from ask: ([String]) async -> [String: FileKind] = PhotoLibrary.fileKinds) async {
+    func readKinds(of assets: () async -> [String: PHAsset]) async {
         guard source.card == nil, !Task.isCancelled, !isLeft else { return }
         kindReads += 1
-        let mine = kindReads, new = await ask(source.photos.map(\.id))
+        let mine = kindReads, new = await PhotoLibrary.fileKinds(of: assets())
         guard mine == kindReads, !Task.isCancelled, new != kinds else { return }
         kinds = new
         regroup()

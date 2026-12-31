@@ -164,12 +164,12 @@ struct GridScreen: View {
         .task(id: isGrouped) {
             model.stopReadingAhead()
             guard !isOnCard else { return }
-            await ImageLoader.shared.prepare(source.photos.map(\.id))
+            _ = await opening.assets.value
             scan.isGrouped = isGrouped
             await scan.read()
         }
-        .task { await scan.readKinds() }
-        .task { await scan.readCanDelete() }
+        .task { if !isOnCard { await scan.readKinds { await opening.assets.value } } }
+        .task { if !isOnCard { await scan.learn(PhotoLibrary.canDelete(opening.assets.value)) } }
         // A card is read for grouping once its list is complete, and again when it has come back.
         .task(id: CardReading(state: session?.state, isGrouped: isGrouped)) {
             guard let session, session.state == .open else { return }
@@ -236,7 +236,11 @@ struct GridScreen: View {
         // The tile under the keyboard has another name now.
         if isOther, let focused { DispatchQueue.main.async { focus = proxy.controller?.tile(of: focused.id, near: focused.date) } }
         // A card is read when its list is complete.
-        if !isOnCard { await scan.readCanDelete(); await scan.readKinds(); await scan.read() }
+        guard !isOnCard else { return }
+        let assets = await ImageLoader.shared.look(now.photos.map(\.id))
+        await scan.learn(PhotoLibrary.canDelete(assets))
+        await scan.readKinds { assets }
+        await scan.read()
     }
 
     /// A card's photos can go into an album once they are in the library.
@@ -568,6 +572,8 @@ private struct ImportButton: View {
     init(source: Source, decisions: Decisions) { (self.source, self.decisions) = (source, decisions) }
 
     private(set) lazy var scan = Scan(source: source, decisions: decisions, isGrouped: UserDefaults.standard.bool(forKey: Scan.groupingKey))
+    /// What Photos has on them, looked up once for the pictures, the file types and what can be deleted.
+    private(set) lazy var assets = Task { [ids = source.photos.map(\.id)] in await ImageLoader.shared.look(ids) }
 }
 
 /// Keeps a mark, which changes the grid below, from drawing the viewer once more.

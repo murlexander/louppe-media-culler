@@ -90,28 +90,28 @@ enum PhotoLibrary {
 
     /// What files photos consist of, as Photos tells it without opening or downloading one. It says the
     /// type of the picture shown, so only RAWs and edited photos need a look at their list of files.
-    @concurrent static func fileKinds(of ids: [String]) async -> [String: FileKind] {
+    @concurrent static func fileKinds(of assets: [String: PHAsset]) async -> [String: FileKind] {
         var kinds: [String: FileKind] = [:], raws: Set<String> = []
         let options = PHFetchOptions()
         options.includeAllBurstAssets = true
         if let album = PHAssetCollection.fetchAssetCollections(with: .smartAlbum, subtype: .smartAlbumRAW, options: nil).firstObject {
             PHAsset.fetchAssets(in: album, options: options).enumerateObjects { asset, _, _ in raws.insert(asset.localIdentifier) }
         }
-        for start in stride(from: 0, to: ids.count, by: 500) {
-            await Foreground.shared.waitForUse()
-            guard !Task.isCancelled else { return kinds }
-            for (id, asset) in PhotoAssets.fetch(Array(ids[start..<min(start + 500, ids.count)])) {
-                var types = [asset.contentType]
-                if asset.mediaType == .video {
-                    kinds[id] = FileKind(video: FileKind.name(ofType: types[0].preferredFilenameExtension ?? types[0].identifier))
-                    continue
-                }
-                if raws.contains(id) || asset.hasAdjustments || types[0].conforms(to: .rawImage) {
-                    types = PHAssetResource.assetResources(for: asset).filter { $0.type == .photo || $0.type == .alternatePhoto }.map(\.contentType)
-                }
-                let still = types.first { !$0.conforms(to: .rawImage) }.map { FileKind.name(ofType: $0.preferredFilenameExtension ?? $0.identifier) }
-                kinds[id] = FileKind(hasRaw: types.contains { $0.conforms(to: .rawImage) }, still: still)
+        for (index, (id, asset)) in assets.enumerated() {
+            if index % 500 == 0 {
+                await Foreground.shared.waitForUse()
+                guard !Task.isCancelled else { return kinds }
             }
+            var types = [asset.contentType]
+            if asset.mediaType == .video {
+                kinds[id] = FileKind(video: FileKind.name(ofType: types[0].preferredFilenameExtension ?? types[0].identifier))
+                continue
+            }
+            if raws.contains(id) || asset.hasAdjustments || types[0].conforms(to: .rawImage) {
+                types = PHAssetResource.assetResources(for: asset).filter { $0.type == .photo || $0.type == .alternatePhoto }.map(\.contentType)
+            }
+            let still = types.first { !$0.conforms(to: .rawImage) }.map { FileKind.name(ofType: $0.preferredFilenameExtension ?? $0.identifier) }
+            kinds[id] = FileKind(hasRaw: types.contains { $0.conforms(to: .rawImage) }, still: still)
         }
         return kinds
     }
@@ -318,12 +318,14 @@ enum PhotoLibrary {
     // MARK: Deleting
 
     /// The photos the library has, each with whether it can be deleted. Synced and shared ones cannot.
-    @concurrent static func canDelete(_ ids: [String]) async -> [String: Deletable] {
+    @concurrent static func canDelete(_ ids: [String]) async -> [String: Deletable] { await canDelete(PhotoAssets.fetch(ids)) }
+
+    @concurrent static func canDelete(_ assets: [String: PHAsset]) async -> [String: Deletable] {
         let options = PHFetchOptions()
         options.includeAllBurstAssets = true
         options.includeHiddenAssets = true
         let isLimited = PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited
-        return PhotoAssets.fetch(ids).mapValues { asset in
+        return assets.mapValues { asset in
             var said = Deletable(isFree: asset.canPerform(.delete))
             guard asset.representsBurst, let burst = asset.burstIdentifier else { return said }
             PHAsset.fetchAssets(withBurstIdentifier: burst, options: options).enumerateObjects { other, _, _ in said.brings.insert(other.localIdentifier) }

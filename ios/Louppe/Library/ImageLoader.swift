@@ -75,6 +75,14 @@ final class ImageLoader {
         if missing.count > 1 { assets.merge(PhotoAssets.fetch(missing)) { $1 } }
     }
 
+    /// For a source that has just opened, and what Photos says of each photo at this moment. Those known
+    /// before stay as they are: `refresh` tells by them that a photo has been edited since.
+    func look(_ ids: [String]) async -> [String: PHAsset] {
+        let found = await Task.detached(priority: .userInitiated) { PhotoAssets.fetch(ids) }.value
+        assets.merge(found) { old, _ in old }
+        return found
+    }
+
     /// Drops pictures of photos that were edited or deleted in Photos since they were loaded.
     func refresh() async {
         let old = assets
