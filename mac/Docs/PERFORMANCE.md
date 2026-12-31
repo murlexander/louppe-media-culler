@@ -391,7 +391,7 @@ Opening identity passes (`SessionOpeningWorker`):
 | Preview barrier | only when a fresh-inventory preview mounts | files, folders and the opened folder before read-only badges and pixels |
 | Metadata miss bracket | per cache miss | identity after the admission wait and after the read: bytes read belong to the scanned file |
 | Cache hit | — | no I/O; the entry is keyed by the discovery identity |
-| Final barrier | always, after metadata, persistence read, restoration and derived preparation | files, folders and the opened folder before save/mutation authority |
+| Final barrier | always, after metadata, persistence read, restoration, derived preparation, pin position and folder memory | files, folders and the opened folder before save/mutation authority |
 
 The opened folder is also checked before its sidecar is read. `prepareRead` decodes
 the sidecar while discovery runs; the later `read` still reads and hashes sidecar and
@@ -410,22 +410,33 @@ archive; a warm opening ran about five such passes and now runs two (three
 counting discovery): about two captures per file without a preview and three
 with one. No test counts them.
 
-A JPEG with an XMP or IPTC block (many cameras' files, most exports) is read
-without them, because ImageIO parses both behind process-wide locks.
-`ShortJPEGHeader` passes the other header segments to ImageIO from memory, and the
-short read counts only when Exif itself has one value each for date, camera,
-aperture, shutter and ISO.
+`ShortJPEGHeader` reads the scan's fields from the camera's own Exif in a RAF, a
+JPEG XL and a JPEG with XMP, because ImageIO reads far more of the file and parses
+XMP and IPTC behind process-wide locks. NEF does the same in `ShortNEFRead`.
+Anything unexpected takes the whole ImageIO read:
 
-- Without IPTC, XMP that names any field the scan keeps (date, make, camera, lens,
-  exposure, ISO, position) means the full read. A camera's XMP usually holds a
-  rating and passes. So this case doesn't depend on which block ImageIO prefers,
-  which is tested only on the macOS that runs the tests.
-- With IPTC, ImageIO fills Exif's gaps from XMP, or not, depending on the IPTC block,
-  and adds XMP's GPS values. So XMP must name no lens, make, fraction or offset that
-  Exif lacks, every IPTC and XMP date must name Exif's moment, and XMP that mentions
-  GPS stays in the header.
-- A second Exif block, an APP1 with any other signature (extended XMP, `/xap/1.1/`),
-  UTF-16 and entity declarations mean the full read.
+- A RAF's or JPEG XL's Exif lacks the make, camera, lens, date, aperture, shutter or ISO, or
+  stores one in an unusual form. ISO 65535 counts as unusual, because Exif has no
+  room for more. So does a position that is present but incomplete.
+- XMP names any field the scan keeps (date, make, camera, lens, exposure, ISO,
+  position), unless it repeats Exif's date or lens. A camera's XMP usually holds a
+  rating and passes.
+- There is a second Exif block, an APP1 with any other signature (extended XMP,
+  `/xap/1.1/`), UTF-16 or an entity declaration.
+- A RAF isn't from a Fujifilm camera, has IPTC, or is cut short. A RAF or JPEG XL
+  still on a camera takes the whole read too.
+
+The short read keeps the camera's exact shutter value. ImageIO rounds some RAW
+shutter times to 1/N with a whole N, so 5/9 s becomes 1/2 s.
+
+A JPEG with IPTC (most exports), or with Exif that is incomplete or unusual in the
+first way above, goes through ImageIO from memory, without its XMP and IPTC blocks.
+That counts only when Exif has one value each for date, camera, aperture, shutter and
+ISO. ImageIO fills Exif's other gaps from XMP, or not, depending on the IPTC block. So
+XMP must name no lens, make, fraction or offset that Exif lacks, every IPTC and XMP
+date must name Exif's moment, and XMP that mentions GPS stays in the header. Otherwise
+the JPEG takes the whole read, as does one with neither block, which has nothing to
+leave out.
 
 Fuji film simulation is a finite scan-time value on each physical file. Reuse
 ImageIO metadata, then bound the read-only MakerNote/container fallback to 1 MiB,
@@ -724,9 +735,10 @@ reached stays stored but hidden, within the limit of eight, and is looked for ag
 when a volume mounts or is renamed, once more if a lookup was running then. Ejecting
 a drive hides its folders by path, without disk access.
 
-Pin positions and folder memory load after the worker returns, so `SessionStore`
-repeats the final file, folder and root barrier (`repeatFinalBarrier`) after those
-reads and immediately before publication (about 30 ms warm for 17k files).
+Pin positions and folder memory load after the worker returns, so the worker leaves
+the final file, folder and root barrier to `SessionStore` (`finalBarrier`), which
+runs it once, after those reads and immediately before publication (about 30 ms warm
+for 17k files). Other callers of the worker get its own barrier.
 Discovery fails visibly when an entry of unknown type cannot be inspected; only
 a vanished unrecognized name is skipped, and one that isn't valid Unicode is left out
 and named. Directory listings poll cancellation
