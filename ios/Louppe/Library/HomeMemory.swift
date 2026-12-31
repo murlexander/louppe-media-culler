@@ -30,11 +30,12 @@ struct HomeMemory: Codable, Equatable, Sendable {
         var canAdd = false
     }
 
-    /// Another number makes an older file count as none.
+    /// Another number makes an older file count as none. Raise it when a build writes titles, dates or fields in
+    /// another way: the build itself drops nothing, or every update would open with nothing remembered.
     static let version = 1
 
     var version = HomeMemory.version
-    /// The language, region, time zone and build that the names and dates were written in.
+    /// The language, region and time zone that the names and dates were written in.
     var words = HomeMemory.words
     var trips: [Trip] = []
     var albums: [Album] = []
@@ -75,11 +76,8 @@ extension HomeMemory {
     /// In Caches, which iOS may empty and leaves out of backups.
     private static var url: URL { URL.cachesDirectory.appending(path: "home.json") }
 
-    /// Titles and dates are kept as text, so one from another language, time zone or version of the app is dropped.
-    static var words: String {
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
-        return [Locale.preferredLanguages.first ?? "", Locale.current.identifier, TimeZone.current.identifier, build].joined(separator: " ")
-    }
+    /// Titles and dates are kept as text, so one from another language, region or time zone is dropped.
+    static var words: String { [Locale.preferredLanguages.first ?? "", Locale.current.identifier, TimeZone.current.identifier].joined(separator: " ") }
 
     /// Tests start without one and leave none.
     static var isKept: Bool {
