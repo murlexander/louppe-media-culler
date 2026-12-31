@@ -54,6 +54,9 @@ extension Photo {
         return date.formatted(style)
     }
 
+    /// Its day in the date format of the device: “2026.12.04”.
+    var writtenDay: String { DayWords.write(date, in: zone ?? .current) }
+
     /// The day on the calendar where the photo was taken, as a running number.
     var day: Int {
         Int(((date.timeIntervalSince1970 + Double((zone ?? .current).secondsFromGMT(for: date))) / 86400).rounded(.down))

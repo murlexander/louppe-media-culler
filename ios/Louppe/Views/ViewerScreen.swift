@@ -445,13 +445,13 @@ struct ViewerScreen: View {
         VStack(spacing: 1) {
             Text("\(viewer.place + 1) of \(viewer.count)").font(.headline).monospacedDigit().foregroundStyle(.white)
             if isSideways, !isLow {
-                Text(viewer.photo.when(.dateTime.day().month()))
+                Text(viewer.photo.writtenDay)
                 Text(viewer.photo.when(.dateTime.hour().minute()))
             } else {
                 // A narrow phone and the largest text leave room for the time only.
                 // The day stands above the grid.
                 ViewThatFits(in: .horizontal) {
-                    if !textSize.isAccessibilitySize { Text(viewer.photo.when(.dateTime.day().month().hour().minute())) }
+                    if !textSize.isAccessibilitySize { Text("\(viewer.photo.writtenDay), \(viewer.photo.when(.dateTime.hour().minute()))") }
                     Text(viewer.photo.when(.dateTime.hour().minute()))
                 }
             }
