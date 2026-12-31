@@ -58,6 +58,7 @@ struct MenuCommands: Commands {
             Item("Open")
             Item("Zoom")
             Item("Play or Pause")
+            Item("Mute or Unmute")
             Item("Next Photo")
             Item("Previous Photo")
             Divider()

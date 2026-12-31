@@ -754,6 +754,7 @@ struct ViewerScreen: View {
             Key("Next Group", UIKeyCommand.inputDownArrow) { viewer.move(1) },
             Key("Zoom", "s", repeats: false) { zoom.toggle() },
             Key("Play or Pause", "k", repeats: false, isOn: viewer.photo.isVideo) { if viewer.photo.isVideo { clip.toggle() } },
+            Key("Mute or Unmute", "m", repeats: false, isOn: viewer.photo.isVideo && !clip.isSoundless) { if viewer.photo.isVideo, !clip.isSoundless { clip.toggleSound() } },
             Key("Undo", "z", isOn: canUndo) { undo() },
             Key("Undo", "z", .command, isOn: canUndo) { undo() },
             Key("Share…", "s", .command, repeats: false) { share() },

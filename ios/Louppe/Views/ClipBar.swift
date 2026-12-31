@@ -1,6 +1,7 @@
 import AVFoundation
 import Photos
 import SwiftUI
+import Synchronization
 
 /// The video in view: opened, played, and moved about by the bar. The viewer keeps it, so
 /// that a turned iPhone goes on with it.
@@ -20,6 +21,11 @@ import SwiftUI
     /// How much of it has come from the camera or from iCloud.
     private(set) var part: Double?
     var problem: String?
+    /// For the next videos too, until he turns the sound on or the app starts anew: he goes through many in a row.
+    private(set) var isMuted = Clip.wasMuted { didSet { Self.wasMuted = isMuted } }
+    private static var wasMuted = false
+    /// Known once the player has read enough of it.
+    private(set) var isSoundless = false
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var clock: Any?
     @ObservationIgnored private var endings: [any NSObjectProtocol] = []
@@ -28,7 +34,10 @@ import SwiftUI
     @ObservationIgnored private var wanted: Double?
     @ObservationIgnored private var isSeeking = false
     @ObservationIgnored private var isHeld = false
-    @ObservationIgnored private var hasSound = false
+    /// Off until Play.
+    @ObservationIgnored private var sound = Sound.off
+    /// How many changes of the sound are on the way. The player may stand still for them, and that is not a pause.
+    @ObservationIgnored private var changes = 0
 
     func player(of id: String) -> AVPlayer? { self.id == id ? opened?.player : nil }
 
@@ -55,9 +64,10 @@ import SwiftUI
         endings.forEach(NotificationCenter.default.removeObserver)
         state?.invalidate()
         opened?.done()
-        if hasSound { Self.sound(false) }
+        if sound != .off { Self.sounds.async { [sound] in Self.change(from: sound, to: .off) } }
+        if isSoundless { isSoundless = false }
         (opened, clock, endings, state, wanted) = (nil, nil, [], nil, nil)
-        (hasSound, isReady, isPlaying, isSeeking, isHeld, time) = (false, false, false, false, false, 0)
+        (sound, isReady, isPlaying, isSeeking, isHeld, time) = (.off, false, false, false, false, 0)
     }
 
     /// Ready before he taps, where that costs nothing. What fails is said only after a tap on Play.
@@ -99,9 +109,10 @@ import SwiftUI
         opened = new
         let player = new.player, item = player.currentItem
         player.actionAtItemEnd = .pause
+        player.isMuted = isMuted
         clock = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] now in
             MainActor.assumeIsolated {
-                guard let self, !self.isHeld, !self.isSeeking else { return }
+                guard let self, !self.isHeld, !self.isSeeking, self.changes == 0 else { return }
                 self.time = now.seconds
                 if let real = player.currentItem?.duration.seconds, real.isFinite, real != self.length { self.length = real }
                 // Something else stopped it, such as a call or headphones that were pulled out.
@@ -113,7 +124,10 @@ import SwiftUI
             let status = item.status, why = item.error?.localizedDescription
             Task { @MainActor in
                 guard let self, self.opened?.player === player else { return }
-                if status == .failed { self.fail(why) } else { self.isReady = status == .readyToPlay }
+                if status == .failed { return self.fail(why) }
+                self.isReady = status == .readyToPlay
+                let kinds = player.currentItem?.tracks.compactMap { $0.assetTrack?.mediaType } ?? []
+                if self.isReady, !kinds.isEmpty, !kinds.contains(.audio) { self.isSoundless = true }
             }
         }
         endings = [
@@ -129,7 +143,7 @@ import SwiftUI
 
     /// The card was pulled out, or iOS can't play this kind. Play opens it anew.
     private func fail(_ why: String?) {
-        let isAsked = hasSound
+        let isAsked = sound != .off
         close()
         if isAsked { problem = why ?? "This video can’t be played." }
     }
@@ -137,7 +151,11 @@ import SwiftUI
     private func play() {
         guard let player = opened?.player else { return }
         if length > 0, time >= length - 0.05 { go(to: 0) }
-        if !hasSound { hasSound = true; Self.sound(true) }
+        let new: Sound = isMuted || isSoundless ? .muted : .on
+        if sound != new {
+            Self.sounds.sync { [sound] in Self.change(from: sound, to: new) }
+            sound = new
+        }
         player.play()
         isPlaying = true
     }
@@ -147,12 +165,49 @@ import SwiftUI
         isPlaying = false
     }
 
-    /// He asked for this video, so it is heard in silent mode too. Music that it stopped goes on once the video is left.
+    func toggleSound() {
+        isMuted.toggle()
+        guard let player = opened?.player else { return }
+        player.isMuted = isMuted
+        let old = sound, new: Sound = isMuted ? .muted : .on
+        // A video that stands still stops no music. Play does that.
+        guard old != .off, old != new, isMuted || isPlaying else { return }
+        sound = new
+        changes += 1
+        // The other app goes on only once this one is still, so the picture waits for a moment.
+        if isMuted, Self.hasStopped.withLock({ $0 }) { player.pause() }
+        Self.sounds.async { [weak self] in
+            Self.change(from: old, to: new)
+            Task { @MainActor in
+                guard let self else { return }
+                self.changes -= 1
+                if self.opened?.player === player, self.isPlaying, !self.isHeld { player.play() }
+            }
+        }
+    }
+
+    private enum Sound { case off, on, muted }
     /// One change after the other, so that the end of one video never silences the next.
-    private static let sounds = DispatchQueue(label: "video sound", qos: .userInitiated)
-    private static func sound(_ isOn: Bool) {
-        if isOn { sounds.sync { try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback) } } else {
-            sounds.async { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+    private nonisolated static let sounds = DispatchQueue(label: "video sound", qos: .userInitiated)
+    /// A video of this app has stopped the music of another. It stays so, because the music may take a while to go on.
+    private nonisolated static let hasStopped = Mutex(false)
+
+    /// He asked for this video, so it is heard in silent mode too. Music that it stopped goes on once the video is
+    /// muted or left, and a muted one never stops any.
+    private nonisolated static func change(from old: Sound, to new: Sound) {
+        let session = AVAudioSession.sharedInstance()
+        switch new {
+        case .on:
+            if session.isOtherAudioPlaying { hasStopped.withLock { $0 = true } }
+            try? session.setCategory(.playback, mode: .moviePlayback)
+            // The player has the session already and would not ask for it again.
+            if old == .muted { try? session.setActive(true) }
+        case .muted:
+            if old == .on, hasStopped.withLock({ $0 }) { try? session.setActive(false, options: .notifyOthersOnDeactivation) }
+            // Only the default mode mixes with others.
+            try? session.setCategory(.playback, mode: .default, options: .mixWithOthers)
+        case .off:
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
         }
     }
 
@@ -189,7 +244,7 @@ import SwiftUI
     }
 }
 
-/// Play and a line to move along, over the lower edge of a video as in Photos.
+/// Play, a line to move along and the sound, over the lower edge of a video as in Photos.
 struct ClipBar: View {
     let photo: Photo
     let clip: Clip
@@ -206,11 +261,13 @@ struct ClipBar: View {
             Group {
                 if let part = clip.part { ProgressView(value: part).accessibilityLabel("Loading the video") } else { line }
             }
-            .padding(.trailing, 20)
+            Button(clip.isMuted ? "Unmute" : "Mute", systemImage: clip.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill") { clip.toggleSound() }
+                .modifier(Look()).contentTransition(.symbolEffect(.replace)).moves(with: clip.isMuted)
+                .disabled(clip.isSoundless)
         }
         .frame(height: Self.height)
         .contentShape(.capsule)
-        // What falls beside Play and the line is not meant for the photo under them.
+        // What falls beside the buttons and the line is not meant for the photo under them.
         .onTapGesture {}
         .glassEffect(.regular.interactive(), in: .capsule)
         .accessibilityElement(children: .contain)
