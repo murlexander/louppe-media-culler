@@ -54,6 +54,8 @@ On hold (Alex, 29 December 2026): he will say when. Follow the
 - [ ] **Usage counts Worker, with its next deploy:** rate-limit IPv6 callers by /64 prefix, not by single address.
 - [ ] **RAWs on a slow drive read in line.** `RAWEngine` lets a read go ahead after 2 s in line, so on a drive that needs 50 ms or more per read, a few RAWs are read at the same time, as all were before 1.16. Time the read that holds the lock instead, and serve the others in order, or the shown photo waits behind a scan.
 - [ ] **RAWs macOS can't decode.** 21 of 256 test files, 12 of them with a JPEG preview inside. Check whether Louppe shows that preview, and show it if not.
+- [ ] **Film simulation of JPEG XL photos.** Info says “Not recorded”, though the camera stored it and the short read finds it. Show it in Info, search and filters.
+- [ ] **JPEG XL on newer decoders.** ImageIO needs 225 ms for a 40 MP photo and about 200 s of CPU to check 1,000 of them. Two ideas: libjxl (about 100 ms, 2.4 MB more, and it would read untrusted files), or an estimate from the camera's small header picture (moves the dark and bright shares by up to 2.5 points).
 - [ ] **A speed test fails at its default size.** `LouppeSpeedInteractionMatrixTests` fails at its 10,000 photos (passes at 1,000): SwiftUI throws `InvalidTransition` (gesture phase idle → deinit) on the first long Grid jump. It fails the same on 9cfa62e0. Find out whether the app can hit it; if not, delete the test, because `Tests/run_feel_tests.sh` measures the same jumps in the whole app.
 
 ## Manual acceptance (needs hardware or Alex)
