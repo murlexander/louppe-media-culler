@@ -36,6 +36,8 @@ struct Tray: View {
                 }
             }
         }
+        // The first mark brings the bar and each next one its picture.
+        .moves(with: picks).moves(with: imported)
         .padding(.horizontal, 16)
         .padding(.bottom, 4)
         .padding(.top, 8)
@@ -94,6 +96,8 @@ extension Tray {
                 .frame(minHeight: 56)
                 .contentShape(.capsule)
                 .glassEffect(.regular.tint(.louppeFilledAccent).interactive(), in: .capsule)
+                // It fades where it stands. By itself it would shrink to a circle that cuts off its word.
+                .glassEffectTransition(.materialize)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("import picks")
