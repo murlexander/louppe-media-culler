@@ -194,6 +194,15 @@ import UIKit
     /// The photos in the library that hold files of this shot.
     func assets(of shot: CardPhoto) -> [String] { past(shot.id).assets(shot.files) }
 
+    /// The photos in the library that came of these on a card, by the names of shots or of their files.
+    func copies(of ids: [String]) -> [String] {
+        let past = past
+        return ids.filter(CardPhoto.isOnCard).flatMap { id in
+            let shot = past(CardPhoto.shot(of: id))
+            return (CardPhoto.kind(of: id).map { [$0] } ?? [.raw, .still, .video]).compactMap(shot.asset)
+        }
+    }
+
     /// What is left to import of a shot, or nil. Two things happen only when he asks for them: `again`
     /// imports what the app no longer finds in the library, and `rest` a file that was left out before.
     /// Photos cannot add a file to a photo it has, so the rest becomes a photo of its own.

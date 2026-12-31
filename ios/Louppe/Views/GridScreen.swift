@@ -498,7 +498,7 @@ struct GridScreen: View {
     /// Takes every mark in the open trip or card away, in one step that Undo brings back.
     private func clear() {
         let marked = model.decisions.marked(in: scan.ids)
-        model.change { $0.mark(marked, nil) }
+        model.clear(marked)
         notice = Decisions.cleared(marked.count)
     }
 

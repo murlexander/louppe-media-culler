@@ -135,12 +135,12 @@ struct ImportSheet: View {
         }
     }
 
-    /// Counted as the menu of the grid counts them. The photos in the library keep their Yes. Without marks there
-    /// is nothing left to say here, so the sheet closes.
+    /// Counted as the menu of the grid counts them. The photos in the library lose their Yes as well.
+    /// Without marks there is nothing left to say here, so the sheet closes.
     private func clear(_ marks: [String]) -> some View {
         let count = Decisions.names(marks, in: Set(session.photos.map(\.id))).count
         return Button {
-            model.change { $0.mark(marks, nil) }
+            model.clear(marks)
             cleared(count)
             dismiss()
         } label: { wide(count == 1 ? "Clear 1 Mark" : "Clear \(count) Marks") }.buttonStyle(.bordered).tint(.primary).accessibilityIdentifier("clear marks")

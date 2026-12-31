@@ -814,7 +814,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         XCTAssertTrue(model.isImported(shot))
     }
 
-    /// Clearing takes only the marks of files that are in the library, in one step.
+    /// Clearing takes only the marks of files that are in the library, on the card and there, in one step.
     func testClearingTakesTheMarksOfWhatIsInTheLibrary() async {
         let (model, session) = await start(Shots.pairs(3)), ids = session.photos.map(\.id)
         model.change { $0.mark([CardPhoto.file(.raw, of: ids[0])], .yes); $0.mark([CardPhoto.file(.still, of: ids[0])], .yes); $0.mark([ids[1]], .yes); $0.mark([ids[2]], .no) }
@@ -849,8 +849,12 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         XCTAssertEqual(post.jobs().map { $0.files.map(\.name) }, [["DSCF0002.RAF"]])
 
         let before = model.decisions, marks = post.settled, copies = library.assets.map(\.id)
-        model.change { $0.mark(marks, nil) }
-        XCTAssertEqual(model.decisions.marks, [CardPhoto.file(.raw, of: ids[1]): .yes, ids[2]: .no].merging(copies.map { ($0, .yes) }) { $1 })
+        XCTAssertEqual(copies.map { before[$0] }, [.yes, .yes])
+        model.clear(marks)
+        XCTAssertEqual(model.decisions.marks, [CardPhoto.file(.raw, of: ids[1]): .yes, ids[2]: .no])
+        _ = model.undo(in: [copies[0]])
+        XCTAssertEqual(copies.map { model.decisions[$0] }, [.yes, nil], "undone in the library, the card is left alone")
+        XCTAssertNil(model.decisions[ids[0]])
         post = CardPost(session, model: model)
         XCTAssertEqual(post.jobs().map { $0.files.map(\.name) }, [["DSCF0002.RAF"]], "what is still to come stays so")
         XCTAssertEqual([CardPhoto.file(.still, of: ids[1]), ids[0]].map(model.isImported), [true, true])

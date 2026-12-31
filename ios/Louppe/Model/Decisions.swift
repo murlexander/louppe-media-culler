@@ -30,6 +30,8 @@ struct Decisions: Equatable, Sendable {
         /// The picks before, so that one that comes back finds its place.
         var order: [String]
         var groups: [String: String?] = [:]
+        /// Photos in the library that lost their mark along with the ones on a card they came from.
+        var copies: Set<String> = []
         var at = ContinuousClock.now
 
         /// The same change, whenever it was made.
@@ -225,6 +227,13 @@ struct Decisions: Equatable, Sendable {
         mark(ids.map { ($0, decision) }, as: decision == .yes ? .yes : decision == .no ? .no : .clear)
     }
 
+    /// Takes the marks off photos on a card, and off the photos in the library that came of them. Undo on the card
+    /// brings back both, and Undo in the library what is seen there.
+    mutating func clear(_ ids: [String], copies: [String]) {
+        let copies = copies.filter { marks[$0] == .yes }
+        if mark(ids + copies, nil) { history[history.count - 1].copies = Set(copies) }
+    }
+
     /// As F and D do in Louppe: the same key again makes the photo Unmarked. A shot with one file marked so
     /// gets the mark on both first.
     mutating func toggle(_ id: String, _ decision: Decision) {
@@ -252,7 +261,8 @@ struct Decisions: Equatable, Sendable {
     mutating func undo(in ids: Set<String>) -> Undone? {
         guard let index = history.lastIndex(where: { $0.touches(ids) }) else { return nil }
         let step = history[index]
-        func isHere(_ id: String) -> Bool { Self.isAmong(id, ids) }
+        let isOnCard = step.marks.keys.contains { !step.copies.contains($0) && Self.isAmong($0, ids) }
+        func isHere(_ id: String) -> Bool { Self.isAmong(id, ids) || isOnCard && step.copies.contains(id) }
         let marked = step.marks.filter { isHere($0.key) }, grouped = step.groups.filter { isHere($0.key) }
         for (id, decision) in marked { marks[id] = decision }
         for (id, group) in grouped { groups[id] = group }

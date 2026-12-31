@@ -697,6 +697,12 @@ final class LouppeModel {
         return decisions.yes(of: id).allSatisfy { $0 == .video || importer.asset(of: CardPhoto.file($0, of: id)) != nil }
     }
 
+    /// Clears marks in one step. What was imported from a card got its Yes from there, so it loses it too.
+    func clear(_ marked: [String]) {
+        let copies = cards.importer.copies(of: marked.filter { decisions[$0] == .yes })
+        change { $0.clear(marked, copies: copies) }
+    }
+
     /// Takes back the last step made in one source and says which it was.
     func undo(in ids: Set<String>) -> Decisions.Undone? {
         var undone: Decisions.Undone?
