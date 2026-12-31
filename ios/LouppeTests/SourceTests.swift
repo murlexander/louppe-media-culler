@@ -35,18 +35,18 @@ final class SourceTests: XCTestCase {
         XCTAssertEqual(try places("library.delete("), ["Deletion.swift"])
     }
 
-    /// Photos may download the original of a photo he shares, and nothing for any other purpose.
-    func testOnlySharingMayDownload() throws {
+    /// Photos may download the original of a photo he shares or a video he plays, and nothing for any other purpose.
+    func testOnlySharingAndPlayMayDownload() throws {
         let files = try files()
         for file in files {
             for line in file.text.split(separator: "\n") where line.contains("isNetworkAccessAllowed") {
                 let words = line.trimmingCharacters(in: .whitespaces)
-                if words != "options.isNetworkAccessAllowed = false" { XCTAssertEqual("\(file.name): \(words)", "SharedFiles.swift: options.isNetworkAccessAllowed = SharedFiles.mayDownload") }
+                if words != "options.isNetworkAccessAllowed = false" { XCTAssertTrue(["SharedFiles.swift: options.isNetworkAccessAllowed = SharedFiles.mayDownload", "ClipBar.swift: options.isNetworkAccessAllowed = VideoClip.mayDownload"].contains("\(file.name): \(words)"), "\(file.name): \(words)") }
             }
         }
-        XCTAssertEqual(files.filter { $0.text.contains("static let mayDownload = true") }.map(\.name), ["SharedFiles.swift"])
+        XCTAssertEqual(Set(files.filter { $0.text.contains("static let mayDownload = true") }.map(\.name)), ["SharedFiles.swift", "ClipBar.swift"])
         // The files are made in one place, and that is called when he taps Share.
-        XCTAssertEqual(files.filter { $0.text.contains("mayDownload") || $0.text.contains("LibraryOriginals") }.map(\.name), ["SharedFiles.swift"])
+        XCTAssertEqual(files.filter { $0.text.contains("SharedFiles.mayDownload") || $0.text.contains("LibraryOriginals") }.map(\.name), ["SharedFiles.swift"])
         XCTAssertEqual(files.filter { $0.text.contains("ShareMaker()") || $0.text.contains("maker.make(") }.map(\.name), ["Sharing.swift"])
         XCTAssertEqual(files.filter { $0.text.contains("UIActivityViewController(") }.map(\.name), ["Sharing.swift"])
     }

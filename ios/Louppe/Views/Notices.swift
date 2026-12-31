@@ -31,10 +31,10 @@ struct Notices: View {
             Text(text)
         }
         .font(.subheadline.weight(.medium))
-        .foregroundStyle(.white)
+        .foregroundStyle(.primary)
         .multilineTextAlignment(.center)
-        .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(Color.black.opacity(0.82), in: .rect(cornerRadius: 18))
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .glassEffect(.regular, in: .rect(cornerRadius: 20))
         .accessibilityIdentifier("notice")
         .transition(.opacity)
     }

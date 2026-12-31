@@ -243,12 +243,13 @@ final class PictureFileTests: XCTestCase {
             }
         }
         // The length of the second part, written with 64 bits, is as large as it can be.
-        for (name, kind) in [("B.CR3", "crx "), ("B.MOV", "qt  ")] {
+        for (name, kind, part) in [("B.CR3", "crx ", "free"), ("B.MOV", "qt  ", "free"), ("C.MOV", "qt  ", "moov")] {
             var box = Data([0, 0, 0, 16])
             box.append(Data("ftyp\(kind)".utf8))
             box.append(contentsOf: [0, 0, 0, 0, 0, 0, 0, 1])
-            box.append(Data("free".utf8))
+            box.append(Data(part.utf8))
             box.append(contentsOf: [0x7F] + [UInt8](repeating: 0xFF, count: 7))
+            box.append(Data("mvhd".utf8))
             box.append(Data(count: 400))
             let (file, _) = picture(name, box)
             _ = try? await file.head()

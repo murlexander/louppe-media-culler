@@ -29,5 +29,6 @@ struct CameraHelp: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } } }
         }
+        .presentationDetents([.medium, .large])
     }
 }

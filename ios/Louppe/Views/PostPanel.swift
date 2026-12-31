@@ -25,8 +25,8 @@ struct PostPanel: View {
                 ContentUnavailableView {
                     Label(imported == 1 ? "1 Imported" : "\(imported) Imported", systemImage: "checkmark.circle")
                 } actions: {
-                    Button("Add to Album", action: album).buttonStyle(.glass).controlSize(.large).accessibilityIdentifier("imported picks")
-                    ShareButton(count: shared, action: share).buttonStyle(.glass).controlSize(.large)
+                    Button("Add to Album", action: album).buttonStyle(.bordered).tint(.primary).controlSize(.large).accessibilityIdentifier("imported picks")
+                    ShareButton(count: shared, action: share).buttonStyle(.bordered).tint(.primary).controlSize(.large)
                 }
             } else if picks.isEmpty {
                 ContentUnavailableView("Nothing Marked Yes", systemImage: "checkmark.circle")
@@ -41,22 +41,24 @@ struct PostPanel: View {
                     .ignoresSafeArea(edges: .bottom)
             }
         }
+        .buttonBorderShape(.capsule)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaInset(edge: .bottom) {
             if !picks.isEmpty {
                 let button = Button(action: act) { Text(!isImport ? "Add to Album" : importCount > 0 ? "Import \(importCount)" : "Import").font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity).padding(.vertical, 6) }
                 HStack(spacing: 8) {
                     ShareButton(count: shared, action: share).labelStyle(.iconOnly).font(.headline)
+                        // The photos scroll under it.
                         .buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
                     Group { if isImport { button.accessibilityIdentifier("import picks") } else { button } }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.borderedProminent)
                         .tint(.louppeFilledAccent)
                 }
                     .padding(.horizontal, 16).padding(.vertical, 8)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                    .buttonBorderShape(.capsule)
             }
         }
-        .background(Color(uiColor: .systemBackground))
     }
 }
 
@@ -101,7 +103,8 @@ final class PicksController: UICollectionViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        collectionView.backgroundColor = .systemBackground
+        // The sheet is of glass, and the panel beside the grid has its own ground.
+        collectionView.backgroundColor = .clear
         collectionView.register(PickCell.self, forCellWithReuseIdentifier: "pick")
         collectionView.allowsSelection = false
         collectionView.accessibilityIdentifier = "picks"

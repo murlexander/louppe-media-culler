@@ -188,9 +188,9 @@ struct PictureFile: Sendable {
     /// by stepping over the parts before it.
     private func movie() async throws -> Head {
         var head = Head(), offset: Int64 = 0
+        func number(_ at: Int, _ count: Int, in data: Data) -> UInt64 { data[data.startIndex + at..<data.startIndex + at + count].reduce(0) { $0 << 8 | UInt64($1) } }
         while offset + 16 <= file.size {
             let start = try await bytes(offset, 16)
-            func number(_ at: Int, _ count: Int, in data: Data) -> UInt64 { data[data.startIndex + at..<data.startIndex + at + count].reduce(0) { $0 << 8 | UInt64($1) } }
             var length = number(0, 4, in: start)
             if length == 1 { length = number(8, 8, in: start) }
             if start[4..<8].elementsEqual("moov".utf8) {
@@ -200,6 +200,20 @@ struct PictureFile: Sendable {
                 let made = number(at + 4, isLong ? 8 : 4, in: table), scale = number(at + (isLong ? 20 : 12), 4, in: table), units = number(at + (isLong ? 24 : 16), isLong ? 8 : 4, in: table)
                 if scale > 0 { head.duration = Double(units) / Double(scale) }
                 if made > 0 { head.stamp = "\(made)" }
+                // The first track with a picture says how large it is, and whether the camera was held upright.
+                let end = offset + min(file.size - offset, Int64(clamping: length))
+                var part = offset + 8
+                while part + 128 <= end {
+                    let track = try await bytes(part, Int(min(128, end - part))), size = number(0, 4, in: track)
+                    if track[4..<8].elementsEqual("trak".utf8), track[12..<16].elementsEqual("tkhd".utf8) {
+                        let matrix = track[16] == 1 ? 68 : 56
+                        let isTurned = number(matrix, 4, in: track) == 0 && number(matrix + 16, 4, in: track) == 0
+                        let width = Int(number(matrix + 36, 2, in: track)), height = Int(number(matrix + 40, 2, in: track))
+                        if width > 0, height > 0 { (head.width, head.height) = isTurned ? (height, width) : (width, height); break }
+                    }
+                    guard size >= 8 else { break }
+                    part += Int64(size)
+                }
                 return head
             }
             guard length >= 8, length < UInt64(file.size) else { return head }

@@ -98,7 +98,7 @@ struct GridScreen: View {
             grid
             if isWide {
                 Divider().ignoresSafeArea()
-                panel.frame(width: 300)
+                panel.background(Color(uiColor: .systemBackground)).frame(width: 300)
             }
         }
         .ignoresSafeArea(.keyboard)
@@ -143,6 +143,7 @@ struct GridScreen: View {
                     .sheet(isPresented: Binding(get: { showsAlbums && showsPost }, set: { showsAlbums = $0 })) { albumSheet }
                     .sheet(isPresented: Binding(get: { showsImport && showsPost }, set: { showsImport = $0 })) { importSheet }
             }
+            .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: Binding(get: { showsImport && !showsPost }, set: { showsImport = $0 })) { importSheet }
         // With everything imported, the list of what to import has nothing left to show.
@@ -252,7 +253,7 @@ struct GridScreen: View {
         .overlay(alignment: .bottom) {
             VStack(spacing: 6) {
                 // Large text leaves no room for this under the title.
-                if textSize.isAccessibilitySize, scan.progress != nil { Text(title.wordings.last!).font(.body).padding(10).background(.regularMaterial, in: .capsule).dynamicTypeSize(.accessibility1) }
+                if textSize.isAccessibilitySize, scan.progress != nil { Text(title.wordings.last!).font(.body).padding(10).glassEffect(.regular, in: .capsule).dynamicTypeSize(.accessibility1) }
                 Notices(text: $notice)
             }
             .padding(.bottom, 6)

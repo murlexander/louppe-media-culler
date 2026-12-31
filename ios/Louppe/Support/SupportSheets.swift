@@ -88,9 +88,9 @@ private struct LetterSheet: View {
                 Text("I hope Louppe has been useful. If you’d like to help me keep building it, you can leave a tip.")
             }
         } actions: {
-            Button(action: tip) { wide("Leave a Tip") }.buttonStyle(.glassProminent).tint(.louppeFilledAccent)
+            Button(action: tip) { wide("Leave a Tip") }.buttonStyle(.borderedProminent).tint(.louppeFilledAccent)
             if letter == .again {
-                Button { end(); dismiss() } label: { wide("Don’t Ask Again") }.buttonStyle(.glass)
+                Button { end(); dismiss() } label: { wide("Don’t Ask Again") }.buttonStyle(.bordered).tint(.primary)
             }
         }
     }
@@ -108,8 +108,8 @@ private struct QuestionSheet: View {
             Text("You can change this under Support Louppe at the end of Home.").foregroundStyle(Color.quiet)
             Link("What’s Sent", destination: Self.explanation).frame(minHeight: 44)
         } actions: {
-            Button { answer(true) } label: { wide("Share") }.buttonStyle(.glass)
-            Button { answer(false) } label: { wide("Don’t Share") }.buttonStyle(.glass)
+            Button { answer(true) } label: { wide("Share") }.buttonStyle(.bordered).tint(.primary)
+            Button { answer(false) } label: { wide("Don’t Share") }.buttonStyle(.bordered).tint(.primary)
         }
     }
 
@@ -152,7 +152,7 @@ struct TipSheet: View {
         } actions: {
             switch tips.offer {
             case .loading: ProgressView().frame(maxWidth: .infinity, minHeight: 50)
-            case .failed: Button { Task { await tips.load() } } label: { wide("Try Again") }.buttonStyle(.glass)
+            case .failed: Button { Task { await tips.load() } } label: { wide("Try Again") }.buttonStyle(.bordered).tint(.primary)
             case .ready(let offered):
                 ForEach(offered) { tip in
                     Button { Task { await tips.buy(tip) } } label: {
@@ -163,7 +163,7 @@ struct TipSheet: View {
                         }
                         .font(.headline).padding(.vertical, 6)
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.bordered).tint(.primary)
                     .disabled(tips.purchase == .running || tips.purchase == .pending)
                 }
             }
@@ -209,8 +209,8 @@ private struct SupportPage<Words: View, Actions: View>: View {
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { heights[0] = $0 }
         }
         .frame(idealHeight: height)
+        .buttonBorderShape(.capsule)
         .presentationDetents([.height(height)])
-        .presentationBackground(Color(uiColor: .systemBackground))
         .presentationSizing(.form.fitted(horizontal: false, vertical: true))
     }
 }

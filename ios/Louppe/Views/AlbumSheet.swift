@@ -34,8 +34,9 @@ struct AlbumSheet: View {
                 if isWorking { ToolbarItem(placement: .confirmationAction) { ProgressView() } }
             }
         }
-        .presentationDetents(result == nil ? [.large] : [.medium])
-        .presentationBackground(Color(uiColor: result == nil ? .systemGroupedBackground : .systemBackground))
+        .buttonBorderShape(.capsule)
+        // Glass at half height, and room for all albums above that.
+        .presentationDetents(result == nil ? [.medium, .large] : [.medium])
         .onAppear { if name.isEmpty { name = suggestedName }; twin = namesake }
         .onChange(of: name) { twin = namesake }
         .alert("Not Added", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) { } message: { Text(failure ?? "") }
@@ -71,7 +72,7 @@ struct AlbumSheet: View {
         } description: {
             Text(result.details).foregroundStyle(Color.quiet)
         } actions: {
-            Button("Done") { dismiss() }.buttonStyle(.glassProminent).tint(.louppeFilledAccent)
+            Button("Done") { dismiss() }.buttonStyle(.borderedProminent).tint(.louppeFilledAccent)
         }
     }
 
@@ -162,6 +163,6 @@ struct SettingsButton: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        Button("Open Settings") { URL(string: UIApplication.openSettingsURLString).map { openURL($0) } }.buttonStyle(.glass)
+        Button("Open Settings") { URL(string: UIApplication.openSettingsURLString).map { openURL($0) } }.buttonStyle(.bordered).tint(.primary)
     }
 }

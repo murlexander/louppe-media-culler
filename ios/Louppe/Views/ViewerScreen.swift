@@ -172,6 +172,7 @@ struct ViewerScreen: View {
     @Environment(\.scenePhase) private var phase
     @State private var viewer: Viewer
     @State private var zoom = SharedZoom()
+    @State private var clips = [Clip(), Clip()]
     @State private var isShown = false
     @State private var pull: CGFloat = 0
     @State private var notice: String?
@@ -252,8 +253,10 @@ struct ViewerScreen: View {
             .onChange(of: isClose) { aim() }
             // A card that came back, or a photo edited in Photos: what could not be read is asked for again.
             .onChange(of: PhotoEdits.shared.count) { aim() }
+            .onChange(of: viewer.isPair) { if !viewer.isPair { clips[1].end() } }
             .onDisappear {
                 endStroke()
+                for clip in clips { clip.end() }
                 preloader.stop()
                 ImageLoader.shared.keepSharp([])
             }
@@ -379,7 +382,7 @@ struct ViewerScreen: View {
                     Rectangle().strokeBorder(clears(verdict) ? Color(white: 0.6) : verdict == .yes ? Color.yes : .no, lineWidth: 5).allowsHitTesting(false)
                 }
             }
-            .overlay(alignment: .bottom) { Notices(text: $notice).padding(.bottom, 8) }
+            .overlay(alignment: .bottom) { Notices(text: $notice).padding(.bottom, viewer.photo.isVideo ? ClipBar.height + 18 : 8) }
     }
 
     // MARK: Parts
@@ -487,31 +490,21 @@ struct ViewerScreen: View {
 
     private func pane(_ index: Int) -> some View {
         let photo = viewer.stack.photos[min(viewer.shots[index], viewer.stack.count - 1)]
-        return ZoomPane(photo: photo, edits: PhotoEdits.shared.count[photo.id, default: 0], zoom: zoom, index: index, tap: { viewer.active = index }, mayPinch: { viewer.stroke == nil || thumb.fingers.stirring > 1 }, pinched: { endStroke() }, mark: model.decisions[photo.id], actions: [
-            // Of two at once, VoiceOver acts on the one it stands on.
-            ("Yes", { viewer.active = index; answer(.yes) }), ("No", { viewer.active = index; answer(.no) }),
-            ("Next photo", { viewer.active = index; say(1) }), ("Previous photo", { viewer.active = index; say(-1) }), ("Undo", { undo() }), ("Back to Grid", { leave() }),
-        ])
+        let edits = PhotoEdits.shared.count[photo.id, default: 0]
+        return ClipPane(photo: photo, edits: edits, clip: clips[index], say: { notice = $0 }) { player in
+            ZoomPane(photo: photo, edits: edits, player: player, zoom: zoom, index: index, tap: { viewer.active = index }, mayPinch: { viewer.stroke == nil || thumb.fingers.stirring > 1 }, pinched: { endStroke() }, mark: model.decisions[photo.id], actions: [
+                // Of two at once, VoiceOver acts on the one it stands on.
+                ("Yes", { viewer.active = index; answer(.yes) }), ("No", { viewer.active = index; answer(.no) }),
+                ("Next photo", { viewer.active = index; say(1) }), ("Previous photo", { viewer.active = index; say(-1) }), ("Undo", { undo() }), ("Back to Grid", { leave() }),
+            ])
+        }
             .overlay(alignment: .bottomTrailing) {
-                if viewer.isPair, let decision = model.decisions[photo.id] { Mark(decision: decision).padding(10) }
+                if viewer.isPair, let decision = model.decisions[photo.id] { Mark(decision: decision).padding(10).padding(.bottom, photo.isVideo ? ClipBar.height + 10 : 0) }
             }
-            .overlay { if photo.isVideo { play(photo) } }
             .overlay {
                 if viewer.isPair, viewer.active == index { Rectangle().strokeBorder(Color.louppeAccent, lineWidth: 3).allowsHitTesting(false) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    /// Play stands in a lower corner of the picture, so that a slide can begin in the middle.
-    private func play(_ photo: Photo) -> some View {
-        GeometryReader { space in
-            let size = space.size, ratio = photo.aspectRatio
-            let picture = size.width > size.height * ratio ? CGSize(width: size.height * ratio, height: size.height) : CGSize(width: size.width, height: size.width / ratio)
-            VideoButton(photo: photo).id(photo.id)
-                .padding(12)
-                .frame(width: picture.width, height: picture.height, alignment: .bottomLeading)
-                .frame(width: size.width, height: size.height)
-        }
     }
 
     /// No at the left, Yes at the right, and where he is between them.

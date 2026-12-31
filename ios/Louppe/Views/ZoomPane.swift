@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UIKit
 
@@ -43,6 +44,8 @@ struct ZoomPane: UIViewRepresentable {
     let photo: Photo
     /// Counts up when the photo was edited, or its card came back: the picture is read again.
     var edits = 0
+    /// Of the video in view, once it is opened.
+    var player: AVPlayer?
     let zoom: SharedZoom
     /// Which of two photos at once this is.
     var index = 0
@@ -64,6 +67,7 @@ struct ZoomPane: UIViewRepresentable {
         view.accessibilityValue = mark.name
         view.actions = actions
         view.show(photo, edits: edits)
+        view.player = player
     }
 
     static func dismantleUIView(_ view: PaneView, coordinator: ()) { view.end() }
@@ -99,6 +103,19 @@ final class PaneView: UIView, UIScrollViewDelegate, Ground {
     private var preview: ImageLoader.Request?
     private var following = false
     private var laidOut = CGSize.zero
+    /// The moving picture lies on the still one, which shows until the first frame is there, and zooms with it.
+    private var film: AVPlayerLayer?
+    var player: AVPlayer? {
+        didSet {
+            guard player !== oldValue else { return }
+            film?.removeFromSuperlayer()
+            film?.player = nil
+            film = player.map { AVPlayerLayer(player: $0) }
+            guard let film else { return }
+            film.frame = picture.bounds
+            picture.layer.addSublayer(film)
+        }
+    }
 
     init(zoom: SharedZoom) {
         self.zoom = zoom
@@ -188,6 +205,10 @@ final class PaneView: UIView, UIScrollViewDelegate, Ground {
         let fitted = bounds.width / bounds.height > ratio
             ? CGSize(width: bounds.height * ratio, height: bounds.height) : CGSize(width: bounds.width, height: bounds.width / ratio)
         picture.frame = CGRect(origin: .zero, size: fitted)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        film?.frame = picture.bounds
+        CATransaction.commit()
         scroll.contentSize = fitted
         following = false
         follow()

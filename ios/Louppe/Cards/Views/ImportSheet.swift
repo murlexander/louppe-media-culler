@@ -41,9 +41,9 @@ struct ImportSheet: View {
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { heights[.header] = $0 }
         }
         .frame(idealHeight: height)
+        // On glass they are plain fills, not glass again.
+        .buttonBorderShape(.capsule)
         .presentationDetents([.height(height)])
-        // Something to read, so it stands on a plain ground as the album sheet does, not on glass over photos.
-        .presentationBackground(Color(uiColor: .systemBackground))
         .presentationSizing(.form.fitted(horizontal: false, vertical: true))
         .onAppear { free = importer.freeSpace() }
         // He may have made room in Settings meanwhile.
@@ -84,26 +84,26 @@ struct ImportSheet: View {
         let post = post, jobs = jobs
         VStack(spacing: 10) {
             if let progress {
-                Button { importer.stop() } label: { wide(progress.isStopping ? "Stopping" : "Stop") }.buttonStyle(.glass).disabled(progress.isStopping)
+                Button { importer.stop() } label: { wide(progress.isStopping ? "Stopping" : "Stop") }.buttonStyle(.bordered).tint(.primary).disabled(progress.isStopping)
             } else if let outcome {
                 if !post.assets.isEmpty { imported(post) }
                 if !jobs.isEmpty {
-                    Button { dismiss() } label: { wide("Done") }.buttonStyle(.glass)
+                    Button { dismiss() } label: { wide("Done") }.buttonStyle(.bordered).tint(.primary)
                     wayBack
                     // After an import that brought everything, these were marked since.
                     Button { start() } label: { wide(outcome.left == 0 ? "Import \(jobs.count)" : outcome.end == .done ? "Try Again" : "Continue with \(jobs.count)") }
-                        .buttonStyle(.glassProminent).tint(.louppeFilledAccent)
+                        .buttonStyle(.borderedProminent).tint(.louppeFilledAccent)
                         .disabled(post.block(jobs, free: free) != nil)
                 } else {
-                    Button { dismiss() } label: { wide("Done") }.buttonStyle(.glassProminent).tint(.louppeFilledAccent)
+                    Button { dismiss() } label: { wide("Done") }.buttonStyle(.borderedProminent).tint(.louppeFilledAccent)
                 }
             } else if jobs.isEmpty {
                 if !post.assets.isEmpty { imported(post) }
-                Button { dismiss() } label: { wide("Done") }.buttonStyle(.glassProminent).tint(.louppeFilledAccent)
+                Button { dismiss() } label: { wide("Done") }.buttonStyle(.borderedProminent).tint(.louppeFilledAccent)
             } else {
                 wayBack
                 Button { start() } label: { wide("Import \(jobs.count)") }
-                    .buttonStyle(.glassProminent).tint(.louppeFilledAccent)
+                    .buttonStyle(.borderedProminent).tint(.louppeFilledAccent)
                     .disabled(post.block(jobs, free: free) != nil)
                     .accessibilityIdentifier("import")
             }
@@ -130,16 +130,16 @@ struct ImportSheet: View {
             model.change { $0.mark(marks, nil) }
             cleared(count)
             dismiss()
-        } label: { wide(count == 1 ? "Clear 1 Mark" : "Clear \(count) Marks") }.buttonStyle(.glass).accessibilityIdentifier("clear marks")
+        } label: { wide(count == 1 ? "Clear 1 Mark" : "Clear \(count) Marks") }.buttonStyle(.bordered).tint(.primary).accessibilityIdentifier("clear marks")
     }
 
     private func album(_ post: CardPost) -> some View {
-        Button { showsAlbums = true } label: { wide("Add \(post.assets.count) to Album") }.buttonStyle(.glass)
+        Button { showsAlbums = true } label: { wide("Add \(post.assets.count) to Album") }.buttonStyle(.bordered).tint(.primary)
     }
 
     /// To a card that the import waits for, where that takes a tap.
     @ViewBuilder private var wayBack: some View {
-        if isCutShort { Button { session.open() } label: { wide("Read \(session.name) Again") }.buttonStyle(.glass).accessibilityIdentifier("read again") }
+        if isCutShort { Button { session.open() } label: { wide("Read \(session.name) Again") }.buttonStyle(.bordered).tint(.primary).accessibilityIdentifier("read again") }
         if !session.isConnected, session.isFolder { ReplaceFolderButton(session: session, show: show) }
     }
 
