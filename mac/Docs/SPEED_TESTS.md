@@ -220,7 +220,9 @@ What the rows mean:
   the folder rows use `-openFolder`.
 - `app` drives the whole running app, with the scene, menus and `NSApp.run` that
   this window leaves out. `AppFeelDriver` sits inside the app behind
-  `LOUPPE_TEST_SEAMS`, so it exists only in the bundles `build` makes. Each
+  `LOUPPE_TEST_SEAMS`, so it exists only in the bundles `build` makes. The copy
+  carries the current SDK's marker, as the shipped app does; `app` and `launch`
+  results from before 31 December 2026 lack it and don't compare. Each
   launch is a throwaway copy with its own identifier, home and settings. Its
   windows are invisible, it never becomes active, and it quits itself. Keys go
   through the app's event queue. A Grid click calls what the tile's button calls,

@@ -82,7 +82,12 @@ stage_app() {
         || { print -u2 "$products/Louppe has no app driver. Build it from a checkout with AppFeelDriver.swift."; return 1; }
     local contents="$stage/LouppeFeel.app/Contents"
     mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources"
-    cp -c "$products/Louppe" "$contents/MacOS/"
+    # As in build_app.sh: SwiftPM marks the app as linked with its oldest macOS, and
+    # then macOS gives it the older toolbar, which costs differently.
+    vtool -set-build-version macos 14.0 "$(xcrun --sdk macosx --show-sdk-version)" \
+        -tool ld "$(vtool -show-build "$products/Louppe" | awk '$1 == "version" { print $2; exit }')" \
+        -replace -output "$contents/MacOS/Louppe" "$products/Louppe"
+    chmod +x "$contents/MacOS/Louppe"
     cp -cR "$products/Sparkle.framework" "$contents/Frameworks/"
     cp -cR "$products/Louppe_Louppe.bundle" "$contents/Resources/"
     plutil -create xml1 "$contents/Info.plist"
