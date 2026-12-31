@@ -217,7 +217,7 @@ final class LouppeModel {
         if !isLoaded, trips != homeTrips { homeTrips = trips }
         let albums = recentAlbums.map { album in
             guard let cover = album.cover, gone.contains(cover) else { return album }
-            return PhotoLibrary.Album(id: album.id, title: album.title, count: album.count, videos: album.videos, cover: nil, canAdd: album.canAdd, end: album.end, symbol: album.symbol)
+            return PhotoLibrary.Album(id: album.id, title: album.title, count: album.count, cover: nil, canAdd: album.canAdd, end: album.end, symbol: album.symbol)
         }
         if shelves == nil, albums != recentAlbums { recentAlbums = albums }
     }
@@ -533,7 +533,7 @@ final class LouppeModel {
     }
 
     private nonisolated static func style(_ zone: TimeZone) -> Date.IntervalFormatStyle {
-        var style = Date.IntervalFormatStyle()
+        var style = Date.IntervalFormatStyle(locale: .days)
         style.timeZone = zone
         return style
     }
@@ -568,7 +568,7 @@ final class LouppeModel {
     func title(ofLast days: Int, now: Date = .now) -> String { Self.title(from: Self.first(ofLast: days, now: now), to: now) }
 
     private static func title(from start: Date, to end: Date) -> String {
-        (days(from: start, to: end).start..<max(start, end)).formatted(.interval.day().month(.wide))
+        (days(from: start, to: end).start..<max(start, end)).formatted(style(.current).day().month(.wide))
     }
 
     /// Screenshots do not count, because the grid hides them.

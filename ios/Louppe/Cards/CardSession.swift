@@ -80,7 +80,6 @@ import Observation
     var isCutShort: Bool { hasFailed || lost != nil }
     /// Every pair has both its files. Before that nothing is imported.
     var isComplete: Bool { state == .open && !isTorn && lost == nil }
-    var videoCount: Int { photos.count(where: \.isVideo) }
     var source: Source { Source(id: "card-" + id, kind: .card(id), title: name, dates: "", photos: photos, isSeparate: isSeparate) }
 
     /// Takes in what was found, changed or removed of the shots.

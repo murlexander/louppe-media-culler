@@ -18,8 +18,6 @@ struct Removal: Equatable, Sendable {
     var no: Set<String>
     var unmarked: Set<String> = []
     var chosen: Set<String> = []
-    /// Which of all these are videos.
-    var videos: Set<String> = []
     /// Photos with these marks that Photos lets no app delete, as synced or shared ones. They are left out.
     var locked = 0
     /// Covers of bursts of which another shot is to stay. They are left out, or iOS would delete that shot too.
@@ -32,17 +30,14 @@ struct Removal: Equatable, Sendable {
     /// Those he pointed at himself. A photo that Photos has not answered for counts as one that can't go.
     static func of(_ photos: [Photo], canDelete: [String: Deletable]) -> Removal {
         let free = photos.filter { canDelete[$0.id]?.isFree == true }
-        var removal = Removal(what: .chosen, no: [], chosen: Set(free.map(\.id)), videos: videos(photos), locked: photos.count - free.count)
+        var removal = Removal(what: .chosen, no: [], chosen: Set(free.map(\.id)), locked: photos.count - free.count)
         removal.spareBursts(canDelete)
         return removal
     }
 
-    static func videos(_ photos: [Photo]) -> Set<String> { Set(photos.lazy.filter(\.isVideo).map(\.id)) }
-
     /// The choices that would delete something. A photo counts once Photos has said whether it can be deleted.
     static func choices(among photos: [Photo], marks: [String: Decision], canDelete: [String: Deletable], isWaiting: Bool = false) -> [Removal] {
         var no = Removal(what: .no, no: []), both = Removal(what: .noAndUnmarked, no: [], isWaiting: isWaiting)
-        (no.videos, both.videos) = (videos(photos), videos(photos))
         for photo in photos where marks[photo.id] != .yes {
             guard let isFree = canDelete[photo.id]?.isFree else { continue }
             if marks[photo.id] == .no {
@@ -150,12 +145,6 @@ extension Deletion {
 extension Removal {
     static let changed = "The photos have changed. Nothing was deleted."
 
-    /// So many of them, by what they are.
-    private func photos(_ count: Int) -> String {
-        let moving = ids.intersection(videos).count, thing = moving == 0 ? "photo" : moving == ids.count ? "video" : "item"
-        return count == 1 ? "1 \(thing)" : "\(count) \(thing)s"
-    }
-
     var name: String { what == .no ? "Delete No" : "Delete No and Unmarked" }
 
     /// Why a photo he pointed at stays.
@@ -169,13 +158,13 @@ extension Removal {
         if isWaiting { return "Still reading pictures" }
         if ids.isEmpty { return "iOS would delete the whole burst" }
         let count = switch what {
-        case .no, .chosen: inAlbum ? "\(ids.count) from Photos, not only the album" : photos(ids.count)
+        case .no, .chosen: inAlbum ? "\(ids.count) from Photos, not only the album" : CardWords.count(ids.count)
         case .noAndUnmarked: (no.isEmpty ? "" : "\(no.count) No, ") + "\(unmarked.count) Unmarked"
         }
         return count + (locked == 0 ? "" : ". \(locked) can’t be deleted") + (covers == 0 ? "" : covers == 1 ? ". 1 burst cover stays" : ". \(covers) burst covers stay")
     }
 
-    var question: String { "Delete \(photos(ids.count).capitalized)?" }
+    var question: String { "Delete \(CardWords.count(ids.count).capitalized)?" }
 
     func explanation(inAlbum: Bool) -> String {
         "\(no.count) marked No, \(unmarked.count) unmarked. " + (ids.count == 1 ? "It is" : "They are") + " deleted from Photos" + (inAlbum ? ", not only from this album." : ".")
@@ -188,7 +177,7 @@ extension Removal {
 
     func result(deleted: Int, failure: Int?) -> String {
         guard deleted > 0 else { return "Nothing was deleted. " + (failure.map { "Photos reported error \($0)." } ?? "Photos still has \(ids.count == 1 ? "it" : "them").") }
-        return "Deleted " + (deleted < ids.count ? "\(deleted) of \(photos(ids.count))" : photos(deleted)) + ". "
+        return "Deleted " + (deleted < ids.count ? "\(deleted) of \(CardWords.count(ids.count))" : CardWords.count(deleted)) + ". "
             + (deleted == 1 ? "It stays" : "They stay") + " in Recently Deleted in Photos for 30 days."
             + (locked == 0 ? "" : " \(locked) can’t be deleted.") + stay
     }

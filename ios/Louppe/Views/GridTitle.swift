@@ -9,33 +9,22 @@ struct GridTitle {
     /// How many photos have been read for grouping.
     var grouped: Int?
     var isListing = false
-    /// RAW and JPEG of a shot are counted as two photos.
-    var isSeparate = false
     /// How many are read for grouping, where that is not every photo.
     var toGroup: Int?
 
     /// The same said ever shorter. The first that fits is shown.
     var wordings: [String] {
         guard filter.isOn else {
-            if isListing { return [CardWords.state(.listing, photos: counts.photos, videos: counts.videos)] }
-            let all = CardWords.count(counts.photos, counts.videos)
+            if isListing { return [CardWords.state(.listing, counts.total)] }
+            let all = CardWords.count(counts.total)
             if let grouped { return ["Grouping \(grouped) of \(toGroup ?? counts.total)"] }
             let tail = scenes.map { " in \($0) \($0 == 1 ? "group" : "groups")" } ?? ""
-            let apart = counts.allKinds.filter { $0.video == nil }
-            if isSeparate, apart.count == 2, let still = apart.compactMap(\.still).first, apart.contains(where: \.hasRaw) {
-                let photos = CardWords.count(counts.photos), videos = counts.videos == 0 ? "" : ", and \(CardWords.count(0, counts.videos))"
-                return ["\(photos), RAW and \(still) separately\(videos)\(tail)", all + tail, all]
-            }
-            guard let kind = counts.onlyPhotoKind?.name(besidePairs: false), counts.photos > 0 else { return [all + tail, all] }
-            let photos = CardWords.count(counts.photos), videos = counts.videos == 0 ? "" : CardWords.count(0, counts.videos)
-            return ["\(photos), \(kind)\(videos.isEmpty ? "" : ", and \(videos)")\(tail.isEmpty || !videos.isEmpty ? "" : ",")\(tail)",
-                    "\(counts.photos) \(kind)\(videos.isEmpty ? "" : " and \(videos)")\(tail)",
-                    "\(counts.photos) \(kind)\(videos.isEmpty ? "" : " and \(videos)")", all]
+            return [all + tail, all]
         }
         let going = isListing ? ", still reading" : grouped != nil ? ", grouping" : ""
         switch (filter.what, filter.mark) {
         case (.everything, nil):
-            let videos = counts.videos + counts.hidden[.recording, default: 0], all = CardWords.count(counts.matching - videos, videos)
+            let all = CardWords.count(counts.matching)
             return ["\(all), \(counts.hiddenCount) of them usually hidden\(going)", "\(all), \(counts.hiddenCount) usually hidden\(going)", all + going]
         default:
             let whole = filter.what == .everything ? counts.total + counts.hiddenCount : counts.total
@@ -46,7 +35,7 @@ struct GridTitle {
 
     /// The days in view, as Photos writes them, from the running numbers of the first and the last one.
     static func dates(_ days: ClosedRange<Int>) -> String {
-        var style = Date.IntervalFormatStyle().day().month(.abbreviated).year()
+        var style = Date.IntervalFormatStyle(locale: .days).day().month(.abbreviated).year()
         style.timeZone = .gmt
         func noon(_ day: Int) -> Date { Date(timeIntervalSince1970: (Double(day) + 0.5) * 86400) }
         return (noon(days.lowerBound)..<noon(days.upperBound)).formatted(style)

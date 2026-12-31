@@ -41,7 +41,7 @@ import XCTest
         for frame in shown.prefix(6) { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap() }
         shot("24-limited-picker")
         app.buttons["Done"].firstMatch.tap()
-        let shared = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Louppe can see ' AND label != 'Louppe can see 0 photos'")).firstMatch
+        let shared = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Louppe can see ' AND label != 'Louppe can see 0 items'")).firstMatch
         XCTAssertTrue(shared.waitForExistence(timeout: 20))
         XCTAssertTrue((min(shown.count, 6)..<100).contains(Int(shared.label.filter(\.isNumber)) ?? 0), shared.label)
         XCTAssertTrue(app.buttons["Choose More"].exists)

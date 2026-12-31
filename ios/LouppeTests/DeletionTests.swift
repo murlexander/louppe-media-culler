@@ -122,7 +122,7 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         let model = model(), scan = await scan(model, library(), photos: burst, isGrouped: true)
         XCTAssertEqual(scan.stacks.count, 1)
         XCTAssertEqual(scan.removals(model.decisions).map(\.ids), [["b", "c"], ["b", "c", "d"]])
-        XCTAssertEqual(scan.removals(model.decisions).map { $0.detail(inAlbum: false) }, ["2 photos", "2 No, 1 Unmarked"])
+        XCTAssertEqual(scan.removals(model.decisions).map { $0.detail(inAlbum: false) }, ["2 items", "2 No, 1 Unmarked"])
     }
 
     /// iOS deletes a whole burst with its cover, so the cover stays while one of the others does.
@@ -156,9 +156,9 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         library.bursts = [["c", "b", "d"]]
         let scan = await scan(model, library, photos: burst), choices = scan.removals(model.decisions)
         XCTAssertEqual(choices.map(\.ids), [["b"], ["b", "c", "d", "e"]], "c is marked No, and d is not")
-        XCTAssertEqual(choices.map { $0.detail(inAlbum: false) }, ["1 photo. 1 burst cover stays", "2 No, 2 Unmarked"])
+        XCTAssertEqual(choices.map { $0.detail(inAlbum: false) }, ["1 item. 1 burst cover stays", "2 No, 2 Unmarked"])
         let words = await Deletion(library: library).run(choices[1], in: scan, model)
-        XCTAssertEqual(words, "Deleted 4 photos. They stay in Recently Deleted in Photos for 30 days.")
+        XCTAssertEqual(words, "Deleted 4 items. They stay in Recently Deleted in Photos for 30 days.")
         XCTAssertEqual(library.asked, [["c", "e"]], "iOS counts the burst by itself")
         XCTAssertEqual(library.photos, ["a", "s"])
     }
@@ -186,13 +186,13 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         library.bursts = [["b", "a", "c", "d"]]
         let scan = await scan(model, library, photos: burst)
         let first = await Deletion(library: library).run(scan.removals(model.decisions)[0], in: scan, model)
-        XCTAssertEqual(first?.hasPrefix("Deleted 1 photo."), true)
+        XCTAssertEqual(first?.hasPrefix("Deleted 1 item."), true)
         XCTAssertEqual(library.asked, [["c"]])
         // Photos may not have told of the change yet.
         model.change { $0.mark(["a", "d"], .no) }
         XCTAssertEqual(scan.removals(model.decisions).map(\.ids), [["a", "b", "d"]])
         let second = await Deletion(library: library).run(scan.removals(model.decisions)[0], in: scan, model)
-        XCTAssertEqual(second, "Deleted 3 photos. They stay in Recently Deleted in Photos for 30 days.")
+        XCTAssertEqual(second, "Deleted 3 items. They stay in Recently Deleted in Photos for 30 days.")
         XCTAssertEqual(library.asked, [["c"], ["b"]])
     }
 
@@ -260,10 +260,10 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         library.locked = ["c", "e"]
         let scan = await scan(model, library), choices = scan.removals(model.decisions)
         XCTAssertEqual(choices.map(\.ids), [["b"], ["b", "d"]])
-        XCTAssertEqual(choices.map { $0.detail(inAlbum: false) }, ["1 photo. 1 can’t be deleted", "1 No, 1 Unmarked. 2 can’t be deleted"])
+        XCTAssertEqual(choices.map { $0.detail(inAlbum: false) }, ["1 item. 1 can’t be deleted", "1 No, 1 Unmarked. 2 can’t be deleted"])
         XCTAssertEqual(choices[1].explanation(inAlbum: false), "1 marked No, 1 unmarked. They are deleted from Photos. 2 more can’t be deleted.")
         let words = await Deletion(library: library).run(choices[1], in: scan, model)
-        XCTAssertEqual(words, "Deleted 2 photos. They stay in Recently Deleted in Photos for 30 days. 2 can’t be deleted.")
+        XCTAssertEqual(words, "Deleted 2 items. They stay in Recently Deleted in Photos for 30 days. 2 can’t be deleted.")
         XCTAssertEqual(library.asked, [["b", "d"]])
         library.locked = ["b", "c", "d", "e"]
         let other = await self.scan(model, library)
@@ -275,7 +275,7 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
     func testDeletedPhotosLeaveTheGridAndKeepTheirMarks() async {
         let library = library(), model = model(), scan = await scan(model, library)
         let words = await Deletion(library: library).run(scan.removals(model.decisions)[0], in: scan, model)
-        XCTAssertEqual(words, "Deleted 2 photos. They stay in Recently Deleted in Photos for 30 days.")
+        XCTAssertEqual(words, "Deleted 2 items. They stay in Recently Deleted in Photos for 30 days.")
         XCTAssertEqual(library.asked, [["b", "c"]])
         XCTAssertEqual(library.photos, ["a", "d", "e", "s"])
         XCTAssertEqual(shown(scan), ["a", "d", "e"])
@@ -313,7 +313,7 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         model.reached = { reached.append($0) }
         library.stubborn = ["b"]
         let words = await Deletion(library: library).run(scan.removals(model.decisions)[0], in: scan, model)
-        XCTAssertEqual(words, "Deleted 1 of 2 photos. It stays in Recently Deleted in Photos for 30 days.")
+        XCTAssertEqual(words, "Deleted 1 of 2 items. It stays in Recently Deleted in Photos for 30 days.")
         XCTAssertEqual(shown(scan), ["a", "b", "d", "e"])
         let again = await Deletion(library: library).run(scan.removals(model.decisions)[0], in: scan, model)
         XCTAssertEqual(again, "Nothing was deleted. Photos still has it.")
@@ -347,7 +347,7 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         let library = library(), model = model(), scan = await scan(model, library), said = scan.removals(model.decisions)[0]
         model.change { $0.mark(["elsewhere"], .no); $0.mark(["d"], .yes) }
         let words = await Deletion(library: library).run(said, in: scan, model)
-        XCTAssertEqual(words?.hasPrefix("Deleted 2 photos."), true)
+        XCTAssertEqual(words?.hasPrefix("Deleted 2 items."), true)
     }
 
     func testASecondTapDoesNotAskTwice() async {

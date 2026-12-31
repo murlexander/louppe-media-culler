@@ -8,8 +8,6 @@ enum PhotoLibrary {
         let id: String
         let title: String
         let count: Int
-        /// How many of them are videos.
-        var videos = 0
         let cover: String?
         var canAdd: Bool
         /// When its newest photo was taken.
@@ -17,7 +15,7 @@ enum PhotoLibrary {
         /// Stands before the name of a media type.
         var symbol: String?
 
-        var words: String { CardWords.count(count - videos, videos) }
+        var words: String { CardWords.count(count) }
     }
 
     /// Albums that stand together under one name: his own, those of one folder or shared ones.
@@ -223,14 +221,14 @@ enum PhotoLibrary {
     static func ownAlbums() -> PHFetchResult<PHAssetCollection> { PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: nil) }
 
     private static func count(_ collection: PHAssetCollection) -> Album {
-        let assets = PHAsset.fetchAssets(in: collection, options: options()), videos = assets.countOfAssets(with: .video), count = assets.countOfAssets(with: .image) + videos
+        let assets = PHAsset.fetchAssets(in: collection, options: options()), count = assets.countOfAssets(with: .image) + assets.countOfAssets(with: .video)
         var cover: PHAsset?
         if count > 0 {
             // The cover he sees in Photos.
             if collection.assetCollectionType == .album { cover = PHAsset.fetchKeyAssets(in: collection, options: nil)?.firstObject }
             cover = cover ?? assets.lastObject
         }
-        return Album(id: collection.localIdentifier, title: collection.localizedTitle ?? "Untitled", count: count, videos: videos,
+        return Album(id: collection.localIdentifier, title: collection.localizedTitle ?? "Untitled", count: count,
                      cover: cover?.localIdentifier, canAdd: collection.canPerform(.addContent), end: collection.endDate ?? assets.lastObject?.creationDate)
     }
 

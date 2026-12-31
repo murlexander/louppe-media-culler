@@ -4,23 +4,15 @@ import Foundation
 enum CardWords {
     static func size(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file)) }
 
-    static func count(_ photos: Int, _ videos: Int = 0) -> String {
-        let one = photos == 1 ? "1 photo" : "\(photos) photos", other = videos == 1 ? "1 video" : "\(videos) videos"
-        return videos == 0 ? one : photos == 0 ? other : "\(one) and \(other)"
-    }
-
-    /// So many of these, by what they are.
-    static func count(_ ids: [String], videos: Set<String>) -> String {
-        let moving = ids.count(where: videos.contains)
-        return count(ids.count - moving, moving)
-    }
+    /// Photos and videos have one word everywhere, as in Photos.
+    static func count(_ items: Int) -> String { items == 1 ? "1 item" : "\(items) items" }
 
     /// Under the name of a card on the Home screen.
-    static func state(_ state: CardSession.State, photos: Int, videos: Int, isSlow: Bool = false) -> String {
+    static func state(_ state: CardSession.State, _ items: Int, isSlow: Bool = false) -> String {
         switch state {
         case .waiting: "Opening"
-        case .listing: photos + videos == 0 ? isSlow ? "Still reading its list" : "Looking for photos" : "\(count(photos, videos)) so far"
-        case .open: photos + videos == 0 ? "No photos or videos" : count(photos, videos)
+        case .listing: items == 0 ? isSlow ? "Still reading its list" : "Looking for photos" : "\(count(items)) so far"
+        case .open: items == 0 ? "No photos or videos" : count(items)
         case .disconnected: "Disconnected"
         case .closed(let why): why
         }

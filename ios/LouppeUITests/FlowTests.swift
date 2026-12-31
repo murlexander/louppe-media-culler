@@ -71,7 +71,7 @@ import XCTest
         tile.tap(); app.buttons["No"].firstMatch.tap(); app.leaveViewer()
         XCTAssertEqual(value(label), tile.label.hasPrefix("Group") ? "Unmarked, 1 marked No" : "No")
         app.buttons["Undo"].firstMatch.tap()
-        XCTAssertEqual(notice, "Undid No on 1 photo")
+        XCTAssertEqual(notice, "Undid No on 1 item")
         XCTAssertEqual(value(label), "Unmarked")
         mark([tile])
         XCTAssertEqual(value(label), "Yes")
@@ -177,7 +177,7 @@ import XCTest
         for tile in singles { tapRing(tile.frame) }
         if !hasPanel {
             let post = app.buttons["post"]
-            XCTAssertTrue(post.wait(for: \.label, toEqual: "Marked Yes, 3 photos", timeout: 5), post.label)
+            XCTAssertTrue(post.wait(for: \.label, toEqual: "Marked Yes, 3 items", timeout: 5), post.label)
             post.tap()
         }
         let pick = app.descendants(matching: .any).matching(identifier: "pick")

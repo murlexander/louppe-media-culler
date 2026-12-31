@@ -47,12 +47,12 @@ extension Decisions {
 }
 
 extension Decisions.Undone {
-    func text(videos: Set<String>) -> String {
-        let photos = CardWords.count(ids, videos: videos)
+    var text: String {
+        let items = CardWords.count(ids.count)
         return switch act {
-        case .yes: "Undid Yes on \(photos)"
-        case .no: "Undid No on \(photos)"
-        case .clear: "Put back the \(ids.count == 1 ? "mark" : "marks") on \(photos)"
+        case .yes: "Undid Yes on \(items)"
+        case .no: "Undid No on \(items)"
+        case .clear: "Put back the \(ids.count == 1 ? "mark" : "marks") on \(items)"
         case .order: "Put back the order"
         case .split: "Undid the split"
         case .join: "Undid the join"

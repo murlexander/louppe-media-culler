@@ -11,8 +11,6 @@ final class Scan {
 
     private(set) var source: Source
     private(set) var ids: Set<String>
-    /// Which of them are videos.
-    private(set) var videos: Set<String>
     /// The photos shown, in the order they are shown. Without grouping every stack holds one.
     private(set) var stacks: [Stack] = []
     private(set) var counts = FilterCounts()
@@ -78,7 +76,6 @@ final class Scan {
         self.isGrouped = isGrouped
         let ids = Set(source.photos.map(\.id)), marks = Self.marks(of: ids, in: source, decisions)
         (self.ids, self.decisions, self.marks, settled) = (ids, decisions, marks, marks)
-        videos = Removal.videos(source.photos)
         groups = decisions.groups
         rebuild()
     }
@@ -90,7 +87,6 @@ final class Scan {
         self.source = source
         noteRead()
         ids = Set(source.photos.map(\.id))
-        videos = Removal.videos(source.photos)
         marks = Self.marks(of: ids, in: source, decisions)
         guard isOther else {
             for id in ids where !old.contains(id) { settled[id] = marks[id] }

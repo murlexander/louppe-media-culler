@@ -175,7 +175,7 @@ import XCTest
         bin.tap()
         answer("Delete", count: 3)
         XCTAssertTrue(notice.waitForExistence(timeout: 5))
-        XCTAssertEqual(notice.label, "Deleted 3 photos. They stay in Recently Deleted in Photos for 30 days."); shot("delete-3-deleted")
+        XCTAssertEqual(notice.label, "Deleted 3 items. They stay in Recently Deleted in Photos for 30 days."); shot("delete-3-deleted")
         waitForTiles(["Yes", "Unmarked", "Unmarked", "Yes", "Unmarked"])
         XCTAssertEqual(left(ids), [0, 3, 4, 5, 7], "the other shots of the burst stay")
         XCTAssertEqual(fetch(nil), before.subtracting([1, 2, 6].map { ids[$0] }), "and nothing else in the library is gone")

@@ -165,8 +165,7 @@ struct FilterRow: View {
     }
 
     private func howMany(_ kind: FileKind) -> String {
-        let count = counts.kinds[kind, default: 0]
-        return kind.video == nil ? CardWords.count(count) : CardWords.count(0, count)
+        CardWords.count(counts.kinds[kind, default: 0])
     }
 }
 

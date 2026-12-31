@@ -133,8 +133,8 @@ import XCTest
         for tile in [2, 0, 4] { mark(tile) }
         XCTAssertTrue(app.buttons["share"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertEqual(button.label, "Share")
-        XCTAssertEqual(button.value as? String, "3 photos")
-        if app.buttons["post"].exists { XCTAssertEqual(app.buttons["post"].label, "Marked Yes, 3 photos") }
+        XCTAssertEqual(button.value as? String, "3 items")
+        if app.buttons["post"].exists { XCTAssertEqual(app.buttons["post"].label, "Marked Yes, 3 items") }
         shot("1-grid")
         let marks = app.tiles().map(\.value)
         button.tap()
@@ -201,7 +201,7 @@ import XCTest
         app.launch()
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'X-T50'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 30))
-        for _ in 0..<90 where !row.label.contains("1 video") || row.label.contains("so far") { sleep(1) }
+        for _ in 0..<90 where !row.label.contains(" items") || row.label.contains("so far") { sleep(1) }
         row.tap()
         XCTAssertTrue(app.cells["tile"].firstMatch.waitForExistence(timeout: 20))
         sleep(3)
@@ -212,7 +212,7 @@ import XCTest
         for tile in [0, 1, 2, 3] { mark(tile) }
         XCTAssertTrue(app.buttons["import picks"].firstMatch.waitForExistence(timeout: 5)); shot("7-card")
         XCTAssertEqual(app.buttons["import picks"].firstMatch.label, "Import 4")
-        XCTAssertEqual(button.value as? String, "4 photos")
+        XCTAssertEqual(button.value as? String, "4 items")
         button.tap()
         let cancel = app.buttons.matching(NSPredicate(format: "identifier == 'share' AND label == 'Cancel sharing'")).firstMatch
         XCTAssertTrue(cancel.waitForExistence(timeout: 5))

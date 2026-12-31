@@ -252,7 +252,7 @@ struct TripCard: View {
     init(source: Source, picks: Int) { self.init(trip: HomeMemory.Trip(source), picks: picks) }
 
     var body: some View {
-        let isLarge = textSize.isAccessibilitySize, count = CardWords.count(trip.photos - trip.videos, trip.videos)
+        let isLarge = textSize.isAccessibilitySize, count = CardWords.count(trip.photos)
         TripPlace {
             HStack(spacing: 2) {
                 // By the photo's own name, so that a picture stays when Photos confirms what was remembered.
@@ -277,7 +277,7 @@ struct TripCard: View {
             Text(trip.title).font(.headline).lineLimit(2)
             Text(trip.dates).font(.subheadline).foregroundStyle(Color.quiet).lineLimit(lines).minimumScaleFactor(lines == 1 ? 0.8 : 1)
             HStack(spacing: 8) {
-                ViewThatFits(in: .horizontal) { Text(count).lineLimit(1); Text("\(trip.photos) items").lineLimit(1) }.foregroundStyle(Color.quiet)
+                Text(count).lineLimit(1).foregroundStyle(Color.quiet)
                 if picks > 0 { Text("\(picks) Yes").foregroundStyle(Color.yes).lineLimit(1) }
             }
             .font(.subheadline).monospacedDigit()

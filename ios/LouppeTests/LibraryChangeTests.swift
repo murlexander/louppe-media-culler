@@ -156,7 +156,7 @@ import XCTest
         // Put together in another order than they were taken in.
         let made = try await Self.make([0.1, 0.4, 0.7].map { Self.jpeg($0) }), ids = [made[2], made[0], made[1]], name = "Post \(UUID().uuidString.prefix(4))"
         let first = try await PhotoLibrary.add(ids, to: .new(name))
-        XCTAssertEqual(say(first), "3 Photos Added. They are in “Post”.")
+        XCTAssertEqual(say(first), "3 Added. They are in “Post”.")
         XCTAssertTrue(first.isInOrder)
         XCTAssertEqual(PhotoLibrary.order(ofAlbum: first.album), ids)
 
@@ -167,7 +167,7 @@ import XCTest
 
         let more = try await Self.make([Self.jpeg(0.9)])
         let some = try await PhotoLibrary.add([ids[0], more[0], "GONE/L0/001"], to: .existing(first.album))
-        XCTAssertEqual(say(some), "1 Photo Added. Another was already in “Post”. One is no longer in your library.")
+        XCTAssertEqual(say(some), "1 Added. Another was already in “Post”. One is no longer in your library.")
 
         XCTAssertEqual(say(.init(album: first.album, added: 0, present: 0, missing: 2, isInOrder: true)), "Nothing New to Add. 2 are no longer in your library.")
         XCTAssertEqual(PhotoLibrary.album(named: name.uppercased())?.id, first.album, "a second album of this name is offered, not made")

@@ -66,7 +66,7 @@ struct ImportSheet: View {
             }
         }
         .onDisappear { importer.close(session) }
-        .sheet(isPresented: $showsAlbums) { AlbumSheet(picks: post.assets, suggestedName: post.days, videos: post.videos) { words in
+        .sheet(isPresented: $showsAlbums) { AlbumSheet(picks: post.assets, suggestedName: post.days) { words in
             showsAlbums = false
             added = words
             AccessibilityNotification.Announcement(words).post()
@@ -167,7 +167,7 @@ struct ImportSheet: View {
     // MARK: Before
 
     private var form: some View {
-        let post = post, jobs = jobs(post), videos = jobs.count(where: \.shot.photo.isVideo), block = post.block(jobs, free: free)
+        let post = post, jobs = jobs(post), block = post.block(jobs, free: free)
         let still = Self.stillName(post), others = post.rest(parts)
         return VStack(alignment: .leading, spacing: 14) {
             // What stands in the way comes first, where large text shows it without scrolling.
@@ -184,7 +184,7 @@ struct ImportSheet: View {
                 .clipShape(.rect(cornerRadius: 8))
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(CardWords.count(jobs.count - videos, videos)).font(.title3.weight(.semibold))
+                    Text(CardWords.count(jobs.count)).font(.title3.weight(.semibold))
                     Text("\(CardWords.size(jobs.reduce(0) { $0 + $1.size })), \(CardWords.size(free)) free")
                         .foregroundStyle(Color.quiet).monospacedDigit()
                     if let shown, let words = Self.hidden(jobs.count { job in !shown.contains(job.shot.id) && !job.files.contains { shown.contains(CardPhoto.file($0.kind, of: job.shot.id)) } }, of: jobs.count) {

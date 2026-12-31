@@ -18,7 +18,7 @@ import XCTest
         XCTAssertTrue(row.waitForExistence(timeout: 30))
         row.tap()
         XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20))
-        let whole = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+ photos.*' AND NOT label ENDSWITH 'so far'")).firstMatch
+        let whole = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+ items.*' AND NOT label ENDSWITH 'so far'")).firstMatch
         XCTAssertTrue(whole.waitForExistence(timeout: 60), "the list is complete")
     }
 
@@ -56,7 +56,7 @@ import XCTest
         app.buttons["import picks"].firstMatch.tap()
         let summary = app.descendants(matching: .any)["import summary"].firstMatch
         XCTAssertTrue(summary.waitForExistence(timeout: 5))
-        XCTAssertTrue(summary.label.contains("2 photos"), summary.label)
+        XCTAssertTrue(summary.label.contains("2 items"), summary.label)
         XCTAssertTrue(summary.label.contains("The filter hides all of them in the grid."), summary.label)
         shot("10-import-under-a-filter")
     }

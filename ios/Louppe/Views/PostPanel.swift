@@ -5,7 +5,6 @@ import UIKit
 struct PostPanel: View {
     @Environment(LouppeModel.self) private var model
     let picks: [String]
-    var videos: Set<String> = []
     let source: Source
     /// Set for photos on a card, which go into the library first.
     var isImport = false
@@ -31,7 +30,7 @@ struct PostPanel: View {
             } else if picks.isEmpty {
                 ContentUnavailableView("Nothing Marked Yes", systemImage: "checkmark.circle")
             } else {
-                Text(isImport ? "\(picks.count) to import" : CardWords.count(picks, videos: videos))
+                Text(isImport ? "\(picks.count) to import" : CardWords.count(picks.count))
                     .font(.title3.weight(.semibold)).rolls(with: picks.count)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                     .frame(maxWidth: .infinity, alignment: .leading)

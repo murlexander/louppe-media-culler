@@ -47,9 +47,6 @@ import Foundation
         (self.own, self.late, self.open, self.missing, self.assets, self.left) = (own, late, open, missing, assets, left)
     }
 
-    /// The videos among those in the library, by the same names.
-    var videos: Set<String> { Set(shots.filter(\.photo.isVideo).flatMap(importer.assets)) }
-
     /// Whether the other file of this shot stays behind, because it is not marked Yes.
     func isOneFile(_ shot: CardPhoto) -> Bool { Self.isOneFile(shot, of: session.shots[shot.id]) }
     private static func isOneFile(_ shot: CardPhoto, of whole: CardPhoto?) -> Bool { !shot.isPair && whole?.isPair == true }

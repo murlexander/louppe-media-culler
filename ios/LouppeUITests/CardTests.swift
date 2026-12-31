@@ -61,7 +61,7 @@ import XCTest
         XCTAssertTrue(row.waitForExistence(timeout: 30))
         row.tap()
         XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 20))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+ photos( and 1 video)?'")).firstMatch.waitForExistence(timeout: 60), "the list is complete")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+ items'")).firstMatch.waitForExistence(timeout: 60), "the list is complete")
     }
 
     private func mark(_ count: Int, after skipped: Int = 0) {

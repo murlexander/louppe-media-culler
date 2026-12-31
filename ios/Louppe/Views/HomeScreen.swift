@@ -380,10 +380,9 @@ struct HomeScreen: View {
 
     private var limited: some View {
         HStack(alignment: .firstTextBaseline) {
-            let videos = model.photos.count(where: \.isVideo)
             // As tall as the longest it can say, so that the number moves nothing when it is known.
-            Text("Louppe can see \(CardWords.count(88_888, 8_888))").hidden().accessibilityHidden(true)
-                .overlay(alignment: .topLeading) { if model.isLoaded { Text("Louppe can see \(CardWords.count(model.photos.count - videos, videos))") } }
+            Text("Louppe can see \(CardWords.count(88_888))").hidden().accessibilityHidden(true)
+                .overlay(alignment: .topLeading) { if model.isLoaded { Text("Louppe can see \(CardWords.count(model.photos.count))") } }
             Spacer()
             Button("Choose More") { picksMore = true }.buttonStyle(.glass)
         }
@@ -452,7 +451,7 @@ private struct DatesSheet: View {
             Form {
                 DatePicker("From", selection: Binding { start } set: { (start, hasChosen) = ($0, true) }, displayedComponents: .date)
                 DatePicker("To", selection: Binding { end } set: { (end, hasChosen) = ($0, true) }, displayedComponents: .date)
-                LabeledContent("Photos and Videos", value: isKnown ? "\(source.photos.count)" : "…")
+                LabeledContent("Items", value: isKnown ? "\(source.photos.count)" : "…")
             }
             .navigationTitle("Dates").navigationBarTitleDisplayMode(.inline)
             .toolbar {

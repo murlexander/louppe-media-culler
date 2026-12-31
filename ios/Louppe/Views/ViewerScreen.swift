@@ -723,7 +723,7 @@ struct ViewerScreen: View {
             return
         }
         guard let undone = model.undo(in: scan.ids) else { return }
-        notice = undone.text(videos: scan.videos)
+        notice = undone.text
         // The marks too, or a photo that the filter hid again would be missing from the list.
         scan.take(model.decisions)
         let scenes = scan.stacks

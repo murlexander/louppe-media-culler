@@ -12,8 +12,8 @@ struct HomeMemory: Codable, Equatable, Sendable {
         /// When its first and its last photo were taken.
         var start: Date
         var end: Date
+        /// Photos and videos.
         var photos: Int
-        var videos: Int
         /// The photos whose pictures stand side by side, at most three.
         var covers: [String]
     }
@@ -23,7 +23,6 @@ struct HomeMemory: Codable, Equatable, Sendable {
         var id: String
         var title: String
         var count: Int
-        var videos: Int
         var cover: String?
         var end: Date?
         var symbol: String?
@@ -51,7 +50,7 @@ extension HomeMemory.Trip {
         var days = DateInterval(start: source.photos.first?.date ?? .distantPast, end: source.photos.last?.date ?? .distantPast)
         if case .trip(let known) = source.kind { days = known }
         self.init(id: source.id, title: source.title, dates: source.dates, start: days.start, end: days.end, photos: source.photos.count,
-                  videos: source.photos.count(where: \.isVideo), covers: LouppeModel.covers(source.photos).map(\.id))
+                  covers: LouppeModel.covers(source.photos).map(\.id))
     }
 
     /// The trip that Photos has now in the place of this one. Nil when it is gone.
@@ -62,13 +61,13 @@ extension HomeMemory.Trip {
 
 extension HomeMemory.Album {
     init(_ album: PhotoLibrary.Album) {
-        self.init(id: album.id, title: album.title, count: album.count, videos: album.videos, cover: album.cover, end: album.end, symbol: album.symbol, canAdd: album.canAdd)
+        self.init(id: album.id, title: album.title, count: album.count, cover: album.cover, end: album.end, symbol: album.symbol, canAdd: album.canAdd)
     }
 
     /// For Home to draw and to open by its identifier, equal to what Photos says when nothing has changed.
     /// The list that picks are added to is never made of these.
     var album: PhotoLibrary.Album {
-        PhotoLibrary.Album(id: id, title: title, count: count, videos: videos, cover: cover, canAdd: canAdd, end: end, symbol: symbol)
+        PhotoLibrary.Album(id: id, title: title, count: count, cover: cover, canAdd: canAdd, end: end, symbol: symbol)
     }
 }
 

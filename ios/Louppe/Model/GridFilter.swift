@@ -80,8 +80,6 @@ struct FilterCounts: Equatable, Sendable {
     /// What the source holds, whatever is chosen. A choice stays in its place when its count falls to 0.
     var hasPhotos = false, hasVideos = false
     var allKinds: Set<FileKind> = []
-    /// Photos whose type is not known, or not yet.
-    var untyped = 0
 
     /// The type chosen now.
     var chosen: FileKind?
@@ -93,11 +91,6 @@ struct FilterCounts: Equatable, Sendable {
     var offeredKinds: [FileKind] {
         let photos = allKinds.filter { $0.video == nil }, videos = allKinds.filter { $0.video != nil }
         return Set((photos.count > 1 ? Array(photos) : []) + (videos.count > 1 ? Array(videos) : []) + [chosen].compactMap { $0 }).sorted(by: FileKind.comesFirst)
-    }
-    /// The type of every photo here, if it is only one.
-    var onlyPhotoKind: FileKind? {
-        let photos = allKinds.filter { $0.video == nil }
-        return photos.count == 1 && untyped == 0 ? photos.first : nil
     }
     var hasPairs: Bool { allKinds.contains(where: \.isPair) }
 }
@@ -148,7 +141,7 @@ struct Filtered: Equatable, Sendable {
                 if let kind {
                     if run?.kind != kind { close(); run = (kind, 0) }
                     if passes { run!.passing += 1 }
-                } else { counts.untyped += 1 }
+                }
                 if passes { if photo.isVideo { counts.videos += 1 } else { counts.photos += 1 } }
             } else {
                 counts.hidden[picture, default: 0] += 1

@@ -143,10 +143,7 @@ struct CardPill: View {
         if case .closed = session.state { return "Can’t be read" }
         if session.state == .open, picks > 0 { return "\(picks) to import" }
         if session.state == .open, imported > 0 { return "\(imported) imported" }
-        // Photos and videos in one number, because both do not fit.
-        let all = session.photos.count
-        if session.videoCount > 0, session.videoCount < all { return session.state == .listing ? "\(all) items so far" : "\(all) items" }
-        return CardWords.state(session.state, photos: all - session.videoCount, videos: session.videoCount, isSlow: session.isSlow)
+        return CardWords.state(session.state, session.photos.count, isSlow: session.isSlow)
     }
 
     private var symbol: String {

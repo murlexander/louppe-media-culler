@@ -3,7 +3,6 @@ import SwiftUI
 /// The photos marked Yes, and the way to delete those marked No, within reach of the thumb.
 struct Tray: View {
     let picks: [String]
-    var videos: Set<String> = []
     var isImport = false
     /// On a card: how many picks an import would bring now, and how many are in the library already.
     var importCount = 0
@@ -42,7 +41,7 @@ struct Tray: View {
                 } else {
                     Button(action: open) { strip }
                         .buttonStyle(.plain)
-                        .accessibilityLabel((isImport ? "To import, " : "Marked Yes, ") + CardWords.count(picks, videos: videos))
+                        .accessibilityLabel((isImport ? "To import, " : "Marked Yes, ") + CardWords.count(picks.count))
                         .accessibilityIdentifier("post")
                     shareButton
                     if isImport { importButton }

@@ -7,7 +7,6 @@ struct AlbumSheet: View {
     @Environment(\.dismiss) private var dismiss
     let picks: [String]
     let suggestedName: String
-    var videos: Set<String> = []
     /// Every pick is in the album. Told what to say about it, and closes the sheet.
     let added: (String) -> Void
 
@@ -24,7 +23,7 @@ struct AlbumSheet: View {
     /// An album of the same name that he has not been asked about.
     @State private var twin: PhotoLibrary.Album?
 
-    struct Result { let name: String; let what: PhotoLibrary.Added; var hasVideos = false }
+    struct Result { let name: String; let what: PhotoLibrary.Added }
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -119,7 +118,7 @@ struct AlbumSheet: View {
             do {
                 let what = try await PhotoLibrary.add(picks, to: target)
                 UserDefaults.standard.set(what.album, forKey: Self.lastKey)
-                let result = Result(name: title, what: what, hasVideos: picks.contains(where: videos.contains))
+                let result = Result(name: title, what: what)
                 if what.added > 0, what.missing == 0 {
                     model.reached(.firstFinish)
                     // The rows stay off while the sheet closes, or a second tap would make a second album.
@@ -142,8 +141,7 @@ extension AlbumSheet.Result {
     var title: String {
         switch what.added {
         case 0: "Nothing New to Add"
-        case 1: hasVideos ? "1 Added" : "1 Photo Added"
-        default: hasVideos ? "\(what.added) Added" : "\(what.added) Photos Added"
+        default: "\(what.added) Added"
         }
     }
 

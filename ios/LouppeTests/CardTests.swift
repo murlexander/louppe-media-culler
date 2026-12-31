@@ -304,7 +304,7 @@ final class PictureFileTests: XCTestCase {
         let empty = center().connect(ScriptedCard([]))
         let isOpen = await waitUntil { empty.state == .open }
         XCTAssertTrue(isOpen)
-        XCTAssertEqual(CardWords.state(empty.state, photos: 0, videos: 0), "No photos or videos")
+        XCTAssertEqual(CardWords.state(empty.state, 0), "No photos or videos")
         let card = ScriptedCard(Shots.pairs(2))
         card.before = { moment, _ in if case .list = moment { throw CardError.closed("It is locked.") } }
         let locked = center().connect(card)

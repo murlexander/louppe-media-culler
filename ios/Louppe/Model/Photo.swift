@@ -87,3 +87,13 @@ enum CameraFilter {
         photo.isScreenshot ? photo.isVideo ? .recording : .screenshot : reading?.kind ?? .camera
     }
 }
+
+extension Locale {
+    /// For spans of days. His language in the order of his region: with English of the US and the region Denmark, iOS
+    /// writes a single day as “11 December”, but a span as “December 11 – 13”, unless the language names the region.
+    static var days: Locale {
+        var parts = Components(locale: .current)
+        parts.languageComponents.region = current.region
+        return Locale(components: parts)
+    }
+}

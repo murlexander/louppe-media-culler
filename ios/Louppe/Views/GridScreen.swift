@@ -200,7 +200,7 @@ struct GridScreen: View {
 
     private var panel: some View {
         let post = post
-        return PostPanel(picks: picks(post), videos: scan.videos, source: source, isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, shared: shared(post).count, share: share, album: { showsAlbums = true }) {
+        return PostPanel(picks: picks(post), source: source, isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, shared: shared(post).count, share: share, album: { showsAlbums = true }) {
             if isOnCard { showsImport = true } else { showsAlbums = true }
         }
     }
@@ -246,7 +246,7 @@ struct GridScreen: View {
     /// A card's photos can go into an album once they are in the library.
     private var albumSheet: some View {
         let post = post
-        return AlbumSheet(picks: post?.assets ?? picks, suggestedName: post?.days ?? source.title, videos: post?.videos ?? scan.videos) { words in
+        return AlbumSheet(picks: post?.assets ?? picks, suggestedName: post?.days ?? source.title) { words in
             // He may have closed it while Photos was still at work, and opened the picks again.
             if showsAlbums { (showsAlbums, showsPost) = (false, false) }
             notice = words
@@ -269,7 +269,7 @@ struct GridScreen: View {
 
     private var title: GridTitle {
         GridTitle(filter: scan.filter, counts: scan.counts, scenes: scan.stacks.count == scan.photoCount ? nil : scan.stacks.count, grouped: scan.progress, isListing: isListing,
-                  isSeparate: source.isSeparate, toGroup: source.isSeparate ? scan.scenes.count : nil)
+                  toGroup: source.isSeparate ? scan.scenes.count : nil)
     }
 
     @ViewBuilder private var grid: some View {
@@ -311,7 +311,7 @@ struct GridScreen: View {
                     Tray(picks: [], open: {}, rejects: rejects, isAlbum: isAlbum, delete: deleteNo, isBesidePicks: true)
                 } else if !source.photos.isEmpty {
                     let post = post, picks = picks(post)
-                    Tray(picks: picks, videos: scan.videos, isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, shared: shared(post).count, share: share, open: { postHeight = picks.count > 3 ? .large : .medium; showsPost = true }, start: { showsImport = true }, album: { showsAlbums = true }, rejects: rejects, isAlbum: isAlbum, delete: deleteNo)
+                    Tray(picks: picks, isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, shared: shared(post).count, share: share, open: { postHeight = picks.count > 3 ? .large : .medium; showsPost = true }, start: { showsImport = true }, album: { showsAlbums = true }, rejects: rejects, isAlbum: isAlbum, delete: deleteNo)
                         .frame(maxWidth: 560)
                 }
             }
@@ -475,10 +475,10 @@ struct GridScreen: View {
         scan.take(model.decisions)
         let ids = Set(undone.ids)
         guard let stack = scan.stacks.first(where: { $0.photos.contains { ids.contains($0.id) } }) else {
-            notice = undone.text(videos: scan.videos) + (undone.ids.count == 1 ? ". The filter hides it." : ". The filter hides them.")
+            notice = undone.text + (undone.ids.count == 1 ? ". The filter hides it." : ". The filter hides them.")
             return
         }
-        notice = undone.text(videos: scan.videos)
+        notice = undone.text
         // After the grid has taken in the change.
         DispatchQueue.main.async { proxy.controller?.point(to: stack.id) }
     }
