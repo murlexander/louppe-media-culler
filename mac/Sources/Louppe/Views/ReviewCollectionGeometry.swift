@@ -295,26 +295,6 @@ enum TileMediaGeometry {
     }
 }
 
-/// Accepts the unchanged slot proposal, placing its single decorated photo
-/// inside it without per-cell geometry readers or layout preferences.
-struct TilePhotoLayout: Layout {
-    let imageSize: CGSize?
-    var alignment: TileMediaAlignment = .center
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        proposal.replacingUnspecifiedDimensions(by: CGSize(width: ReviewCollectionMetrics.browserTileWidth,
-                                                            height: ReviewCollectionMetrics.browserTileHeight))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let rect = TileMediaGeometry.fittedRect(in: bounds, imageSize: imageSize, alignment: alignment)
-        for subview in subviews {
-            subview.place(at: CGPoint(x: rect.midX, y: rect.midY), anchor: .center,
-                          proposal: ProposedViewSize(rect.size))
-        }
-    }
-}
-
 /// Only mounted Grid cells report their displayed size. Retained thumbnail
 /// pixels may outlive NSCache entries, so drag ownership must use these sizes.
 @MainActor

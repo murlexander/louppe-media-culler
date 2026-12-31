@@ -86,6 +86,7 @@ final class MediaTilePictures {
         case cues([String], columns: Int)
         case dashedOutline(CGSize)
         case placeholder
+        case openingPlaceholder(isPhoto: Bool)
         case duration(TimeInterval?)
         /// Media without a picture of its own fill the photo's place.
         case text(String, CGSize)
@@ -272,6 +273,8 @@ final class MediaTilePictures {
                     .reviewTileSelectionOutline(isCurrent: false, isSelected: true)
             case .placeholder:
                 Image(systemName: "photo").foregroundStyle(.secondary)
+            case .openingPlaceholder(let isPhoto):
+                Image(systemName: isPhoto ? "photo" : "doc").font(.title2).foregroundStyle(.secondary)
             case .duration(let duration):
                 MediaDurationBadge(duration: duration)
             case .text(let type, let size):

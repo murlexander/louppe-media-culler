@@ -91,7 +91,7 @@ final class GridScrollTests: XCTestCase {
                                     .first { $0.value == .grid })
                                 // Identify Grid by its actual tile surfaces, excluding Info.
                                 let scroll = try XCTUnwrap(descendants(host).compactMap { $0 as? NSScrollView }
-                                    .first { descendants($0).contains { $0 is GridImmediateClickSurface.ClickView } })
+                                    .first { descendants($0).contains { $0 is TileClickView } })
                                 XCTAssertEqual(scroll.frame.width, grid.frame.width, accuracy: 0.5,
                                                "Short content must retain the full native pane width")
                                 assertVerticalViewport(scroll)
@@ -99,7 +99,7 @@ final class GridScrollTests: XCTestCase {
                                 if count == 1 {
                                     let document = try XCTUnwrap(scroll.documentView)
                                     let contentBottom = try XCTUnwrap(descendants(scroll)
-                                        .compactMap { $0 as? GridImmediateClickSurface.ClickView }
+                                        .compactMap { $0 as? TileClickView }
                                         .filter { !$0.isHiddenOrHasHiddenAncestor && !$0.visibleRect.isEmpty }
                                         .map { $0.convert($0.bounds, to: document).maxY }.max())
                                     // A large single tile can exceed a shorter screen's
@@ -138,7 +138,7 @@ final class GridScrollTests: XCTestCase {
         XCTAssertEqual(scroll.scrollerStyle, .legacy, file: file, line: line)
         XCTAssertFalse(scroll.hasHorizontalScroller, file: file, line: line)
         XCTAssertEqual(scroll.horizontalScrollElasticity, .none, file: file, line: line)
-        for surface in descendants(scroll).compactMap({ $0 as? GridImmediateClickSurface.ClickView }) {
+        for surface in descendants(scroll).compactMap({ $0 as? TileClickView }) {
             guard !surface.isHiddenOrHasHiddenAncestor, !surface.visibleRect.isEmpty else { continue }
             let frame = surface.convert(surface.bounds, to: document)
             XCTAssertGreaterThanOrEqual(frame.minX, -0.5, "A narrow pane must not crop tiles on the leading edge", file: file, line: line)

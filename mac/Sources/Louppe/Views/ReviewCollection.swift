@@ -256,7 +256,7 @@ final class ReviewCollectionDocument: NSView {
         self.settings = settings
         self.cell = cell
         self.rubberBand = rubberBand
-        observe(tiles?.store)
+        observe(tiles)
         self.tiles = tiles
         let look = MediaTileLook(environment, pictures: .current(environment))
         if self.look.map(look.differs) ?? true {
@@ -516,13 +516,12 @@ final class ReviewCollectionDocument: NSView {
         return false
     }
 
-    private func observe(_ store: SessionStore?) {
-        guard tiles?.store !== store else { return }
+    private func observe(_ new: MediaTileSource?) {
+        guard tiles?.store !== new?.store || tiles?.opening !== new?.opening else { return }
         publications = []
-        guard let store else { return }
         // Measured cues and playback publish on their own.
-        for publisher in [store.objectWillChange, store.qualityCuePublication.objectWillChange,
-                          store.videoPlayback.playStatePublication.objectWillChange] {
+        for publisher in [new?.store?.objectWillChange, new?.store?.qualityCuePublication.objectWillChange,
+                          new?.store?.videoPlayback.playStatePublication.objectWillChange, new?.opening?.objectWillChange].compactMap(\.self) {
             publisher.sink { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.tilesAreStale = true
@@ -571,7 +570,7 @@ final class ReviewCollectionDocument: NSView {
         let content = content(of: element.key, in: projection), isTile = isTile(content)
         let host = reusedHost(for: element.key, isTile: isTile) ?? {
             createdHostCount += 1
-            if isTile { return MediaTileView(isGrid: tiles?.isGrid == true) }
+            if isTile { return MediaTileView(isGrid: tiles?.isGrid == true, isOpening: tiles?.opening != nil) }
             let host = NSHostingView(rootView: AnyView(EmptyView()))
             host.sizingOptions = []
             host.safeAreaRegions = []

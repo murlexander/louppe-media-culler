@@ -206,7 +206,7 @@ final class MediaTileStateTests: XCTestCase {
         for mode in [ViewMode.gallery, .grid] {
             let kept = mountTile(0, mode)
             try await settle()
-            let surfaces = SelectionInteractionFixture.descendants(kept).compactMap { $0 as? GridImmediateClickSurface.ClickView }
+            let surfaces = SelectionInteractionFixture.descendants(kept).compactMap { $0 as? TileClickView }
             XCTAssertEqual(surfaces.count, 1)
             store.setIndex(3)
             store.items.swapAt(0, 1)
@@ -241,7 +241,7 @@ final class MediaTileStateTests: XCTestCase {
             try rollBackARename()
             store.objectWillChange.send()
             try await settle()
-            let surface = try XCTUnwrap(SelectionInteractionFixture.descendants(kept).compactMap { $0 as? GridImmediateClickSurface.ClickView }.first)
+            let surface = try XCTUnwrap(SelectionInteractionFixture.descendants(kept).compactMap { $0 as? TileClickView }.first)
             let point = surface.convert(CGPoint(x: surface.bounds.midX, y: surface.bounds.midY), to: nil)
             let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0,
                 windowNumber: try XCTUnwrap(kept.window).windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
@@ -408,7 +408,7 @@ final class MediaTileStateTests: XCTestCase {
     /// The files a drag from the middle of the tile would take.
     private func dragged(from host: NSView) throws -> [String] {
         let surface = try XCTUnwrap(SelectionInteractionFixture.descendants(host)
-            .compactMap { $0 as? GridImmediateClickSurface.ClickView }.first { $0.dragPlan != nil })
+            .compactMap { $0 as? TileClickView }.first { $0.dragPlan != nil })
         // Left of Grid's center, clear of the decision, on the photo's lower half.
         let point = CGPoint(x: surface.bounds.width * 0.3, y: surface.bounds.height * 0.6)
         return surface.dragPlan?(point, surface.bounds)?()?.targets.files.map(\.url.lastPathComponent) ?? []

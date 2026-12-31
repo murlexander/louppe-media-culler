@@ -81,7 +81,7 @@ final class ProgressLockTests: XCTestCase {
         let frameView = try XCTUnwrap(window.contentView?.superview)
         let views = SelectionInteractionFixture.descendants(frameView)
         // A grid tile's AppKit click surface, away from the current tile.
-        let surface = try XCTUnwrap(views.compactMap { $0 as? GridImmediateClickSurface.ClickView }
+        let surface = try XCTUnwrap(views.compactMap { $0 as? TileClickView }
             .filter { $0.bounds.height > 100 }.last)
         let tilePoint = surface.convert(CGPoint(x: surface.bounds.midX, y: surface.bounds.midY), to: nil)
         // The .inspector column's own hosting view; its first row ends with
@@ -125,7 +125,7 @@ final class ProgressLockTests: XCTestCase {
         defer { unmount(window) }
         func tilePoint() throws -> CGPoint {
             let views = SelectionInteractionFixture.descendants(try XCTUnwrap(window.contentView))
-            let surface = try XCTUnwrap(views.compactMap { $0 as? GridImmediateClickSurface.ClickView }
+            let surface = try XCTUnwrap(views.compactMap { $0 as? TileClickView }
                 .filter { $0.bounds.height > 100 }.dropFirst().first)
             return surface.convert(CGPoint(x: surface.bounds.midX, y: surface.bounds.midY), to: nil)
         }
@@ -253,7 +253,7 @@ final class ProgressLockTests: XCTestCase {
         store.viewMode = .grid
         try await settle(window)
         let tiles = SelectionInteractionFixture.descendants(try XCTUnwrap(window.contentView))
-            .compactMap { $0 as? GridImmediateClickSurface.ClickView }
+            .compactMap { $0 as? TileClickView }
             .filter { $0.bounds.height > 100 }
             .map { $0.convert($0.bounds, to: nil) }
             .sorted { ($0.maxY, -$0.minX) > ($1.maxY, -$1.minX) }

@@ -448,7 +448,7 @@ final class OriginalFileDragTests: XCTestCase {
 
     /// The media-square surface of the tile showing `index` (its caption
     /// surface is shorter than 100 points).
-    private func mediaSurface(forItem index: Int, store: SessionStore, in host: NSView) throws -> GridImmediateClickSurface.ClickView {
+    private func mediaSurface(forItem index: Int, store: SessionStore, in host: NSView) throws -> TileClickView {
         let name = store.items[index].displayName
         let element = try XCTUnwrap(SelectionInteractionFixture.elements(host).first {
             SelectionInteractionFixture.label($0) == name
@@ -456,7 +456,7 @@ final class OriginalFileDragTests: XCTestCase {
         let frame = try XCTUnwrap(element.value(forKey: "accessibilityFrame") as? NSValue).rectValue
         let windowFrame = try XCTUnwrap(host.window).convertFromScreen(frame)
         return try XCTUnwrap(SelectionInteractionFixture.descendants(host)
-            .compactMap { $0 as? GridImmediateClickSurface.ClickView }
+            .compactMap { $0 as? TileClickView }
             .filter { $0.bounds.height > 100 }
             .first { $0.convert($0.bounds, to: nil).intersection(windowFrame).width > 50 })
     }
@@ -474,7 +474,7 @@ final class OriginalFileDragTests: XCTestCase {
     private func drag(_ view: NSView, from: CGPoint, to: CGPoint, window: NSWindow) async throws {
         NSApp.sendEvent(try mouse(.leftMouseDown, view, from, window, number: 1))
         NSApp.sendEvent(try mouse(.leftMouseDragged, view, to, window, number: 2))
-        if let arm = (view as? GridImmediateClickSurface.ClickView)?.dragArm ?? (view as? FittedImageDoubleClickView)?.dragArm {
+        if let arm = (view as? TileClickView)?.dragArm ?? (view as? FittedImageDoubleClickView)?.dragArm {
             await arm.waitForExistenceCheckForTesting()
         }
         NSApp.sendEvent(try mouse(.leftMouseDragged, view, to, window, number: 3))

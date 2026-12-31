@@ -11,6 +11,8 @@ struct MediaTileState: Equatable {
     let item: PhotoItem
     let revision: PhotoContentRevision
     let marks: PhotoItemMetadataState
+    /// Files from the cache carry no saved marks.
+    let areMarksKnown: Bool
     let isCurrent: Bool
     let isSelected: Bool
     let canRate: Bool
@@ -30,11 +32,25 @@ struct MediaTileState: Equatable {
         revision = item.contentRevision
         _ = store.reviewStateRevision
         marks = item.metadataState
+        areMarksKnown = true
         isCurrent = index == store.currentIndex
         isSelected = store.selectedIndices.contains(index)
         canRate = store.canRate
         reservesCueRow = item.mediaKind == .photo && store.qualityCuePreferences.hasEnabledRules
         isInPlayer = store.videoPlayback.isActive(item)
         isPlaying = isInPlayer && store.videoPlayback.isPlaying
+    }
+
+    @MainActor
+    init?(opening: OpeningSessionState, index: Int, id: String) {
+        guard opening.items.indices.contains(index), opening.items[index].id == id else { return nil }
+        self.index = index
+        item = opening.items[index]
+        revision = item.contentRevision
+        marks = item.metadataState
+        areMarksKnown = opening.showsSavedMarks
+        isCurrent = opening.currentItem?.id == id
+        isSelected = opening.selectedIDs.contains(id)
+        (canRate, reservesCueRow, isInPlayer, isPlaying) = (false, false, false, false)
     }
 }

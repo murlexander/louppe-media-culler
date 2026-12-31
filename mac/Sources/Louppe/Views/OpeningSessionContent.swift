@@ -38,7 +38,7 @@ struct OpeningSessionContent: View {
                     } else if state.viewMode == .map {
                         MapOpeningPlaceholder()
                     } else if let item = state.currentItem {
-                        OpeningPhotoView(item: item, sourceAccess: state.sourceAccess, fitted: true)
+                        OpeningPhotoView(item: item, sourceAccess: state.sourceAccess)
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(item.displayName)
                             .accessibilityAddTraits(.isImage)
@@ -346,156 +346,54 @@ private struct OpeningCollectionContent: View, Equatable {
         let projection = ReviewCollectionProjection(sections: [ReviewCollectionSection(id: "opening", title: nil, entries: entries)])
         ReviewCollection(projection: projection,
                          style: surface == .browser ? .browser : .grid(thumbnailSize: thumbnailSize),
-                         controller: controller) { entry in
-            if state.items.indices.contains(entry.index) {
-                // Its photo view keeps one photo's pixels, so it starts anew for the next.
-                AnyView(OpeningCell(state: state, item: state.items[entry.index], surface: surface).id(entry.id))
-            } else {
-                AnyView(EmptyView())
-            }
-        }
+                         controller: controller,
+                         tiles: MediaTileSource(opening: state, isGrid: surface == .grid))
     }
 }
 
-private struct OpeningCell: View {
-    @ObservedObject var state: OpeningSessionState
-    let item: PhotoItem
-    let surface: OpeningViewportSurface
-
-    var body: some View {
-        let isSelected = state.selectedIDs.contains(item.id)
-        VStack(spacing: ReviewCollectionMetrics.captionSpacing) {
-            OpeningPhotoView(item: item, sourceAccess: state.sourceAccess, fitted: false,
-                             isCurrent: state.currentItem?.id == item.id, isSelected: isSelected,
-                             mediaAlignment: surface == .grid ? .bottom : .center,
-                             showsRatingBadge: state.showsSavedMarks)
-                .openingTileFrame(surface)
-            if surface == .grid { ReviewGridCaption(title: item.displayName) }
-        }
-        .overlay {
-            GridImmediateClickSurface(
-                onSingleClick: { modifiers in
-                    state.select(item.id, extending: modifiers.contains(.shift), toggling: modifiers.contains(.command))
-                },
-                onDoubleClick: showInGallery
-            )
-            .accessibilityHidden(true)
-        }
-        .mediaTileAccessibility(
-            item: item,
-            areMarksKnown: state.showsSavedMarks,
-            isCurrent: state.currentItem?.id == item.id,
-            isSelected: isSelected,
-            showActionTitle: surface == .grid ? L10n.text("Make Current") : L10n.text("Show in Gallery"),
-            isStillListed: { true }, // Every action below goes by the item's ID.
-            show: { state.select(item.id) },
-            open: showInGallery,
-            canRate: false,
-            rate: { _ in },
-            setStars: { _ in },
-            setColor: { _ in },
-            toggleSelection: { state.select(item.id, toggling: true) }
-        )
-    }
-
-    private func showInGallery() {
-        state.select(item.id)
-        state.viewMode = .gallery
+extension OpeningSessionState {
+    func showInGallery(_ id: String) {
+        select(id)
+        viewMode = .gallery
     }
 }
 
-private extension View {
-    /// Ready's slot: Grid's square, Browser's shorter 102 × 80 frame, so
-    /// previews keep their size when Ready takes over.
-    @ViewBuilder
-    func openingTileFrame(_ surface: OpeningViewportSurface) -> some View {
-        if surface == .grid {
-            frame(maxWidth: .infinity).aspectRatio(1, contentMode: .fit)
-        } else {
-            frame(width: ReviewCollectionMetrics.browserTileWidth, height: ReviewCollectionMetrics.browserTileHeight)
-        }
-    }
-}
-
-/// Independent thumbnail and Fit requests use bounded existing queues. No
-/// dimensions, RAW recipe, 100% tiles, playback or text I/O starts here.
+/// Gallery's photo while a folder opens. The thumbnail and Fit requests use
+/// bounded existing queues. No dimensions, RAW recipe, 100% tiles, playback or
+/// text I/O starts here.
 private struct OpeningPhotoView: View {
     let item: PhotoItem
     let sourceAccess: MediaReadAccess?
-    let fitted: Bool
-    var isCurrent = false
-    var isSelected = false
-    let mediaAlignment: TileMediaAlignment
-    let showsRatingBadge: Bool
     @State private var thumbnail: ThumbnailImageState
     @State private var full: ThumbnailImageState
-    /// The photo whose decode ended; Gallery reuses this view for the next one.
+    /// The photo whose decode ended; the view is reused for the next one.
     @State private var finishedRevision: PhotoContentRevision?
 
-    init(item: PhotoItem, sourceAccess: MediaReadAccess?, fitted: Bool,
-         isCurrent: Bool = false, isSelected: Bool = false,
-         mediaAlignment: TileMediaAlignment = .center, showsRatingBadge: Bool = false) {
+    init(item: PhotoItem, sourceAccess: MediaReadAccess?) {
         self.item = item
         self.sourceAccess = sourceAccess
-        self.fitted = fitted
-        self.isCurrent = isCurrent
-        self.isSelected = isSelected
-        self.mediaAlignment = mediaAlignment
-        self.showsRatingBadge = showsRatingBadge
         _thumbnail = State(initialValue: .init(revision: item.contentRevision,
                                                image: ImagePipeline.shared.cachedThumbnail(for: item)))
         _full = State(initialValue: .init(revision: item.contentRevision,
-                                          image: fitted ? ImagePipeline.shared.cachedFullImage(for: item) : nil))
+                                          image: ImagePipeline.shared.cachedFullImage(for: item)))
     }
 
     private var canDecode: Bool { item.mediaKind == .photo && item.isSupported }
     private var image: NSImage? {
-        if fitted, full.revision == item.contentRevision, let image = full.image { return image }
-        return thumbnail.revision == item.contentRevision ? thumbnail.image : nil
+        [full, thumbnail].first { $0.revision == item.contentRevision && $0.image != nil }?.image
     }
 
-    private var media: some View {
+    var body: some View {
         ZStack {
-            if !fitted, image == nil {
-                RoundedRectangle(cornerRadius: ReviewTileMetrics.mediaCornerRadius)
-                    .fill(Color(nsColor: .quaternaryLabelColor))
-            } else {
-                Color.appBackground
-            }
+            Color.appBackground
             if let image {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
             } else {
                 VStack(spacing: 7) {
                     Image(systemName: item.mediaKind == .photo ? "photo" : "doc")
                         .font(.title2).foregroundStyle(.secondary)
-                    if fitted {
-                        Text(L10n.text(canDecode && finishedRevision == item.contentRevision ? "Preview unavailable" : "Loading photo details…"))
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                }
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: fitted ? 0 : ReviewTileMetrics.mediaCornerRadius))
-    }
-
-    var body: some View {
-        Group {
-            if fitted {
-                media
-            } else {
-                // Ready's tile placement and outline: around the fitted media.
-                TilePhotoLayout(imageSize: TileMediaGeometry.imageSize(for: item, loadedImage: image),
-                                alignment: mediaAlignment) {
-                    media
-                        .reviewTileSelectionOutline(isCurrent: isCurrent, isSelected: isSelected)
-                        .overlay(alignment: .topTrailing) {
-                            if showsRatingBadge {
-                                // Informational saved decision, never an interactive control.
-                                RatingBadge(rating: item.rating, isMixed: item.hasMixedRatings,
-                                            size: TileBadgeLayout.height)
-                                    .padding(TileBadgeLayout.inset)
-                            }
-                        }
+                    Text(L10n.text(canDecode && finishedRevision == item.contentRevision ? "Preview unavailable" : "Loading photo details…"))
+                        .font(.callout).foregroundStyle(.secondary)
                 }
             }
         }
@@ -514,11 +412,10 @@ private struct OpeningPhotoView: View {
             guard !Task.isCancelled else { return }
             _ = thumbnail.prepare(revision: revision, cached: nil, hasVisualPreview: true)
             thumbnail.accept(image, revision: revision)
-            if !fitted { finishedRevision = revision }
         }
         .task(id: item.contentRevision) {
             let revision = item.contentRevision
-            guard fitted, canDecode else { return }
+            guard canDecode else { return }
             let image = await ImagePipeline.shared.fullImage(for: item, sourceAccess: sourceAccess)
             guard !Task.isCancelled else { return }
             _ = full.prepare(revision: revision, cached: nil, hasVisualPreview: true)

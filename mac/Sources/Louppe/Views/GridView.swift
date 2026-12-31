@@ -219,140 +219,111 @@ struct TilePlayButton: View {
 /// SwiftUI TapGestures deliberately delayed selection until the double-click
 /// recognizer failed. Here the first click selects immediately; a second click
 /// arrives with `clickCount == 2` and opens the already-selected item.
-struct GridImmediateClickSurface: NSViewRepresentable {
-    let onSingleClick: (NSEvent.ModifierFlags) -> Void
-    /// Nil keeps every click a single click (Browser's plain behavior).
+class TileClickView: NSView {
+    private static let dragThresholdSquared: CGFloat = 8 * 8
+
+    var onSingleClick: (NSEvent.ModifierFlags) -> Void
     var onDoubleClick: (() -> Void)?
-    /// Returns a plan when a mouse-down at this top-left point may drag the
-    /// originals out. Drag never changes selection; only mouse-up clicks do.
-    var dragPlan: (@MainActor (CGPoint, CGRect) -> OriginalFileDragArm.Resolver?)? = nil
-    /// A tile host can take another photo mid-press; that ends the press.
-    var photoID: String? = nil
+    var dragPlan: (@MainActor (CGPoint, CGRect) -> OriginalFileDragArm.Resolver?)?
+    var photoID: String? { didSet { if photoID != oldValue { cancelPress() } } }
+    let dragArm = OriginalFileDragArm()
+    private var mouseDownLocation: CGPoint?
+    private var exceededDragThreshold = false
+    private let touchActions = DirectTouchClickActions()
 
-    func makeNSView(context: Context) -> ClickView {
-        let view = ClickView(
-            onSingleClick: onSingleClick,
-            onDoubleClick: onDoubleClick
-        )
-        view.dragPlan = dragPlan
-        view.photoID = photoID
-        return view
+    // Top-left coordinates match the Grid document and GridPointerOrigin.
+    override var isFlipped: Bool { true }
+
+    init(
+        onSingleClick: @escaping (NSEvent.ModifierFlags) -> Void,
+        onDoubleClick: (() -> Void)?
+    ) {
+        self.onSingleClick = onSingleClick
+        self.onDoubleClick = onDoubleClick
+        super.init(frame: .zero)
+        touchActions.singleTap = { [weak self] in
+            guard let self, self.takes($0) else { return }
+            self.window?.makeFirstResponder(nil)
+            self.onSingleClick($1)
+        }
+        touchActions.doubleTap = { [weak self] in
+            if let self, self.takes($0) { self.onDoubleClick?() }
+        }
+        touchActions.install(on: self, includesSingleTap: true,
+                             includesDoubleTap: onDoubleClick != nil)
     }
 
-    func updateNSView(_ nsView: ClickView, context: Context) {
-        nsView.onSingleClick = onSingleClick
-        nsView.onDoubleClick = onDoubleClick
-        nsView.dragPlan = dragPlan
-        nsView.photoID = photoID
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
     }
 
-    class ClickView: NSView {
-        private static let dragThresholdSquared: CGFloat = 8 * 8
+    /// A touch also reaches the recognizers of views around the one it hit.
+    private func takes(_ point: CGPoint) -> Bool { hitTest(convert(point, to: superview)) === self }
 
-        var onSingleClick: (NSEvent.ModifierFlags) -> Void
-        var onDoubleClick: (() -> Void)?
-        var dragPlan: (@MainActor (CGPoint, CGRect) -> OriginalFileDragArm.Resolver?)?
-        var photoID: String? { didSet { if photoID != oldValue { cancelPress() } } }
-        let dragArm = OriginalFileDragArm()
-        private var mouseDownLocation: CGPoint?
-        private var exceededDragThreshold = false
-        private let touchActions = DirectTouchClickActions()
-
-        // Top-left coordinates match the Grid document and GridPointerOrigin.
-        override var isFlipped: Bool { true }
-
-        init(
-            onSingleClick: @escaping (NSEvent.ModifierFlags) -> Void,
-            onDoubleClick: (() -> Void)?
-        ) {
-            self.onSingleClick = onSingleClick
-            self.onDoubleClick = onDoubleClick
-            super.init(frame: .zero)
-            touchActions.singleTap = { [weak self] in
-                guard let self, self.takes($0) else { return }
-                self.window?.makeFirstResponder(nil)
-                self.onSingleClick($1)
-            }
-            touchActions.doubleTap = { [weak self] in
-                if let self, self.takes($0) { self.onDoubleClick?() }
-            }
-            touchActions.install(on: self, includesSingleTap: true,
-                                 includesDoubleTap: onDoubleClick != nil)
+    private func cancelPress() {
+        mouseDownLocation = nil
+        exceededDragThreshold = false
+        dragArm.disarm()
+        for recognizer in gestureRecognizers where recognizer.isEnabled {
+            recognizer.isEnabled = false
+            recognizer.isEnabled = true
         }
+    }
 
-        @available(*, unavailable)
-        required init?(coder: NSCoder) {
-            fatalError("init(coder:) has not been implemented")
+    override var acceptsFirstResponder: Bool { false }
+
+    /// An inactive window stays put while a drag starts here; a plain
+    /// click still activates and orders it front on mouse-up, as in Finder.
+    override func shouldDelayWindowOrdering(for event: NSEvent) -> Bool { dragPlan != nil }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        // A photo click returns keyboard navigation to the session instead
+        // of leaving Space/arrows owned by the last toolbar control.
+        window?.makeFirstResponder(nil)
+        let point = convert(event.locationInWindow, from: nil)
+        mouseDownLocation = point
+        exceededDragThreshold = false
+        dragArm.arm(event: event, at: point,
+                    resolve: event.clickCount == 1 ? dragPlan?(point, bounds) : nil)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start = mouseDownLocation else { return }
+        let current = convert(event.locationInWindow, from: nil)
+        let dx = current.x - start.x
+        let dy = current.y - start.y
+        if dx * dx + dy * dy >= Self.dragThresholdSquared {
+            exceededDragThreshold = true
         }
+        dragArm.dragged(event, to: current, in: self)
+    }
 
-        /// A touch also reaches the recognizers of views around the one it hit.
-        private func takes(_ point: CGPoint) -> Bool { hitTest(convert(point, to: superview)) === self }
-
-        private func cancelPress() {
+    override func mouseUp(with event: NSEvent) {
+        defer {
             mouseDownLocation = nil
             exceededDragThreshold = false
-            dragArm.disarm()
-            for recognizer in gestureRecognizers where recognizer.isEnabled {
-                recognizer.isEnabled = false
-                recognizer.isEnabled = true
-            }
+            dragArm.mouseUp()
         }
-
-        override var acceptsFirstResponder: Bool { false }
-
-        /// An inactive window stays put while a drag starts here; a plain
-        /// click still activates and orders it front on mouse-up, as in Finder.
-        override func shouldDelayWindowOrdering(for event: NSEvent) -> Bool { dragPlan != nil }
-
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-            true
+        guard let start = mouseDownLocation else { return }
+        let end = convert(event.locationInWindow, from: nil)
+        let dx = end.x - start.x
+        let dy = end.y - start.y
+        guard !exceededDragThreshold,
+              dx * dx + dy * dy < Self.dragThresholdSquared else {
+            return
         }
-
-        override func mouseDown(with event: NSEvent) {
-            // A photo click returns keyboard navigation to the session instead
-            // of leaving Space/arrows owned by the last toolbar control.
-            window?.makeFirstResponder(nil)
-            let point = convert(event.locationInWindow, from: nil)
-            mouseDownLocation = point
-            exceededDragThreshold = false
-            dragArm.arm(event: event, at: point,
-                        resolve: event.clickCount == 1 ? dragPlan?(point, bounds) : nil)
-        }
-
-        override func mouseDragged(with event: NSEvent) {
-            guard let start = mouseDownLocation else { return }
-            let current = convert(event.locationInWindow, from: nil)
-            let dx = current.x - start.x
-            let dy = current.y - start.y
-            if dx * dx + dy * dy >= Self.dragThresholdSquared {
-                exceededDragThreshold = true
-            }
-            dragArm.dragged(event, to: current, in: self)
-        }
-
-        override func mouseUp(with event: NSEvent) {
-            defer {
-                mouseDownLocation = nil
-                exceededDragThreshold = false
-                dragArm.mouseUp()
-            }
-            guard let start = mouseDownLocation else { return }
-            let end = convert(event.locationInWindow, from: nil)
-            let dx = end.x - start.x
-            let dy = end.y - start.y
-            guard !exceededDragThreshold,
-                  dx * dx + dy * dy < Self.dragThresholdSquared else {
-                return
-            }
-            if event.clickCount >= 2, let onDoubleClick {
-                onDoubleClick()
-            } else {
-                onSingleClick(event.modifierFlags)
-            }
+        if event.clickCount >= 2, let onDoubleClick {
+            onDoubleClick()
+        } else {
+            onSingleClick(event.modifierFlags)
         }
     }
 }
-
 /// The actions shared by the Grid's pointer and accessibility entry points.
 /// Keeping them separate from the view makes the hit-target behavior directly
 /// regression-testable without duplicating SessionStore mutations in tests.

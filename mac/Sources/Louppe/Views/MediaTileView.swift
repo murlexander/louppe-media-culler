@@ -1,15 +1,23 @@
 import AppKit
 import SwiftUI
 
-/// What the tiles of one Browser or Grid share.
+/// What the tiles of one Browser or Grid share. Before the review is ready,
+/// `opening` stands in for the store: its tiles only show, select and open.
 struct MediaTileSource {
-    let store: SessionStore
+    var store: SessionStore?
+    var opening: OpeningSessionState?
     /// Grid tiles have a decision button and a caption; a double-click opens them.
     let isGrid: Bool
     /// Show in Gallery, and Browser's unmodified click.
-    let open: (Int) -> Void
+    var open: (Int) -> Void = { _ in }
     var onPointerCurrentChange: () -> Void = {}
     var imageSizes: GridTileImageSizes?
+
+    @MainActor
+    func state(of entry: ReviewCollectionEntry) -> MediaTileState? {
+        store.flatMap { MediaTileState(store: $0, index: entry.index, id: entry.id) }
+            ?? opening.flatMap { MediaTileState(opening: $0, index: entry.index, id: entry.id) }
+    }
 }
 
 /// Holds one badge. Most tiles that take another photo keep it as it is.
@@ -53,7 +61,7 @@ private final class MediaTilePart: NSHostingView<AnyView> {
 ///   a press, keyboard focus, the thumbnail's load and VoiceOver's elements.
 /// - Menu and VoiceOver elements are made when asked for, for the photo shown.
 @MainActor
-final class MediaTileView: GridImmediateClickSurface.ClickView {
+final class MediaTileView: TileClickView {
     private let media = StillLayer(), ring = StillLayer()
     private var badges: [BadgeLayer] = [], usedBadges = 0
     private var caption: MediaTileCaption?
@@ -78,11 +86,11 @@ final class MediaTileView: GridImmediateClickSurface.ClickView {
     private var marker: ThumbnailRenderMarker.MarkerView?
     #endif
 
-    init(isGrid: Bool) {
+    init(isGrid: Bool, isOpening: Bool = false) {
         // Whether a double tap counts is settled here.
-        super.init(onSingleClick: { _ in }, onDoubleClick: isGrid ? {} : nil)
+        super.init(onSingleClick: { _ in }, onDoubleClick: isGrid || isOpening ? {} : nil)
         onSingleClick = { [weak self] in self?.click($0) }
-        if isGrid { onDoubleClick = { [weak self] in self?.openInGallery() } }
+        if isGrid || isOpening { onDoubleClick = { [weak self] in self?.openInGallery() } }
         dragPlan = { [weak self] point, _ in self?.drag(from: point) }
         wantsLayer = true
         layerContentsRedrawPolicy = .never
@@ -94,7 +102,8 @@ final class MediaTileView: GridImmediateClickSurface.ClickView {
         ring.zPosition = Level.ring
         media.masksToBounds = true
         media.minificationFilter = .linear
-        if isGrid { makeGridParts() }
+        if isGrid { makeCaption() }
+        if isGrid, !isOpening { makeDecision() }
     }
 
     // MARK: What it shows
@@ -116,10 +125,9 @@ final class MediaTileView: GridImmediateClickSurface.ClickView {
     }
 
     func refresh(redrawing: Bool = false) {
-        guard let source, let entry, let look,
-              let new = MediaTileState(store: source.store, index: entry.index, id: entry.id) else { return }
-        let store = source.store, newCues = store.qualityCues(for: new.item)
-        if cueInterest?.id != entry.id || cueInterest?.reset != store.qualityCueInterestReset {
+        guard let source, let entry, let look, let new = source.state(of: entry) else { return }
+        let store = source.store, newCues = store?.qualityCues(for: new.item) ?? []
+        if let store, cueInterest?.id != entry.id || cueInterest?.reset != store.qualityCueInterestReset {
             cueInterest = (entry.id, store.qualityCueInterestReset)
             store.prioritizeQualityCues(for: new.item)
         }
@@ -137,8 +145,9 @@ final class MediaTileView: GridImmediateClickSurface.ClickView {
             caption?.show(new.item.displayName, color: look.caption, pictures: look.pictures)
         }
         arrange()
-        if loading == nil, thumbnail?.image == nil, new.item.hasVisualPreview, new.item.primaryFile.photosMedia == nil {
-            load(new.item, access: store.mediaReadAccess)
+        if loading == nil, thumbnail?.image == nil, new.item.hasVisualPreview, new.item.primaryFile.photosMedia == nil,
+           source.opening == nil || new.item.mediaKind == .photo {
+            load(new.item, access: store?.mediaReadAccess ?? source.opening?.sourceAccess)
         }
         updateElements()
     }
@@ -160,10 +169,10 @@ final class MediaTileView: GridImmediateClickSurface.ClickView {
     }
 
     private func load(_ item: PhotoItem, access: MediaReadAccess?) {
-        let revision = item.contentRevision
+        let revision = item.contentRevision, isOpening = source?.opening != nil
         loading = Task { [weak self] in
             // The camera's own small picture is here long before the photo.
-            let small = ImagePipeline.isJPEGOnCamera(item)
+            let small = !isOpening && ImagePipeline.isJPEGOnCamera(item)
                 ? await ImagePipeline.shared.headerPreview(for: item, sourceAccess: access) : nil
             guard !Task.isCancelled else { return }
             if let small { self?.accept(small, revision) }
@@ -182,11 +191,14 @@ final class MediaTileView: GridImmediateClickSurface.ClickView {
         if let revision = state?.revision { source?.imageSizes?.report(size, for: revision, from: ObjectIdentifier(self)) }
     }
 
-    private func makeGridParts() {
+    private func makeCaption() {
         let caption = MediaTileCaption()
         caption.needsDisplayOnBoundsChange = true
         layer?.addSublayer(caption)
         self.caption = caption
+    }
+
+    private func makeDecision() {
         let decision = MediaTileDecisionButton { [weak self] in self?.cycleDecision() }
         addSubview(decision)
         self.decision = decision
@@ -218,7 +230,7 @@ final class MediaTileView: GridImmediateClickSurface.ClickView {
         mediaRect = TileMediaGeometry.fittedRect(in: slot, imageSize: imageSize, alignment: source.isGrid ? .bottom : .center)
         let isDashed = look.dashesSelection && state.isSelected && !state.isCurrent
         media.frame = wholePixels(mediaRect)
-        let drawing = drawing(for: item, size: mediaRect.size), playsVideo = source.isGrid && item.isVideo && state.isInPlayer
+        let drawing = source.opening == nil ? drawing(for: item, size: mediaRect.size) : nil, playsVideo = source.isGrid && item.isVideo && state.isInPlayer
         let isEmpty = image == nil && drawing == nil && !isInPhotos
         media.contents = image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
         media.backgroundColor = isEmpty ? look.placeholder : nil
@@ -230,12 +242,22 @@ final class MediaTileView: GridImmediateClickSurface.ClickView {
         usedBadges = 0
         if let drawing { place(drawing, mediaRect, level: Level.part) }
         if isEmpty {
-            let size = pictures.size(of: .placeholder)
-            place(.placeholder, CGRect(x: mediaRect.midX - size.width / 2, y: mediaRect.midY - size.height / 2,
+            let icon = source.opening == nil ? MediaTilePictures.Badge.placeholder : .openingPlaceholder(isPhoto: item.mediaKind == .photo)
+            let size = pictures.size(of: icon)
+            place(icon, CGRect(x: mediaRect.midX - size.width / 2, y: mediaRect.midY - size.height / 2,
                                        width: size.width, height: size.height))
         }
         if isDashed { place(.dashedOutline(media.frame.size), media.frame) }
-        if source.isGrid { arrangeGridBadges(state, pictures) } else { arrangeBrowserBadges(state, pictures) }
+        if source.opening != nil {
+            arrangeOpeningBadges(state)
+        } else if source.isGrid {
+            arrangeGridBadges(state, pictures)
+        } else {
+            arrangeBrowserBadges(state, pictures)
+        }
+        let top = slot.maxY + ReviewCollectionMetrics.captionSpacing
+        caption?.room = bounds.width
+        caption?.frame = wholePixels(CGRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top)))
         for layer in badges[usedBadges...] { layer.isHidden = true }
         arrangeParts(state, look, playsVideo: playsVideo)
     }
@@ -251,7 +273,7 @@ final class MediaTileView: GridImmediateClickSurface.ClickView {
     }
 
     private func arrangeParts(_ state: MediaTileState, _ look: MediaTileLook, playsVideo: Bool) {
-        guard let source else { return }
+        guard let source, let store = source.store else { return }
         let item = state.item, revision = state.revision, shape = RoundedRectangle(cornerRadius: ReviewTileMetrics.mediaCornerRadius)
         if let reference = item.primaryFile.photosMedia, photosPicture == nil {
             photosPicture = add(look.hosted(PhotosThumbnailView(reference: reference) { [weak self] size in
@@ -265,7 +287,7 @@ final class MediaTileView: GridImmediateClickSurface.ClickView {
             video?.removeFromSuperview()
             video = nil
         } else if video == nil {
-            video = add(look.hosted(NativeVideoPlayer(player: source.store.videoPlayback.player, controls: .none).clipShape(shape)),
+            video = add(look.hosted(NativeVideoPlayer(player: store.videoPlayback.player, controls: .none).clipShape(shape)),
                         at: Level.part)
         }
         video?.frame = media.frame
@@ -300,6 +322,14 @@ final class MediaTileView: GridImmediateClickSurface.ClickView {
             + (state.marks.color == .none ? [] : [[.label(state.marks.color, compact: false), .label(state.marks.color, compact: true)]])
     }
 
+    /// The saved decision, as information only.
+    private func arrangeOpeningBadges(_ state: MediaTileState) {
+        guard state.areMarksKnown else { return }
+        place(.decision(state.marks.decision, dimmed: false), mirrored(CGRect(
+            x: mediaRect.maxX - TileBadgeLayout.inset - TileBadgeLayout.height, y: mediaRect.minY + TileBadgeLayout.inset,
+            width: TileBadgeLayout.height, height: TileBadgeLayout.height)))
+    }
+
     private func durationBadge(_ item: PhotoItem) -> MediaTilePictures.Badge? {
         item.isVideo || item.isAudio ? .duration(item.duration) : nil
     }
@@ -323,9 +353,6 @@ final class MediaTileView: GridImmediateClickSurface.ClickView {
         let size = MediaTilePictures.cueSize(count: cues.count, columns: max(1, cues.count))
         arrangeCues(CGRect(x: mediaRect.minX + TileBadgeLayout.inset, y: mediaRect.maxY - TileBadgeLayout.inset - size.height,
                            width: size.width, height: size.height))
-        let top = slot.maxY + ReviewCollectionMetrics.captionSpacing
-        caption?.room = bounds.width
-        caption?.frame = wholePixels(CGRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top)))
     }
 
     private func arrangeBrowserBadges(_ state: MediaTileState, _ pictures: MediaTilePictures) {
@@ -414,40 +441,44 @@ final class MediaTileView: GridImmediateClickSurface.ClickView {
 
     // MARK: Pointer
 
-    /// Nothing answers between the photo's square and the caption.
+    /// Nothing answers between the photo's square and the caption, once the review is ready.
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let hit = super.hitTest(point) else { return nil }
         let y = convert(point, from: superview).y - slot.maxY
-        return hit === self && y >= 0 && y < ReviewCollectionMetrics.captionSpacing && source?.isGrid == true ? nil : hit
+        return hit === self && y >= 0 && y < ReviewCollectionMetrics.captionSpacing && decision != nil ? nil : hit
     }
 
     /// Drags start in the photo's place, never at the caption.
     override func shouldDelayWindowOrdering(for event: NSEvent) -> Bool {
-        slot.contains(convert(event.locationInWindow, from: nil))
+        source?.store != nil && slot.contains(convert(event.locationInWindow, from: nil))
     }
 
     /// The store and place of the photo shown, while the list still holds it there.
     private var listed: (source: MediaTileSource, store: SessionStore, index: Int, revision: PhotoContentRevision)? {
         // The photo's own revision: a rename that was undone leaves the shown one behind.
-        guard let source, let state, source.store.holdsItem(state.item.contentRevision, at: state.index) else { return nil }
-        return (source, source.store, state.index, state.item.contentRevision)
+        guard let source, let state, let store = source.store, store.holdsItem(state.item.contentRevision, at: state.index) else { return nil }
+        return (source, store, state.index, state.item.contentRevision)
     }
 
-    private func actions(_ source: MediaTileSource, _ index: Int) -> GridCellActions {
-        GridCellActions(store: source.store, index: index, onPointerCurrentChange: source.onPointerCurrentChange)
+    private func actions(_ source: MediaTileSource, _ store: SessionStore, _ index: Int) -> GridCellActions {
+        GridCellActions(store: store, index: index, onPointerCurrentChange: source.onPointerCurrentChange)
     }
 
     /// ⇧-click: range · ⌘-click: add/remove · click: make current.
     private func click(_ modifiers: NSEvent.ModifierFlags) {
+        if let opening = source?.opening, let state {
+            opening.select(state.item.id, extending: modifiers.contains(.shift), toggling: modifiers.contains(.command))
+        }
         guard let (source, store, index, _) = listed else { return }
         if source.isGrid {
-            actions(source, index).selectPhoto(modifiers: modifiers)
+            actions(source, store, index).selectPhoto(modifiers: modifiers)
         } else {
             store.handleThumbnailClick(at: index, modifiers: modifiers) { source.open(index) }
         }
     }
 
     private func openInGallery() {
+        if let opening = source?.opening, let state { opening.showInGallery(state.item.id) }
         if let (source, _, index, _) = listed { source.open(index) }
     }
 
@@ -462,7 +493,7 @@ final class MediaTileView: GridImmediateClickSurface.ClickView {
     }
 
     private func cycleDecision() {
-        if let (source, _, index, _) = listed { actions(source, index).cycleRating() }
+        if let (source, store, index, _) = listed { actions(source, store, index).cycleRating() }
     }
 
     /// Mouse-down does only this geometry; the originals resolve at the
@@ -519,7 +550,7 @@ final class MediaTileView: GridImmediateClickSurface.ClickView {
 
     fileprivate func frame(of part: MediaTileElement.Part) -> CGRect {
         switch part {
-        case .media: slot
+        case .media: source?.opening == nil ? slot : bounds
         case .decision: decision?.frame ?? .zero
         case .cues: cueLabel?.frame ?? .zero
         }
@@ -530,6 +561,10 @@ final class MediaTileView: GridImmediateClickSurface.ClickView {
     }
 
     fileprivate func press(_ part: MediaTileElement.Part) -> Bool {
+        if let opening = source?.opening, let state {
+            opening.select(state.item.id)
+            return true
+        }
         guard let (source, store, index, _) = listed else { return false }
         if part == .decision { decision?.press() } else if source.isGrid { store.setIndex(index) } else { source.open(index) }
         return true
@@ -549,17 +584,24 @@ final class MediaTileView: GridImmediateClickSurface.ClickView {
     /// What VoiceOver offers besides a press, only as long as the list holds the photo there.
     fileprivate func namedActions() -> [(title: String, run: @MainActor () -> Bool)] {
         guard let state, let source, look?.isEnabled == true else { return [] }
-        let store = source.store, index = state.index, item = state.item
+        let index = state.index, item = state.item
+        let selection = state.isSelected ? L10n.text("Remove from Selection") : L10n.text("Add to Selection")
         func action(_ title: String, _ run: @escaping @MainActor () -> Void) -> (title: String, run: @MainActor () -> Bool) {
             (title, {
-                guard store.holdsItem(item.contentRevision, at: index) else { return false }
+                guard source.store?.holdsItem(item.contentRevision, at: index) != false else { return false }
                 run()
                 return true
             })
         }
-        let show = action(source.isGrid ? L10n.text("Make Current") : L10n.text("Show in Gallery")) {
-            if source.isGrid { store.setIndex(index) } else { source.open(index) }
+        let showTitle = source.isGrid ? L10n.text("Make Current") : L10n.text("Show in Gallery")
+        guard let store = source.store else {
+            guard let opening = source.opening else { return [] }
+            let id = state.item.id
+            return [action(selection) { opening.select(id, toggling: true) },
+                    action(L10n.text("Open in Gallery")) { opening.showInGallery(id) },
+                    action(showTitle) { opening.select(id) }]
         }
+        let show = action(showTitle) { if source.isGrid { store.setIndex(index) } else { source.open(index) } }
         let marks = !state.canRate ? [] : MediaTileAccessibility.RatingAction.allCases.map { rating in
             action(L10n.label(rating.rawValue)) { store.rate(rating.rating, at: index) }
         } + [action(L10n.text("Clear Stars")) { store.setStarRating(nil, at: index) }]
@@ -570,9 +612,8 @@ final class MediaTileView: GridImmediateClickSurface.ClickView {
                 action(title) { store.setColorLabel(label, at: index) }
             }
         // In the order VoiceOver has always read them.
-        return [action(state.isSelected ? L10n.text("Remove from Selection") : L10n.text("Add to Selection")) {
-            store.toggleSelection(of: index)
-        }] + marks.reversed() + [action(L10n.text("Open in Gallery")) { source.open(index) }, show]
+        return [action(selection) { store.toggleSelection(of: index) }] + marks.reversed()
+            + [action(L10n.text("Open in Gallery")) { source.open(index) }, show]
     }
 }
 
@@ -702,7 +743,8 @@ final class MediaTileElement: NSAccessibilityElement {
     private var value: String? {
         guard let state else { return nil }
         return switch part {
-        case .media: MediaTileAccessibility.value(for: state.item, marks: state.marks, isCurrent: state.isCurrent, isSelected: state.isSelected)
+        case .media: MediaTileAccessibility.value(for: state.item, marks: state.marks, areMarksKnown: state.areMarksKnown,
+                                                   isCurrent: state.isCurrent, isSelected: state.isSelected)
         case .decision: MediaTileAccessibility.decisionDescription(for: state.marks.decision)
         case .cues: tile?.cues.map { "\($0.title): \($0.compactValue)" }.joined(separator: ", ")
         }
