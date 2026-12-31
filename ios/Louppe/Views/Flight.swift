@@ -19,12 +19,15 @@ import UIKit
     /// The tile it came from, which shows nothing until it has arrived.
     private var tile: String?
     private var aim = CGRect.zero
+    private var isCovered = false
     private var setOff: TimeInterval = 0
     private var moves: [UIViewPropertyAnimator] = []
     /// While the picture is out of the viewer, a still copy of the black and the buttons stands in for them, so
     /// that they can go on fading once the viewer is gone.
     private var chrome: UIView?
     private weak var root: UIView?
+    /// Of a video that has played: what it shows now, over its still picture.
+    private var film: UIView?
     /// Where the picture stands in the viewer, and where the finger took hold of it.
     private var place = CGRect.zero
     private var grip = CGPoint.zero
@@ -37,11 +40,13 @@ import UIKit
     private final class Leaving {
         let hero: UIImageView, tile: String
         var moves: [UIViewPropertyAnimator] = []
+        /// Cuts off what would lie over a bar, for a tile that stands partly under one.
+        var port: UIView?
         init(hero: UIImageView, tile: String) { (self.hero, self.tile) = (hero, tile) }
     }
 
     /// How long the way to the viewer takes, the way back, and the black and the buttons to go.
-    private static let opens = 0.25, closes = 0.34, fades = 0.2
+    private static let opens = 0.2, closes = 0.34, fades = 0.2
 
     /// True from the tap until the viewer's own picture has taken over.
     var isOpening: Bool { state == .opening || state == .arrived }
@@ -52,23 +57,33 @@ import UIKit
     func open(_ photo: Photo, from tile: String) {
         comeToRest()
         guard !UIAccessibility.isReduceMotionEnabled, let grid, let window = grid.view.window, let from = grid.tileInView(tile) else { return }
-        #if DEBUG
-        FlickClock.began("open")
-        #endif
         var start = from.frame
         // A picture that is still on its way into this tile turns round where it is.
         if let index = leaving.firstIndex(where: { $0.tile == tile }) {
             let piece = leaving.remove(at: index)
-            start = piece.hero.layer.presentation()?.frame ?? start
+            if let now = piece.hero.layer.presentation()?.frame {
+                let port = piece.port?.layer.presentation()?.frame.origin ?? .zero
+                start = now.offsetBy(dx: port.x, dy: port.y)
+            }
             Self.halt(piece.moves)
             piece.hero.removeFromSuperview()
+            piece.port?.removeFromSuperview()
         }
         let hero = picture(from.image ?? ImageLoader.shared.ready(photo.id), at: start, in: window)
         grid.lift(tile, true)
-        (self.hero, self.photo, self.tile, state, setOff) = (hero, photo.id, tile, .opening, ProcessInfo.processInfo.systemUptime)
+        (self.hero, self.photo, self.tile, state, setOff, isCovered) = (hero, photo.id, tile, .opening, ProcessInfo.processInfo.systemUptime, false)
         // Before the first viewer in a window of this size: what an upright phone leaves between the buttons and the strip.
         let room = Self.rooms[key(window)] ?? window.bounds.inset(by: window.safeAreaInsets).inset(by: UIEdgeInsets(top: 56, left: 0, bottom: 112, right: 0))
         go(to: Self.fit(photo.aspectRatio, in: room), in: Self.opens)
+        // It sets off now, and not after the viewer is made, which takes a frame or three.
+        CATransaction.flush()
+        #if DEBUG
+        // To the eye it stands once it is within a hundredth of its size and its place.
+        FlickClock.began("open") { [weak self, weak hero] in
+            guard let self, let now = hero?.layer.presentation()?.frame else { return true }
+            return abs(now.width - aim.width) < aim.width / 100 && abs(now.midY - aim.midY) < aim.height / 100 && abs(now.midX - aim.midX) < aim.width / 100
+        }
+        #endif
         // A viewer that never came, because its photo went meanwhile, leaves no picture hanging.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in if let self, self.hero === hero, isOpening { rest() } }
     }
@@ -87,11 +102,17 @@ import UIKit
         if let pane, pane.isReady { meet(pane) }
     }
 
+    /// The black of the viewer has come in whole. Until then its own picture would let the grid show through.
+    func covered() {
+        isCovered = true
+        if state == .arrived, let pane, pane.isReady { meet(pane) }
+    }
+
     /// The picture has come to where the pane was expected. If the pane's own picture stands elsewhere after
     /// all, it goes on to there, and then that one takes over.
     private func meet(_ pane: PaneView) {
         let frame = pane.pictureFrame
-        guard abs(frame.midX - aim.midX) + abs(frame.midY - aim.midY) + abs(frame.width - aim.width) + abs(frame.height - aim.height) > 1 else { return state == .arrived ? show() : () }
+        guard abs(frame.midX - aim.midX) + abs(frame.midY - aim.midY) + abs(frame.width - aim.width) + abs(frame.height - aim.height) > 1 else { return state == .arrived && isCovered ? show() : () }
         state = .opening
         go(to: frame, in: max(0.16, Self.opens - (ProcessInfo.processInfo.systemUptime - setOff)))
     }
@@ -118,13 +139,8 @@ import UIKit
 
     /// The pane shows another picture of the same photo, such as the sharper one that has just been read.
     func shows(_ image: UIImage?) {
-        guard let hero, let image, image !== hero.image else { return }
-        if hero.image != nil {
-            let fade = CATransition()
-            (fade.type, fade.duration) = (.fade, 0.14)
-            hero.layer.add(fade, forKey: "picture")
-        }
-        hero.image = image
+        // At once, as the pane does it. Two pictures that fade across let the grid show through both.
+        if let hero, let image, image !== hero.image { hero.image = image }
     }
 
     /// The viewer's own picture takes over, where the flying one has come to stand.
@@ -162,6 +178,11 @@ import UIKit
         }
         place = pane.pictureFrame
         let hero = picture(pane.image, at: place, in: window)
+        film = pane.filmNow()
+        if let film {
+            film.frame = hero.bounds
+            hero.addSubview(film)
+        }
         pane.isLifted = true
         let chrome = root.snapshotView(afterScreenUpdates: true) ?? UIView()
         chrome.frame = root.convert(root.bounds, to: nil)
@@ -178,6 +199,7 @@ import UIKit
         guard lift(at: finger), let hero, let height = hero.window?.bounds.height else { return }
         let fall = max(0, finger.y - grip.y), scale = max(0.4, 1 - fall / height)
         hero.bounds.size = CGSize(width: place.width * scale, height: place.height * scale)
+        film?.frame = hero.bounds
         hero.center = CGPoint(x: finger.x + (place.midX - grip.x) * scale, y: grip.y + fall + (place.midY - grip.y) * scale)
         chrome?.alpha = 1 - min(1, fall / (height * 0.36))
     }
@@ -188,7 +210,7 @@ import UIKit
         guard !UIAccessibility.isReduceMotionEnabled else { return restore() }
         state = .settling
         UIView.animate(withDuration: Self.fades, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { self.chrome?.alpha = 1 }
-        moves = fly(hero, to: place, speed: speed, in: Self.opens) { [weak self] in self?.restore() }
+        moves = fly(hero, to: place, speed: speed, in: Self.opens, film: film) { [weak self] in self?.restore() }
     }
 
     private func restore() {
@@ -198,7 +220,7 @@ import UIKit
         hero?.removeFromSuperview()
         chrome?.removeFromSuperview()
         if let tile { grid?.lift(tile, false) }
-        (hero, chrome, root, tile, moves, state) = (nil, nil, nil, nil, [], .resting)
+        (hero, chrome, root, tile, film, moves, state) = (nil, nil, nil, nil, nil, [], .resting)
         tidy()
     }
 
@@ -219,7 +241,8 @@ import UIKit
         let chrome = chrome, isCalm = UIAccessibility.isReduceMotionEnabled
         // What the grid took in as the viewer closed may have given the photo another tile, or none.
         if let tile { grid?.lift(tile, false) }
-        (self.hero, self.chrome, root, pane, tile, moves, state) = (nil, nil, nil, nil, nil, [], .resting)
+        let film = film
+        (self.hero, self.chrome, root, pane, tile, self.film, moves, state) = (nil, nil, nil, nil, nil, nil, [], .resting)
         UIView.animate(withDuration: Self.fades, delay: 0, options: .curveEaseOut) { chrome?.alpha = 0 } completion: { _ in
             chrome?.removeFromSuperview()
             self.tidy()
@@ -240,9 +263,23 @@ import UIKit
             return
         }
         grid.lift(tile, true)
-        let piece = Leaving(hero: hero, tile: tile)
-        piece.moves = fly(hero, to: target.frame, speed: speed, in: Self.closes) { [weak self] in self?.landed(piece) }
+        let piece = Leaving(hero: hero, tile: tile), room = grid.tileRoom(in: nil)
+        var frame = target.frame, narrows: (() -> Void)?
+        // A whole photo may be higher than the room between the bars. What lands under a bar must not lie over it
+        // on the way, so the room that the picture can be seen in shrinks to the grid's as it comes down.
+        if !room.contains(frame.insetBy(dx: 0, dy: 1)), let air = hero.superview {
+            let port = UIView(frame: air.bounds)
+            port.clipsToBounds = true
+            air.addSubview(port)
+            port.addSubview(hero)
+            piece.port = port
+            frame = frame.offsetBy(dx: -room.minX, dy: -room.minY)
+            narrows = { port.frame = room }
+        }
+        piece.moves = fly(hero, to: frame, speed: speed, in: Self.closes, film: film, along: narrows) { [weak self] in self?.landed(piece) }
         leaving.append(piece)
+        // It sets off now, and not after whatever else this turn of the main thread still does.
+        CATransaction.flush()
     }
 
     /// The tile shows its photo again, with its mark, and the picture over it fades.
@@ -253,6 +290,7 @@ import UIKit
         grid?.lift(piece.tile, false)
         UIView.animate(withDuration: quickly ? 0.08 : 0.12, delay: 0, options: .curveEaseOut) { piece.hero.alpha = 0 } completion: { _ in
             piece.hero.removeFromSuperview()
+            piece.port?.removeFromSuperview()
             self.tidy()
         }
         if !quickly { grid?.focus(piece.tile) }
@@ -324,7 +362,7 @@ import UIKit
     }
 
     /// A spring to a frame. The place takes the finger's speed along, and the size does not.
-    private func fly(_ view: UIView, to frame: CGRect, speed: CGVector = .zero, in time: TimeInterval, bounce: Bool = true, then done: @escaping () -> Void) -> [UIViewPropertyAnimator] {
+    private func fly(_ view: UIView, to frame: CGRect, speed: CGVector = .zero, in time: TimeInterval, bounce: Bool = true, film: UIView? = nil, along: (() -> Void)? = nil, then done: @escaping () -> Void) -> [UIViewPropertyAnimator] {
         let to = CGPoint(x: frame.midX, y: frame.midY)
         // A spring counts speed in parts of its way a second.
         func part(_ speed: CGFloat, _ way: CGFloat) -> CGFloat { abs(way) < 1 ? 0 : max(-25, min(25, speed / way)) }
@@ -333,7 +371,16 @@ import UIKit
         place.addAnimations { view.center = to }
         place.addCompletion { if $0 == .end { done() } }
         let size = UIViewPropertyAnimator(duration: time, timingParameters: UISpringTimingParameters(dampingRatio: 1))
-        size.addAnimations { view.bounds.size = frame.size }
+        size.addAnimations {
+            along?()
+            view.bounds.size = frame.size
+            // What a video shows fills the picture as its still does, and loses its sides in a square tile.
+            if let film, film.bounds.height > 0 {
+                let ratio = film.bounds.width / film.bounds.height, wide = frame.width / frame.height < ratio
+                let filled = wide ? CGSize(width: frame.height * ratio, height: frame.height) : CGSize(width: frame.width, height: frame.width / ratio)
+                film.frame = CGRect(x: (frame.width - filled.width) / 2, y: (frame.height - filled.height) / 2, width: filled.width, height: filled.height)
+            }
+        }
         place.startAnimation()
         size.startAnimation()
         return [place, size]

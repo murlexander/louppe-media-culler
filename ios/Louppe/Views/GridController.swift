@@ -481,6 +481,9 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         return (collectionView.convert(frame, to: nil), (collectionView.cellForItem(at: IndexPath(item: index, section: 0)) as? GridCell)?.image)
     }
 
+    /// The part of the window that shows tiles: what the bars leave.
+    func tileRoom(in view: UIView?) -> CGRect { collectionView.convert(collectionView.bounds.inset(by: collectionView.adjustedContentInset), to: view) }
+
     /// The tile that a photo is in, whether it is the one on top or not.
     func tile(holding photo: String) -> String? { stacks.first { $0.photos.contains { $0.id == photo } }?.id }
 

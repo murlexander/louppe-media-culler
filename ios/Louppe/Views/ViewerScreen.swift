@@ -284,7 +284,8 @@ struct ViewerScreen: View {
         .tint(.louppeAccent)
         // The black and the buttons come while the photo grows out of its tile. With Reduce Motion the photo comes with them.
         .opacity(isShown ? 1 : 0)
-        .onAppear { withAnimation(.easeOut(duration: 0.2)) { isShown = true } }
+        // The black is whole about when the photo stands, and only then the photo of the viewer takes over.
+        .onAppear { withAnimation(.easeOut(duration: 0.15)) { isShown = true } completion: { flight.covered() } }
     }
 
     /// The photo, the strip under it, and one row for the thumbs. Undo stands over the black at the top left, as in

@@ -413,15 +413,18 @@ struct GridScreen: View {
 
     private func close(at last: Stack) {
         model.sharing.leave(.viewer)
-        withoutSlide { viewing = nil }
-        deleteDropped()
         guard scan.filter.isOn else {
-            scan.isTouched = false
+            // The photo is on its way to its tile before the viewer is taken down, which costs a frame or two.
             proxy.controller?.reveal(last.id, animated: false)
-            if focus != nil { focus = last.id }
             proxy.flight.land()
+            withoutSlide { viewing = nil }
+            deleteDropped()
+            scan.isTouched = false
+            if focus != nil { focus = last.id }
             return
         }
+        withoutSlide { viewing = nil }
+        deleteDropped()
         // Photos marked in the viewer leave a filter for unmarked ones now, and the last one may be among them.
         scan.take(model.decisions)
         scan.settle()

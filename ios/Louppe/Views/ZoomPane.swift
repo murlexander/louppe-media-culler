@@ -171,6 +171,12 @@ final class PaneView: UIView, UIScrollViewDelegate, Ground {
         if isReady { flight?.laidOut(self) }
     }
 
+    /// What a video shows now, where that is no longer its still picture.
+    func filmNow() -> UIView? {
+        guard let player, film != nil, player.rate != 0 || player.currentTime().seconds > 0.05 else { return nil }
+        return picture.snapshotView(afterScreenUpdates: false)
+    }
+
     private func put(_ image: UIImage?) {
         picture.image = image
         if isLifted { flight?.shows(image) }
