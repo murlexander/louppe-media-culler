@@ -229,6 +229,9 @@ struct ViewerScreen: View {
     private var watched: some View {
         screen
             .onChange(of: scan.stacks) {
+                // A viewer that is closing stays on its photo. The filter may take that one out of the grid at
+                // this moment, and going on to another would bring the viewer back into sight.
+                guard isShown else { return }
                 if !viewer.update(scan.stacks) { close(viewer.stack) }
             }
             .task(id: viewer.stack) {
@@ -242,7 +245,7 @@ struct ViewerScreen: View {
                 presses.show(viewer.photo.id, at: ProcessInfo.processInfo.systemUptime)
             }
             // A photo that comes while the one before is still on its way stands in its place at once.
-            .onChange(of: viewer.photo.id) { flight.comeToRest() }
+            .onChange(of: viewer.photo.id) { if isShown { flight.comeToRest() } }
             .onChange(of: viewer.ids) {
                 // A scroll counts its photos from where it began.
                 if scroll.halt() { stop() }

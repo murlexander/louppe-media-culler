@@ -333,7 +333,7 @@ import UIKit
         hero.clipsToBounds = true
         hero.layer.minificationFilter = .trilinear
         hero.frame = frame
-        let air = air ?? {
+        let air = air.flatMap { $0.window == nil ? nil : $0 } ?? {
             let air = UIView(frame: window.bounds)
             air.isUserInteractionEnabled = false
             air.accessibilityElementsHidden = true
@@ -351,7 +351,12 @@ import UIKit
     /// Stops them where they are. Nothing is told that they ended.
     private static func halt(_ moves: [UIViewPropertyAnimator]) { for move in moves where move.state == .active { move.stopAnimation(true) } }
 
-    private func tidy() { if let air, air.subviews.isEmpty { air.removeFromSuperview() } }
+    private func tidy() {
+        guard let air, air.subviews.isEmpty else { return }
+        air.removeFromSuperview()
+        // The system may keep it until the end of this turn, and a picture put into it then would not show.
+        self.air = nil
+    }
 
     private func key(_ window: UIWindow) -> String { "\(Int(window.bounds.width)) \(Int(window.bounds.height))" }
 
