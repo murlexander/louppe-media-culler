@@ -843,6 +843,7 @@ actor SessionPersistence: SessionPersistenceClient {
                 data,
                 to: sidecar,
                 fullSync: true,
+                sharesFolderSync: true,
                 validateBeforeReplace: {
                     switch Self.sourceFolderState(
                         expected: access.folderIdentity,
@@ -2020,6 +2021,7 @@ actor SessionPersistence: SessionPersistenceClient {
             data,
             to: backup,
             fullSync: true,
+            sharesFolderSync: true,
             validateBeforeReplace: {
                 try beforeValidationForTesting?()
                 try validateBeforeReplace()

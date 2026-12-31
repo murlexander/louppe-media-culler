@@ -676,7 +676,7 @@ enum DurableFileIO {
     /// `fullSync` additionally asks macOS to push device write caches before
     /// returning; use it for commit records and photographer-visible state.
     /// `sharesFolderSync` lets a full sync of the folder also cover the contents
-    /// (see `syncTogether`). Only operation journals ask for it.
+    /// (see `syncTogether`). Operation journals and session files ask for it.
     static func atomicWrite(
         _ data: Data,
         to destination: URL,
