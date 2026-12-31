@@ -112,6 +112,11 @@ struct LibraryImage: View {
                 guard let cover else { ImageLoader.shared.load(id, size) { image = $0 }; return }
                 await ImageLoader.shared.find(id)
                 guard !Task.isCancelled, ImageLoader.shared.isKnown(id), let asset = ImageLoader.shared.asset(id), !CoverPack.shared.isCurrent(asset, cover) else { return }
+                if CoverPack.shared.picture(for: id, cover) == nil, ImageLoader.shared.ready(id) == nil {
+                    let small = await ImageLoader.small(asset, size)
+                    guard !Task.isCancelled else { return }
+                    image = small
+                }
                 // What is there stays until there is a better one.
                 let least = (image ?? CoverPack.shared.picture(for: id, cover)).map { min($0.size.width, $0.size.height) * $0.scale } ?? 0
                 ImageLoader.shared.load(id, size) { if min($0.size.width, $0.size.height) * $0.scale > least { image = $0 } }

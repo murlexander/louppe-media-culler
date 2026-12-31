@@ -192,6 +192,19 @@ final class ImageLoader {
         })
     }
 
+    /// The small copy that Photos keeps of every photo, for the covers of a first start. Each is read on a thread
+    /// of its own, while the main one builds the screen. The sharp picture follows by `load`.
+    @concurrent static func small(_ asset: PHAsset, _ size: Size) async -> UIImage? {
+        let options = PHImageRequestOptions(), (pixels, mode) = target(size)
+        options.isNetworkAccessAllowed = false
+        options.isSynchronous = true
+        options.deliveryMode = .fastFormat
+        options.resizeMode = .fast
+        var found: UIImage?
+        PHImageManager.default().requestImage(for: asset, targetSize: pixels, contentMode: mode, options: options) { image, _ in found = image }
+        return await found?.byPreparingForDisplay() ?? found
+    }
+
     nonisolated private static func target(_ size: Size) -> (CGSize, PHImageContentMode) {
         switch size {
         case .tile(let side): (CGSize(width: side, height: side), .aspectFill)
