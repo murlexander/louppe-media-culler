@@ -1512,7 +1512,7 @@ final class ImagePipeline: @unchecked Sendable {
         case "nef": return nikonPreview(in: url, covering: maxPixel)
         case "raf":
             guard JPEGDecoder.shared != nil, maxPixel >= thumbPixelSize, let raw = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary),
-                  let props = CGImageSourceCopyPropertiesAtIndex(raw, 0, sourceOptions as CFDictionary) as? [CFString: Any],
+                  let props = RAWEngine.properties(of: raw, sourceOptions as CFDictionary),
                   let data = CameraFileLayout.rafPreview(in: url), let frame = JPEGDecoder.Frame(data),
                   // As in `decodeImage`: a smaller preview gives way to the RAW itself.
                   CGFloat(max(frame.width, frame.height)) >= min(maxPixel, fullPixelSize) * 0.9 else { return nil }
@@ -1583,7 +1583,7 @@ final class ImagePipeline: @unchecked Sendable {
     }
 
     private static func storedPixelSize(of source: CGImageSource) -> CGSize? {
-        guard let props = CGImageSourceCopyPropertiesAtIndex(source, 0, sourceOptions as CFDictionary) as? [CFString: Any],
+        guard let props = RAWEngine.properties(of: source, sourceOptions as CFDictionary),
               let width = props[kCGImagePropertyPixelWidth] as? CGFloat,
               let height = props[kCGImagePropertyPixelHeight] as? CGFloat else { return nil }
         let orientation = (props[kCGImagePropertyOrientation] as? NSNumber)?.uint32Value ?? 1

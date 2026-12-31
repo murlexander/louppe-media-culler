@@ -446,7 +446,7 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithURL(url as CFURL, options) else { return nil }
         let index = CGImageSourceGetPrimaryImageIndex(source)
-        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, index, options) as? [CFString: Any],
+        guard let properties = RAWEngine.properties(of: source, at: index, options),
               let width = properties[kCGImagePropertyPixelWidth] as? Int,
               let height = properties[kCGImagePropertyPixelHeight] as? Int,
               width > 0, height > 0 else { return nil }

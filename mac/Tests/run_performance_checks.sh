@@ -97,6 +97,7 @@ swiftc "${optimization[@]}" \
     Sources/Louppe/OpenWith.swift \
     Sources/Louppe/CameraSource.swift \
     Sources/Louppe/CameraFileLayout.swift \
+    Sources/Louppe/RAWEngine.swift \
     Sources/Louppe/CameraFolder.swift \
     Sources/Louppe/CameraStandIns.swift \
     Sources/Louppe/CameraSession.swift \

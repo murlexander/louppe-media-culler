@@ -120,15 +120,15 @@ enum MetadataExtractor {
 
     /// Reads the metadata used by filtering and sorting in a single pass during
     /// the scan, so interactive changes never have to re-open every file.
-    static func scanInfo(for url: URL) -> ScanInfo {
+    static func scanInfo(for url: URL, isCancelled: () -> Bool = { false }) -> ScanInfo {
         CameraFolder.read(url, .details) { file in
-            (ShortJPEGHeader.properties(of: file.url, isWhole: file.isWhole) ?? (file.isWhole ? ShortRAWRead.properties(of: file.url) : nil) ?? fullProperties(of: file.url)).map { scanInfo(for: file.url, properties: $0) }
+            (ShortJPEGHeader.properties(of: file.url, isWhole: file.isWhole) ?? (file.isWhole ? ShortRAWRead.properties(of: file.url) : nil) ?? fullProperties(of: file.url, isCancelled: isCancelled)).map { scanInfo(for: file.url, properties: $0) }
         } ?? ScanInfo(extractionSucceeded: false)
     }
 
-    static func fullProperties(of url: URL) -> [CFString: Any]? {
+    static func fullProperties(of url: URL, isCancelled: () -> Bool = { false }) -> [CFString: Any]? {
         CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary)
-            .flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) as? [CFString: Any] }
+            .flatMap { RAWEngine.properties(of: $0, isCancelled: isCancelled) }
     }
 
     static func scanInfo(for url: URL, properties props: [CFString: Any]) -> ScanInfo {

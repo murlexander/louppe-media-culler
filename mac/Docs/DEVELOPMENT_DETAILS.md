@@ -23,6 +23,7 @@ in `SessionStoreOwner`, which never publishes, and passes it to every view.
 | `Sources/Louppe/CameraFolder.swift` | An open camera: `readable(url, need)` gives readers a local file with the parts they need; one queue to the camera, urgent photos first |
 | `Sources/Louppe/CameraStandIns.swift` | The folder of empty files that stands for the camera's list, so scanning, ratings and filters work unchanged |
 | `Sources/Louppe/CameraFileLayout.swift` | Where a RAW format keeps its details and preview |
+| `Sources/Louppe/RAWEngine.swift` | The lock around the system RAW engine |
 | `Sources/Louppe/CameraMovies.swift` | Clips played from the camera through an asset resource loader |
 | `Sources/Louppe/CameraSession.swift` | The open camera's connection: refresh, reconnection, and the opening shown in the panel |
 | `Sources/Louppe/SessionStore+Camera.swift`, `CameraCleanUp.swift` | A camera's place in the session; Clean Up through the Mac's Trash |

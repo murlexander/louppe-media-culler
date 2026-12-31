@@ -1525,7 +1525,7 @@ enum FolderScanner {
         } else if let metadataReaderForTesting {
             info = try metadataReaderForTesting(file.url)
         } else {
-            info = MetadataExtractor.scanInfo(for: file.url)
+            info = MetadataExtractor.scanInfo(for: file.url, isCancelled: isCancelled)
         }
         let videoInfo = isVideo
             ? VideoMetadataExtractor.scanInfo(for: file.url, isCancelled: isCancelled)

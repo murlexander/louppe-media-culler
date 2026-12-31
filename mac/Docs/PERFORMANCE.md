@@ -447,6 +447,14 @@ The short read keeps the camera's exact shutter value. ImageIO rounds some RAW
 shutter times to 1/N with a whole N, so 5/9 s becomes 1/2 s. ImageIO gives no
 `ISOSpeedRatings` for a CR3, so the whole read takes `RecommendedExposureIndex` there.
 
+`RAWEngine.properties` makes the first ImageIO read of a RAW wait its turn. Apple's
+RawCamera (1821.60.8) keeps a list of open files that two threads can change at once, and
+then the app crashes. The entry is made and dropped inside that first read, which takes
+3–5 ms, so decoding stays outside. Call it before anything else ImageIO does with a file
+that may be a RAW. It gives up after 2 s, so a drive that stopped answering can't hold up
+other folders. A decode of the RAW itself (a small preview, `CIRAWFilter`) makes more
+entries that no lock covers.
+
 A JPEG with IPTC (most exports), or with Exif that is incomplete or unusual in the
 first way above, goes through ImageIO from memory, without its XMP and IPTC blocks.
 That counts only when Exif has one value each for date, camera, aperture, shutter and

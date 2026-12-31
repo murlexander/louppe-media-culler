@@ -552,6 +552,8 @@ enum DuplicateBurstAnalysis {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
             return nil
         }
+        // Opens a RAW in its turn, before the picture does.
+        _ = RAWEngine.properties(of: source)
         let options: CFDictionary = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,

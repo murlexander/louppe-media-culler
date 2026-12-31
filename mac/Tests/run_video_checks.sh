@@ -49,6 +49,7 @@ swiftc \
     Sources/Louppe/CameraSource.swift \
     Sources/Louppe/CameraMovies.swift \
     Sources/Louppe/CameraFileLayout.swift \
+    Sources/Louppe/RAWEngine.swift \
     Sources/Louppe/CameraFolder.swift \
     Sources/Louppe/VideoPlaybackController.swift \
     Tests/VideoChecks/main.swift \
