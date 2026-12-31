@@ -268,7 +268,16 @@ struct ImportSheet: View {
             }
             if textSize.isAccessibilitySize {
                 Text(name).font(.subheadline).foregroundStyle(Color.quiet)
-                choice.pickerStyle(.menu).labelsHidden().frame(minHeight: 44)
+                let chosen = parts == .both ? both : parts == .jpeg ? still : "RAW"
+                // The button of a menu picker is one line high and cuts off what wraps. This one grows with its text.
+                Menu { choice.pickerStyle(.inline).labelsHidden() } label: {
+                    HStack(spacing: 8) {
+                        Text(chosen).foregroundStyle(Color.primary).multilineTextAlignment(.leading)
+                        Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                    }
+                    .fixedSize(horizontal: false, vertical: true).frame(minHeight: 44).contentShape(.rect)
+                }
+                .accessibilityLabel(name).accessibilityValue(chosen)
             } else {
                 Text(name).font(.subheadline).foregroundStyle(Color.quiet)
                 choice.pickerStyle(.segmented).controlSize(.large)
