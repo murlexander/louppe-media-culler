@@ -1,8 +1,9 @@
 import Foundation
 
 /// Everything a Browser or Grid tile shows of the store. `BrowserRow` and
-/// `GridCell` read it on every publication and rebuild the tile only when it
-/// differs, so the rule for `BrowserTile` and `GridTile` is:
+/// `GridCell` read it when the store publishes and when the current photo, the
+/// selection or marks change, and rebuild the tile only when it differs, so the
+/// rule for `BrowserTile` and `GridTile` is:
 ///
 /// - What they show comes from here. A store value read in their `body` instead
 ///   would go stale; add it here.
@@ -35,6 +36,7 @@ struct MediaTileState: Equatable {
         self.index = index
         item = store.items[index]
         revision = item.contentRevision
+        _ = store.reviewStateRevision
         marks = item.metadataState
         isCurrent = index == store.currentIndex
         isSelected = store.selectedIndices.contains(index)

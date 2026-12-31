@@ -67,7 +67,7 @@ final class XMPNativeMetadataTests: XCTestCase {
         var publishedDecisions: [PhotoItemRatingState] = []
         var publishedStars: [PhotoItemStarRatingState] = []
         var publishedColors: [PhotoItemColorLabelState] = []
-        let subscription = store.objectWillChange.sink {
+        let subscription = store.reviewWillChange.sink {
             publishedDecisions.append(store.items[0].ratingState)
             publishedStars.append(store.items[0].starRatingState)
             publishedColors.append(store.items[0].colorLabelState)

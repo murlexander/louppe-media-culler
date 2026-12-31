@@ -167,9 +167,6 @@ extension SessionStore {
     }
     var archiveActionIndices: [Int] { archiveScopeIndices ?? Array(items.indices) }
     var archiveScopeCount: Int { archiveScopeIndices?.count ?? items.count }
-    var archiveYesCount: Int { archiveScopeIndices == nil ? yesCount : archiveScopeReviewCounts.yes }
-    var archiveNoCount: Int { archiveScopeIndices == nil ? noCount : archiveScopeReviewCounts.no }
-    var archiveMixedCount: Int { archiveScopeIndices == nil ? mixedCount : archiveScopeReviewCounts.mixed }
     var archiveRatedCount: Int { archiveYesCount + archiveNoCount + archiveMixedCount }
 
     /// Only the active scope keeps decision snapshots. Normal rating updates

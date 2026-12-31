@@ -37,7 +37,7 @@ struct MapReviewView: View {
             } else {
                 MapCanvasHost(store: store, state: state,
                               currentIndex: store.currentItem == nil ? -1 : store.currentIndex,
-                              selection: store.selectedIndices)
+                              selection: store.selectedIndices, marks: store.reviewStateRevision)
                     .overlay(alignment: .top) {
                         VStack(spacing: 8) {
                             if state.isOffline { MapOfflineNotice() }
@@ -276,7 +276,7 @@ private struct MapCanvasHost: NSViewRepresentable {
     @ObservedObject var store: SessionStore
     @ObservedObject var state: MapReviewState
     /// From a view's `body`: reads made in `updateNSView` are not followed.
-    let currentIndex: Int, selection: Set<Int>
+    let currentIndex: Int, selection: Set<Int>, marks: UInt64
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

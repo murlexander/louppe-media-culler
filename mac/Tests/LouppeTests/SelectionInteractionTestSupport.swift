@@ -188,6 +188,7 @@ final class FollowedValues {
             ("star counts", { store in "\(StarRating.allCases.map { store.starCount($0) }) \(store.unratedStarCount)" }),
             ("color counts", { store in "\(PhotoColorLabel.allCases.map { store.colorCount($0) }) \(store.noColorCount)" }),
             ("Undo", { "\($0.canUndo)" }),
+            ("toolbar", { "\($0.drawMarkControls())" }),
             ("Clear Stars and Labels", { "\($0.canClearArchiveStarsAndLabels)" }),
         ]
         for mode in [CleanUpMode.selection, .trashNo, .keepOnlyYes] {

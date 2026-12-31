@@ -218,13 +218,14 @@ final class SaveActivity: ObservableObject {
 @MainActor
 final class QualityCuePublication: ObservableObject {}
 
-/// The current photo and the selection, apart from the store: a step redraws
-/// only the views whose own `body` reads them. Older systems may not follow a
+/// The current photo, the selection and the marks, apart from the store: a step
+/// or a mark redraws only the views whose own `body` reads them. Older systems may not follow a
 /// read in a closure, such as a toolbar's.
 @MainActor @Observable
 final class FollowedState {
     fileprivate(set) var currentIndex = 0
     fileprivate(set) var selectedIndices: Set<Int> = []
+    fileprivate(set) var reviewStateRevision: UInt64 = 0
 
     /// For a caller that must not follow the current photo.
     fileprivate var unfollowedIndex: Int { _currentIndex }
@@ -359,7 +360,7 @@ final class SessionStore: ObservableObject {
         }
     }
     private let followed = FollowedState()
-    /// Sends before the current photo or the selection changes, for whatever
+    /// Sends when the current photo, the selection or marks change, for whatever
     /// isn't a view body. `objectWillChange` stays silent then.
     let reviewWillChange = ObservableObjectPublisher()
 
@@ -816,7 +817,39 @@ final class SessionStore: ObservableObject {
     /// Advances whenever review metadata or the visible projection changes,
     /// including background recovery. Live scope summaries (the Export sheet)
     /// refresh on it until their inputs freeze.
-    @Published private(set) var reviewStateRevision: UInt64 = 0
+    /// Every getter that counts or reads marks goes through it, so that a view
+    /// follows them; a mark itself changes no published value.
+    var reviewStateRevision: UInt64 { followed.reviewStateRevision }
+
+    /// What the window's toolbar shows of the marks. A mark that changes it
+    /// redraws the window; `SessionView` must not read marks any other way.
+    struct MarkControls: Equatable { let canUndo, hasDecisions: Bool }
+    private var drawnMarkControls: MarkControls?
+
+    private var markControls: MarkControls {
+        let counts = archiveReviewCounts
+        return MarkControls(canUndo: hasUndoStep, hasDecisions: counts.yes + counts.no + counts.mixed > 0)
+    }
+
+    func drawMarkControls() -> MarkControls {
+        let controls = markControls
+        drawnMarkControls = controls
+        return controls
+    }
+
+    private func advanceReviewState() {
+        reviewWillChange.send()
+        if markControls != drawnMarkControls { objectWillChange.send() }
+        followed.reviewStateRevision &+= 1
+    }
+
+    /// Yes, No and mixed in the folder scope, not followed.
+    private var archiveReviewCounts: (yes: Int, no: Int, mixed: Int) {
+        archiveScopeIndices == nil ? (ratingTally.yes, ratingTally.no, mixedRatingCount) : archiveScopeReviewCounts
+    }
+    var archiveYesCount: Int { _ = reviewStateRevision; return archiveReviewCounts.yes }
+    var archiveNoCount: Int { _ = reviewStateRevision; return archiveReviewCounts.no }
+    var archiveMixedCount: Int { _ = reviewStateRevision; return archiveReviewCounts.mixed }
     /// Same visible order, split into runs of the active sort key's value
     /// (days, cameras, subfolders…) for the Grid view. Rebuilt only when
     /// filter/sort/session structure changes, not on selection drag.
@@ -2064,20 +2097,21 @@ final class SessionStore: ObservableObject {
 
     // MARK: - Counts
 
-    var yesCount: Int { ratingTally.yes }
-    var noCount: Int { ratingTally.no }
-    var undecidedCount: Int { ratingTally.undecided }
+    private var followedTally: (yes: Int, no: Int, undecided: Int) { _ = reviewStateRevision; return ratingTally }
+    var yesCount: Int { followedTally.yes }
+    var noCount: Int { followedTally.no }
+    var undecidedCount: Int { followedTally.undecided }
     /// Mixed decisions remain part of the legacy/export Undecided total, but
     /// the normal Filter exposes both buckets independently.
-    var plainUndecidedCount: Int { max(0, ratingTally.undecided - mixedRatingCount) }
-    var mixedCount: Int { mixedRatingCount }
-    var ratedCount: Int { ratingTally.yes + ratingTally.no + mixedRatingCount }
-    func starCount(_ rating: StarRating) -> Int { starTally[rating, default: 0] }
-    var unratedStarCount: Int { unratedStarCountStorage }
-    var mixedStarCount: Int { mixedStarCountStorage }
-    func colorCount(_ label: PhotoColorLabel) -> Int { colorTally[label, default: 0] }
-    var noColorCount: Int { noColorCountStorage }
-    var mixedColorCount: Int { mixedColorCountStorage }
+    var plainUndecidedCount: Int { max(0, followedTally.undecided - mixedRatingCount) }
+    var mixedCount: Int { _ = reviewStateRevision; return mixedRatingCount }
+    var ratedCount: Int { followedTally.yes + ratingTally.no + mixedRatingCount }
+    func starCount(_ rating: StarRating) -> Int { _ = reviewStateRevision; return starTally[rating, default: 0] }
+    var unratedStarCount: Int { _ = reviewStateRevision; return unratedStarCountStorage }
+    var mixedStarCount: Int { _ = reviewStateRevision; return mixedStarCountStorage }
+    func colorCount(_ label: PhotoColorLabel) -> Int { _ = reviewStateRevision; return colorTally[label, default: 0] }
+    var noColorCount: Int { _ = reviewStateRevision; return noColorCountStorage }
+    var mixedColorCount: Int { _ = reviewStateRevision; return mixedColorCountStorage }
 
     /// Reset remains available when the date UI is in its non-default mode or
     /// retains hidden day/year exclusions, even if those choices currently show
@@ -3498,7 +3532,7 @@ final class SessionStore: ObservableObject {
                 applyFilter(preservingCurrent: preservingCurrent)
             }
         }
-        reviewStateRevision &+= 1
+        advanceReviewState()
     }
 
     private var undoRereadsDecisions: Bool {
@@ -3535,7 +3569,7 @@ final class SessionStore: ObservableObject {
     }
 
     private func publishPreparedVisibility() {
-        reviewStateRevision &+= 1
+        advanceReviewState()
         visibleIndices = preparedIndex.visibleIndices
         visibleGroups = preparedIndex.visibleGroups
         gridGroups = preparedIndex.visibleGridGroups
@@ -5249,6 +5283,7 @@ final class SessionStore: ObservableObject {
     /// Info asks for each value several times per update, so a multi-selection
     /// is read once, without copying a photo's record.
     private var effectiveMarks: PhotoItemMetadataState {
+        _ = reviewStateRevision
         let isMultiple = selectedIndices.count > 1
         if isMultiple, let cachedSelectionMarks { return cachedSelectionMarks }
         let items = self.items
@@ -5653,6 +5688,8 @@ final class SessionStore: ObservableObject {
 
     /// Whether clearing every rating is awaiting confirmation in SessionView.
     @Published var isClearAllRatingsConfirmationPresented = false
+    /// Items the pending confirmation names; counted once on request.
+    private(set) var clearAllRatingsConfirmationCount = 0
 
     /// Ask before resetting a larger rated set to undecided. Toolbar, menu,
     /// and the bare R shortcut all come through here so the threshold is
@@ -5660,6 +5697,7 @@ final class SessionStore: ObservableObject {
     func requestClearAllRatings() {
         guard !isFileOperationRunning, archiveRatedCount > 0 else { return }
         if archiveRatedCount > 15 {
+            clearAllRatingsConfirmationCount = archiveRatedCount
             isClearAllRatingsConfirmationPresented = true
         } else {
             clearAllRatings()
@@ -5708,6 +5746,7 @@ final class SessionStore: ObservableObject {
     /// Constant-time enablement: global tallies for All Media, the scoped
     /// set otherwise. Menus and the palette read it on every publication.
     var canClearArchiveStarsAndLabels: Bool {
+        _ = reviewStateRevision
         guard !isFileOperationRunning else { return false }
         if archiveScopeIndices != nil { return archiveScopeStarsOrLabelCount > 0 }
         return unratedStarCount < items.count || noColorCount < items.count
@@ -5818,9 +5857,14 @@ final class SessionStore: ObservableObject {
     }
 
     /// Whether ⌘Z has anything to undo — drives the toolbar button's state.
-    /// (Not @Published, but every undo-stack change happens alongside a
-    /// published mutation, so views re-evaluate it at the right moments.)
+    /// (Not @Published, but every undo-stack change happens alongside a mark or
+    /// a published mutation, so views re-evaluate it at the right moments.)
     var canUndo: Bool {
+        _ = reviewStateRevision
+        return hasUndoStep
+    }
+
+    private var hasUndoStep: Bool {
         guard !isFileOperationRunning,
               let step = undoStack.last else { return false }
         if case .cleanUp = step {
@@ -6230,6 +6274,7 @@ final class SessionStore: ObservableObject {
     /// selection boundaries rebuild their counters; decisions update them in
     /// place. Confirmation and execution always resolve fresh physical targets.
     func hasCleanUpTargets(for mode: CleanUpMode) -> Bool {
+        _ = reviewStateRevision
         if viewMode == .map, takesSelection(mode), !mapHasTarget { return false }
         if mode == .selection { return !effectiveSelection.isEmpty }
         switch cleanUpScope {
@@ -6246,6 +6291,7 @@ final class SessionStore: ObservableObject {
     /// a clean-up mode would move to the Trash, respecting the chosen scope.
     /// Only needed once, when the confirmation dialog opens.
     func cleanUpCounts(for mode: CleanUpMode) -> (photos: Int, files: Int, bytes: Int64) {
+        _ = reviewStateRevision
         if mode == .pairedJPEGs || mode == .pairedRAWs {
             let targets = pairComponentCleanUpTargets(for: mode)
             return (
@@ -7548,6 +7594,7 @@ final class SessionStore: ObservableObject {
 
     /// Whether ⌘Z would undo exactly this Rename/Organize change.
     func isNextUndo(recordID: UUID?) -> Bool {
+        _ = reviewStateRevision
         guard let recordID else { return false }
         #if LOUPPE_TEST_SEAMS
         if treatsNoticeAsNextUndoForTesting { return true }

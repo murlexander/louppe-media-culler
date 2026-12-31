@@ -3486,7 +3486,7 @@ struct PerformanceChecks {
         store.phase = .ready
         let clock = ContinuousClock()
         var publishes = 0
-        let subscription = store.objectWillChange.sink { _ in publishes += 1 }
+        let subscription = store.objectWillChange.merge(with: store.reviewWillChange).sink { _ in publishes += 1 }
         let duration = clock.measure {
             store.toggleRating(at: 0)
         }
@@ -4283,7 +4283,7 @@ struct PerformanceChecks {
             return item
         }
         var publishes = 0
-        let subscription = store.objectWillChange.sink { _ in publishes += 1 }
+        let subscription = store.objectWillChange.merge(with: store.reviewWillChange).sink { _ in publishes += 1 }
         defer { subscription.cancel() }
 
         let start = Date()
@@ -4310,7 +4310,7 @@ struct PerformanceChecks {
         store.selectAllVisible()
 
         var publishes = 0
-        let subscription = store.objectWillChange.sink { _ in publishes += 1 }
+        let subscription = store.objectWillChange.merge(with: store.reviewWillChange).sink { _ in publishes += 1 }
         store.rate(.yes)
         subscription.cancel()
 

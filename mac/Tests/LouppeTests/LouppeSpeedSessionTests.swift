@@ -30,7 +30,7 @@ final class LouppeSpeedSessionTests: XCTestCase {
             store.pauseQualityCueAnalysis()
             XCTAssertEqual(store.visibleIndices.count, count)
             var publishes = 0
-            let subscription = store.objectWillChange.sink { _ in publishes += 1 }
+            let subscription = store.objectWillChange.merge(with: store.reviewWillChange).sink { _ in publishes += 1 }
             try report.measure(name: "review.rating.default-sort", count: count) {
                 store.toggleRating(at: count / 2)
             }

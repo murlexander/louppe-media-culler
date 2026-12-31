@@ -80,13 +80,14 @@ struct SessionView: View {
     var toolbarAvailability: SessionToolbarAvailability {
         let opening = isOpening
         let live = !store.isProgressFlowLocking
+        let marks = store.drawMarkControls()
         return SessionToolbarAvailability(
             folder: live && !store.isFileOperationRunning,
             filter: live && !opening,
             sort: live && !opening,
             viewPicker: live,
-            undo: live && !opening && !store.isFileOperationRunning && store.canUndo,
-            clearAll: live && !opening && !store.isFileOperationRunning && store.archiveRatedCount > 0,
+            undo: live && !opening && !store.isFileOperationRunning && marks.canUndo,
+            clearAll: live && !opening && !store.isFileOperationRunning && marks.hasDecisions,
             leadingPaneToggle: effectiveViewMode.hasBrowser || hasLeadingPaneFolders || openingHasFolders,
             info: live,
             cleanUp: live && !opening && store.canCleanUp,
@@ -255,8 +256,8 @@ struct SessionView: View {
     // MARK: - Clean up confirmation
 
     private var clearAllRatingsMessage: String {
-        let count = store.archiveRatedCount
-        return L10n.plural("Clear Yes/No decisions from %lld items. Stars and color labels stay unchanged. Undo with ⌘Z.", count)
+        L10n.plural("Clear Yes/No decisions from %lld items. Stars and color labels stay unchanged. Undo with ⌘Z.",
+                    store.clearAllRatingsConfirmationCount)
     }
 
     private var clearStarsAndLabelsMessage: String {
