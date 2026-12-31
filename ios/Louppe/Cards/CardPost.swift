@@ -39,6 +39,9 @@ import Foundation
         assets = shots.flatMap(known.assets)
     }
 
+    /// The videos among those in the library, by the same names.
+    var videos: Set<String> { Set(shots.filter(\.photo.isVideo).flatMap(importer.assets)) }
+
     /// Whether the other file of this shot stays behind, because it is not marked Yes.
     func isOneFile(_ shot: CardPhoto) -> Bool { !shot.isPair && session.shots[shot.id]?.isPair == true }
 

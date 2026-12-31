@@ -83,7 +83,6 @@ struct GridScreen: View {
     /// Of a card, the picks that an import would bring now, and those in the library by their names there.
     /// It goes over every shot and pick, so each part of the screen asks for it once.
     private var post: CardPost? { session.map { CardPost($0, model: model) } }
-    private var importedPicks: [String] { post?.assets ?? [] }
     /// The photos that the bar and the list show.
     private func shared(_ post: CardPost?) -> [String] { isOnCard ? post?.shared ?? [] : picks(post) }
     private var canUndo: Bool { !scan.isDeleting && model.decisions.canUndo(in: scan.ids) }
@@ -225,7 +224,10 @@ struct GridScreen: View {
     }
 
     /// A card's photos can go into an album once they are in the library.
-    private var albumSheet: some View { AlbumSheet(picks: isOnCard ? importedPicks : picks, suggestedName: source.title, videos: scan.videos) }
+    private var albumSheet: some View {
+        let post = post
+        return AlbumSheet(picks: post?.assets ?? picks, suggestedName: source.title, videos: post?.videos ?? scan.videos)
+    }
 
     /// Photos keeps a pair as one item, so only a card has the choice. Tiles do not change under a finger.
     private var pairs: FilterRow.Pairs? {

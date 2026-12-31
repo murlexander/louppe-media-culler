@@ -56,7 +56,7 @@ struct ImportSheet: View {
             }
         }
         .onDisappear { importer.close(session) }
-        .sheet(isPresented: $showsAlbums) { AlbumSheet(picks: post.assets, suggestedName: session.name) }
+        .sheet(isPresented: $showsAlbums) { AlbumSheet(picks: post.assets, suggestedName: session.name, videos: post.videos) }
     }
 
     private var page: some View {
