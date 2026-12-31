@@ -153,9 +153,10 @@ final class LouppeModel {
     }
 
     private func look() async {
-        let before = deletions, memory = memory
-        // Hundreds of albums take longer than the trips, so Home opens without them.
-        let shelves = Task.detached(priority: .userInitiated) { PhotoLibrary.shelves(memory) }
+        let before = deletions, memory = memory, isFirst = self.shelves == nil
+        // Hundreds of albums take longer than the trips, so Home opens with the few it shows.
+        let first = Task.detached(priority: .userInitiated) { isFirst ? PhotoLibrary.firstAlbums(Self.firstAlbums, memory) : [] }
+        let shelves = Task.detached(priority: .userInitiated) { _ = await first.value; return PhotoLibrary.shelves(memory) }
         // A change to albums alone leaves the photos and trips as they are.
         var covers: [String] = []
         if !isLoaded || !memory.hasAllPhotos {
@@ -164,6 +165,11 @@ final class LouppeModel {
         }
         CloudState.shared.forget()
         revision += 1
+        if isFirst {
+            let first = await first.value
+            await ImageLoader.shared.prepare(first.compactMap(\.cover))
+            if self.shelves == nil, !first.isEmpty { recentAlbums = first }
+        }
         // The albums do not wait for the pictures of trips further down.
         async let further: Void = ImageLoader.shared.prepare(covers)
         await take(shelves.value)
@@ -197,6 +203,7 @@ final class LouppeModel {
 
     /// More than the trips that Home shows.
     private static let firstCovers = 24
+    private nonisolated static let firstAlbums = 24
 
     private func take(_ shelves: (own: PhotoLibrary.Shelf, others: [PhotoLibrary.Shelf], types: [PhotoLibrary.Album])) async {
         let own = shelves.own.filled, others = shelves.others.compactMap(\.filled), filled = [own].compactMap { $0 } + others

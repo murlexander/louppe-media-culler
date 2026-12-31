@@ -170,12 +170,14 @@ enum PhotoLibrary {
     }
 
     /// Favorites, and his own albums and folders in the order of Photos, each folder with what lies in it.
-    static func ownShelf(_ memory: LibraryMemory? = nil) -> Shelf {
+    static func ownShelf(_ memory: LibraryMemory? = nil) -> Shelf { ownShelf { album($0, memory) } }
+
+    private static func ownShelf(_ album: @escaping (PHAssetCollection) -> Album) -> Shelf {
         func open(_ children: PHFetchResult<PHCollection>, _ id: String, _ title: String) -> Shelf {
             var shelf = Shelf(id: id, title: title, entries: [])
             children.enumerateObjects { child, _, _ in
                 if let collection = child as? PHAssetCollection {
-                    shelf.entries.append(.album(album(collection, memory)))
+                    shelf.entries.append(.album(album(collection)))
                 } else if let folder = child as? PHCollectionList {
                     shelf.entries.append(.folder(open(PHCollection.fetchCollections(in: folder, options: nil), folder.localIdentifier, folder.localizedTitle ?? "Untitled")))
                 }
@@ -185,9 +187,21 @@ enum PhotoLibrary {
         var shelf = open(PHCollection.fetchTopLevelUserCollections(with: nil), "own", "My Albums")
         // With access to selected photos only, Photos names the albums they are in, but not their order or folders.
         let known = Set(shelf.albums.map(\.id))
-        shelf.entries += albums(.album, .albumRegular).filter { !known.contains($0.localIdentifier) }.map { .album(album($0, memory)) }
-        shelf.entries.insert(contentsOf: albums(.smartAlbum, .smartAlbumFavorites).map { .album(album($0, memory)) }, at: 0)
+        shelf.entries += albums(.album, .albumRegular).filter { !known.contains($0.localIdentifier) }.map { .album(album($0)) }
+        shelf.entries.insert(contentsOf: albums(.smartAlbum, .smartAlbumFavorites).map { .album(album($0)) }, at: 0)
         return shelf
+    }
+
+    /// The first of his own albums by their newest photos, without a look into the others. Hundreds take
+    /// seconds to count, and Home shows about ten.
+    static func firstAlbums(_ most: Int, _ memory: LibraryMemory) -> [Album] {
+        var all: [PHAssetCollection] = []
+        _ = ownShelf { all.append($0); return Album(id: $0.localIdentifier, title: "", count: 0, cover: nil, canAdd: false) }
+        // One without a date, such as Favorites, has to be looked into to find its place.
+        let dated = all.filter { $0.endDate != nil }.sorted { $0.endDate! > $1.endDate! }
+        let undated = all.filter { $0.endDate == nil }.map { album($0, memory) }.filter { $0.count > 0 }
+        let first = dated.lazy.map { album($0, memory) }.filter { $0.count > 0 }.prefix(most)
+        return Array(newestFirst(undated + first).prefix(most))
     }
 
     /// Screenshots and screen recordings are left out, because the grid hides them.

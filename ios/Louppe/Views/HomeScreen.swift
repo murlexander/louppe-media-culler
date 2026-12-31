@@ -133,7 +133,7 @@ struct HomeScreen: View {
 
     @ViewBuilder private var albums: some View {
         let columns = HomeCount.columns(in: width, atLeast: AlbumsGrid.least(textSize), spacing: 12), few = HomeCount.albums(of: model.recentAlbums.count, columns: columns)
-        if model.shelves == nil { ProgressView().frame(maxWidth: .infinity, minHeight: 200) } else {
+        if model.shelves == nil, model.recentAlbums.isEmpty { ProgressView().frame(maxWidth: .infinity, minHeight: 200) } else {
             AlbumsGrid(columns: columns, shelves: [PhotoLibrary.Shelf(id: "recent", title: "", entries: model.recentAlbums.prefix(few).map { .album($0) })], open: open)
         }
     }
