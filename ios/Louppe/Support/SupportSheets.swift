@@ -3,7 +3,7 @@ import SwiftUI
 enum SupportSheet: Identifiable, Hashable {
     case letter(Letter), question
     /// `isAnswer`: he comes from the letter, which has said who asks.
-    case tips(isAnswer: Bool)
+    case about(isAnswer: Bool)
     var id: Self { self }
 }
 
@@ -32,8 +32,8 @@ struct SupportHosting: ViewModifier {
         content
             .sheet(item: $sheet) { shown in
                 switch shown {
-                case .letter(let letter): LetterSheet(letter: letter, end: support.end) { sheet = .tips(isAnswer: true) }
-                case .tips(let isAnswer): TipSheet(isAnswer: isAnswer)
+                case .letter(let letter): LetterSheet(letter: letter, end: support.end) { sheet = .about(isAnswer: true) }
+                case .about(let isAnswer): AboutSheet(isAnswer: isAnswer)
                 case .question: QuestionSheet()
                 }
             }
@@ -110,7 +110,7 @@ private struct QuestionSheet: View {
         SupportPage {
             Text("Share anonymous stats with Louppe?").font(.title2.bold()).accessibilityAddTraits(.isHeader)
             Text("Five counts, each sent once, with no photos or IDs. They tell me whether people find Louppe useful.")
-            Text("You can change this under Support Louppe at the end of Home.").foregroundStyle(Color.quiet)
+            Text("You can change this under About and Support at the end of Home.")
             Link("What’s Sent", destination: Self.explanation).frame(minHeight: 44)
         } actions: {
             Button { answer(true) } label: { wide("Share") }.buttonStyle(.bordered).tint(.primary)
@@ -126,59 +126,92 @@ private struct QuestionSheet: View {
     }
 }
 
-struct TipSheet: View {
+/// Who makes Louppe, the tips, and where to find the rest. It opens half high and unrolls, like the camera help.
+struct AboutSheet: View {
     let isAnswer: Bool
     @Environment(Tips.self) private var tips
     @Environment(Counts.self) private var counts
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         @Bindable var counts = counts
-        SupportPage {
-            Text(isAnswer ? "Leave a Tip" : "Hey, Alex here").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-            if !isAnswer { Text("I’m a photographer, and I made Louppe to pick the good photos quickly when there are too many. It’s free. If it saves you time, a tip supports my work.") }
-            Text("A tip is paid once and unlocks nothing.").foregroundStyle(Color.quiet)
-            switch tips.purchase {
-            case .none, .running: EmptyView()
-            case .pending: Text("Your tip is waiting for approval. Apple completes it after that.")
-            case .completed: Text("Thank you! This helps me keep building Louppe.").font(.headline)
-            case .failed(let words): Text("The tip did not go through. \(words)")
-            }
-            if case .failed(let words) = tips.offer { Text(words) }
-            VStack(alignment: .leading, spacing: 4) {
-                Toggle("Share Anonymous Stats", isOn: $counts.isSharing).tint(.louppeFilledAccent)
-                Text("Five counts, each sent once, with no photos or IDs.").font(.footnote).foregroundStyle(Color.quiet)
-            }
-            // Apple asks for the second link in the app, and GeoNames for the credit.
-            VStack(alignment: .leading, spacing: 0) {
-                Link("Contact Alex", destination: URL(string: "mailto:alex@louppe.eu")!).frame(minHeight: 44)
-                Link("Privacy Policy", destination: URL(string: "https://louppe.eu/privacy/")!).frame(minHeight: 44)
-            }
-            Text("Place names: GeoNames, CC BY 4.0").font(.footnote).foregroundStyle(Color.quiet)
-        } actions: {
-            switch tips.offer {
-            case .loading: ProgressView().frame(maxWidth: .infinity, minHeight: 50)
-            case .failed: Button { Task { await tips.load() } } label: { wide("Try Again") }.buttonStyle(.bordered).tint(.primary)
-            case .ready(let offered):
-                ForEach(offered) { tip in
-                    Button { Task { await tips.buy(tip) } } label: {
-                        HStack {
-                            Text(tip.name)
-                            Spacer(minLength: 12)
-                            Text(tip.price).monospacedDigit()
+        NavigationStack {
+            List {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if !isAnswer {
+                            Text("Hey, Alex here").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                            Text("I’m a photographer, and I made Louppe to pick the good photos quickly when there are too many.")
                         }
-                        .font(.headline).padding(.vertical, 6)
+                        Text("Louppe is free. If it saves you time, you can support my work. A tip is paid once and unlocks nothing.")
                     }
-                    .buttonStyle(.bordered).tint(.primary)
-                    .disabled(tips.purchase == .running || tips.purchase == .pending)
+                    switch tips.purchase {
+                    case .none, .running: EmptyView()
+                    case .pending: Text("Your tip is waiting for approval. Apple completes it after that.")
+                    case .completed: Text("Thank you! This helps me keep building Louppe.").font(.headline)
+                    case .failed(let words): Text("The tip did not go through. \(words)")
+                    }
+                    switch tips.offer {
+                    case .loading: ProgressView().frame(maxWidth: .infinity)
+                    case .failed(let words):
+                        Text(words)
+                        Button("Try Again") { Task { await tips.load() } }
+                    case .ready(let offered):
+                        ForEach(offered) { tip in
+                            Button { Task { await tips.buy(tip) } } label: {
+                                HStack {
+                                    row(tip.name, "heart")
+                                    Spacer(minLength: 12)
+                                    Text(tip.price).monospacedDigit().bold()
+                                }
+                            }
+                            .disabled(tips.purchase == .running || tips.purchase == .pending)
+                        }
+                    }
                 }
+                // Apple asks for the privacy policy in the app.
+                Section {
+                    link("Website", "globe", "https://louppe.eu/")
+                    link("Contact Alex", "envelope", "mailto:alex@louppe.eu")
+                    link("Privacy Policy", "hand.raised", "https://louppe.eu/privacy/")
+                }
+                Section {
+                    Toggle("Share Anonymous Stats", isOn: $counts.isSharing).tint(.louppeFilledAccent)
+                    link("What’s Sent", "chart.bar", "https://louppe.eu/privacy/#iphone-ipad")
+                }
+                Section("Open Source") {
+                    link("Louppe on GitHub", "chevron.left.forwardslash.chevron.right", "https://github.com/murlexander/louppe-media-culler")
+                    link("MIT License", "doc.text", "https://github.com/murlexander/louppe-media-culler/blob/main/LICENSE")
+                    // The credit that GeoNames asks for.
+                    link("Place names from GeoNames", "mappin.and.ellipse", "https://www.geonames.org/")
+                    link("CC BY 4.0 License", "doc.text", "https://creativecommons.org/licenses/by/4.0/")
+                }
+                Section { Text("Louppe \(Self.version)") }
             }
+            .navigationTitle("About and Support").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() }.keyboardShortcut(.cancelAction) } }
         }
+        .presentationDetents([.medium, .large])
         .task { await tips.load() }
         .onDisappear { tips.closed() }
         .onChange(of: tips.purchase) { _, new in
             if new == .completed { AccessibilityNotification.Announcement("Thank you! This helps me keep building Louppe.").post() }
         }
     }
+
+    private func link(_ title: String, _ image: String, _ address: String) -> some View {
+        Link(destination: URL(string: address)!) { row(title, image) }
+    }
+
+    /// Like the rows of the camera help: plain words beside a coloured picture.
+    private func row(_ title: String, _ image: String) -> some View {
+        Label { Text(title).foregroundStyle(Color.primary) } icon: { Image(systemName: image) }
+    }
+
+    private static let version: String = {
+        let info = Bundle.main.infoDictionary ?? [:]
+        return "\(info["CFBundleShortVersionString"] as? String ?? "") (\(info["CFBundleVersion"] as? String ?? ""))"
+    }()
 }
 
 /// As tall as what it says, with its buttons at the bottom, like the import sheet.

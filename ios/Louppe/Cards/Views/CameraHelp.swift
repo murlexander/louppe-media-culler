@@ -19,7 +19,7 @@ struct CameraHelp: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(guide.name).font(.headline)
                             if let mode = guide.mode { Text("\(mode.setting): \(mode.value)") }
-                            if let note = guide.note { Text(note).foregroundStyle(Color.quiet) }
+                            if let note = guide.note { Text(note) }
                         }
                         .accessibilityElement(children: .combine)
                     }

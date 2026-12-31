@@ -172,7 +172,7 @@ struct HomeScreen: View {
                 .background { ImportWatch(isUnderway: $isImporting) }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                Button("Support Louppe") { support = .tips(isAnswer: false) }
+                Button("About and Support") { support = .about(isAnswer: false) }
                     .buttonStyle(HomeButton(color: .quiet)).padding(.bottom, 12)
             }
             .contentMargins(.top, windowButtons, for: .scrollContent)

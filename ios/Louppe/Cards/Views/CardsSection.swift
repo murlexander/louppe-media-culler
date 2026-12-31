@@ -77,7 +77,7 @@ struct CardsSection: View {
         if cards.sessions.allSatisfy(\.isFolder) {
             switch cards.access {
             case .unknown:
-                Button(cards.hasNoAnswer ? "Try Again" : "Allow Cameras and Cards") { Task { await cards.askForAccess() } }
+                Button(cards.hasNoAnswer ? "Try Again" : "Connect Camera or Card") { Task { await cards.askForAccess() } }
                     .buttonStyle(HomeButton(padding: padding, height: 50, wraps: wraps)).disabled(cards.isAsking)
             case .denied: Button("Open Settings") { URL(string: UIApplication.openSettingsURLString).map { openURL($0) } }.buttonStyle(HomeButton(padding: padding, height: 50, wraps: wraps))
             case .restricted, .allowed: EmptyView()

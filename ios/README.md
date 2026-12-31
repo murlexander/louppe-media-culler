@@ -180,7 +180,7 @@ xcrun devicectl device copy from --device <name> --domain-type appDataContainer 
 
 ## Alex’s letter and tips
 
-“Support Louppe” at the end of the Home screen opens the tips: three one-time App Store purchases that unlock nothing. They are the only way to pay, because the app comes only from the App Store.
+“About and Support” at the end of the Home screen holds the tips, the links to the website and the source, the licenses and the version. The tips are three one-time App Store purchases that unlock nothing. They are the only way to pay, because the app comes only from the App Store.
 
 A short letter from Alex leads there too. The rule is the one of the Mac app:
 
@@ -192,7 +192,7 @@ A short letter from Alex leads there too. The rule is the one of the Mac app:
 
 The app shares the Mac app’s App Store record and its three tip products, so someone who tipped on the Mac isn’t asked again here. The two purchase tests find no products on the first run on a new simulator, and pass from the second run on. `POCKET_LETTER` (`first`, `again`) and `POCKET_TIPS` (`all`, `none`) show the letter and scripted prices in a test build.
 
-**Counts.** In the visit after the first Yes or No, Home asks once whether to share anonymous stats. A letter that is due then waits for the next visit. After Share the app sends five counts to `louppe-counts.alex-markin.com`, each at most once: the choice itself, the first mark, a mark on a later day within 30 days, the first import, album, share or deletion that finished whole, and the first camera or card. A request holds the count, `ios`, and a week. The switch is under Support Louppe. Only the App Store version sends: TestFlight, App Review and test builds never do (`Counts.swift`). `POCKET_COUNTS=1` shows the question in a test build.
+**Counts.** In the visit after the first Yes or No, Home asks once whether to share anonymous stats. A letter that is due then waits for the next visit. After Share the app sends five counts to `louppe-counts.alex-markin.com`, each at most once: the choice itself, the first mark, a mark on a later day within 30 days, the first import, album, share or deletion that finished whole, and the first camera or card. A request holds the count, `ios`, and a week. The switch is under About and Support. Only the App Store version sends: TestFlight, App Review and test builds never do (`Counts.swift`). `POCKET_COUNTS=1` shows the question in a test build.
 
 ## App Store release
 

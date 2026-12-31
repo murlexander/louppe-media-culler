@@ -29,7 +29,7 @@ The Store text and the privacy page say that Photos may fetch an original from i
 
 [review-check.md](review-check.md) has the reasons, by guideline. **Agent** needs nobody. **Yes** is an agent after Alex’s yes. **Alex** is Alex on a device.
 
-1. **Agent.** Rename the button “Allow Cameras and Cards”, in the app and in `review-notes.txt`.
+1. Done on 31 December 2026: the button is “Connect Camera or Card”. The privacy page still says “under Support Louppe”, and the app now says “About and Support”: change the page after Alex’s yes, before the app is released.
 2. **Agent.** Stop changing screens. Read `listing.py` and `review-notes.txt` against the app, run `listing.py`, `Tools/test.sh` and `Tools/archive.sh --check`, and commit.
 3. **Agent.** Take the pictures from that commit, as in [pictures.md](pictures.md).
 4. **Agent.** Run `Tools/archive.sh` and upload the build to TestFlight.

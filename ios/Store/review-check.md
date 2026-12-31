@@ -8,7 +8,6 @@ Read on 31 December 2026 against the [guidelines](https://developer.apple.com/ap
 | --- | --- | --- |
 | 2.3 and 2.3.3, accurate metadata and screenshots in use | Every picture in the draft shows an older app. `03-sharp` shows a comparison that is gone. | The new set, see [pictures.md](pictures.md). |
 | 2.3 and 2.3.7, names and subtitles | Three subtitles promise star ratings, which only the Mac app has: Japanese “RAW+JPEGペア・動画再生・星評価”, Chinese “JPEG 配对、视频选片与星级评分” and Arabic “عرض RAW وJPEG وتقييم بالنجوم”. | “RAW+JPEGペア・動画を選別”, “JPEG 配对、照片与视频选片” and “عرض RAW وJPEG والفيديو”. Alex approved them on 31 December 2026. They are in the files and still have to be entered in App Store Connect, where the Mac page changes too. |
-| 5.1.1(iv), no pressure to give access | The button “Allow Cameras and Cards” (`Cards/Views/CardsSection.swift:80`) comes right before iOS’s question. Apple’s design guidelines on privacy ask for a neutral word such as “Continue” there, and not “Allow”. | App code: call it “Connect Camera or Card”. `review-notes.txt` names the button too. |
 | 2.1, hardware that review needs | Review has no camera on a cable. | `review-notes.txt` says how to try the import with a folder. A short recording with a real camera, attached in App Store Connect, shows the rest. |
 | 5.1.2 and the App Privacy answers | The privacy manifest declares Product Interaction for Analytics, not linked and no tracking. | The answers in App Store Connect say the same before the first version with counts is released. |
 | 2.3.6, age rating | Apple added two questions on 16 November 2026: Shared Location, and Dating and Relationships. | No to both. All apps must have answered by 12 January 2027. |
@@ -23,7 +22,7 @@ Read on 31 December 2026 against the [guidelines](https://developer.apple.com/ap
 
 - **Deletion.** No guideline speaks of deleting photos. Every deletion goes through PhotoKit, so iOS asks each time. “Delete No and Unmarked” has a question of the app before that.
 - **Tips.** 3.1.1 allows in-app purchases that tip the developer. They unlock nothing, and the page says so.
-- **The question about counts.** 5.1.1(ii) asks for consent and an easy way to take it back. Share and Don’t Share have equal weight, and the switch is under Support Louppe. Nothing is sent in App Review.
+- **The question about counts.** 5.1.1(ii) asks for consent and an easy way to take it back. Share and Don’t Share have equal weight, and the switch is under About and Support. Nothing is sent in App Review.
 - **The letter.** It asks for a tip and never for a rating, so 5.6.1 does not apply.
 - **Minimum functionality, 4.2.** The app works without an account, a camera or the network.
 - **Privacy manifest.** It now has the reason `85F4.1` as well, because the import sheet shows the free space.
