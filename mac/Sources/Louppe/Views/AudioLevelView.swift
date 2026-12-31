@@ -37,16 +37,18 @@ struct AudioLevelsSection: View {
                     .foregroundStyle(.secondary)
                 ForEach(Array(analysis.channels.enumerated()), id: \.offset) {
                     index, channel in
-                    AudioLoudnessChannelRow(
-                        decibels: isMetering
-                            ? channel.loudnessDecibels(at: normalizedPosition)
-                            : nil,
-                        isMetering: isMetering,
-                        label: channelLabel(
-                            for: index,
-                            total: analysis.channels.count
+                    FollowsPlaybackClock(clock: playback.clock) {
+                        AudioLoudnessChannelRow(
+                            decibels: isMetering
+                                ? channel.loudnessDecibels(at: normalizedPosition)
+                                : nil,
+                            isMetering: isMetering,
+                            label: channelLabel(
+                                for: index,
+                                total: analysis.channels.count
+                            )
                         )
-                    )
+                    }
                 }
             case .preparing:
                 HStack(spacing: 7) {

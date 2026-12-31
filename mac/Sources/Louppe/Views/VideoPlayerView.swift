@@ -220,7 +220,7 @@ struct GalleryMediaTransportView: View {
     private var wideTransport: some View {
         HStack(spacing: 12) {
             playbackControls
-            timelineControls
+            timeline
             volumeControls
         }
         .padding(.horizontal, 14)
@@ -237,36 +237,15 @@ struct GalleryMediaTransportView: View {
                 Spacer(minLength: 8)
                 volumeControls
             }
-            timelineControls
+            timeline
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
     }
 
-    private var duration: Double { playback.duration(of: item) ?? 0 }
-
-    private var displayedTime: Double {
-        isScrubbing ? scrubPosition * duration : playback.currentTimeSeconds
-    }
-
-    private var timelineValue: Binding<Double> {
-        Binding(
-            get: {
-                isScrubbing
-                    ? scrubPosition
-                    : playback.normalizedPlaybackPosition(in: item)
-            },
-            set: { value in
-                // Reading `scrubPosition` back gives the old value until the next redraw.
-                let position = min(max(value, 0), 1)
-                scrubPosition = position
-                if isScrubbing {
-                    playback.scrub(item, to: position * duration)
-                } else {
-                    playback.seek(item, to: position * duration)
-                }
-            }
-        )
+    private var timeline: some View {
+        MediaTimeline(item: item, playback: playback, clock: playback.clock,
+                      isScrubbing: $isScrubbing, scrubPosition: $scrubPosition)
     }
 
     private var playbackControls: some View {
@@ -284,43 +263,6 @@ struct GalleryMediaTransportView: View {
                 playback.seek(item, by: 15)
             }
         }
-        .environment(\.layoutDirection, .leftToRight)
-    }
-
-    private var timelineControls: some View {
-        HStack(spacing: 12) {
-            Text(MediaDurationFormat.display(displayedTime))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(minWidth: 42, alignment: .trailing)
-                .accessibilityHidden(true)
-            Slider(
-                value: timelineValue,
-                in: 0...1,
-                onEditingChanged: { editing in
-                    if editing {
-                        scrubPosition = playback.normalizedPlaybackPosition(in: item)
-                    } else {
-                        playback.endScrub(item)
-                    }
-                    isScrubbing = editing
-                }
-            )
-            .disabled(duration <= 0)
-            .onDisappear {
-                // A key can switch views in the middle of a drag.
-                playback.endScrub(item)
-                isScrubbing = false
-            }
-            .accessibilityLabel(L10n.text("Timeline"))
-            .accessibilityValue(L10n.text("\(MediaDurationFormat.accessibility(displayedTime)) of \(MediaDurationFormat.accessibility(playback.duration(of: item)))"))
-            Text(MediaDurationFormat.display(playback.duration(of: item)))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(minWidth: 42, alignment: .leading)
-                .accessibilityHidden(true)
-        }
-        .frame(maxWidth: .infinity)
         .environment(\.layoutDirection, .leftToRight)
     }
 
@@ -363,6 +305,99 @@ struct GalleryMediaTransportView: View {
     }
 }
 
+/// Redraws its content as playback moves, and nothing around it.
+struct FollowsPlaybackClock<Content: View>: View {
+    @ObservedObject var clock: PlaybackClock
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
+}
+
+/// The time and the slider change 20 times a second. Each is an overlay on a
+/// placeholder of its size, because a change in the row itself makes SwiftUI
+/// lay out the whole window again.
+private struct MediaTimeline: View {
+    let item: PhotoItem
+    @ObservedObject var playback: VideoPlaybackController
+    @ObservedObject var clock: PlaybackClock
+    @Binding var isScrubbing: Bool
+    @Binding var scrubPosition: Double
+
+    private var duration: Double { playback.duration(of: item) ?? 0 }
+
+    private var displayedTime: Double {
+        isScrubbing ? scrubPosition * duration : clock.seconds
+    }
+
+    private var timelineValue: Binding<Double> {
+        Binding(
+            get: {
+                isScrubbing
+                    ? scrubPosition
+                    : playback.normalizedPlaybackPosition(in: item)
+            },
+            set: { value in
+                // Reading `scrubPosition` back gives the old value until the next redraw.
+                let position = min(max(value, 0), 1)
+                scrubPosition = position
+                if isScrubbing {
+                    playback.scrub(item, to: position * duration)
+                } else {
+                    playback.seek(item, to: position * duration)
+                }
+            }
+        )
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            // Every digit is as wide as a zero, so only a new digit resizes this.
+            Text(String(MediaDurationFormat.display(displayedTime).map { $0.isNumber ? "0" : $0 }))
+                .frame(minWidth: 42, alignment: .trailing)
+                .hidden()
+                .overlay(alignment: .trailing) {
+                    Text(MediaDurationFormat.display(displayedTime))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+                .font(.caption.monospacedDigit())
+            SliderSpace().overlay {
+                Slider(
+                    value: timelineValue,
+                    in: 0...1,
+                    onEditingChanged: { editing in
+                        if editing {
+                            scrubPosition = playback.normalizedPlaybackPosition(in: item)
+                        } else {
+                            playback.endScrub(item)
+                        }
+                        isScrubbing = editing
+                    }
+                )
+                .disabled(duration <= 0)
+                .onDisappear {
+                    // A key can switch views in the middle of a drag.
+                    playback.endScrub(item)
+                    isScrubbing = false
+                }
+                .accessibilityLabel(L10n.text("Timeline"))
+                .accessibilityValue(L10n.text("\(MediaDurationFormat.accessibility(displayedTime)) of \(MediaDurationFormat.accessibility(playback.duration(of: item)))"))
+            }
+            Text(MediaDurationFormat.display(playback.duration(of: item)))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 42, alignment: .leading)
+                .accessibilityHidden(true)
+        }
+        .frame(maxWidth: .infinity)
+        .environment(\.layoutDirection, .leftToRight)
+    }
+}
+
+private struct SliderSpace: View {
+    var body: some View { Slider(value: .constant(0)).hidden() }
+}
+
 /// Waveform and controls share AVPlayer with Gallery video and Grid playback.
 struct GalleryAudioPlayerView: View {
     @Environment(\.mediaReadAccess) private var sourceAccess
@@ -392,10 +427,12 @@ struct GalleryAudioPlayerView: View {
                     Group {
                         switch waveformPresentation {
                         case .levels(let waveform):
-                            AudioWaveformView(
-                                analysis: waveform,
-                                progress: playback.normalizedPlaybackPosition(in: item)
-                            )
+                            FollowsPlaybackClock(clock: playback.clock) {
+                                AudioWaveformView(
+                                    analysis: waveform,
+                                    progress: playback.normalizedPlaybackPosition(in: item)
+                                )
+                            }
                         case .unavailable:
                             VStack(spacing: 8) {
                                 Image(systemName: "waveform.badge.exclamationmark")

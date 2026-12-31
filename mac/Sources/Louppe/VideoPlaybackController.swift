@@ -34,6 +34,11 @@ private final class NotificationObserverBox: @unchecked Sendable {
     }
 }
 
+@MainActor
+final class PlaybackClock: ObservableObject {
+    @Published fileprivate(set) var seconds = 0.0
+}
+
 /// Owns AVPlayer's opaque periodic-time token outside main-actor isolation so
 /// it can always be removed safely during controller teardown.
 private final class PlayerTimeObserverBox: @unchecked Sendable {
@@ -87,7 +92,12 @@ final class VideoPlaybackController: ObservableObject {
     let playStatePublication = PlayStatePublication()
     @Published private(set) var errorMessage: String?
     @Published private(set) var playbackRate = 1.0
-    @Published private(set) var currentTimeSeconds = 0.0
+    /// The time moves 20 times a second, so only the views that show it observe it.
+    let clock = PlaybackClock()
+    private(set) var currentTimeSeconds: Double {
+        get { clock.seconds }
+        set { clock.seconds = newValue }
+    }
     /// Whether the current item plays its asset's default audible option.
     /// Levels measured on a language group's default track show only then.
     @Published private(set) var audibleSelection = AudibleSelection.pending
