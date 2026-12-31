@@ -2,6 +2,7 @@ import AVFoundation
 import CoreLocation
 import ImageIO
 import Observation
+import Photos
 
 /// Looks for the places of shots that have none of their own, among the photos and videos he took around the same
 /// time. All of it happens on the device. An import never waits long for it and never fails because of it.
@@ -46,22 +47,49 @@ import Observation
         let photos = model.photos
         // Asked for after the photos, so that it knows every one of them that an import has just brought.
         guard let earlier = model.cards.importer.earlierPlaces else { return Found() }
+        await Foreground.shared.waitForUse()
         return await Self.guess(shots, photos, earlier)
     }
 
     @concurrent private static func guess(_ shots: [PlaceGuess.Shot], _ photos: [Photo], _ earlier: Importer.EarlierPlaces) async -> Found {
-        let doubtful = earlier.doubtful, names = PlaceNames.bundled
+        let doubtful = earlier.doubtful.union(GuessMark.guessed(around: shots.map(\.date))), names = PlaceNames.bundled
         let known = photos.compactMap { photo in photo.isScreenshot || doubtful.contains(photo.id) ? nil : photo.coordinate.map { PlaceGuess.Known(date: photo.date, coordinate: $0) } }
         var found = Found(), towns: [Coordinate: String?] = [:]
         if !known.isEmpty { found.places = PlaceGuess(known: known, names: names, device: .current).places(for: shots) }
         // Neither Photos nor the journal takes a place that is none, and the photo would stay behind with it.
         found.places = found.places.filter { $0.value.accuracy.isFinite && CLLocationCoordinate2DIsValid(CLLocationCoordinate2D(latitude: $0.value.coordinate.latitude, longitude: $0.value.coordinate.longitude)) }
+            .mapValues { PlaceGuess.Place(coordinate: $0.coordinate, accuracy: GuessMark.rounded($0.accuracy)) }
         // The other file of a shot, and the rest of an import that broke off, get what was given out before.
         let wanted = Set(shots.lazy.filter { $0.coordinate == nil }.map(\.id))
         found.places.merge(earlier.given.filter { wanted.contains($0.key) }) { $1 }
         for (id, place) in found.places {
             if towns[place.coordinate] == nil { towns[place.coordinate] = .some(names.nearest(to: place.coordinate)?.name) }
             found.towns[id] = towns[place.coordinate]!
+        }
+        return found
+    }
+}
+
+/// How a guess is known in Photos. The journal is on one device, and iCloud brings what was imported on another.
+/// Its radius is rounded up to whole hundreds of metres. A phone says how exact its place is to a part of a metre.
+enum GuessMark {
+    static func rounded(_ accuracy: Double) -> Double { max(1, (accuracy / 100).rounded(.up)) * 100 }
+
+    static func isOn(_ accuracy: Double) -> Bool { accuracy > 99 && abs(accuracy - rounded(accuracy - 1)) < 0.01 }
+
+    /// The guessed ones among the photos of these days and those beside them, which are all that a guess is made of.
+    static func guessed(around moments: [Date]) -> Set<String> {
+        let margin = 4.0 * 86400
+        var spans: [ClosedRange<Date>] = []
+        for moment in moments.sorted() {
+            let start = moment.addingTimeInterval(-margin), end = moment.addingTimeInterval(margin)
+            if let last = spans.last, last.upperBound >= start { spans[spans.count - 1] = last.lowerBound...end } else { spans.append(start...end) }
+        }
+        var found: Set<String> = []
+        for span in spans {
+            let options = PHFetchOptions()
+            options.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate <= %@", span.lowerBound as NSDate, span.upperBound as NSDate)
+            PHAsset.fetchAssets(with: options).enumerateObjects { asset, _, _ in if let place = asset.location, isOn(place.horizontalAccuracy) { found.insert(asset.localIdentifier) } }
         }
         return found
     }

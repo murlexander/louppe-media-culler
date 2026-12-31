@@ -1123,8 +1123,8 @@ private func storedBytes(_ id: String, _ type: PHAssetResourceType) async throws
 
     /// Also the guess of places: a wrong or lost one would go unseen. His own photos stand in Lisbon around the shots.
     func testAWholeImportIntoPhotos() async throws {
-        let lisbon = Coordinate(latitude: 38.7139, longitude: -9.1394), porto = Coordinate(latitude: 41.1496, longitude: -8.6110), day = "2001:10:20"
-        let noon = try XCTUnwrap(ISO8601DateFormatter().date(from: "2001-10-20T10:00:00Z"))
+        let lisbon = Coordinate(latitude: 38.7139, longitude: -9.1394), porto = Coordinate(latitude: 41.1496, longitude: -8.6110), day = "2001:12:20"
+        let noon = try XCTUnwrap(ISO8601DateFormatter().date(from: "2001-12-20T10:00:00Z"))
         let options = PHFetchOptions()
         options.predicate = NSPredicate(format: "creationDate > %@ AND creationDate < %@", noon.addingTimeInterval(-9 * 86400) as NSDate, noon.addingTimeInterval(-86400) as NSDate)
         if PHAsset.fetchAssets(with: options).count == 0 {
@@ -1134,6 +1134,13 @@ private func storedBytes(_ id: String, _ type: PHAssetResourceType) async throws
                     let request = PHAssetCreationRequest.forAsset()
                     request.creationDate = noon.addingTimeInterval(Double(hour) * 3600)
                     request.location = CLLocation(latitude: lisbon.latitude + Double(hour % 5) * 0.0004, longitude: lisbon.longitude)
+                    request.addResource(with: .photo, data: picture, options: nil)
+                }
+                // Guesses that another device made. Taken for true, they would leave the shots without a clear place.
+                for minute in stride(from: -150.0, through: 30, by: 10) {
+                    let request = PHAssetCreationRequest.forAsset()
+                    request.creationDate = noon.addingTimeInterval(minute * 60)
+                    request.location = CLLocation(coordinate: CLLocationCoordinate2D(latitude: porto.latitude, longitude: porto.longitude), altitude: 0, horizontalAccuracy: GuessMark.rounded(2059), verticalAccuracy: -1, timestamp: noon)
                     request.addResource(with: .photo, data: picture, options: nil)
                 }
             }
@@ -1181,7 +1188,7 @@ private func storedBytes(_ id: String, _ type: PHAssetResourceType) async throws
         for id in [ids[1], ids[3], next.asset(of: CardPhoto.file(.raw, of: shots[3].id))] {
             let found = try XCTUnwrap(spot(id))
             XCTAssertLessThan(Coordinate(latitude: found.coordinate.latitude, longitude: found.coordinate.longitude).distance(to: lisbon), 3)
-            print("NOTE guessed place: \(found), given \(String(describing: search.found.places[shots[1].id]))")
+            XCTAssertTrue(GuessMark.isOn(found.horizontalAccuracy), "\(found.horizontalAccuracy)")
         }
         XCTAssertEqual(try XCTUnwrap(spot(ids[2])).coordinate.latitude, porto.latitude, accuracy: 0.001, "its own place stays")
         for (id, name) in [(ids[1], "DSCF0002"), (ids[2], "DSCF0003")] {
