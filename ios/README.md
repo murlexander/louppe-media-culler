@@ -138,7 +138,7 @@ Two known limits:
 - A camera that writes a backup to its second card shows each photo twice, and both can be imported.
 - When a pair is in Photos as two photos and one of them is deleted there, its tile still says that it is in Photos. The import sheet offers the missing file again.
 
-**Cameras on a cable.** The app reads every camera that iOS lists over USB, as a PTP or MTP camera or as a drive. The question mark beside “Card or Camera” opens a list of the USB setting for each maker, taken from their manuals in December 2026 (`CameraGuide.swift`). A camera that opens and shares nothing is told apart by its USB number, and the empty screen names its setting. Only an X-T50 was tried on a real cable so far.
+**Cameras on a cable.** The app reads every camera that iOS lists over USB, as a PTP or MTP camera or as a drive. When a camera says that it holds nothing, the app waits two seconds, opens it once more and only then believes it. The question mark beside “Card or Camera” opens a list of the USB setting for each maker, taken from their manuals in December 2026 (`CameraGuide.swift`). A camera that opens and shares nothing is told apart by its USB number, and the empty screen names its setting. Only an X-T50 was tried on a real cable so far.
 
 - A Sony in MTP mode gives out its list in one piece after about a sixth of a second per photo: 65 seconds for 391 files, [measured by others](https://github.com/UbiquitousBear/shutter-bridge). The app waits up to 20 minutes for the first file and keeps the screen on, because iOS stops talking to cameras 30 seconds after the app leaves the screen. Once a part of a list has come, a minute of silence ends it.
 - An iPhone or a locked camera opens by itself when it is unlocked.

@@ -25,6 +25,8 @@ final class CameraCard: Card, @unchecked Sendable {
         var first = 1200.0
         /// For the news that the device is gone or its session closed, once a request has failed.
         var news = 2.0
+        /// For the files of a camera that says its list is complete and names none.
+        var empty = 2.0
         var answer = 30.0
         var address = 5.0
     }
@@ -50,6 +52,8 @@ final class CameraCard: Card, @unchecked Sendable {
     private var wasListed = false
     /// The session is open and its list does not go on. Only a new session may help.
     private var isStuck = false
+    /// An empty list was doubted once since it was last asked for.
+    private var hasDoubted = false
     /// The session is being closed to open a new one.
     private var isRenewing = false
     /// The session being watched, and the seconds since it was last heard of.
@@ -216,7 +220,7 @@ final class CameraCard: Card, @unchecked Sendable {
         let (stream, continuation) = AsyncThrowingStream.makeStream(of: [CardFile].self)
         let earlier = lock.withLock {
             defer { listing = continuation }
-            (met, taken, others, lost) = ([], [], [:], nil)
+            (met, taken, others, lost, hasDoubted) = ([], [], [:], nil, false)
             return listing
         }
         earlier?.finish(throwing: CancellationError())
@@ -224,12 +228,16 @@ final class CameraCard: Card, @unchecked Sendable {
             if !isPresent { end(CardError.disconnected); return }
             if lock.withLock({ isReady }) { return ready() }
             guard lock.withLock({ isStuck }), device.hasSession else { return open() }
-            log.write("closing the session to open a new one")
-            lock.withLock { (attempt, isStuck, isRenewing) = (attempt + 1, false, true) }
-            watch()
-            device.endSession()
+            renew()
         }
         return stream
+    }
+
+    @MainActor private func renew() {
+        log.write("closing the session to open a new one")
+        lock.withLock { (attempt, isStuck, isRenewing) = (attempt + 1, false, true) }
+        watch()
+        device.endSession()
     }
 
     /// Answers whether someone was waiting for the list.
@@ -242,12 +250,33 @@ final class CameraCard: Card, @unchecked Sendable {
     /// The list is complete. Pairs may have shown only one of their files until now.
     @MainActor func ready() {
         added(device.items)
+        guard !doubts() else { return }
         lock.withLock {
             if !isReady { took = listed }
             (isReady, wasListed, isStuck, lost) = (true, true, false, nil)
         }
         end(nil)
         lock.withLock { tell }?(nil)
+    }
+
+    /// Plugged in again, an X-T50 said within 10 ms that its list was complete, and named nothing. Six seconds later
+    /// it named 40 files. So an empty list counts only when a second session says the same.
+    @MainActor private func doubts() -> Bool {
+        let number = lock.withLock {
+            guard isCamera, !isReady, listing != nil, items.isEmpty, others.isEmpty, !hasDoubted else { return nil as Int? }
+            hasDoubted = true
+            return attempt
+        }
+        guard let number else { return false }
+        log.write("the list is empty, looking again")
+        Task { @MainActor [weak self, patience] in
+            try? await Task.sleep(for: .seconds(patience.empty))
+            await Foreground.shared.wait()
+            // It may have said meanwhile that its list is complete, or closed.
+            guard let self, isPresent, lock.withLock({ attempt == number && !isReady }) else { return }
+            renew()
+        }
+        return true
     }
 
     @MainActor func added(_ items: [any CameraItem]) {

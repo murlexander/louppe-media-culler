@@ -41,7 +41,7 @@ import XCTest
     func plugIn(isCamera: Bool = true, session: Double = 5, answer: Double = 3, first: Double = 1) -> CameraCard {
         var patience = CameraCard.Patience()
         (patience.session, patience.relist, patience.news, patience.answer, patience.address) = (session, 0.5, 0.3, answer, 1)
-        (patience.silence, patience.first) = (1, first)
+        (patience.silence, patience.first, patience.empty) = (1, first, 0.2)
         let card = CameraCard(name: "X-T50", isCamera: isCamera, self, patience: patience)
         self.card = card
         return card
@@ -434,6 +434,25 @@ private final class Highest: @unchecked Sendable {
             let isOpen = await waitUntil(5) { session.state == .open && session.photos.count == 3 && !session.isCutShort }
             XCTAssertTrue(isOpen, "\(session.state)")
             XCTAssertEqual(camera.opens, 2, "a new session, since the old one was stuck")
+        }
+    }
+
+    /// Plugged in again, a camera called its list complete and named nothing, and a moment later named all its files.
+    func testAnEmptyListIsDoubtedOnce() async {
+        for isEmpty in [false, true] {
+            let camera = FakeCamera()
+            camera.onOpen = { [weak camera] number in
+                if number == 1, !isEmpty { camera?.add(Shots.pairs(3)) }
+                camera?.answer()
+                camera?.list()
+            }
+            let session = session(camera.plugIn())
+            session.open()
+            let isOpen = await waitUntil { session.state == .open }
+            XCTAssertTrue(isOpen, "\(session.state)")
+            XCTAssertEqual(session.photos.count, isEmpty ? 0 : 3)
+            XCTAssertNil(session.problem)
+            XCTAssertEqual(camera.opens, 2)
         }
     }
 
