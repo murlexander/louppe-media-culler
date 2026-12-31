@@ -1231,15 +1231,16 @@ final class ImagePipeline: @unchecked Sendable {
                 : Self.decodeImage(url: revision.url, maxPixel: Self.thumbPixelSize)
         }
         guard let cgImage else { return nil }
-        return DecodedImage(cgImage, diskURL: diskURL)
+        return DecodedImage(Self.surfaceBacked(cgImage) ?? cgImage, diskURL: diskURL)
     }
 
     /// A picture of the disk cache. It is a tile's size already, so nothing about it needs reading first.
     private static func storedThumbnail(at url: URL) -> CGImage? {
         let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceShouldCacheImmediately: true,
                        kCGImageSourceThumbnailMaxPixelSize: thumbPixelSize] as CFDictionary
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary) else { return nil }
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, options)
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
+        return surfaceBacked(image) ?? image
     }
 
     /// v5 keys add the mount root and device number to every v6 field, so a
