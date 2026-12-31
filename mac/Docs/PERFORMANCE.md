@@ -884,6 +884,8 @@ without the decoder or unified memory takes the ImageIO paths below. The color s
 always comes from ImageIO, and a RAF set to Adobe RGB stays with it. The process's first decode takes 0.1 to 0.4 s, so
 `warmUp` runs beside the first photos, which ImageIO decodes. Each photo gets its own
 session: a kept one would save 3 ms but hold up to 60 MB, and could go stale.
+Tiles use `JPEGDecoder` from 400 KB up: ImageIO decodes a smaller file at 1/8 size sooner.
+It also keeps phone photos, whose Exif block holds a picture as large as a tile.
 
 Otherwise a JPEG that ends at 4,096, and the full-size JPEG in a Nikon RAW, decodes at
 its own size and shrinks on the GPU (`shrunkFit`), because ImageIO shrinks on one core

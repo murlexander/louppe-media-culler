@@ -1477,6 +1477,8 @@ final class ImagePipeline: @unchecked Sendable {
     static func decodeImage(url: URL, maxPixel: CGFloat) -> CGImage? {
         CameraFolder.read(url, .preview) { file in
             if file.isWhole, let jpeg = jpeg(in: file.url, covering: maxPixel) {
+                // Similar-photo hashes ask for less than a tile. Other pixels would change their groups.
+                if maxPixel >= thumbPixelSize, jpeg.data.count >= hardwareTileByteFloor, let image = hardwareDecode(jpeg, longEdge: { _ in maxPixel }) { return image }
                 if jpeg.isNikonPreview, let image = decodeImage(
                     source: jpeg.source, isWhole: true, pixelSize: storedPixelSize(of: jpeg.source), maxPixel: maxPixel) { return image }
             }
@@ -1488,6 +1490,9 @@ final class ImagePipeline: @unchecked Sendable {
     }
 
     private static var sourceOptions: [CFString: Any] { [kCGImageSourceShouldCache: false] }
+
+    /// ImageIO makes a tile of a smaller JPEG sooner: it decodes that at an eighth of its size.
+    private static let hardwareTileByteFloor = 400_000
 
     /// A JPEG in memory: a whole file, or the camera's own preview from a RAW.
     private struct JPEG {
@@ -1517,9 +1522,18 @@ final class ImagePipeline: @unchecked Sendable {
             preview?.orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
             return preview
         case "jpg", "jpeg":
-            return JPEGDecoder.shared == nil ? nil : (try? Data(contentsOf: url)).flatMap(JPEG.init)
+            guard JPEGDecoder.shared != nil, let start = try? FileHandle(forReadingFrom: url).read(upToCount: 1 << 17),
+                  !carriesPicture(start, covering: maxPixel) else { return nil }
+            return (try? Data(contentsOf: url)).flatMap(JPEG.init)
         default: return nil
         }
+    }
+
+    /// A phone puts a picture as large as a tile in the photo's Exif block. ImageIO shows that one, sooner than any decode.
+    private static func carriesPicture(_ start: Data, covering maxPixel: CGFloat) -> Bool {
+        guard let at = start.dropFirst(2).range(of: Data([0xff, 0xd8, 0xff]))?.lowerBound,
+              let size = JPEG(Data(start[at...])).flatMap({ storedPixelSize(of: $0.source) }) else { return false }
+        return max(size.width, size.height) >= maxPixel * 0.9
     }
 
     /// `jpeg` through the Mac's JPEG decoder, upright, in the size and color space ImageIO gives it. Nil for anything unusual.
