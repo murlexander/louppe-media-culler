@@ -37,6 +37,14 @@ enum CardWords {
         Duration.seconds(seconds.rounded()).formatted(.time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
     }
 
+    /// Under the switch that guesses places: for how many of the photos to import, and where. `towns` has one name for each.
+    static func guess(_ count: Int, of total: Int, towns: [String]) -> String {
+        let counts = Dictionary(towns.map { ($0, 1) }, uniquingKeysWith: +), names = counts.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map(\.key)
+        let from = "rom photos taken around the same time", many = total == 1 ? "F" : count == total ? "All \(total), f" : "\(count) of \(total), f"
+        if names.isEmpty { return "\(many)\(from)." }
+        return "\(many)\(from): \(names.prefix(names.count == 3 ? 3 : 2).joined(separator: ", "))\(names.count > 3 ? " and \(names.count - 2) more places" : "")."
+    }
+
     struct Ending: Equatable {
         var title: String; var symbol: String; var details: String; var canGoOn: Bool
         var line: String { "\(title). \(details)" }
@@ -45,7 +53,8 @@ enum CardWords {
     /// Every sentence is there only when it is true.
     static func ending(_ outcome: Importer.Outcome, device: String) -> Ending {
         let arrived = outcome.arrived, total = outcome.total, failed = outcome.failures.count
-        let all = total == 1 ? "The photo is in your library." : "All \(total) are in your library."
+        let guessed = outcome.guessed, spots = guessed == 0 ? "" : total == 1 ? ", with a guessed location" : guessed == total ? ", with guessed locations" : ", \(guessed) with a guessed location"
+        let all = total == 1 ? "The photo is in your library\(spots)." : "All \(total) are in your library\(spots)."
         let some = arrived == 0 ? "Nothing was imported." : "\(arrived) of \(total) \(arrived == 1 ? "is" : "are") in your library."
         let open = total - arrived
         let rest = arrived == 0 ? "Your marks are kept." : open == 1 ? "The other one is still marked Yes." : "The other \(open) are still marked Yes."

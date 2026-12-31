@@ -12,6 +12,11 @@ final class ImportJournal: @unchecked Sendable {
         var files: Set<CardFile.Kind> = []
         /// No file marked Yes was left out by the choice for pairs. False where nothing was noted about it.
         var isWhole = false
+        /// The place Louppe guessed for it.
+        var guess: PlaceGuess.Place?
+        /// The file itself says where and when it was taken, so other shots can be placed by it. False where
+        /// nothing was noted about it.
+        var isProof = false
     }
 
     /// The latest import, for saying after a restart how it ended.
@@ -33,8 +38,16 @@ final class ImportJournal: @unchecked Sendable {
         var asset: String?
         var files: [CardFile.Kind]?
         var whole: Bool?
+        /// Latitude, longitude and accuracy in metres. Versions before it leave this and the next one unread.
+        var guess: [Double]?
+        var proof: Bool?
         /// The name Photos gives `asset` from now on.
         var new: String?
+
+        var place: PlaceGuess.Place? {
+            guard let guess, guess.count == 3 else { return nil }
+            return PlaceGuess.Place(coordinate: Coordinate(latitude: guess[0], longitude: guess[1]), accuracy: guess[2])
+        }
     }
 
     static let standard = ImportJournal(url: URL.applicationSupportDirectory.appending(path: "imports.jsonl"))
@@ -72,7 +85,7 @@ final class ImportJournal: @unchecked Sendable {
         case .begin: last = Run(id: line.run ?? "", card: line.card ?? "", total: line.total ?? 0)
         case .adding:
             guard let shot = line.shot, let asset = line.asset else { return }
-            let entry = Entry(asset: asset, isDone: false, files: Set(line.files ?? []), isWhole: line.whole ?? false)
+            let entry = Entry(asset: asset, isDone: false, files: Set(line.files ?? []), isWhole: line.whole ?? false, guess: line.place, isProof: line.proof ?? false)
             if saved[shot]?.isDone != true { saved[shot] = entry } else if saved[shot]!.asset != asset { again[shot] = entry }
             last?.shots.insert(shot)
         case .done:
@@ -102,8 +115,9 @@ final class ImportJournal: @unchecked Sendable {
     }
 
     func begin(card: String, total: Int) throws { try write(Line(kind: .begin, run: UUID().uuidString, card: card, total: total)) }
-    func adding(_ shot: String, as asset: String, files: Set<CardFile.Kind> = [], isWhole: Bool = false) throws {
-        try write(Line(kind: .adding, shot: shot, asset: asset, files: Array(files), whole: isWhole ? true : nil))
+    func adding(_ shot: String, as asset: String, files: Set<CardFile.Kind> = [], isWhole: Bool = false, guess: PlaceGuess.Place? = nil, isProof: Bool = false) throws {
+        try write(Line(kind: .adding, shot: shot, asset: asset, files: Array(files), whole: isWhole ? true : nil,
+                       guess: guess.map { [$0.coordinate.latitude, $0.coordinate.longitude, $0.accuracy] }, proof: isProof ? true : nil))
     }
     func done(_ shot: String) throws { try write(Line(kind: .done, shot: shot)) }
     func end() throws { try write(Line(kind: .end)) }

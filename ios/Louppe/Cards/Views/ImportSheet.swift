@@ -22,6 +22,9 @@ struct ImportSheet: View {
     /// His answers to two questions that only some cards raise: see `Importer.job`.
     @State private var again = false
     @State private var rest = false
+    /// Kept for the next card. What it does stands under the switch, where there is something to guess.
+    @AppStorage("guess location") private var guesses = false
+    @State private var search = PlaceSearch()
     @State private var heights: [Part: CGFloat] = [:]
 
     private enum Part { case header, middle, actions }
@@ -46,12 +49,13 @@ struct ImportSheet: View {
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { heights[.header] = $0 }
         }
         .frame(idealHeight: height)
-        .moves(with: stage).moves(with: parts).moves(with: again).moves(with: rest)
+        .moves(with: stage).moves(with: parts).moves(with: again).moves(with: rest).moves(with: search.found.places.isEmpty)
         // On glass they are plain fills, not glass again.
         .buttonBorderShape(.capsule)
         .presentationDetents([.height(height)])
         .presentationSizing(.form.fitted(horizontal: false, vertical: true))
         .onAppear { free = importer.freeSpace(); importer.told(session) }
+        .onChange(of: session.knowsAllFiles ? session.revision : nil, initial: true) { if session.knowsAllFiles { search.look(for: session, in: model) } }
         // He may have made room in Settings meanwhile.
         .onChange(of: phase) { if phase == .active { free = importer.freeSpace() } }
         .onChange(of: importer.outcome) {
@@ -158,7 +162,7 @@ struct ImportSheet: View {
         Text(title).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity).padding(.vertical, 6)
     }
 
-    private func start() { importer.start(jobs(post), from: session) }
+    private func start() { importer.start(jobs(post), from: session, search: guesses ? search : nil) }
 
     // MARK: Before
 
@@ -194,6 +198,7 @@ struct ImportSheet: View {
                 .accessibilityIdentifier("import summary")
             }
             if post.hasPairs { pairs(still, isForOthers: post.hasExceptions(jobs)) }
+            if let words = guess(jobs) { question("Guess Location", $guesses, "guess location", words) }
             if !post.missing.isEmpty {
                 question("Import \(CardWords.count(post.missing.count)) again", $again, "again",
                          "Not found in Photos now. If they are hidden there, or not shared with Louppe, you will have them twice.")
@@ -243,6 +248,12 @@ struct ImportSheet: View {
         if count == 0 { return nil }
         if total == 1 { return "Its other file was imported before, so this one becomes a second photo." }
         return count == 1 ? "The other file of 1 of them was imported before, so it becomes a second photo." : "The other files of \(count) of them were imported before, so they become second photos."
+    }
+
+    /// What the guess can do for these photos, or nil if that is nothing.
+    private func guess(_ jobs: [Importer.Job]) -> String? {
+        let found = search.found, ids = jobs.map(\.shot.id).filter { found.places[$0] != nil }
+        return ids.isEmpty ? nil : CardWords.guess(ids.count, of: jobs.count, towns: ids.compactMap { found.towns[$0] })
     }
 
     /// One row for a choice he makes once. The size above follows it.

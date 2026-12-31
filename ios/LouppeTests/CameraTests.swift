@@ -577,7 +577,7 @@ private final class Highest: @unchecked Sendable {
         /// Counts the bytes. The file is too large to be kept in memory.
         final class Scales: PhotoStore, @unchecked Sendable {
             private(set) var weighed: [Int64?] = []
-            func add(_ files: [ImportedFile], date: Date?, place: Coordinate?, note: @escaping @Sendable (String) throws -> Void) async throws -> String {
+            func add(_ files: [ImportedFile], date: Date?, place: PlaceGuess.Place?, note: @escaping @Sendable (String) throws -> Void) async throws -> String {
                 try note("a/L0/001")
                 weighed.append(try FileManager.default.attributesOfItem(atPath: files[0].place.path)[.size] as? Int64)
                 return "a/L0/001"

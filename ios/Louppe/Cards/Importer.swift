@@ -55,6 +55,8 @@ import UIKit
         var total: Int
         var arrived: Int
         var failures: [Failure]
+        /// How many of those that arrived have a place that was guessed.
+        var guessed = 0
         var left: Int { total - arrived }
     }
 
@@ -93,6 +95,9 @@ import UIKit
     /// The card of the import underway, and that of the last one.
     private var session: String?
     private var endedSession: String?
+    /// The guessed places of the import underway, by shot, and all that were guessed for one since the app started.
+    @ObservationIgnored private var places: [String: PlaceGuess.Place] = [:]
+    @ObservationIgnored private var guessed: [String: PlaceGuess.Place] = [:]
     @ObservationIgnored private var isJournalRead = false
     /// The journal was held against the library.
     @ObservationIgnored private var isChecked = false
@@ -216,6 +221,28 @@ import UIKit
         return !known.isEmpty && shot.files(parts).contains { !known.contains($0.kind) }
     }
 
+    /// What a search for places has to know of earlier imports.
+    struct EarlierPlaces: Sendable {
+        fileprivate let entries: [String: ImportJournal.Entry], replacements: [String: ImportJournal.Entry], guessed: [String: PlaceGuess.Place]
+
+        /// What was guessed for shots before. It stays the same for their other file and when an import goes on.
+        var given: [String: PlaceGuess.Place] {
+            var given: [String: PlaceGuess.Place] = [:]
+            // Where a shot became two photos, the first of them decides.
+            for entries in [entries, replacements] { for key in entries.keys.sorted().reversed() { if let guess = entries[key]?.guess { given[Job.shot(key)] = guess } } }
+            return given.merging(guessed) { $1 }
+        }
+
+        /// Photos that Louppe brought into the library and whose place may be a guess, or their moment wrong.
+        var doubtful: Set<String> { Set([entries, replacements].flatMap { $0.values.filter { !$0.isProof }.map(\.asset) }) }
+    }
+
+    /// Nil while the journal can’t be read. Then nobody knows which photos were guessed.
+    var earlierPlaces: EarlierPlaces? {
+        guard (try? readJournal()) != nil else { return nil }
+        return EarlierPlaces(entries: journal.entries, replacements: journal.replacements, guessed: guessed)
+    }
+
     // MARK: What is there already
 
     /// Reads the journal and holds it against the library, which may have changed since.
@@ -284,7 +311,8 @@ import UIKit
 
     func start(_ shots: [CardPhoto], parts: ImportParts, from session: CardSession) { start(shots.compactMap { job($0, parts) }, from: session) }
 
-    func start(_ jobs: [Job], from session: CardSession) {
+    /// `search` has the places for shots without one of their own, if he wants them guessed.
+    func start(_ jobs: [Job], from session: CardSession, search: PlaceSearch? = nil) {
         guard !isRunning, session.isComplete, let card = session.card else { return }
         interrupted = nil
         (outcome, untold) = (nil, nil)
@@ -292,7 +320,7 @@ import UIKit
         number += 1
         progress = Progress(card: session.name, total: jobs.count, totalBytes: jobs.reduce(0) { $0 + $1.size })
         let queue = session.queue
-        work = Task { await run(jobs, card: card, queue: queue) }
+        work = Task { await run(jobs, card: card, queue: queue, search: search) }
     }
 
     /// What is on its way into the library still arrives; nothing else starts.
@@ -302,21 +330,29 @@ import UIKit
         ahead?.copies.cancel()
     }
 
-    private func run(_ jobs: [Job], card: any Card, queue: CardQueue) async {
+    private func run(_ jobs: [Job], card: any Card, queue: CardQueue, search: PlaceSearch?) async {
         Awake.keep("import", true)
         defer { Awake.keep("import", false) }
-        var failures: [Failure] = [], end = End.done, before: Int64 = 0
+        var failures: [Failure] = [], end = End.done, before: Int64 = 0, guesses = 0
+        places = [:]
         do {
             try readJournal()
             if !isChecked { _ = await compare() }
             try journal.begin(card: card.name, total: jobs.count)
         } catch where Self.end(for: error) == .full { return finish(.full, failures) } catch { return finish(.refused("The list of earlier imports can’t be read, so photos might arrive twice. Try again in a moment."), failures) }
 
+        if let search {
+            // It was mostly done before he tapped. The photos matter more than their places.
+            places = await search.places(within: .seconds(3))
+            guessed.merge(places) { old, _ in old }
+        }
+
         for (index, job) in jobs.enumerated() {
             let files = job.files, next = index + 1 < jobs.count ? jobs[index + 1] : nil
             do {
                 try await bring(job, next: next, before: before, card: card, queue: queue)
                 progress?.arrived += 1
+                if journal.notes(job.key).first?.guess != nil { guesses += 1 }
             } catch {
                 CardLog.shared.write("import of \(files.map { "." + $0.type }.joined(separator: "+")) ended: \(CardLog.describe(error))")
                 // A pulled cable can look like a broken file for a moment, until iOS says so.
@@ -330,16 +366,16 @@ import UIKit
             // The next one may be further.
             moved(to: before, in: number)
         }
-        finish(end, failures)
+        finish(end, failures, guesses)
     }
 
-    private func finish(_ end: End, _ failures: [Failure]) {
+    private func finish(_ end: End, _ failures: [Failure], _ guesses: Int = 0) {
         guard let progress else { return }
         dropAhead()
         try? journal.end()
         try? FileManager.default.removeItem(at: folder)
-        outcome = Outcome(end: end, card: progress.card, total: progress.total, arrived: progress.arrived, failures: failures)
-        CardLog.shared.write("import: \(progress.arrived) of \(progress.total) arrived, \(end), \(failures.count) failed")
+        outcome = Outcome(end: end, card: progress.card, total: progress.total, arrived: progress.arrived, failures: failures, guessed: guesses)
+        CardLog.shared.write("import: \(progress.arrived) of \(progress.total) arrived, \(end), \(failures.count) failed, \(guesses) with a guessed place")
         self.progress = nil
         work = nil
         (endedSession, session) = (session, nil)
@@ -359,7 +395,7 @@ import UIKit
     private func arrivedBefore(_ job: Job) async throws -> Bool {
         let notes = journal.notes(job.key), present = await store.present(notes.map(\.asset))
         guard let entry = notes.first(where: { present.contains($0.asset) }) else { return false }
-        try journal.adding(job.key, as: entry.asset, files: entry.files, isWhole: entry.isWhole)
+        try journal.adding(job.key, as: entry.asset, files: entry.files, isWhole: entry.isWhole, guess: entry.guess, isProof: entry.isProof)
         await settle(job.key, entry.asset)
         guard Self.files(of: entry).isSuperset(of: job.files.map(\.kind)) else { throw Unasked() }
         return true
@@ -404,15 +440,21 @@ import UIKit
         } else {
             copies = try await copy(job, to: place, before: before, card: card, queue: queue)
         }
+        let shot = job.shot, guess = places[shot.id]
+        // A guess never takes the place of what a file says itself.
+        let isGuess = if guess == nil || shot.photo.coordinate != nil { false } else { await !OwnPlace.isIn(copies) }
+        let spot = shot.photo.coordinate.map { PlaceGuess.Place(coordinate: $0, accuracy: 0) } ?? (isGuess ? guess : nil)
+        // A camera without a time zone may have been hours off, so its moment is no proof.
+        let isProof = shot.photo.coordinate != nil && shot.photo.zone != nil
         try Task.checkCancellation()
         if let next { copyAhead(next, during: job, before: before + job.size, card: card, queue: queue) }
         // Photos may have finished an import of the last run while this file was being copied.
         if try await arrivedBefore(job) { return }
 
         // From here on nothing stops half way: the photo is in the library or it is not.
-        let journal = journal, shot = job.shot, id = job.key, kinds = Set(job.files.map(\.kind)), isWhole = job.isWhole
+        let journal = journal, id = job.key, kinds = Set(job.files.map(\.kind)), isWhole = job.isWhole
         let asset: String
-        do { asset = try await store.add(copies, date: shot.dateToSet, place: shot.photo.coordinate) { try journal.adding(id, as: $0, files: kinds, isWhole: isWhole) } } catch {
+        do { asset = try await store.add(copies, date: shot.dateToSet, place: spot) { try journal.adding(id, as: $0, files: kinds, isWhole: isWhole, guess: isGuess ? spot : nil, isProof: isProof) } } catch {
             // An error does not prove that the photo is missing. The library does.
             guard let entry = journal.notes(id).first, await store.present([entry.asset]).contains(entry.asset) else { throw error }
             return await settle(id, entry.asset)

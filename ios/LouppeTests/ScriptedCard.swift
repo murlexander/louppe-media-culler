@@ -110,22 +110,23 @@ enum Shots {
     }
 
     /// `date` as the camera writes it, such as "2026:12:04 12:48:06".
-    static func file(_ image: CGImage, type: UTType, date: String?, part: String? = "70", zone: String? = "+02:00", orientation: Int = 1, quality: Double = 0.8) -> Data {
+    static func file(_ image: CGImage, type: UTType, date: String?, part: String? = "70", zone: String? = "+02:00", orientation: Int = 1, quality: Double = 0.8, place: Coordinate? = nil) -> Data {
         var exif: [CFString: Any] = [:]
         if let date { exif[kCGImagePropertyExifDateTimeOriginal] = date }
         if let part, date != nil { exif[kCGImagePropertyExifSubsecTimeOriginal] = part }
         if let zone, date != nil { exif[kCGImagePropertyExifOffsetTimeOriginal] = zone }
         let data = NSMutableData(), file = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil)!
+        let gps: [CFString: Any]? = place.map { [kCGImagePropertyGPSLatitude: abs($0.latitude), kCGImagePropertyGPSLatitudeRef: $0.latitude < 0 ? "S" : "N", kCGImagePropertyGPSLongitude: abs($0.longitude), kCGImagePropertyGPSLongitudeRef: $0.longitude < 0 ? "W" : "E"] }
         CGImageDestinationAddImage(file, image, [
-            kCGImagePropertyExifDictionary: exif, kCGImagePropertyOrientation: orientation, kCGImageDestinationLossyCompressionQuality: quality,
+            kCGImagePropertyGPSDictionary: gps ?? [:], kCGImagePropertyExifDictionary: exif, kCGImagePropertyOrientation: orientation, kCGImageDestinationLossyCompressionQuality: quality,
             kCGImageDestinationEmbedThumbnail: true, kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFMake: "FUJIFILM", kCGImagePropertyTIFFModel: "X-T50"],
         ] as CFDictionary)
         CGImageDestinationFinalize(file)
         return data as Data
     }
 
-    static func jpeg(_ hue: Double, width: Int = 900, height: Int = 600, date: String?, part: String? = "70", zone: String? = "+02:00", orientation: Int = 1) -> Data {
-        file(image(hue, width: width, height: height), type: .jpeg, date: date, part: part, zone: zone, orientation: orientation)
+    static func jpeg(_ hue: Double, width: Int = 900, height: Int = 600, date: String?, part: String? = "70", zone: String? = "+02:00", orientation: Int = 1, place: Coordinate? = nil) -> Data {
+        file(image(hue, width: width, height: height), type: .jpeg, date: date, part: part, zone: zone, orientation: orientation, place: place)
     }
 
     /// A RAF as an X-T50 lays it out: header, JPEG, and sensor data that nothing here may touch.

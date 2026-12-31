@@ -51,7 +51,7 @@ import os
 
 /// As if the library held none of the photos imported before.
 struct ForgetfulStore: PhotoStore {
-    func add(_ files: [ImportedFile], date: Date?, place: Coordinate?, note: @escaping @Sendable (String) throws -> Void) async throws -> String { throw CocoaError(.featureUnsupported) }
+    func add(_ files: [ImportedFile], date: Date?, place: PlaceGuess.Place?, note: @escaping @Sendable (String) throws -> Void) async throws -> String { throw CocoaError(.featureUnsupported) }
     func present(_ ids: [String]) async -> Set<String> { [] }
 }
 

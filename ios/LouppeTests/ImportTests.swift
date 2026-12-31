@@ -17,7 +17,7 @@ final class MemoryStore: PhotoStore, @unchecked Sendable {
     /// Runs at each step of the n-th photo, counted from 0, and may wait or throw.
     var at: @Sendable (Step, Int) async throws -> Void = { _, _ in }
 
-    func add(_ files: [ImportedFile], date: Date?, place: Coordinate?, note: @escaping @Sendable (String) throws -> Void) async throws -> String {
+    func add(_ files: [ImportedFile], date: Date?, place: PlaceGuess.Place?, note: @escaping @Sendable (String) throws -> Void) async throws -> String {
         let number = lock.withLock { count += 1; return count - 1 }
         try await at(.before, number)
         let asset = Asset(id: UUID().uuidString + "/L0/001", names: files.map(\.file.name), data: try files.map { try Data(contentsOf: $0.place) }, date: date)
@@ -1067,7 +1067,7 @@ private func storedBytes(_ id: String, _ type: PHAssetResourceType) async throws
 
     private func checkPair(_ name: String, _ still: Data) async throws {
         let raf = try raf(), raw = (name as NSString).deletingPathExtension + ".RAF"
-        let id = try await PhotosStore().add([try file(name, still), try file(raw, raf)], date: photo.date, place: photo.coordinate) { _ in }
+        let id = try await PhotosStore().add([try file(name, still), try file(raw, raf)], date: photo.date, place: photo.coordinate.map { PlaceGuess.Place(coordinate: $0, accuracy: 0) }) { _ in }
         let asset = try XCTUnwrap(PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject)
         let resources = PHAssetResource.assetResources(for: asset)
         XCTAssertEqual(asset.creationDate, photo.date)
@@ -1121,17 +1121,74 @@ private func storedBytes(_ id: String, _ type: PHAssetResourceType) async throws
         XCTAssertEqual(PHAsset.fetchAssets(with: nil).count, before)
     }
 
+    /// Also the guess of places: a wrong or lost one would go unseen. His own photos stand in Lisbon around the shots.
     func testAWholeImportIntoPhotos() async throws {
-        let card = ScriptedCard(Shots.pairs(4, day: "2001:05:06")), session = CardSession(card, pictures: CardPictures(folder: place.appending(path: "pictures")))
+        let lisbon = Coordinate(latitude: 38.7139, longitude: -9.1394), porto = Coordinate(latitude: 41.1496, longitude: -8.6110), day = "2001:10:20"
+        let noon = try XCTUnwrap(ISO8601DateFormatter().date(from: "2001-10-20T10:00:00Z"))
+        let options = PHFetchOptions()
+        options.predicate = NSPredicate(format: "creationDate > %@ AND creationDate < %@", noon.addingTimeInterval(-9 * 86400) as NSDate, noon.addingTimeInterval(-86400) as NSDate)
+        if PHAsset.fetchAssets(with: options).count == 0 {
+            let picture = Shots.jpeg(0.6, width: 120, height: 90, date: nil)
+            try await PHPhotoLibrary.shared().performChanges { @Sendable in
+                for hour in stride(from: -8 * 24, through: 8 * 24, by: 2) {
+                    let request = PHAssetCreationRequest.forAsset()
+                    request.creationDate = noon.addingTimeInterval(Double(hour) * 3600)
+                    request.location = CLLocation(latitude: lisbon.latitude + Double(hour % 5) * 0.0004, longitude: lisbon.longitude)
+                    request.addResource(with: .photo, data: picture, options: nil)
+                }
+            }
+        }
+        // The RAF of the third says nothing of the place that its JPEG has.
+        var files = Shots.pairs(4, day: day)
+        let own = try XCTUnwrap(files.firstIndex { $0.path.hasSuffix("DSCF0003.JPG") })
+        files[own].data = Shots.jpeg(0.2, date: Shots.date(2, day: day), place: porto)
+        let session = CardSession(ScriptedCard(files), pictures: CardPictures(folder: place.appending(path: "pictures")))
         session.open()
         _ = await waitUntil { session.state == .open }
-        let importer = Importer(journal: ImportJournal(url: place.appending(path: "j")), folder: place.appending(path: "import"))
-        importer.untilActive = {}
-        importer.start(session.photos.map { session.shots[$0.id]! }, parts: .both, from: session)
-        _ = await waitUntil(30) { importer.outcome != nil }
-        XCTAssertEqual(importer.outcome?.arrived, 4, "\(String(describing: importer.outcome))")
-        let ids = session.photos.compactMap { importer.imported[$0.id] }
+        let shots = session.photos.map { session.shots[$0.id]! }
+
+        func launch() async -> (LouppeModel, PlaceSearch) {
+            let importer = Importer(journal: ImportJournal(url: place.appending(path: "j")), folder: place.appending(path: "import"))
+            importer.untilActive = {}
+            let model = LouppeModel(file: DecisionFile(url: place.appending(path: "decisions.json")), cards: CardCenter(importer: importer)), search = PlaceSearch()
+            await model.load()
+            search.look(for: session, in: model)
+            _ = await waitUntil { !search.found.places.isEmpty }
+            return (model, search)
+        }
+        func bring(_ jobs: [Importer.Job], _ importer: Importer, _ search: PlaceSearch?) async -> Importer.Outcome? {
+            importer.start(jobs, from: session, search: search)
+            _ = await waitUntil(30) { importer.outcome != nil }
+            return importer.outcome
+        }
+        func spot(_ id: String?) throws -> CLLocation? { try XCTUnwrap(PHAsset.fetchAssets(withLocalIdentifiers: [XCTUnwrap(id)], options: nil).firstObject).location }
+
+        let (model, search) = await launch(), importer = model.cards.importer
+        let off = await bring(shots[..<1].compactMap { importer.job($0, .both) }, importer, nil)
+        XCTAssertEqual([off?.arrived, off?.guessed], [1, 0], "\(String(describing: off))")
+        let on = await bring(shots[1..<3].compactMap { importer.job($0, .both) } + [importer.job(shots[3], .jpeg)].compactMap(\.self), importer, search)
+        XCTAssertEqual([on?.arrived, on?.guessed], [3, 2], "\(String(describing: on))")
+        // The RAW that follows after a new start gets the place of its JPEG, and no guess is evidence for the next.
+        let (later, again) = await launch(), next = later.cards.importer, ids = shots.compactMap { next.imported[$0.id] }
+        XCTAssertEqual(next.earlierPlaces?.given.keys.sorted(), [shots[1].id, shots[3].id])
+        XCTAssertEqual(next.earlierPlaces?.doubtful, Set(ids))
+        let rest = await bring([next.job(shots[3], .raw, rest: true)].compactMap(\.self), next, again)
+        XCTAssertEqual(rest?.guessed, 1, "\(String(describing: rest))")
+
         let assets = PhotoAssets.fetch(ids)
         XCTAssertEqual(ids.compactMap { assets[$0]?.creationDate }.map { Int($0.timeIntervalSince1970) }, session.photos.map { Int($0.date.timeIntervalSince1970) }, "dated as on the camera")
+        XCTAssertNil(try spot(ids[0]), "he did not ask for it")
+        for id in [ids[1], ids[3], next.asset(of: CardPhoto.file(.raw, of: shots[3].id))] {
+            let found = try XCTUnwrap(spot(id))
+            XCTAssertLessThan(Coordinate(latitude: found.coordinate.latitude, longitude: found.coordinate.longitude).distance(to: lisbon), 3)
+            print("NOTE guessed place: \(found), given \(String(describing: search.found.places[shots[1].id]))")
+        }
+        XCTAssertEqual(try XCTUnwrap(spot(ids[2])).coordinate.latitude, porto.latitude, accuracy: 0.001, "its own place stays")
+        for (id, name) in [(ids[1], "DSCF0002"), (ids[2], "DSCF0003")] {
+            for (type, end) in [(PHAssetResourceType.photo, ".JPG"), (.alternatePhoto, ".RAF")] {
+                let kept = try await storedBytes(id, type)
+                XCTAssertEqual(kept, files.first { $0.path.hasSuffix(name + end) }?.data, "\(name + end) is unchanged")
+            }
+        }
     }
 }
