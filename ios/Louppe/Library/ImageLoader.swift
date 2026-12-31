@@ -87,10 +87,13 @@ final class ImageLoader {
     }
 
     /// The remembered covers, before anything else is asked of Photos.
-    func lookFirst(_ ids: [String]) async -> [String: PHAsset] {
-        let found = await Task.detached(priority: .userInitiated) { PhotoAssets.fetch(ids) }.value
-        assets.merge(found) { _, new in new }
-        return found
+    func lookFirst(_ ids: @escaping @Sendable () -> Set<String>) async -> (ids: Set<String>, found: [String: PHAsset]) {
+        let answer = await Task.detached(priority: .userInitiated) {
+            let ids = ids()
+            return (ids: ids, found: PhotoAssets.fetch(Array(ids)))
+        }.value
+        assets.merge(answer.found) { _, new in new }
+        return answer
     }
 
     /// Looks up the photos of the tiles about to be drawn in one question. Asked one by one, a grid that opens

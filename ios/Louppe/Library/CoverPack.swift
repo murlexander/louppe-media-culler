@@ -31,25 +31,49 @@ final class CoverPack {
     }
 
     private let url: URL
-    private var entries: [Cover: (entry: Entry, pixels: Pixels, image: UIImage)] = [:]
+    private typealias Entries = [Cover: (entry: Entry, pixels: Pixels, image: UIImage)]
+    private var known: Entries = [:]
+    /// The file of last time, until somebody needs it.
+    private var file: File?
+    private var entries: Entries {
+        get {
+            if let file { (known, self.file) = (file.entries, nil) }
+            return known
+        }
+        set { (known, file) = (newValue, nil) }
+    }
+
+    /// Reads the file on other threads. Asked before the end, it waits: long since done when the first screen is drawn.
+    private final class File: @unchecked Sendable {
+        private let reading = DispatchGroup()
+        private var found: Entries = [:]
+        var entries: Entries { reading.wait(); return found }
+
+        init(_ url: URL) {
+            DispatchQueue.global(qos: .userInteractive).async(group: reading) { [self] in
+                guard let (entries, pixels) = CoverFile.read(url) else { return }
+                for entry in entries { found[entry.cover] = pixels.image(entry).map { (entry, pixels, UIImage(cgImage: $0)) } }
+            }
+        }
+    }
     private var isOpen = false
     private var writing: Task<Void, Never>?
     private var checking: Task<Set<String>, Never>?
 
     init(url: URL) { self.url = url }
 
-    /// Opens the file of last time. Its pixels are read on other threads while the first screen is built. Photos is
-    /// asked about `others` too, the covers that Home remembers by name, so that it is one question.
+    /// Opens the file of last time. It is read on other threads while the first screen is built. Photos is asked
+    /// about `others` too, the covers that Home remembers by name, so that it is one question.
     func open(asking others: Set<String> = []) {
         guard !isOpen else { return }
         isOpen = true
         // Left there if the app ended while it wrote.
         unlink(draft.path)
-        take(CoverFile.read(url))
-        let ids = others.union(entries.keys.map(\.id))
-        guard !ids.isEmpty else { return }
+        let file = File(url)
+        self.file = file
         checking = Task.immediate {
-            let assets = await ImageLoader.shared.lookFirst(Array(ids))
+            let (ids, assets) = await ImageLoader.shared.lookFirst { others.union(file.entries.keys.map(\.id)) }
+            guard !ids.isEmpty else { return [] }
             let gone = ids.filter { assets[$0] == nil }
             drop(gone)
             // He may have cropped something out. The old picture leaves the screen, and `keep` writes the new one.
@@ -76,19 +100,12 @@ final class CoverPack {
     private func remove() { for file in [url, draft] { unlink(file.path) } }
     private var draft: URL { url.appendingPathExtension("new") }
 
-    private func take(_ file: (entries: [Entry], pixels: Pixels)?) {
-        entries = [:]
-        guard let file else { return }
-        for entry in file.entries { take(entry, file.pixels) }
-    }
-
     private func take(_ entry: Entry, _ pixels: Pixels) { entries[entry.cover] = pixels.image(entry).map { (entry, pixels, UIImage(cgImage: $0)) } }
 
     // MARK: Showing
 
     func picture(for id: String, _ shape: CoverShape) -> UIImage? {
         guard let found = entries[Cover(id: id, shape: shape)] else { return nil }
-        // Long since there when the first screen is drawn.
         return found.pixels.isThere ? found.image : nil
     }
 
