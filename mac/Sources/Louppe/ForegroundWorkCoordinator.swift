@@ -87,9 +87,9 @@ final class ForegroundWorkCoordinator: @unchecked Sendable {
     /// Cancellation retires only this admission. A fixed per-call deadline
     /// guarantees progress under sustained navigation or slow foreground I/O.
     /// Overflow bypasses the hint; existing workers still own resource bounds.
-    func waitForBackgroundAdmission() async -> Bool {
+    func waitForBackgroundAdmission(atMost limit: Duration? = nil) async -> Bool {
         let id = UUID()
-        let deadline = ContinuousClock.now.advanced(by: maximumDeferral)
+        let deadline = ContinuousClock.now.advanced(by: limit ?? maximumDeferral)
         let admitted = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 lock.lock()

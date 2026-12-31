@@ -2564,7 +2564,9 @@ final class SessionStore: ObservableObject {
             while !Task.isCancelled {
                 guard await ForegroundWorkCoordinator.shared.waitForBackgroundAdmission(),
                       !Task.isCancelled else { return }
-                guard let self, let batch = self.nextQualityCueBatch(generation: generation) else { break }
+                guard let self else { break }
+                let cursors = (self.qualityCueCursor, self.qualityCueSelectionCursor)
+                guard let batch = self.nextQualityCueBatch(generation: generation) else { break }
                 if batch.isEmpty {
                     // The bounded sweep passed only measured photos so far.
                     guard self.qualityCueCursor < self.items.count else { break }
@@ -2581,20 +2583,42 @@ final class SessionStore: ObservableObject {
                 }
                 if let shown, let shownTask { self.qualityCueShownRequest = (shown.item.id, shownTask) }
                 let fitSignal = self.qualityCueFitSignal
+                // Two at a time, so the walk gives way after any photo. Estimates
+                // wait for the hand to rest, at most five seconds, so endless input
+                // still lets two photos through each time. The shown photo's batch
+                // has nothing to wait for.
+                var waited = Duration.zero
                 let results = await withTaskGroup(of: (QualityCueRequest, QualityCueEvidence?).self) { group in
-                    for request in batch {
-                        group.addTask(priority: .utility) {
-                            guard request.exact else {
-                                return (request, await approximate(request.item, request.buildsThumbnail))
-                            }
-                            guard let shownTask else { return (request, await measure(request.item, false)) }
-                            return (request, await withTaskCancellationHandler { await shownTask.value }
-                                onCancel: { shownTask.cancel() })
-                        }
-                    }
                     var results: [(QualityCueRequest, QualityCueEvidence?)] = []
-                    for await result in group { results.append(result) }
+                    var next = 0
+                    repeat {
+                        while next < batch.count, next - results.count < 2 {
+                            if shown == nil, next != 1 {
+                                let waitStart = ContinuousClock.now
+                                _ = await ForegroundWorkCoordinator.shared.waitForBackgroundAdmission(atMost: .seconds(5))
+                                waited += waitStart.duration(to: .now)
+                            }
+                            // A photo that just came into view goes before the rest.
+                            guard !Task.isCancelled, next < 2 || self.qualityCueInterestGeneration == interestGeneration else { break }
+                            let request = batch[next]
+                            next += 1
+                            group.addTask(priority: .utility) {
+                                guard request.exact else {
+                                    return (request, await approximate(request.item, request.buildsThumbnail))
+                                }
+                                guard let shownTask else { return (request, await measure(request.item, false)) }
+                                return (request, await withTaskCancellationHandler { await shownTask.value }
+                                    onCancel: { shownTask.cancel() })
+                            }
+                        }
+                        if let result = await group.next() { results.append(result) }
+                    } while results.count < next
                     return results
+                }
+                if results.count < batch.count, self.qualityCueGeneration == generation {
+                    // The next batch passes the measured ones again and finds the others.
+                    for request in batch { self.qualityCueCheckingIDs.remove(request.item.id) }
+                    (self.qualityCueCursor, self.qualityCueSelectionCursor) = cursors
                 }
                 let retired = shownTask?.isCancelled == true
                 if let shownTask, self.qualityCueShownRequest?.task == shownTask { self.qualityCueShownRequest = nil }
@@ -2640,7 +2664,7 @@ final class SessionStore: ObservableObject {
                         lastFilterRefresh = .now
                     }
                     let duration = QualityCueWorkPolicy.rest(
-                        after: workStart.duration(to: .now), resources: self.qualityCueResources())
+                        after: workStart.duration(to: .now) - waited, resources: self.qualityCueResources())
                     let sleeper = Task { await rest(duration) }
                     self.qualityCueRestTask = sleeper
                     await withTaskCancellationHandler {
