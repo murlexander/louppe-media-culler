@@ -105,7 +105,7 @@ private final class Asked: @unchecked Sendable {
         XCTAssertEqual(Set(shared), Set(model.decisions.picks(in: Set(session.shots.keys)).map { $0 == id("DSCF0001.JPG") ? CardPhoto.file(.raw, of: $0) : $0 }))
 
         let made = try await maker().make(shared.map { model.shareItem($0, pictures) }, in: folder) { _ in }
-        XCTAssertEqual(names(made), ["DSCF0001.RAF", "DSCF0003.JPG", "DSCF0010.RAF", "DSCF0009.MOV"], "by the time they were taken")
+        XCTAssertEqual(names(made), ["DSCF0009.MOV", "DSCF0001.RAF", "DSCF0003.JPG", "DSCF0010.RAF"], "by the time they were taken")
         for url in made.files { XCTAssertEqual(try Data(contentsOf: url), files.first { $0.path.hasSuffix(url.lastPathComponent) }!.data, url.lastPathComponent) }
         XCTAssertEqual(model.decisions.picks(in: Set(session.shots.keys)).count, 4, "the marks stay")
 

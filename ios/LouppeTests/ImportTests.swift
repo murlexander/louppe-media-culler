@@ -689,8 +689,8 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         center.importer.start(CardPost(session, model: model).open, parts: .both, from: session)
         let outcome = await ended(center.importer)
         XCTAssertEqual(outcome?.arrived, 2)
-        let assets = [ids[2], ids[0]].map { center.importer.imported[$0]! }
-        XCTAssertEqual(model.decisions.order, [ids[2], assets[0], ids[0], assets[1]], "the post keeps its order")
+        let assets = [ids[0], ids[2]].map { center.importer.imported[$0]! }
+        XCTAssertEqual(model.decisions.order, [ids[2], assets[1], ids[0], assets[0]], "each beside its photo on the card")
         XCTAssertEqual(CardPost(session, model: model).assets, assets)
         XCTAssertTrue(CardPost(session, model: model).open.isEmpty)
 
@@ -699,7 +699,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
         let back = later.cards.connect(ScriptedCard("Reader", files))
         _ = await waitUntil { back.state == .open }
         XCTAssertEqual(later.decisions.marks[ids[1]], .no)
-        XCTAssertEqual(CardPost(back, model: later).picks, [ids[2], ids[0]])
+        XCTAssertEqual(CardPost(back, model: later).picks, [ids[0], ids[2]])
         XCTAssertEqual(CardPost(back, model: later).assets, assets)
     }
 
