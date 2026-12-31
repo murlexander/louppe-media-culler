@@ -8,8 +8,8 @@ L = {}
 def add(locale, promo, keywords, *paragraphs):
     L[locale] = dict(promotionalText=promo, keywords=keywords, description="\n\n".join(paragraphs))
 
-EN = ("Sort a trip on your iPhone or iPad. Mark photos and videos Yes or No, compare similar shots, and import only what you want from a camera or card. Free, no account or ads.",
- "Choose which photos and videos to keep on your iPhone or iPad. Open a trip, an album or a few days, mark Yes or No, and put your keepers in an album. Louppe is free and made by a photographer.",
+EN = ("Too many photos and videos? Mark them Yes or No, compare similar shots, and import only what you want from a camera or card. Free, no account or ads.",
+ "I’m Alex, a photographer. I made Louppe to pick the good photos and videos quickly when there are too many. Open a trip, an album or a few days, mark Yes or No, and put your keepers in an album. It’s free.",
  "Louppe finds your trips from the dates and places of your photos and shows them on a map. Look through a trip in a grid and open a photo to see it large. Slide sideways to go through the photos, then, without lifting your finger, up for Yes or down for No, or press the Yes and No buttons. Zoom in and flick between two similar photos at the same spot to see which one is sharp. Videos play in place. Undo takes back a mark.",
  "Connect a camera or card reader and look through its photos and videos before you import anything. Mark the ones you want, and Louppe copies only those to Photos. Import RAW and JPEG together, or only one of them. Louppe never writes to a card or camera and deletes nothing there. If the cable comes loose, the next import continues with the rest.",
  "Filter by mark, by photos or videos, or by file type. Group similar shots and bursts if you like. Screenshots and receipts stay hidden until you want to see them.",
@@ -21,9 +21,9 @@ add("en-US", EN[0], "cull,select,picker,organizer,album,trip,import,camera,map,c
 add("en-GB", EN[0], "cull,select,picker,organiser,album,trip,import,camera,map,card,reader,similar,burst,tidy,loupe", *EN[1:])
 
 add("de-DE",
- "Sortiere Reisen auf iPhone oder iPad. Markiere Fotos und Videos mit Ja oder Nein und importiere von Kamera oder Karte nur deine Auswahl. Gratis, ohne Konto und Werbung.",
+ "Zu viele Fotos und Videos? Markiere sie mit Ja oder Nein und importiere von Kamera oder Karte nur deine Auswahl. Gratis, ohne Konto und Werbung.",
  "bilder,sortieren,auswahl,album,reise,import,kamera,speicherkarte,kartenleser,serienbild,aufräumen",
- "Wähle auf iPhone oder iPad aus, welche Fotos und Videos du behalten möchtest. Öffne eine Reise, ein Album oder ein paar Tage, markiere mit Ja oder Nein und lege deine Auswahl in ein Album. Louppe ist kostenlos und von einem Fotografen entwickelt.",
+ "Ich bin Alex, Fotograf. Ich habe Louppe gemacht, um aus zu vielen Fotos und Videos schnell die guten auszuwählen. Öffne eine Reise, ein Album oder ein paar Tage, markiere mit Ja oder Nein und lege deine Auswahl in ein Album. Louppe ist kostenlos.",
  "Louppe findet deine Reisen anhand von Datum und Ort deiner Fotos und zeigt sie auf einer Karte. Sieh eine Reise im Raster durch und öffne ein Foto, um es groß zu sehen. Wische zur Seite, um die Fotos durchzugehen, dann, ohne den Finger zu heben, nach oben für Ja oder nach unten für Nein, oder drücke die Tasten für Ja und Nein. Zoome hinein und wechsle zwischen zwei ähnlichen Fotos an derselben Stelle, um zu sehen, welches scharf ist. Videos spielen direkt an ihrem Platz. Eine Markierung lässt sich zurücknehmen.",
  "Schließe eine Kamera oder einen Kartenleser an und sieh die Fotos und Videos darauf durch, bevor du etwas importierst. Markiere, was du möchtest, und Louppe kopiert nur das in die Fotos-App. Importiere RAW und JPEG zusammen oder nur eines davon. Louppe schreibt nie auf eine Karte oder Kamera und löscht dort nichts. Löst sich das Kabel, macht der nächste Import mit dem Rest weiter.",
  "Filtere nach Markierung, nach Fotos oder Videos oder nach Dateityp. Auf Wunsch werden ähnliche Bilder und Serien gruppiert. Screenshots und Belege bleiben ausgeblendet, bis du sie sehen möchtest.",
@@ -33,9 +33,9 @@ add("de-DE",
  "Erfordert iOS 26 oder iPadOS 26. Kameras und Kartenleser werden per Kabel oder Adapter verbunden. Welche RAW-Dateien funktionieren, hängt von der Kamera ab. Markierungen werden nicht mit Louppe auf dem Mac synchronisiert. Die App ist auf Englisch.")
 
 add("fr-FR",
- "Triez vos voyages sur iPhone ou iPad. Marquez photos et vidéos Oui ou Non, et n’importez d’un appareil ou d’une carte que votre sélection. Gratuit, sans compte ni pub.",
+ "Trop de photos et de vidéos ? Marquez-les Oui ou Non, et n’importez d’un appareil ou d’une carte que votre sélection. Gratuit, sans compte ni pub.",
  "trier,sélection,album,voyage,importer,appareil,carte,lecteur,rafale,similaire,nettoyer,image",
- "Choisissez les photos et les vidéos à garder sur votre iPhone ou iPad. Ouvrez un voyage, un album ou quelques jours, marquez Oui ou Non, puis placez votre sélection dans un album. Louppe est gratuit et créé par un photographe.",
+ "Je m’appelle Alex et je suis photographe. J’ai créé Louppe pour choisir vite les bonnes photos et vidéos quand il y en a trop. Ouvrez un voyage, un album ou quelques jours, marquez Oui ou Non, puis placez votre sélection dans un album. Louppe est gratuit.",
  "Louppe retrouve vos voyages d’après les dates et les lieux de vos photos et les montre sur une carte. Parcourez un voyage dans une grille et ouvrez une photo pour la voir en grand. Glissez sur le côté pour passer d’une photo à l’autre, puis, sans lever le doigt, vers le haut pour Oui ou vers le bas pour Non, ou touchez les boutons Oui et Non. Zoomez et passez d’une photo à une autre semblable au même endroit pour voir laquelle est nette. Les vidéos se lisent sur place. Vous pouvez annuler une marque.",
  "Connectez un appareil photo ou un lecteur de carte et parcourez ses photos et vidéos avant toute importation. Marquez ce que vous voulez garder : Louppe ne copie que cela dans Photos. Importez le RAW et le JPEG ensemble, ou un seul des deux. Louppe n’écrit jamais sur une carte ou un appareil photo et n’y supprime rien. Si le câble se débranche, l’importation suivante reprend avec le reste.",
  "Filtrez par marque, par photos ou vidéos, ou par type de fichier. Regroupez si vous le souhaitez les vues similaires et les rafales. Les captures d’écran et les reçus restent masqués jusqu’à ce que vous vouliez les voir.",
@@ -44,8 +44,8 @@ add("fr-FR",
  "Vos marques restent sur votre appareil, et vos photos ne vont que là où vous les partagez. Louppe n’a ni compte, ni publicité, ni suivi, et ne retouche aucune photo. Parcourir vos photos ne télécharge rien depuis iCloud. Si vous partagez une photo ou lancez la lecture d’une vidéo dont l’original est seulement dans iCloud, Photos le récupère d’abord dans votre propre photothèque. La carte vient d’Apple quand vous ouvrez les voyages. Louppe vous demande une seule fois si vous voulez partager cinq compteurs anonymes et n’en envoie aucun sans votre accord.",
  "Nécessite iOS 26 ou iPadOS 26. Les appareils photo et lecteurs de carte se connectent par câble ou adaptateur. La prise en charge du RAW dépend de l’appareil photo. Les marques ne se synchronisent pas avec Louppe sur Mac. L’app est en anglais.")
 
-ES = ("Ordena tu viaje en el iPhone o iPad. Marca fotos y vídeos con Sí o No, compara tomas parecidas e importa de la cámara o tarjeta solo lo que quieras. Gratis, sin cuenta.",
- "Elige qué fotos y vídeos conservar en tu iPhone o iPad. Abre un viaje, un álbum o unos días, marca Sí o No y guarda tu selección en un álbum. Louppe es gratis y está hecho por un fotógrafo.",
+ES = ("¿Demasiadas fotos y vídeos? Márcalos con Sí o No, compara tomas parecidas e importa de la cámara o tarjeta solo lo que quieras. Gratis, sin cuenta.",
+ "Soy Alex, fotógrafo. Hice Louppe para elegir rápido las buenas fotos y vídeos cuando hay demasiados. Abre un viaje, un álbum o unos días, marca Sí o No y guarda tu selección en un álbum. Louppe es gratis.",
  "Louppe encuentra tus viajes por las fechas y los lugares de tus fotos y los muestra en un mapa. Mira un viaje en una cuadrícula y abre una foto para verla en grande. Desliza hacia un lado para pasar las fotos, y luego, sin levantar el dedo, hacia arriba para Sí o hacia abajo para No, o pulsa los botones Sí y No. Amplía y alterna entre dos fotos parecidas en el mismo punto para ver cuál está nítida. Los vídeos se reproducen en su sitio. Puedes deshacer una marca.",
  "Conecta una cámara o un lector de tarjetas y revisa sus fotos y vídeos antes de importar nada. Marca lo que quieras y Louppe copiará solo eso a Fotos. Importa RAW y JPEG juntos, o solo uno de los dos. Louppe nunca escribe en una tarjeta o cámara ni borra nada en ella. Si se suelta el cable, la siguiente importación continúa con el resto.",
  "Filtra por marca, por fotos o vídeos, o por tipo de archivo. Si quieres, agrupa las tomas parecidas y las ráfagas. Las capturas de pantalla y los recibos quedan ocultos hasta que quieras verlos.",
@@ -58,9 +58,9 @@ MX = [t.replace("vídeo", "video").replace("pulsa los botones", "presiona los bo
 add("es-MX", MX[0], "cull,imágenes,ordenar,elegir,álbum,viaje,importar,cámara,tarjeta,mapa,lector,ráfaga", *MX[1:])
 
 add("pt-BR",
- "Organize sua viagem no iPhone ou iPad. Marque fotos e vídeos com Sim ou Não, compare fotos parecidas e importe da câmera ou do cartão só o que quiser. Grátis, sem conta.",
+ "Fotos e vídeos demais? Marque Sim ou Não, compare fotos parecidas e importe da câmera ou do cartão só o que quiser. Grátis, sem conta.",
  "imagens,organizar,escolher,álbum,viagem,importar,câmera,cartão,mapa,leitor,sequência,limpar",
- "Escolha quais fotos e vídeos manter no iPhone ou iPad. Abra uma viagem, um álbum ou alguns dias, marque Sim ou Não e coloque os escolhidos em um álbum. O Louppe é grátis e feito por um fotógrafo.",
+ "Sou o Alex, fotógrafo. Fiz o Louppe para escolher rápido as boas fotos e vídeos quando há demais. Abra uma viagem, um álbum ou alguns dias, marque Sim ou Não e coloque os escolhidos em um álbum. O Louppe é grátis.",
  "O Louppe encontra suas viagens pelas datas e pelos lugares das fotos e as mostra em um mapa. Veja uma viagem em uma grade e abra uma foto para vê-la grande. Deslize para o lado para passar pelas fotos, depois, sem tirar o dedo da tela, para cima para Sim ou para baixo para Não, ou toque nos botões Sim e Não. Amplie e alterne entre duas fotos parecidas no mesmo ponto para ver qual está nítida. Os vídeos são reproduzidos no próprio lugar. Dá para desfazer uma marcação.",
  "Conecte uma câmera ou um leitor de cartão e veja as fotos e os vídeos antes de importar qualquer coisa. Marque o que você quer, e o Louppe copia só isso para o app Fotos. Importe RAW e JPEG juntos ou só um deles. O Louppe nunca grava em um cartão ou câmera nem apaga nada neles. Se o cabo se soltar, a próxima importação continua com o restante.",
  "Filtre por marcação, por fotos ou vídeos ou por tipo de arquivo. Se quiser, agrupe fotos parecidas e sequências. Capturas de tela e recibos ficam ocultos até você querer vê-los.",
@@ -70,9 +70,9 @@ add("pt-BR",
  "Requer iOS 26 ou iPadOS 26. Câmeras e leitores de cartão são conectados por cabo ou adaptador. A compatibilidade com RAW depende da câmera. As marcações não são sincronizadas com o Louppe no Mac. O app está em inglês.")
 
 add("ja",
- "旅行の写真や動画をiPhoneやiPadで選別。「はい」「いいえ」を付け、似た写真を見比べ、カメラやカードから残すものだけを読み込めます。無料、アカウント不要、広告なし。",
+ "写真や動画が多すぎる？「はい」「いいえ」を付け、似た写真を見比べ、カメラやカードから残すものだけを読み込めます。無料、アカウント不要、広告なし。",
  "整理,アルバム,旅行,読み込み,カメラ,SDカード,連写,類似,セレクト",
- "残しておきたい写真や動画を、iPhoneやiPadで選べます。旅行、アルバム、または数日分を開いて「はい」か「いいえ」を付け、選んだものをアルバムに入れます。Louppeは無料で、写真家が作っています。",
+ "写真家のAlexです。多すぎる写真や動画から良いものをすばやく選ぶために、Louppeを作りました。旅行、アルバム、または数日分を開いて「はい」か「いいえ」を付け、選んだものをアルバムに入れます。Louppeは無料です。",
  "Louppeは写真の日付と場所から旅行を見つけ、地図に表示します。旅行をグリッドで一覧し、写真を開くと大きく表示されます。横にスライドして写真を送り、そのまま上へ動かすと「はい」、下へ動かすと「いいえ」が付きます。「はい」「いいえ」のボタンも使えます。拡大したまま、似た2枚を同じ位置で切り替えて、どちらにピントが合っているかを確かめられます。動画はその場で再生できます。付けた印は取り消せます。",
  "カメラやカードリーダーをつなぐと、読み込む前に中の写真と動画を見られます。欲しいものに印を付けると、それだけを「写真」にコピーします。RAWとJPEGは両方でも、片方だけでも読み込めます。カードやカメラには何も書き込まず、中のものを削除することもありません。ケーブルが抜けても、次の読み込みで残りから続けられます。",
  "印、写真か動画か、ファイル形式で絞り込めます。似た写真や連写をまとめて表示することもできます。スクリーンショットやレシートは、見たいと思うまで表示されません。",
@@ -82,9 +82,9 @@ add("ja",
  "iOS 26またはiPadOS 26以降が必要です。カメラやカードリーダーはケーブルまたはアダプタで接続します。RAWの対応はカメラによって異なります。印はMac版Louppeと同期しません。アプリの表示は英語です。")
 
 add("zh-Hans",
- "在 iPhone 或 iPad 上整理旅行照片和视频：标记“是”或“否”，对比相似照片，只从相机或存储卡导入想留下的内容。免费，无需账号，没有广告。",
+ "照片和视频太多？标记“是”或“否”，对比相似照片，只从相机或存储卡导入想留下的内容。免费，无需账号，没有广告。",
  "整理,相册,旅行,导入,相机,存储卡,读卡器,连拍,相似,清理,地图",
- "在 iPhone 或 iPad 上挑选要保留的照片和视频。打开一次旅行、一个相簿或几天的照片，标记“是”或“否”，再把选中的放进相簿。Louppe 免费，由一位摄影师制作。",
+ "我是 Alex，一名摄影师。照片和视频太多时，要快速挑出好的，所以我做了 Louppe。打开一次旅行、一个相簿或几天的照片，标记“是”或“否”，再把选中的放进相簿。Louppe 免费。",
  "Louppe 根据照片的日期和地点找出您的旅行，并显示在地图上。您可以在网格中浏览一次旅行，打开一张照片查看大图。左右滑动切换照片，接着不要抬起手指，上移标记“是”，下移标记“否”，也可以按“是”和“否”按钮。放大后，在同一位置来回切换两张相似的照片，看看哪一张更清晰。视频可以原位播放。标记可以撤销。",
  "连接相机或读卡器，在导入之前先浏览里面的照片和视频。标记想要的内容，Louppe 只把这些复制到“照片”。RAW 和 JPEG 可以一起导入，也可以只导入其中一种。Louppe 从不向存储卡或相机写入，也不会删除其中的任何内容。如果数据线松脱，下次导入会继续处理剩下的内容。",
  "按标记、按照片或视频，或按文件类型筛选。需要时，可以把相似照片和连拍归为一组。截屏和收据会先隐藏，想看时再显示。",
@@ -94,9 +94,9 @@ add("zh-Hans",
  "需要 iOS 26 或 iPadOS 26。相机和读卡器通过数据线或转接器连接，RAW 支持取决于相机。标记不会与 Mac 上的 Louppe 同步。App 界面为英文。")
 
 add("hi",
- "iPhone या iPad पर अपनी यात्रा छाँटें। फ़ोटो और वीडियो पर हाँ या नहीं चुनें, मिलती-जुलती फ़ोटो की तुलना करें और कैमरे से सिर्फ़ चुनी हुई चीज़ें लाएँ। मुफ़्त, बिना खाते के।",
+ "बहुत ज़्यादा फ़ोटो और वीडियो? हाँ या नहीं चुनें, मिलती-जुलती फ़ोटो की तुलना करें और कैमरे से सिर्फ़ चुनी हुई चीज़ें लाएँ। मुफ़्त, बिना खाते के।",
  "छँटाई,एल्बम,यात्रा,कैमरा,कार्ड,cull,import,album",
- "iPhone या iPad पर चुनें कि कौन-सी फ़ोटो और वीडियो रखने हैं। कोई यात्रा, एल्बम या कुछ दिन खोलें, हाँ या नहीं चुनें और चुनी हुई फ़ोटो एल्बम में डालें। Louppe मुफ़्त है और इसे एक फ़ोटोग्राफ़र ने बनाया है।",
+ "मैं Alex हूँ, एक फ़ोटोग्राफ़र। मैंने Louppe इसलिए बनाया कि बहुत सारी फ़ोटो और वीडियो में से अच्छी चीज़ें जल्दी चुनी जा सकें। कोई यात्रा, एल्बम या कुछ दिन खोलें, हाँ या नहीं चुनें और चुनी हुई फ़ोटो एल्बम में डालें। Louppe मुफ़्त है।",
  "Louppe आपकी फ़ोटो की तारीख़ और जगह से आपकी यात्राएँ ढूँढता है और उन्हें नक्शे पर दिखाता है। किसी यात्रा को ग्रिड में देखें और बड़ा देखने के लिए कोई फ़ोटो खोलें। फ़ोटो बदलने के लिए बगल में स्लाइड करें, फिर उँगली उठाए बिना हाँ के लिए ऊपर या नहीं के लिए नीचे, या हाँ और नहीं बटन दबाएँ। ज़ूम करें और दो मिलती-जुलती फ़ोटो को एक ही जगह पर बदल-बदलकर देखें कि कौन-सी साफ़ है। वीडियो अपनी जगह पर ही चलते हैं। चुनाव वापस भी लिया जा सकता है।",
  "कैमरा या कार्ड रीडर जोड़ें और कुछ भी इंपोर्ट करने से पहले उसकी फ़ोटो और वीडियो देखें। जो चाहिए उन्हें चुनें, Louppe सिर्फ़ उन्हीं को Photos में कॉपी करता है। RAW और JPEG साथ में लाएँ या सिर्फ़ एक। Louppe कार्ड या कैमरे पर कभी कुछ नहीं लिखता और वहाँ से कुछ नहीं हटाता। केबल निकल जाए तो अगला इंपोर्ट बाकी फ़ोटो से आगे बढ़ता है।",
  "अपने चुनाव, फ़ोटो या वीडियो, या फ़ाइल प्रकार के हिसाब से फ़िल्टर करें। चाहें तो मिलती-जुलती फ़ोटो और बर्स्ट को समूह में रखें। स्क्रीनशॉट और रसीदें तब तक छिपी रहती हैं जब तक आप उन्हें देखना न चाहें।",
@@ -106,9 +106,9 @@ add("hi",
  "iOS 26 या iPadOS 26 ज़रूरी है। कैमरा और कार्ड रीडर केबल या अडैप्टर से जुड़ते हैं। RAW का समर्थन कैमरे पर निर्भर है। चुनाव Mac वाले Louppe के साथ सिंक नहीं होते। ऐप अंग्रेज़ी में है।")
 
 add("ar-SA",
- "رتّب صور رحلتك ومقاطعها على iPhone أو iPad. اختر نعم أو لا، وقارن الصور المتشابهة، واستورد ما تريده فقط من الكاميرا أو البطاقة. مجاني وبلا حساب أو إعلانات.",
+ "صور ومقاطع فيديو كثيرة جدًا؟ اختر نعم أو لا، وقارن الصور المتشابهة، واستورد ما تريده فقط من الكاميرا أو البطاقة. مجاني وبلا حساب أو إعلانات.",
  "اختيار,ألبوم,رحلة,استيراد,كاميرا,بطاقة,cull,import",
- "اختر الصور ومقاطع الفيديو التي تريد الاحتفاظ بها على iPhone أو iPad. افتح رحلة أو ألبومًا أو بضعة أيام، واختر نعم أو لا، ثم ضع ما اخترته في ألبوم. Louppe مجاني ومن صنع مصوّر.",
+ "أنا Alex، مصوّر. صنعت Louppe لاختيار الجيد بسرعة من بين صور ومقاطع فيديو كثيرة جدًا. افتح رحلة أو ألبومًا أو بضعة أيام، واختر نعم أو لا، ثم ضع ما اخترته في ألبوم. Louppe مجاني.",
  "يجد Louppe رحلاتك من تواريخ صورك وأماكنها ويعرضها على خريطة. تصفّح الرحلة في شبكة وافتح صورة لرؤيتها كبيرة. مرّر جانبيًا للتنقل بين الصور، ثم، دون رفع إصبعك، إلى الأعلى لاختيار نعم أو إلى الأسفل لاختيار لا، أو اضغط زرّي نعم ولا. كبّر وتنقّل بين صورتين متشابهتين عند الموضع نفسه لترى أيهما أوضح. وتعمل مقاطع الفيديو في مكانها. ويمكنك التراجع عن أي علامة.",
  "وصّل كاميرا أو قارئ بطاقات وتصفّح ما فيها من صور وفيديو قبل استيراد أي شيء. ضع علامة على ما تريده، وسينسخ Louppe ذلك فقط إلى تطبيق الصور. استورد RAW وJPEG معًا أو أحدهما فقط. لا يكتب Louppe أبدًا على بطاقة أو كاميرا ولا يحذف منها شيئًا. وإذا انفصل الكابل، يتابع الاستيراد التالي ما تبقّى.",
  "رشّح حسب العلامة أو حسب الصور أو الفيديو أو حسب نوع الملف. ويمكنك جمع الصور المتشابهة واللقطات المتتابعة في مجموعات. تبقى لقطات الشاشة والإيصالات مخفية إلى أن تريد رؤيتها.",
