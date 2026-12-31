@@ -16,6 +16,7 @@ struct HomeScreen: View {
     @State private var support: SupportSheet?
     /// The width between the margins, which says how many trips and albums stand side by side.
     @State private var width: CGFloat = 0
+    @State private var isImporting = false
     /// How far the buttons of an iPad window reach into the page. There is no bar to hold them.
     @State private var windowButtons: CGFloat = 0
 
@@ -65,8 +66,15 @@ struct HomeScreen: View {
                 Text("Allow access in Settings to choose from your photos.").foregroundStyle(Color.quiet)
             } actions: { SettingsButton() }
         case .limited, .full:
-            if !model.isLoaded { ProgressView() } else { library }
+            ZStack { if !model.isLoaded { ProgressView() } else { library } }.animation(.easeOut(duration: 0.2), value: model.isLoaded)
         }
+    }
+
+    /// What decides how tall the parts of the page are. When one comes or goes, those below it glide.
+    private struct Parts: Equatable { var cards: [String], isCut: Bool, isImporting: Bool, hasAlbums: Bool, types: Int, trips: [String] }
+    private var parts: Parts {
+        Parts(cards: model.cards.sessions.map(\.id), isCut: model.cards.importer.interrupted != nil, isImporting: isImporting,
+              hasAlbums: model.shelves != nil, types: model.mediaTypes.count, trips: model.trips.prefix(8).map(\.id))
     }
 
     private var library: some View {
@@ -84,6 +92,8 @@ struct HomeScreen: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .moves(with: parts)
+            .background { ImportWatch(isUnderway: $isImporting) }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -146,6 +156,13 @@ struct HomeScreen: View {
             Button("Choose More") { picksMore = true }.buttonStyle(.glass)
         }
     }
+}
+
+/// Stands apart, so that Home is not drawn again with every bit of an import.
+private struct ImportWatch: View {
+    @Environment(LouppeModel.self) private var model
+    @Binding var isUnderway: Bool
+    var body: some View { Color.clear.onChange(of: model.cards.importer.progress != nil, initial: true) { isUnderway = $1 } }
 }
 
 private struct DatesSheet: View {
