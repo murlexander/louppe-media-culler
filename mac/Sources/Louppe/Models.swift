@@ -2839,7 +2839,7 @@ struct CleanUpProgress: Sendable {
 
 // MARK: - Metadata for the info panel
 
-struct MetadataField: Identifiable {
+struct MetadataField: Identifiable, Equatable {
     let id: String
     let label: String
     let value: String

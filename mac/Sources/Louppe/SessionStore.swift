@@ -1393,7 +1393,7 @@ final class SessionStore: ObservableObject {
     /// The new photo's Fit decode, asked for at the press. Its view joins it.
     private var stepRequest: (revision: PhotoContentRevision, task: Task<Void, Never>)?
     private var lastStep: ContinuousClock.Instant?
-    private var isIsolatedStep = true
+    private(set) var isIsolatedStep = true
     private var prefetchGeneration: UInt64 = 0
     /// 1 after a step forward or a mark, -1 after a step back, 0 after a jump.
     private var navigationDirection = 1

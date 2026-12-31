@@ -54,10 +54,6 @@ struct MetadataPanel: View {
         "Focal length", "Exposure comp.", "White balance"
     ]
 
-    private var displayedFields: [MetadataField] {
-        fieldsRevision == item.contentRevision ? fields : []
-    }
-
     private var displayedHistogram: HistogramAnalysis? {
         displayedRawHistogram
             ?? (histogramRevision == item.contentRevision ? histogram : nil)
@@ -110,11 +106,11 @@ struct MetadataPanel: View {
     }
 
     private var cameraName: String? {
-        displayedFields.first { $0.label == "Camera" }?.value
+        fields.first { $0.label == "Camera" }?.value
     }
 
     private var lensName: String? {
-        displayedFields.first { $0.label == "Lens" }?.value
+        fields.first { $0.label == "Lens" }?.value
     }
 
     private var primaryShootingFields: [MetadataField] {
@@ -144,12 +140,12 @@ struct MetadataPanel: View {
 
     private func fields(for labels: [String]) -> [MetadataField] {
         labels.compactMap { label in
-            displayedFields.first { $0.label == label }
+            fields.first { $0.label == label }
         }
     }
 
     private var otherFields: [MetadataField] {
-        displayedFields.filter { !promotedLabels.contains($0.label) }
+        fields.filter { !promotedLabels.contains($0.label) }
     }
 
     private var metadataLoadID: MetadataLoadID {
@@ -190,8 +186,12 @@ struct MetadataPanel: View {
         #endif
         .task(id: metadataLoadID) {
             let requestedRevision = metadataLoadID.contentRevision
-            fields = []
-            fieldsRevision = requestedRevision
+            // After a step from rest the last photo's rows stay, hidden, for the
+            // next values. Quick steps would lay them out again on every press,
+            // and text selected in them must not outlive their photo.
+            if metadataLoadID.isMultipleSelection || !store.isIsolatedStep || Self.ownsSelectedText {
+                fields = []
+            }
             guard !metadataLoadID.isMultipleSelection else {
                 // The selection summary uses scan-cached metadata only. Avoid
                 // reopening the current file for fields that are not rendered.
@@ -206,15 +206,12 @@ struct MetadataPanel: View {
             let loaded = await MetadataDetailPipeline.shared.fields(
                 for: item, sourceAccess: sourceAccess
             )
-            guard let loaded, !Task.isCancelled,
-                  fieldsRevision == requestedRevision else { return }
-            fields = loaded
+            guard !Task.isCancelled else { return }
+            fields = loaded ?? []
+            fieldsRevision = requestedRevision
         }
         .task(id: histogramLoadID) {
             let requestedRevision = histogramLoadID.contentRevision
-            histogram = nil
-            histogramLoadFailed = false
-            histogramRevision = requestedRevision
             guard histogramLoadID.isEligible else { return }
             try? await Task.sleep(
                 nanoseconds: Self.inspectionDebounceNanoseconds
@@ -224,21 +221,20 @@ struct MetadataPanel: View {
             let loaded = await HistogramPipeline.shared.analysis(
                 for: requestedItem, sourceAccess: sourceAccess
             )
-            guard !Task.isCancelled,
-                  histogramRevision == requestedRevision else { return }
+            guard !Task.isCancelled else { return }
             histogram = loaded
             histogramLoadFailed = (loaded == nil)
+            histogramRevision = requestedRevision
         }
         .task(id: histogramLoadID) {
             let requestedRevision = histogramLoadID.contentRevision
             let requestedItem = item
+            guard RawHistogramPipeline.supportsAnalysis(for: requestedItem) else { return }
             rawHistogramRevision = requestedRevision
             rawHistogram = RawHistogramPipeline.shared.cachedAnalysis(
                 for: requestedItem
             )
-            rawHistogramIsPending = histogramLoadID.isEligible
-                && RawHistogramPipeline.supportsAnalysis(for: requestedItem)
-                && rawHistogram == nil
+            rawHistogramIsPending = histogramLoadID.isEligible && rawHistogram == nil
             guard rawHistogramIsPending else { return }
 
             let loaded = await RawHistogramPipeline.shared.analysis(
@@ -251,9 +247,6 @@ struct MetadataPanel: View {
         }
         .task(id: audioLevelsLoadID) {
             let requestedRevision = audioLevelsLoadID.contentRevision
-            audioLevels = nil
-            audioLevelsLoadFailed = false
-            audioLevelsRevision = requestedRevision
             guard audioLevelsLoadID.isEligible else { return }
             try? await Task.sleep(
                 nanoseconds: Self.inspectionDebounceNanoseconds
@@ -261,10 +254,10 @@ struct MetadataPanel: View {
             guard !Task.isCancelled else { return }
             let requestedItem = item
             let loaded = await AudioLevelPipeline.shared.analysis(for: requestedItem, sourceAccess: sourceAccess)
-            guard !Task.isCancelled,
-                  audioLevelsRevision == requestedRevision else { return }
+            guard !Task.isCancelled else { return }
             audioLevels = loaded
             audioLevelsLoadFailed = (loaded == nil)
+            audioLevelsRevision = requestedRevision
         }
         .onChange(of: item.contentRevision) { _, _ in
             cancelFilenameEditing()
@@ -331,6 +324,33 @@ struct MetadataPanel: View {
             )
         }
 
+        let isCurrent = fieldsRevision == item.contentRevision
+        // Selectable text stays reachable for VoiceOver when it is hidden.
+        if !fields.isEmpty, isCurrent || !NSWorkspace.shared.isVoiceOverEnabled {
+            DrawnOnce(store: store, look: RowsLook(revision: fieldsRevision, fields: fields, showsHistogram: showsHistogram)) { look in
+                VStack(alignment: .leading, spacing: 10) { fieldRows(of: look.revision) }
+            }
+            .equatable()
+            .opacity(isCurrent ? 1 : 0)
+            .allowsHitTesting(isCurrent)
+            .accessibilityHidden(!isCurrent)
+        }
+    }
+
+    private struct RowsLook: Equatable {
+        let revision: PhotoContentRevision?
+        let fields: [MetadataField]
+        let showsHistogram: Bool
+    }
+
+    private static var ownsSelectedText: Bool {
+        guard let window = NSApp.mainWindow, window.firstResponder !== window.contentView else { return false }
+        return SessionKeyRoutingContext.responderOwnsText(window.firstResponder)
+    }
+
+    /// Everything read from the file, all of the photo with `revision`.
+    @ViewBuilder
+    private func fieldRows(of revision: PhotoContentRevision?) -> some View {
         if hasCameraLensInfo || hasShootingInfo || !otherFields.isEmpty {
             if showsHistogram { Divider() } else { QualityCueDivider(store: store, item: item) }
         }
@@ -365,16 +385,18 @@ struct MetadataPanel: View {
                     .textSelection(.enabled)
             }
             if let coordinate = field.coordinate {
-                openInMapsButton(coordinate)
+                openInMapsButton(coordinate, of: revision)
             }
         }
     }
 
     /// A sibling of the GPS readout, outside its combined accessibility
     /// element. Nothing is looked up or sent until it is clicked.
-    private func openInMapsButton(_ coordinate: PhotoGPSCoordinate) -> some View {
+    private func openInMapsButton(_ coordinate: PhotoGPSCoordinate, of revision: PhotoContentRevision?) -> some View {
         // The same native push button as Info's Rename Files….
         Button(L10n.text("Open in Maps")) {
+            // Keyboard focus can still reach a hidden row.
+            guard store.currentItem?.contentRevision == revision else { return }
             MapsLauncher.open(coordinate) {
                 store.originalHandoffAlert = OriginalHandoffAlert(
                     title: L10n.text("Open in Maps"),
