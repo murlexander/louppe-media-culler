@@ -28,7 +28,8 @@ struct ImportSheet: View {
 
     private var importer: Importer { model.cards.importer }
     private var post: CardPost { CardPost(session, model: model) }
-    private var jobs: [Importer.Job] { post.jobs(parts, again: again, rest: rest) }
+    /// The list goes over every pick, so each part of the sheet makes it once.
+    private func jobs(_ post: CardPost) -> [Importer.Job] { post.jobs(parts, again: again, rest: rest) }
     /// Before, during and after.
     private var stage: Int { progress != nil ? 1 : outcome != nil ? 2 : 0 }
     private var progress: Importer.Progress? { importer.progress(of: session) }
@@ -90,7 +91,7 @@ struct ImportSheet: View {
     }
 
     @ViewBuilder private var actions: some View {
-        let post = post, jobs = jobs
+        let post = post, jobs = jobs(post)
         VStack(spacing: 10) {
             if let added { Text(added).foregroundStyle(Color.quiet).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("added to album") }
             if let progress {
@@ -157,23 +158,25 @@ struct ImportSheet: View {
         Text(title).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity).padding(.vertical, 6)
     }
 
-    private func start() { importer.start(jobs, from: session) }
+    private func start() { importer.start(jobs(post), from: session) }
 
     // MARK: Before
 
     private var form: some View {
-        let post = post, jobs = jobs, videos = jobs.count(where: \.shot.photo.isVideo), block = post.block(jobs, free: free)
+        let post = post, jobs = jobs(post), videos = jobs.count(where: \.shot.photo.isVideo), block = post.block(jobs, free: free)
         let still = Self.stillName(post), others = post.rest(parts)
         return VStack(alignment: .leading, spacing: 14) {
             // What stands in the way comes first, where large text shows it without scrolling.
             if block != nil { note(block, post) }
             if !jobs.isEmpty {
                 ScrollView(.horizontal) {
-                    HStack(spacing: 3) {
+                    // A thousand photos may be marked, and each picture here is read from the card.
+                    LazyHStack(spacing: 3) {
                         ForEach(jobs, id: \.key) { LibraryImage(id: post.picture($0.shot), size: .tile(200)).frame(width: 52, height: 52).clipShape(.rect(cornerRadius: 8)) }
                     }
                 }
                 .scrollIndicators(.hidden)
+                .frame(height: 52)
                 .clipShape(.rect(cornerRadius: 8))
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
@@ -342,6 +345,7 @@ struct ImportSheet: View {
         let words = CardWords.ending(outcome, device: UIDevice.current.model), post = post
         return VStack(spacing: 10) {
             // Why it cannot go on yet. Not twice, if the import ended for that reason.
+            let jobs = jobs(post)
             if !jobs.isEmpty, let block = post.block(jobs, free: free), !block.isSaid(by: outcome.end) { note(block, post).padding(.bottom, 6) }
             DrawnSymbol(name: words.symbol).font(.system(size: 44)).foregroundStyle(words.canGoOn ? Color.quiet : .yes).accessibilityHidden(true)
             Text(words.title).font(.title2.bold()).multilineTextAlignment(.center).accessibilityIdentifier("ending")

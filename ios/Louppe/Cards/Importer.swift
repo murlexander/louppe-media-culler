@@ -124,7 +124,9 @@ import UIKit
 
     /// The kinds of its files that are in the library.
     func there(_ shot: CardPhoto) -> Set<CardFile.Kind> {
-        Self.keys(shot).reduce(into: []) { found, key in
+        // Most were never imported. A thousand of them are asked about at every mark.
+        guard imported[shot.id] != nil else { return [] }
+        return Self.keys(shot).reduce(into: []) { found, key in
             if let asset = seen[key] { found.formUnion(Self.files(of: journal.notes(key).first { $0.asset == asset })) }
         }
     }
@@ -150,7 +152,8 @@ import UIKit
     }
 
     private func lost(_ shot: CardPhoto) -> Set<CardFile.Kind> {
-        Self.keys(shot).filter(missing.contains).reduce(into: []) { $0.formUnion(Self.files(of: journal.entries[$1])) }
+        guard !missing.isEmpty else { return [] }
+        return Self.keys(shot).filter(missing.contains).reduce(into: []) { $0.formUnion(Self.files(of: journal.entries[$1])) }
     }
 
     /// What is left to import of a shot, or nil. Two things happen only when he asks for them: `again`

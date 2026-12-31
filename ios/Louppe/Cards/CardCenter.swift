@@ -99,6 +99,8 @@ import Observation
                     try? await Task.sleep(for: .seconds(1))
                     guard let self else { return }
                     for card in sessions.compactMap(\.card) where !card.isPresent { disconnect(card) }
+                    // Nothing is left to look at until he chooses a folder again.
+                    guard sessions.contains(where: { $0.isConnected && $0.isFolder }) else { watch = nil; return }
                 }
             }
         }
