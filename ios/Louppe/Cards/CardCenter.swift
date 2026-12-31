@@ -23,7 +23,8 @@ import Observation
     @ObservationIgnored var listed: ([CardPhoto]) -> Void = { _ in }
 
     @ObservationIgnored private let finder: (any CardFinder)?
-    @ObservationIgnored private var isStarted = false
+    @ObservationIgnored private var began: ContinuousClock.Instant?
+    private var isStarted: Bool { began != nil }
     @ObservationIgnored private let pictures: CardPictures
     @ObservationIgnored private var watch: Task<Void, Never>?
 
@@ -40,8 +41,16 @@ import Observation
     /// Looks for cards and cameras from now on.
     func start() {
         guard !isStarted else { return }
-        isStarted = true
+        began = .now
         finder?.start(center: self)
+    }
+
+    /// Returns once a card that was plugged in before the start of the app is here. iOS names it about a tenth of a second
+    /// after the search began (X-T50, 90 to 125 ms), and never says that there is none.
+    func looked() async {
+        await Launch.firstFrame()
+        let end = (began ?? .now) + .milliseconds(250)
+        while sessions.isEmpty, access == .allowed, .now < end, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(10)) }
     }
 
     func session(_ id: String) -> CardSession? { sessions.first { $0.id == id } }
