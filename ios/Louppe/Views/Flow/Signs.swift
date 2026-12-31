@@ -5,8 +5,8 @@ import UIKit
 /// press goes on to the next photo, so the second of two quick ones could mark a photo that he has not
 /// had before his eyes.
 @MainActor final class Presses {
-    /// From the change of the photo to the frame that shows it.
-    static let frame: TimeInterval = 0.05
+    /// A finger that comes down this soon after the photo changed was on its way before he saw the new one.
+    static let frame: TimeInterval = 0.1
     private var inView: (id: String, since: TimeInterval)?
     /// The last fingers that came down, where, and the photo that each one saw.
     private var landed: [(place: CGPoint, id: String?)] = []

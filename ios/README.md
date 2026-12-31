@@ -49,7 +49,7 @@ The albums are read away from the main thread and follow changes in Photos. Thos
 The bin in the viewer deletes the photo in view, whatever its mark:
 
 - **A tap** asks right away. The question is iOS’s own, which no app can leave out.
-- **A long press** takes the photo off the screen at once and shows the next one. iOS asks once about all of them when you close the viewer. Until then Undo brings them back, and what you don’t allow comes back to the grid, marked No. If the app is closed before, nothing is deleted, and they are marked No too.
+- **A long press** takes the photo off the screen at once and shows the next one, in the direction you are going. iOS asks once about all of them when you close the viewer. Until then Undo brings them back, and what you don’t allow comes back to the grid, marked No. If the app is closed before, nothing is deleted, and they are marked No too.
 
 The cover of a burst stays until the other shots are gone, and the app says why. The Delete key is a tap on the bin.
 
@@ -112,7 +112,7 @@ On its side, an iPhone or iPad has all buttons in one column at the right edge, 
 
 VoiceOver reads the strip as one adjustable element. The photo has Yes, No, Next, Previous and Undo as actions, and VoiceOver says which photo came. F and D held down mark only one photo.
 
-A press of Yes or No is about the photo that was on the screen when the finger came down. A second press that comes before the next photo is drawn, or a second thumb that was down already, marks nothing. Undo comes back to the photo whose mark it takes away.
+A press of Yes or No is about the photo that was on the screen when the finger came down. A second press within a tenth of a second, or a second thumb that was down already, marks nothing. Undo comes back to the photo whose mark it takes away.
 
 The viewer reads pictures ahead: the photo in view, then five in the direction of travel and two behind, nearest first. A photo more than six away stops being read, and on a card it leaves the line at once. Of the photos that still wait for the card, the one in view is read first. Going back and forth between two photos stops nothing, so a slow card never begins a photo again. Until its picture is there, a photo shows the smaller one from the grid, never the photo before it. A card that comes back is asked again for what it had not given out.
 

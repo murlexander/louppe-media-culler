@@ -627,10 +627,10 @@ struct ViewerScreen: View {
         close(viewer.stack)
     }
 
-    /// The one that comes when this photo goes: the next one, or before the end the one before.
+    /// The one that comes when this photo goes: the next one on his way, or at its end the one before.
     private func neighbour(of id: String) -> String? {
         guard let place = viewer.ids.firstIndex(of: id) else { return nil }
-        return place + 1 < viewer.count ? viewer.ids[place + 1] : place > 0 ? viewer.ids[place - 1] : nil
+        return [place + viewer.way, place - viewer.way].first(where: viewer.ids.indices.contains).map { viewer.ids[$0] }
     }
 
     /// iOS asks, and that is the only question.
