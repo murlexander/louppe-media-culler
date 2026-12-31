@@ -234,6 +234,47 @@ import XCTest
         XCTAssertEqual(fetch(nil), before.subtracting([0, 1, 2].map { ids[$0] }))
     }
 
+    /// A photo held in the grid. A slide towards Yes marks that photo and no other, a slide to nowhere and a rest
+    /// mark nothing, and Delete asks as the viewer’s does.
+    func testHoldingAPhoto() async throws {
+        let title = "Hold \(UUID().uuidString.prefix(6))", ids = try await add(6, burst: 0, album: title), before = fetch(nil)
+        open(title)
+        let tile = app.tiles()[4].frame, middle = CGPoint(x: tile.midX, y: tile.midY), none = Array(repeating: "Unmarked", count: 6)
+        let yes = app.buttons["hold Yes"].firstMatch, trash = app.buttons["hold Delete"].firstMatch
+        /// A finger that rests on the tile and then goes somewhere, or nowhere. It rests for longer than a hand
+        /// would: on a busy Mac the app can get the finger and its lift at once, and that is a tap.
+        func hold(_ point: CGPoint, to end: CGPoint? = nil) {
+            Fingers.play([[(point, 0), (point, 1.2)] + (end.map { Fingers.line(point, $0, from: 1.2, to: 1.5) + [($0, 1.8)] } ?? [])])
+        }
+        // Let go without a move, it stays open. A tap beside it closes it.
+        hold(middle)
+        XCTAssertTrue(yes.waitForExistence(timeout: 5)); shot("hold-1-open")
+        let aim = CGPoint(x: yes.frame.midX, y: yes.frame.midY)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.92)).tap()
+        XCTAssertTrue(yes.waitForNonExistence(timeout: 5))
+        waitForTiles(none)
+        // Away from all of them.
+        hold(middle, to: CGPoint(x: middle.x, y: middle.y + 90))
+        XCTAssertTrue(yes.waitForNonExistence(timeout: 5))
+        waitForTiles(none)
+        // Half of the way towards Yes is enough.
+        hold(middle, to: CGPoint(x: (middle.x + aim.x) / 2, y: (middle.y + aim.y) / 2))
+        waitForTiles(["Unmarked", "Unmarked", "Unmarked", "Unmarked", "Yes", "Unmarked"])
+        XCTAssertFalse(yes.exists)
+        // Delete is iOS’s question about that one photo.
+        let first = app.tiles()[0].frame
+        hold(CGPoint(x: first.midX, y: first.midY))
+        XCTAssertTrue(trash.waitForExistence(timeout: 5))
+        trash.tap(); answer("Don’t Allow", count: 1)
+        XCTAssertEqual(left(ids).count, 6)
+        hold(CGPoint(x: first.midX, y: first.midY))
+        XCTAssertTrue(trash.waitForExistence(timeout: 5))
+        trash.tap(); answer("Delete", count: 1)
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        XCTAssertEqual(left(ids), [1, 2, 3, 4, 5])
+        XCTAssertEqual(fetch(nil), before.subtracting([ids[0]]))
+    }
+
     /// The app is put away while iOS asks. Afterwards the question is still there or the grid can be used.
     func testPutAwayWithTheQuestionOpen() async throws {
         let title = "Away \(UUID().uuidString.prefix(6))", ids = try await add(3, burst: 0, album: title)

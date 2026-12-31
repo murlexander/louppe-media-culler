@@ -28,6 +28,9 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     var densityChanged: (Int) -> Void = { _ in }
     var datesChanged: (String?) -> Void = { _ in }
     var focusLeft: () -> Void = {}
+    /// A choice in the hold menu, about the photo that the tile showed as it opened.
+    var chose: (Stack, Photo, HoldChoice) -> Void = { _, _, _ in }
+    var holding: (Bool) -> Void = { _ in }
     /// Carries a photo between its tile and the viewer.
     weak var flight: Flight?
     /// Tiles whose photo is on that way. They show nothing meanwhile.
@@ -61,6 +64,16 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     var bars = UIEdgeInsets.zero { didSet { if bars != oldValue { additionalSafeAreaInsets = bars } } }
     private var size = CGSize.zero
     private let impact = UIImpactFeedbackGenerator(style: .medium)
+    private let lightImpact = UIImpactFeedbackGenerator(style: .light)
+    private lazy var press = UILongPressGestureRecognizer(target: self, action: #selector(held))
+    /// The photo that is held, with Yes, No and Delete above it, and one that is on its way back into its tile.
+    private var hold: HoldMenu?
+    private weak var landing: HoldMenu?
+    /// What the finger came down on: the tile, and the photo it showed then.
+    private var pressed: (stack: String, photo: String)?
+    /// Where the held picture stands as the viewer's flight takes it over.
+    private(set) var handing: (frame: CGRect, image: UIImage?)?
+    private var scrolled = 0.0
     private lazy var pointer = UIPointerInteraction(delegate: self)
 
     init(density: Int, start: Whereabouts.Tile? = nil) {
@@ -88,8 +101,15 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         // One recognizer decides between the corner and the rest of a tile.
         collectionView.allowsSelection = false
         collectionView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
-        // Without it, a finger that rests on a photo a little too long for a tap would do nothing.
-        collectionView.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(held)))
+        press.delegate = self
+        collectionView.addGestureRecognizer(press)
+        // The other button of a mouse or trackpad opens what a hold opens.
+        let click = UITapGestureRecognizer(target: self, action: #selector(clicked))
+        click.buttonMaskRequired = .secondary
+        // A finger has no buttons, and its tap would count as that click.
+        click.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)]
+        collectionView.addGestureRecognizer(click)
+        NotificationCenter.default.addObserver(self, selector: #selector(leftTheFront), name: UIApplication.willResignActiveNotification, object: nil)
         collectionView.addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched)))
         collectionView.addInteraction(pointer)
         registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) { (self: Self, _) in self.refresh() }
@@ -118,6 +138,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         guard collectionView.bounds.size != size else { return }
+        closeHold(.now)
         // A new window size keeps the reader's place.
         let wasFlying = collectionView.isDecelerating
         endZoom()
@@ -181,7 +202,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     private func landed() {
         DispatchQueue.main.async { [weak self] in
             guard let self, !isPinching, !collectionView.isTracking, !collectionView.isDecelerating else { return }
-            touched(false)
+            rest()
         }
     }
 
@@ -199,6 +220,8 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         self.focus = focus
         self.choice = choice
         coming = new
+        // Other photos wait until the menu has closed, unless the one it is about is gone.
+        if let hold, coming != stacks, !coming.contains(where: { $0.photos.contains { $0.id == hold.photo.id } }) { closeHold(.now) }
         if coming != stacks, isChosen || !isHeld {
             takeIn()
         } else {
@@ -212,7 +235,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     /// A finger is on the grid, the grid still runs, or a tap has just marked and the next one may follow.
     /// Photos that arrive now would end the flight or put another photo under the finger.
     private var isHeld: Bool {
-        isPinching || zoom != nil || collectionView.isTracking || collectionView.isDragging || collectionView.isDecelerating || collectionView.isScrollAnimating || marked.map { .now - $0 < Scan.markingPause } == true
+        hold != nil || isPinching || zoom != nil || collectionView.isTracking || collectionView.isDragging || collectionView.isDecelerating || collectionView.isScrollAnimating || marked.map { .now - $0 < Scan.markingPause } == true
     }
     private var marked: ContinuousClock.Instant?
     private var waiting: Task<Void, Never>?
@@ -258,6 +281,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     private func takeIn() { noticingMoves(takeInNow) }
 
     private func takeInNow() {
+        closeHold(.now)
         endZoom()
         guard coming != stacks else {
             layout.makeRoom(room)
@@ -269,7 +293,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         if hasMoved, !layout.fits { place = placeInView() }
         hasMoved = false
         let wasFlying = collectionView.isDecelerating
-        flight?.gridMoved()
+        tilesMoved()
         let before = wasFlying ? [] : tilesBefore()
         stacks = coming
         seen = 0..<0
@@ -364,6 +388,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
             isBack = false
             refresh()
             glanceSmaller()
+            if let window = view.window { HoldMenu.warmUp(in: window) }
         }
     }
 
@@ -504,9 +529,15 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         UIAccessibility.post(notification: .layoutChanged, argument: cell)
     }
 
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        closeHold(.now)
+    }
+
     override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
         // A picture on its way would arrive where its tile no longer is.
         flight?.rest()
+        closeHold(.now)
         super.viewWillTransition(to: size, with: coordinator)
     }
 
@@ -564,12 +595,96 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         return CGRect(x: isMirrored ? frame.minX : frame.maxX - side, y: frame.maxY - side, width: side, height: side)
     }
 
-    /// A long press opens the photo as a tap does, once and while the finger is still down.
+    // MARK: Holding a photo
+
+    /// A finger that rests on a photo lifts it and gets Yes, No and Delete, to slide to in the same touch.
     @objc private func held(_ press: UILongPressGestureRecognizer) {
-        guard press.state == .began, let index = collectionView.indexPathForItem(at: press.location(in: collectionView)) else { return }
-        impact.impactOccurred(intensity: 0.5)
-        act(stacks[index.item], .open)
+        switch press.state {
+        case .began: if let pressed { open(pressed, finger: press.location(in: nil)) }
+        case .changed: hold?.moved(to: press.location(in: nil))
+        case .ended:
+            guard let hold else { return }
+            switch hold.lifted() {
+            case .stay: break
+            case .close: closeHold()
+            case .choose(let choice): choose(choice)
+            }
+        // A call or a gesture of the system took the finger away: nothing is chosen.
+        default: closeHold()
+        }
     }
+
+    @objc private func clicked(_ click: UITapGestureRecognizer) {
+        var point = click.location(in: collectionView)
+        point.y -= collectionView.contentOffset.y
+        guard let (index, _) = aim(of: point) else { return }
+        open((stacks[index].id, stacks[index].cover(decisions).id), finger: nil)
+    }
+
+    private func open(_ pressed: (stack: String, photo: String), finger: CGPoint?) {
+        guard hold == nil, !isPinching, zoom == nil, stretched == nil, let index = index(of: pressed.stack) else { return }
+        // Only the photo that was under the finger as it came down.
+        let stack = stacks[index], cover = stack.cover(decisions)
+        guard cover.id == pressed.photo else { return }
+        tilesMoved()
+        // The light under the pointer would stay on a tile that shows nothing.
+        pointer.invalidate()
+        let lit = Set([HoldChoice.yes, .no].filter { decisions.isWhole(cover.id, $0 == .yes ? .yes : .no) })
+        guard let menu = HoldMenu(stack, showing: cover, lit: lit, finger: finger, in: self) else { return }
+        hold = menu
+        lightImpact.impactOccurred()
+        touched(true)
+        holding(true)
+    }
+
+    /// Every way out of the menu. A finger that is still down does nothing more: its touch stays with the hold,
+    /// which has no menu to tell, and so it scrolls nothing either.
+    func closeHold(_ ending: HoldMenu.Ending = .back) {
+        guard let menu = hold else { return }
+        hold = nil
+        if ending == .back { landing = menu }
+        menu.end(ending)
+        holding(false)
+        rest()
+        if ending == .now { focus(menu.stack.id) }
+    }
+
+    /// Yes, No or Delete for the held photo, if its tile still shows that one.
+    func choose(_ choice: HoldChoice) {
+        guard let menu = hold else { return }
+        closeHold()
+        guard let index = index(of: menu.stack.id), stacks[index].cover(decisions).id == menu.photo.id else { return }
+        if let decision: Decision = choice == .yes ? .yes : choice == .no ? .no : nil {
+            if decisions.isWhole(menu.photo.id, decision) { Touch.cleared() } else if decision == .yes { Touch.yes() } else { Touch.no() }
+            marked = .now
+        }
+        chose(stacks[index], menu.photo, choice)
+    }
+
+    /// The held photo goes on to the viewer from where it stands.
+    func openHeld() {
+        guard let menu = hold else { return }
+        guard let index = index(of: menu.stack.id), stacks[index].cover(decisions).id == menu.photo.id else { return closeHold() }
+        handing = menu.picture
+        closeHold(.handOver)
+        act(stacks[index], .open)
+        handing = nil
+        // No flight took it, with Reduce Motion or a photo that went a moment ago.
+        if flight?.isOpening != true { lift(menu.stack.id, false) }
+    }
+
+    var isHolding: Bool { hold != nil }
+
+    @objc private func leftTheFront() { closeHold(.now) }
+
+    /// A scroll or other photos: pictures on their way into a tile would arrive where it no longer is.
+    private func tilesMoved() {
+        flight?.gridMoved()
+        landing?.gridMoved()
+    }
+
+    /// The fingers are off the grid. Under the open menu it still counts as touched, so that nothing regroups.
+    private func rest() { if hold == nil { touched(false) } }
 
     // MARK: The size of the tiles
 
@@ -616,7 +731,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
             spring.run(from: zoom.part, to: zoom.part + speed * 0.12 > 0.5 ? 1 : 0, speed: speed)
         } else if let stretched, let now = layout.zoom, now.index == stretched {
             spring.run(from: now.scale - 1, to: 0, speed: 0)
-        } else { touched(false) }
+        } else { rest() }
     }
 
     private func follow(_ scale: CGFloat, _ pinch: UIPinchGestureRecognizer) {
@@ -659,7 +774,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
             layout.zoom?.scale = 1 + value
             if isThere { letGo() }
         }
-        if isThere { touched(false) }
+        if isThere { rest() }
     }
 
     /// Ends what is under way at once, before the grid gets other photos or another size.
@@ -707,7 +822,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     /// Changes the tile size around a point, or around the middle of the screen, where a grid at its end stays there.
     private func start(_ next: Int, around point: CGPoint?) {
         // A photo on its way into a tile would arrive where that tile no longer is.
-        flight?.gridMoved()
+        tilesMoved()
         hasMoved = true
         var anchor = anchor ?? (index: stacks.count - 1, center: -.infinity)
         if let point, let index = collectionView.indexPathForItem(at: point)?.item {
@@ -740,7 +855,8 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     override func scrollViewDidScroll(_ scrollView: UIScrollView) {
         // VoiceOver turns pages without a finger on the grid.
         guard scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating || scrollView.isScrollAnimating else { return }
-        flight?.gridMoved()
+        scrolled = CACurrentMediaTime()
+        tilesMoved()
         hasMoved = true
         pass()
         note()
@@ -767,9 +883,9 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         showDates()
     }
     override func scrollViewDidScrollToTop(_ scrollView: UIScrollView) { hasMoved = true; cameToRest() }
-    override func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { if !decelerate { touched(false); cameToRest() } }
+    override func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { if !decelerate { rest(); cameToRest() } }
     override func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) { note(); showDates(); flash() }
-    override func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { touched(false); cameToRest() }
+    override func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { rest(); cameToRest() }
 
     // MARK: Data source
 
@@ -809,6 +925,24 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     private func stopCaching() {
         passed = []
         ImageLoader.shared.stopCaching()
+    }
+}
+
+extension GridController: UIGestureRecognizerDelegate {
+    /// What a hold is about is settled as the finger comes down: the tile it saw there, and the photo that tile shows.
+    func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        // A second finger makes it something else.
+        guard recognizer === press, recognizer.numberOfTouches == 0 else { return true }
+        pressed = nil
+        // A touch that stops the grid is about the grid.
+        guard hold == nil, CACurrentMediaTime() - scrolled > 0.1, !collectionView.isDecelerating else { return false }
+        var point = touch.location(in: collectionView)
+        point.y -= collectionView.contentOffset.y
+        guard let (index, frame) = aim(of: point) else { return false }
+        pressed = (stacks[index].id, stacks[index].cover(decisions).id)
+        // On the ring, a slow tap is still a tap.
+        press.minimumPressDuration = corner(of: frame)?.contains(point) == true ? 0.5 : 0.4
+        return true
     }
 }
 

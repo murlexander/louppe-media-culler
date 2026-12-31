@@ -56,10 +56,10 @@ import UIKit
 
     // MARK: To the viewer
 
-    /// A tile was tapped. Its picture sets off at once.
-    func open(_ photo: Photo, from tile: String) {
+    /// A tile was tapped. Its picture sets off at once, from the tile or from where the hold menu had lifted it to.
+    func open(_ photo: Photo, from tile: String, at held: (frame: CGRect, image: UIImage?)? = nil) {
         comeToRest()
-        guard !UIAccessibility.isReduceMotionEnabled, let grid, let window = grid.view.window, let from = grid.tileInView(tile) else { return }
+        guard !UIAccessibility.isReduceMotionEnabled, let grid, let window = grid.view.window, let from = held ?? grid.tileInView(tile) else { return }
         var start = from.frame
         // A picture that is still on its way into this tile turns round where it is.
         if let index = leaving.firstIndex(where: { $0.tile == tile }) {

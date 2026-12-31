@@ -7,6 +7,9 @@ import SwiftUI
     @ObservationIgnored let flight = Flight()
     /// Nil at the end of the grid. Only `TitleLine` reads it, because it changes while the grid scrolls.
     var dates: String?
+    /// A photo is held, with Yes, No and Delete above it. Only the keys read it, so that the first frame of a
+    /// hold does not draw the grid's screen again.
+    var isHolding = false
 }
 
 struct GridView: UIViewControllerRepresentable {
@@ -20,6 +23,7 @@ struct GridView: UIViewControllerRepresentable {
     let start: Whereabouts.Tile?
     var focusLeft: () -> Void
     var act: (Stack, GridAction) -> Void
+    var chose: (Stack, Photo, HoldChoice) -> Void
 
     func makeUIViewController(context: Context) -> GridController {
         let controller = GridController(density: density, start: start)
@@ -31,6 +35,8 @@ struct GridView: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: GridController, context: Context) {
         controller.bars = bars
         controller.act = act
+        controller.chose = chose
+        controller.holding = { proxy.isHolding = $0 }
         controller.touched = { scan.isTouched = $0 }
         controller.focusLeft = focusLeft
         controller.densityChanged = { new in Task { @MainActor in density = new } }
@@ -123,7 +129,7 @@ struct GridScreen: View {
         .onChange(of: scan.filter) { AccessibilityNotification.Announcement(title.wordings[0]).post() }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        .background { keys }
+        .background { GridKeys(proxy: proxy, isCovered: isCovered, keys: keys) }
     }
 
     var body: some View {
@@ -138,6 +144,8 @@ struct GridScreen: View {
         } message: { Text($0.explanation(inAlbum: isAlbum)) }
         .onChange(of: model.decisions) { scan.take(model.decisions) }
         .onChange(of: isGrouped) { scan.isGrouped = isGrouped }
+        // A sheet, an import or iOS's question about deleting: the held photo goes back, and nothing is chosen.
+        .onChange(of: isCovered) { if isCovered { proxy.controller?.closeHold(.now) } }
         .onChange(of: model.revision) { Task { await follow() } }
         .fullScreenCover(item: $viewing) { start in
             OpenViewer(scan: scan, start: start, flight: proxy.flight) { close(at: $0) }
@@ -277,7 +285,7 @@ struct GridScreen: View {
     @ViewBuilder private var grid: some View {
         ZStack {
             GridView(scan: scan, decisions: model.decisions, focus: focus, onCard: onCard, bars: bars, proxy: proxy, density: $density, start: start,
-                     focusLeft: { focus = nil }, act: act)
+                     focusLeft: { focus = nil }, act: act, chose: chose)
                 .modifier(BesideTheBar())
             ZStack {
                 if scan.stacks.isEmpty {
@@ -420,11 +428,35 @@ struct GridScreen: View {
             focus = focus == nil ? nil : stack.id
             scan.isTouched = true
             // The picture sets off from its tile now, and the viewer is made under it.
-            proxy.flight.open(stack.cover(model.decisions), from: stack.id)
+            proxy.flight.open(stack.cover(model.decisions), from: stack.id, at: proxy.controller?.handing)
             withoutSlide { viewing = Viewing(viewer: Viewer(scenes: scan.stacks, photo: shown)) }
         case .yes: model.change { $0.mark([shown], .yes) }
         case .no: model.change { $0.mark([shown], .no) }
         case .clear: model.change { $0.mark([shown], nil) }
+        case .delete: delete(stack.cover(model.decisions))
+        }
+    }
+
+    /// From the hold menu, about the photo its tile showed as it opened. Marks may have changed since, and with
+    /// them the shot that the tile shows: then nothing happens.
+    private func chose(_ stack: Stack, _ photo: Photo, _ choice: HoldChoice) {
+        guard stack.cover(model.decisions).id == photo.id, scan.source.photos.contains(where: { $0.id == photo.id }) else { return }
+        switch choice {
+        // As the viewer's buttons: the mark that the photo has is taken away.
+        case .yes: act(stack, model.decisions.isWhole(photo.id, .yes) ? .clear : .yes)
+        case .no: act(stack, model.decisions.isWhole(photo.id, .no) ? .clear : .no)
+        case .delete: delete(photo)
+        }
+    }
+
+    /// The viewer's Delete for one photo: it says why a photo has to stay, and otherwise iOS asks.
+    private func delete(_ photo: Photo) {
+        guard !isOnCard, !scan.isDeleting else { return }
+        Task {
+            if let why = await Deletion().refusal(of: photo, dropping: false, in: scan) { return notice = why }
+            let removal = Removal.of([photo], canDelete: scan.canDelete)
+            guard !removal.ids.isEmpty else { return }
+            if let words = await Deletion().run(removal, in: scan, model) { notice = words }
         }
     }
 
@@ -508,11 +540,11 @@ struct GridScreen: View {
         act(stack, model.decisions.isWhole(stack.cover(model.decisions).id, decision) ? .clear : decision == .yes ? .yes : .no)
     }
 
-    private var keys: some View {
+    private var keys: [Key] {
         // Something to share or to put into an album. An import says itself what is left for it. A pick on a card
         // is either left to import or in the library, so one of them is enough to know.
         let hasMarkedYes = isOnCard ? session.map { model.decisions.hasPick(of: $0.shots) } == true : !picks.isEmpty
-        return KeyCommands(isEnabled: !isCovered, keys: [
+        return [
             // Held down, they would mark and clear the same photo in turn.
             Key("Mark Yes", "f", repeats: false, isOn: focus != nil) { toggle(.yes) },
             Key("Mark No", "d", repeats: false, isOn: focus != nil) { toggle(.no) },
@@ -548,7 +580,26 @@ struct GridScreen: View {
             // Held down, the one that closed the viewer would go on and leave the grid.
             Key("Back", UIKeyCommand.inputEscape, repeats: false, action: back),
             Key("Back", "[", .command, repeats: false, action: back),
-        ])
+        ]
+    }
+}
+
+/// The keys of the grid. While a photo is held they are about that photo, and none reaches the grid behind it.
+private struct GridKeys: View {
+    let proxy: GridProxy
+    let isCovered: Bool
+    let keys: [Key]
+
+    var body: some View {
+        let grid = proxy.isHolding ? proxy.controller : nil
+        KeyCommands(isEnabled: grid != nil || !isCovered, keys: grid.map { grid in [
+            Key("Mark Yes", "f", repeats: false) { grid.choose(.yes) },
+            Key("Mark No", "d", repeats: false) { grid.choose(.no) },
+            Key("Delete", UIKeyCommand.inputDelete, repeats: false) { grid.choose(.delete) },
+            Key("Open", "\r", repeats: false) { grid.openHeld() },
+            Key("Open", " ", repeats: false) { grid.openHeld() },
+            Key("Close", UIKeyCommand.inputEscape, repeats: false) { grid.closeHold() },
+        ] } ?? keys)
     }
 }
 

@@ -320,11 +320,14 @@ final class GridCell: UICollectionViewCell {
     override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
         get {
             guard let face else { return nil }
-            return [GridAction.yes, .no, .clear].filter {
+            return [GridAction.yes, .no, .clear, .open, .delete].filter {
                 switch $0 {
                 case .yes: face.decision != .yes || face.onlyYes != nil
                 case .no: face.decision != .no
-                default: face.decision != nil
+                case .clear: face.decision != nil
+                case .open: true
+                // Nothing on a card is ever deleted.
+                case .delete: !CardPhoto.isOnCard(face.cover.id)
                 }
             }.map { action in
                 UIAccessibilityCustomAction(name: face.stack.count > 1 ? action.nameInStack : action.name) { [weak self] _ in self?.perform?(action); return true }
@@ -336,7 +339,7 @@ final class GridCell: UICollectionViewCell {
 
 /// What a tile can be told. Marks are about the shot it shows, never about shots behind it.
 enum GridAction {
-    case open, yes, no, clear
+    case open, yes, no, clear, delete
 
     var nameInStack: String {
         switch self {
@@ -344,6 +347,7 @@ enum GridAction {
         case .yes: "Mark this shot Yes"
         case .no: "Mark this shot No"
         case .clear: "Clear this shot’s mark"
+        case .delete: "Delete this shot"
         }
     }
 
@@ -353,6 +357,7 @@ enum GridAction {
         case .yes: "Mark Yes"
         case .no: "Mark No"
         case .clear: "Clear mark"
+        case .delete: "Delete"
         }
     }
 }
