@@ -78,8 +78,8 @@ extension XCUIApplication {
 
     /// The tiles in full view between the bars.
     func tilesInView() -> [Tile] {
-        // The bars end at 168 on an iPhone and at 138 on an iPad.
-        let top: CGFloat = frame.width >= 700 ? 130 : 160, end = frame.maxY - 130
+        // The bars end at 168 on an iPhone and, with the filter beside the way back, at 84 on an iPad.
+        let top: CGFloat = frame.width >= 700 ? 80 : 160, end = frame.maxY - 130
         // A picture of the screen that is taken while the grid changes can be without tiles.
         for _ in 0..<5 {
             let found = tiles().filter { $0.frame.minY > top && $0.frame.maxY < end }

@@ -182,7 +182,7 @@ import XCTest
 
         // The last step that is left is about a photo that is still here.
         app.buttons["Undo"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Undid Yes on 1 photo"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Undid Yes on 1 item"].waitForExistence(timeout: 3))
         waitForTiles(["Yes", "Unmarked", "Unmarked", "Unmarked", "Unmarked"])
         mark(3, "Yes"); mark(1, "No")
         waitForTiles(["Yes", "No", "Unmarked", "Yes", "Unmarked"])
@@ -190,7 +190,7 @@ import XCTest
         // The app asks before iOS does.
         menu("Delete No and Unmarked", says: "1 No, 2 Unmarked")
         item("Delete No and Unmarked").tap()
-        let alert = app.alerts["Delete 3 Photos?"]
+        let alert = app.alerts["Delete 3 Items?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 5)); shot("delete-4-question")
         XCTAssertTrue(alert.staticTexts["1 marked No, 2 unmarked. They are deleted from Photos, not only from this album."].exists)
         alert.buttons["Cancel"].tap()
@@ -252,7 +252,7 @@ import XCTest
         menu("Delete No", says: "1 from Photos, not only the album"); closeMenu()
         // The app's own question stays.
         menu("Delete No and Unmarked", says: "1 No, 1 Unmarked"); item("Delete No and Unmarked").tap()
-        let alert = app.alerts["Delete 2 Photos?"]
+        let alert = app.alerts["Delete 2 Items?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         XCUIDevice.shared.press(.home); sleep(4)
         app.activate(); sleep(1)
@@ -270,7 +270,7 @@ import XCTest
         XCTAssertEqual(app.tiles().count, 2)
         menu("Delete No and Unmarked", says: "5 Unmarked")
         item("Delete No and Unmarked").tap()
-        app.alerts["Delete 5 Photos?"].buttons["Delete"].tap()
+        app.alerts["Delete 5 Items?"].buttons["Delete"].tap()
         answer("Delete", count: 5)
         XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 10)); shot("delete-5-empty")
         XCTAssertEqual(left(ids), [])
@@ -293,7 +293,7 @@ import XCTest
         XCTAssertFalse(item("Delete No").isEnabled, "it would take the photo marked Yes with it")
         closeMenu()
         menu("Delete No and Unmarked", says: "2 Unmarked. 1 burst cover stays"); item("Delete No and Unmarked").tap()
-        app.alerts["Delete 2 Photos?"].buttons["Delete"].tap()
+        app.alerts["Delete 2 Items?"].buttons["Delete"].tap()
         answer("Delete", count: 2)
         XCTAssertTrue(notice.waitForExistence(timeout: 5)); shot("delete-7-cover-stays")
         XCTAssertEqual(left(ids), [cover, kept])
