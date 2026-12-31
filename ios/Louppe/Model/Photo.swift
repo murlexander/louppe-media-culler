@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 struct Coordinate: Hashable, Codable, Sendable {
     var latitude: Double
@@ -88,42 +89,69 @@ enum CameraFilter {
     }
 }
 
-/// How days are written: the month in three letters, in the order of the Date Format in Settings. iOS itself keeps to
-/// that setting only for dates of nothing but numbers, and to that of the language for a span of days.
+/// How days are written: in the short form of the Date Format in Settings.
 enum DayWords {
-    enum Order: Equatable, Sendable { case yearFirst, monthFirst, dayFirst }
-
-    /// What comes first in a pattern such as “y.MM.dd”.
-    private static func order(of pattern: String?) -> Order? {
-        pattern?.first { "yMLd".contains($0) }.map { $0 == "y" ? .yearFirst : $0 == "d" ? .dayFirst : .monthFirst }
-    }
-    private static func order(_ style: DateFormatter.Style, _ locale: Locale) -> Order? {
+    /// Such as “y.MM.dd”, and cut into its fields and what stands between them.
+    static let pattern = {
         let formatter = DateFormatter()
-        (formatter.locale, formatter.dateStyle) = (locale, style)
-        return order(of: formatter.dateFormat)
-    }
-
-    static let order = order(.short, .current)
-
-    /// English has a region for either order. Other languages have one order.
-    private static let locale: Locale = {
-        var parts = Locale.Components(locale: .current)
-        let region = Locale.current.language.languageCode == .english ? order == .dayFirst ? .unitedKingdom : .unitedStates : Locale.current.region
-        (parts.languageComponents.region, parts.region) = (region, region)
-        return Locale(components: parts)
+        (formatter.locale, formatter.dateStyle) = (.current, .short)
+        return formatter.dateFormat ?? "y-MM-dd"
     }()
-    /// No English writes the year first, so it is put there. Chinese and Japanese do it by themselves.
-    private static let putsYearFirst = order == .yearFirst && order(.medium, locale) != .yearFirst
-
-    static func write(_ days: Range<Date>, in zone: TimeZone = .current, withYear: Bool = true) -> String {
-        var style = Date.IntervalFormatStyle(locale: locale).day().month(.abbreviated)
-        style.timeZone = zone
-        guard withYear else { return days.formatted(style) }
-        guard putsYearFirst else { return days.formatted(style.year()) }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        let first = calendar.component(.year, from: days.lowerBound), last = calendar.component(.year, from: days.upperBound)
-        func whole(_ day: Date, _ year: Int) -> String { "\(year) " + (day..<day).formatted(style) }
-        return first == last ? "\(first) " + days.formatted(style) : whole(days.lowerBound, first) + " – " + whole(days.upperBound, last)
+    private static let parts = pattern.reduce(into: [String]()) { parts, letter in
+        if let last = parts.last?.last, last == letter || !isField(last) && !isField(letter) { parts[parts.count - 1].append(letter) } else { parts.append(String(letter)) }
     }
+    private static func isField(_ letter: Character) -> Bool { letter.isASCII && letter.isLetter }
+
+    private static let formatters = Mutex<[String: DateFormatter]>([:])
+    private static func write(_ day: Date, _ pattern: String, _ zone: TimeZone) -> String {
+        formatters.withLock { known in
+            let key = pattern + " " + zone.identifier, formatter = known[key] ?? DateFormatter()
+            if known[key] == nil {
+                (formatter.locale, formatter.timeZone, formatter.dateFormat) = (.current, zone, pattern)
+                known[key] = formatter
+            }
+            return formatter.string(from: day)
+        }
+    }
+
+    static func write(_ day: Date, in zone: TimeZone = .current) -> String { write(day, pattern, zone) }
+
+    /// A year or month that both days share is written once: “2026.02.14 – 20”, “14 – 20/02/2026”.
+    static func write(_ days: Range<Date>, in zone: TimeZone = .current) -> String {
+        let first = days.lowerBound, last = days.upperBound
+        /// How much of the pattern both days have in common, counted from the side of the year.
+        func shared(_ parts: some Sequence<String>) -> Int {
+            var count = 0, whole = 0
+            for part in parts {
+                count += 1
+                guard part.first.map(isField) == true else { continue }
+                guard !part.hasPrefix("d"), write(first, part, zone) == write(last, part, zone) else { break }
+                whole = count
+            }
+            return whole
+        }
+        let all = write(first, in: zone)
+        if all == write(last, in: zone) { return all }
+        if parts.first?.hasPrefix("y") == true {
+            // The sign after the last field that is left out goes too.
+            let same = shared(parts)
+            return all + " – " + write(last, parts.dropFirst(same == 0 ? 0 : same + 1).joined(), zone)
+        }
+        let same = shared(parts.reversed())
+        return write(first, parts.dropLast(same == 0 ? 0 : same + 1).joined(), zone) + " – " + write(last, in: zone)
+    }
+
+    /// Days as a name, without the year: “Feb 14 – 20”. English has a region for either order.
+    static func name(_ days: Range<Date>, in zone: TimeZone = .current) -> String {
+        var style = Date.IntervalFormatStyle(locale: nameLocale).day().month(.abbreviated)
+        style.timeZone = zone
+        return days.formatted(style)
+    }
+    private static let nameLocale: Locale = {
+        var locale = Locale.Components(locale: .current)
+        let isDayFirst = parts.first?.hasPrefix("d") == true
+        let region = Locale.current.language.languageCode == .english ? isDayFirst ? .unitedKingdom : .unitedStates : Locale.current.region
+        (locale.languageComponents.region, locale.region) = (region, region)
+        return Locale(components: locale)
+    }()
 }

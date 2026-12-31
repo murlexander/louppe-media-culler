@@ -533,7 +533,7 @@ final class LouppeModel {
     }
 
     /// Days as a name, for a trip without a place and for an album from a card.
-    nonisolated static func name(of days: Range<Date>, in zone: TimeZone) -> String { DayWords.write(days, in: zone, withYear: false) }
+    nonisolated static func name(of days: Range<Date>, in zone: TimeZone) -> String { DayWords.name(days, in: zone) }
 
     nonisolated static func format(_ dates: Range<Date>, in zone: TimeZone = .current) -> String { DayWords.write(dates, in: zone) }
 
@@ -560,7 +560,7 @@ final class LouppeModel {
     func title(ofLast days: Int, now: Date = .now) -> String { Self.title(from: Self.first(ofLast: days, now: now), to: now) }
 
     private static func title(from start: Date, to end: Date) -> String {
-        DayWords.write(days(from: start, to: end).start..<max(start, end), withYear: false)
+        DayWords.name(days(from: start, to: end).start..<max(start, end))
     }
 
     /// Screenshots do not count, because the grid hides them.

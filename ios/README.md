@@ -43,7 +43,7 @@ Home is one page: cards and cameras, then Dates, Trips, Albums and Media Types. 
 - **Albums.** Ten covers with the number of items and how many are marked Yes. Your own albums come first, those with the newest photos before the others, and shared albums follow only when there are fewer than ten. The heading opens a screen with every album: Favorites and your own albums and folders in the order of Photos, then shared albums and albums that a computer put there by cable. A folder opens on a screen of its own, and so do the folders inside it.
 - **Media Types.** Those of Videos, Selfies, Live Photos, Portrait, Long Exposure, Panoramas, Time-lapse, Slo-mo, Cinematic, Bursts, Spatial, Animated and RAW that hold something, each with its number of items.
 
-A count of photos and videos says “items” everywhere, as Photos does. Days stand in the order of the Date Format that is set on the device, with the month in three letters: 2026.08.19 gives “2026 Aug 19”, 19/08/2026 gives “19 Aug 2026”. iOS applies that setting only to dates of nothing but numbers, so `DayWords` reads the order and writes all days.
+A count of photos and videos says “items” everywhere, as Photos does. Days stand in the short form of the Date Format that is set on the device, and a span leaves out what repeats: 2026.08.19 gives “2026.02.14 – 20” (`DayWords`). A trip without a place is named after its days, with the month in three letters.
 
 An album or a media type opens in the same grid as a trip. Empty albums and folders are left out, and a burst counts once until you open the album. Screenshots and Screen Recordings are left out because the grid hides them. With access to selected photos only, Photos names just the albums those photos are in.
 
