@@ -8,7 +8,7 @@ struct Key {
     var modifiers: UIKeyModifierFlags = []
     /// Whether a key that is held down does it again and again.
     var repeats = true
-    /// Whether it would do something now, and whether what it switches is on. For the menu bar.
+    /// Whether it does something now, and whether what it switches is on. The menu bar shows both.
     var isOn = true
     var isChosen = false
     let action: () -> Void
@@ -110,7 +110,7 @@ final class KeyView: UIView {
     }
 
     @objc private func pressed(_ command: UIKeyCommand) {
-        guard let index = command.propertyList as? Int, keys.indices.contains(index) else { return }
+        guard let index = command.propertyList as? Int, keys.indices.contains(index), keys[index].isOn else { return }
         keys[index].action()
     }
 }
