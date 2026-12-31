@@ -28,9 +28,15 @@ struct ReviewTileSelectionOutline: ViewModifier {
     }
 
     private var color: Color {
-        let ink: Color = appearsActive ? .louppeAccent : Color(nsColor: .unemphasizedSelectedContentBackgroundColor)
+        Self.color(isCurrent: isCurrent, isSelected: isSelected, isActive: appearsActive,
+                   differentiates: differentiateWithoutColor, contrast: contrast)
+    }
+
+    static func color(isCurrent: Bool, isSelected: Bool, isActive: Bool, differentiates: Bool,
+                      contrast: ColorSchemeContrast) -> Color {
+        let ink: Color = isActive ? .louppeAccent : Color(nsColor: .unemphasizedSelectedContentBackgroundColor)
         if isCurrent { return ink }
-        if isSelected { return ink.opacity(contrast == .increased || differentiateWithoutColor ? 1 : 0.45) }
+        if isSelected { return ink.opacity(contrast == .increased || differentiates ? 1 : 0.45) }
         return .clear
     }
 }

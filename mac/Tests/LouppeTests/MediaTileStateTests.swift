@@ -121,7 +121,7 @@ final class MediaTileStateTests: XCTestCase {
         Change(name: "duration", index: 2) { test in
             try await test.replace(2, with: test.sound(test.store.items[2], duration: 4_000, isPlayable: true))
         },
-        Change(name: "tile size", index: 0, modes: [.grid]) { $0.size.width = 260; $0.size.height = 300 },
+        Change(name: "tile size", index: 0, modes: [.grid]) { $0.size.width = 290; $0.size.height = 350 },
         Change(name: "layout direction", index: 0, before: { $0.store.setStarRating(.four, at: 0); $0.store.setColorLabel(.green, at: 0) }) {
             $0.look.layoutDirection = .rightToLeft
         },
@@ -207,7 +207,7 @@ final class MediaTileStateTests: XCTestCase {
             let kept = mountTile(0, mode)
             try await settle()
             let surfaces = SelectionInteractionFixture.descendants(kept).compactMap { $0 as? GridImmediateClickSurface.ClickView }
-            XCTAssertEqual(surfaces.count, mode == .grid ? 2 : 1)
+            XCTAssertEqual(surfaces.count, 1)
             store.setIndex(3)
             store.items.swapAt(0, 1)
             for surface in surfaces {
@@ -360,7 +360,7 @@ final class MediaTileStateTests: XCTestCase {
         var isDark = false, isEnabled = true, isActive = false, namesColors = false
     }
 
-    private static let tileSize = CGSize(width: 170, height: 200)
+    private static let tileSize = CGSize(width: 200, height: 260)
     private var size = MediaTileStateTests.tileSize
     private var look = Look()
 
@@ -444,16 +444,7 @@ final class MediaTileStateTests: XCTestCase {
     }
 
     private func tile(_ index: Int, _ mode: ViewMode) -> AnyView {
-        let id = store.items[index].id, store = self.store!
-        return AnyView(Group {
-            if mode == .grid {
-                GridCell(store: store, index: index, id: id, onPointerCurrentChange: {}, tileImageSizes: sizes)
-            } else {
-                BrowserRow(store: store, index: index, id: id) { store.setIndex(index) }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .environment(\.accessibilityEnabled, true)
+        AnyView(SelectionInteractionFixture.tile(index, of: store, mode, sizes: sizes)
         .environment(\.layoutDirection, look.layoutDirection)
         .environment(\.appearsActive, look.isActive)
         .environment(\._accessibilityDifferentiateWithoutColor, look.namesColors)

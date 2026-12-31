@@ -53,6 +53,27 @@ final class SelectionInteractionFixture {
         return store
     }
 
+    /// One item's tile: a photo in a collection of its own, as Browser or Grid
+    /// makes it, any other file as the SwiftUI tile it still has.
+    @ViewBuilder
+    static func tile(_ index: Int, of store: SessionStore, _ mode: ViewMode, sizes: GridTileImageSizes = GridTileImageSizes()) -> some View {
+        let id = store.items[index].id, entry = ReviewCollectionEntry(id: id, index: index, physicalFileIDs: store.items[index].physicalFileIDs)
+        let tiles = MediaTileSource(store: store, isGrid: mode == .grid, open: { store.setIndex($0) }, imageSizes: sizes)
+        Group {
+            if tiles.handles(entry) {
+                ReviewCollection(
+                    projection: ReviewCollectionProjection(sections: [ReviewCollectionSection(id: "tile", title: nil, entries: [entry])]),
+                    style: mode == .grid ? .grid(thumbnailSize: 150) : .browser, tiles: tiles) { _ in AnyView(EmptyView()) }
+            } else if mode == .grid {
+                GridCell(store: store, index: index, id: id, onPointerCurrentChange: {}, tileImageSizes: sizes)
+            } else {
+                BrowserRow(store: store, index: index, id: id) { store.setIndex(index) }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .environment(\.accessibilityEnabled, true)
+    }
+
     /// `scale` pins the backing scale (text measures in whole points at 1x
     /// and half points at 2x); nil follows the test Mac's screen.
     static func mount(_ host: NSView, size: CGSize, scale: CGFloat? = nil) -> NSWindow {

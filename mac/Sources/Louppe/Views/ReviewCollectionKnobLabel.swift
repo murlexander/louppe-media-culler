@@ -20,6 +20,8 @@ final class ReviewCollectionKnobLabel {
     private weak var scroll: ReviewCollectionScrollView?
     private var label: ReviewCollectionScrollerLabel?
     private var environment = EnvironmentValues()
+    /// Values, not the last `environment`: all copies of one share a cache.
+    private var settings: (direction: LayoutDirection, locale: Locale)?
     private let overlay = ReviewCollectionKnobLabelOverlay()
     private var mouseMonitor: Any?
     private weak var observedScroll: NSScrollView?
@@ -40,8 +42,8 @@ final class ReviewCollectionKnobLabel {
 
     func configure(_ label: ReviewCollectionScrollerLabel?, environment: EnvironmentValues) {
         self.label = label
-        if self.environment.layoutDirection != environment.layoutDirection
-            || self.environment.locale != environment.locale {
+        if settings?.direction != environment.layoutDirection || settings?.locale != environment.locale {
+            settings = (environment.layoutDirection, environment.locale)
             self.environment = environment
             text = nil
             lastPosition = nil

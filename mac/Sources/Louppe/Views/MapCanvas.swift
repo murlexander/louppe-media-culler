@@ -632,7 +632,7 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
                 menu.addItem(.separator())
                 if let selection = action.selection { menu.addItem(.sectionHeader(title: L10n.plural("%lld selected", selection.count))) }
             }
-            let item = MapMenuItem(title: action.title) { action.run([]) }
+            let item = ActionMenuItem(title: action.title) { action.run([]) }
             item.isEnabled = action.isEnabled
             menu.addItem(item)
         }
@@ -747,7 +747,8 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
 #endif
 }
 
-private final class MapMenuItem: NSMenuItem {
+/// A menu item that runs a closure.
+final class ActionMenuItem: NSMenuItem {
     private let run: () -> Void
 
     init(title: String, run: @escaping () -> Void) {

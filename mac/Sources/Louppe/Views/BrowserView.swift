@@ -100,7 +100,8 @@ struct BrowserCollectionContent: View, Equatable {
             return ReviewCollectionProjection(groups: groups, items: store.items, owner: source.owner)
         }
         ReviewCollection(projection: projection,
-                         style: .browser, controller: controller) { entry in
+                         style: .browser, controller: controller,
+                         tiles: MediaTileSource(store: store, isGrid: false, open: onPlainClick)) { entry in
             AnyView(BrowserRow(store: store, index: entry.index, id: entry.id) { onPlainClick(entry.index) })
         }
     }

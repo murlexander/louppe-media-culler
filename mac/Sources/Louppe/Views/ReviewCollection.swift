@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// Stable, non-observable handle. Scroll traffic never invalidates SwiftUI.
@@ -37,7 +38,8 @@ struct ReviewCollectionRubberBand {
     let ended: () -> Void
 }
 
-/// A native vertical document with a bounded population of hosted SwiftUI cells.
+/// A native vertical document with a bounded population of tiles. Photos get an
+/// AppKit `MediaTileView`; headers and other media are hosted SwiftUI cells.
 /// The projection/layout is independent of its state owner, so early read-only
 /// opening can supply the same bridge without constructing another SessionStore.
 struct ReviewCollection: NSViewRepresentable {
@@ -46,6 +48,9 @@ struct ReviewCollection: NSViewRepresentable {
     var controller: ReviewCollectionController?
     var rubberBand: ReviewCollectionRubberBand? = nil
     var scrollerLabel: ReviewCollectionScrollerLabel? = nil
+    var tiles: MediaTileSource? = nil
+    /// Read by the view that makes the collection, so a new accent updates it.
+    private(set) var accent = NSColor.louppeAccentColor
     let cell: (ReviewCollectionEntry) -> AnyView
     @Environment(\.self) private var environment
 
@@ -60,7 +65,7 @@ struct ReviewCollection: NSViewRepresentable {
         scroll.documentView = document
         PersistentVerticalScroller.configure(scroll)
         document.configure(projection: projection, style: style, controller: controller,
-                           rubberBand: rubberBand, environment: environment, cell: cell)
+                           rubberBand: rubberBand, tiles: tiles, environment: environment, cell: cell)
         scroll.configureKnobLabel(scrollerLabel, environment: environment)
         return scroll
     }
@@ -69,7 +74,7 @@ struct ReviewCollection: NSViewRepresentable {
         PersistentVerticalScroller.configure(scroll)
         (scroll.documentView as? ReviewCollectionDocument)?.configure(
             projection: projection, style: style, controller: controller,
-            rubberBand: rubberBand, environment: environment, cell: cell)
+            rubberBand: rubberBand, tiles: tiles, environment: environment, cell: cell)
         scroll.configureKnobLabel(scrollerLabel, environment: environment)
     }
 
@@ -159,9 +164,35 @@ final class ReviewCollectionDocument: NSView {
     private(set) var projection: ReviewCollectionProjection?
     private var style: ReviewCollectionStyle = .browser
     private weak var controller: ReviewCollectionController?
+    /// What the tiles are measured and drawn for. Kept as values: SwiftUI gives
+    /// all copies of an `EnvironmentValues` one cache, so a look into the last
+    /// one hides what changed in the next.
+    private struct Settings: Equatable {
+        let locale: Locale, layoutDirection: LayoutDirection, dynamicTypeSize: DynamicTypeSize, displayScale: CGFloat
+        let colorScheme: ColorScheme, contrast: ColorSchemeContrast, legibilityWeight: LegibilityWeight?
+        let accessibility: [Bool]
+
+        init(_ environment: EnvironmentValues) {
+            locale = environment.locale
+            layoutDirection = environment.layoutDirection
+            dynamicTypeSize = environment.dynamicTypeSize
+            displayScale = environment.displayScale
+            colorScheme = environment.colorScheme
+            contrast = environment.colorSchemeContrast
+            legibilityWeight = environment.legibilityWeight
+            accessibility = [environment.accessibilityEnabled, environment.accessibilityVoiceOverEnabled, environment.accessibilityReduceMotion,
+                             environment.accessibilityReduceTransparency, environment.accessibilityDifferentiateWithoutColor]
+        }
+    }
+    private var settings: Settings?
     private var environment = EnvironmentValues()
     private var cell: (ReviewCollectionEntry) -> AnyView = { _ in AnyView(EmptyView()) }
     private var rubberBand: ReviewCollectionRubberBand?
+    private var tiles: MediaTileSource?
+    private var look: MediaTileLook?
+    /// The store published since the tiles last read it.
+    private var tilesAreStale = false
+    private var publications: Set<AnyCancellable> = []
     private(set) var geometry: ReviewCollectionGeometry?
     private var viewportSize = CGSize.zero
     private enum Content: Hashable {
@@ -169,22 +200,22 @@ final class ReviewCollectionDocument: NSView {
         case header(id: AnyHashable, title: String?)
     }
     private struct Cell {
-        let host: ReviewTileHost
+        let host: NSView
         var content: Content
     }
     private var hosts: [ReviewCollectionGeometry.Element.Key: Cell] = [:]
-    private var reusePool: [ReviewTileHost] = []
+    private var reusePool: [NSView] = []
     /// Hosts whose place is gone, still in the window. The next realization
     /// fills them; leftovers go to the pool in the same pass.
-    private var retiredHosts: [ReviewTileHost] = []
+    private var retiredHosts: [NSView] = []
     /// Hosts of the projection just replaced, by what they still show.
-    private var movableHosts: [Content: ReviewTileHost] = [:]
+    private var movableHosts: [Content: NSView] = [:]
     /// Overscan tiles still to build, one per frame. One that scrolls into
     /// view first is built at once.
     private var pendingElements: [ReviewCollectionGeometry.Element] = []
     private var buildsPendingElements = false
     /// Retired hosts waiting where a pending tile goes, out of view.
-    private var pendingHosts: [ReviewCollectionGeometry.Element.Key: ReviewTileHost] = [:]
+    private var pendingHosts: [ReviewCollectionGeometry.Element.Key: NSView] = [:]
     /// Tiles scrolled out of the overscan, nearest first. They stay in place
     /// until an incoming tile needs their host, one row at most.
     private var spareKeys: [ReviewCollectionGeometry.Element.Key] = []
@@ -229,21 +260,10 @@ final class ReviewCollectionDocument: NSView {
 
     func configure(projection: ReviewCollectionProjection, style: ReviewCollectionStyle,
                    controller: ReviewCollectionController?, rubberBand: ReviewCollectionRubberBand?,
-                   environment: EnvironmentValues, cell: @escaping (ReviewCollectionEntry) -> AnyView) {
+                   tiles: MediaTileSource? = nil, environment: EnvironmentValues, cell: @escaping (ReviewCollectionEntry) -> AnyView) {
         guard !isDismantled else { return }
         let changed = self.projection !== projection || self.style != style
-        let environmentChanged = self.environment.locale != environment.locale
-            || self.environment.layoutDirection != environment.layoutDirection
-            || self.environment.dynamicTypeSize != environment.dynamicTypeSize
-            || self.environment.displayScale != environment.displayScale
-            || self.environment.colorScheme != environment.colorScheme
-            || self.environment.colorSchemeContrast != environment.colorSchemeContrast
-            || self.environment.legibilityWeight != environment.legibilityWeight
-            || self.environment.accessibilityEnabled != environment.accessibilityEnabled
-            || self.environment.accessibilityVoiceOverEnabled != environment.accessibilityVoiceOverEnabled
-            || self.environment.accessibilityReduceMotion != environment.accessibilityReduceMotion
-            || self.environment.accessibilityReduceTransparency != environment.accessibilityReduceTransparency
-            || self.environment.accessibilityDifferentiateWithoutColor != environment.accessibilityDifferentiateWithoutColor
+        let settings = Settings(environment), environmentChanged = self.settings != settings
         // Cells carry `isEnabled` (a progress lock disables the window); it
         // changes no geometry, so the mounted cells only rebind. A stored
         // EnvironmentValues copy doesn't keep `isEnabled`, so track it here.
@@ -267,9 +287,17 @@ final class ReviewCollectionDocument: NSView {
         self.projection = projection
         self.style = style
         setAccessibilityLabel(style == .browser ? L10n.text("Browser") : L10n.text("Grid"))
+        self.settings = settings
         self.environment = environment
         self.cell = cell
         self.rubberBand = rubberBand
+        observe(tiles?.store)
+        self.tiles = tiles
+        let look = MediaTileLook(environment, pictures: .current(environment))
+        if self.look.map(look.differs) ?? true {
+            self.look = look
+            showTiles()
+        }
         if environmentChanged { measuredTemplates = nil }
         if changed || environmentChanged {
             geometry = nil
@@ -322,6 +350,8 @@ final class ReviewCollectionDocument: NSView {
         recycleAll()
         reusePool.removeAll()
         projection = nil
+        observe(nil)
+        (tiles, look) = (nil, nil)
         cell = { _ in AnyView(EmptyView()) }
         if controller?.document === self { controller?.document = nil }
         controller = nil
@@ -420,7 +450,7 @@ final class ReviewCollectionDocument: NSView {
             realizedElements = []
             geometry = ReviewCollectionGeometry(projection: projection, style: style, width: size.width,
                                                 captionHeight: templates.caption, headerHeight: templates.header,
-                                                rightToLeft: environment.layoutDirection == .rightToLeft)
+                                                rightToLeft: settings?.layoutDirection == .rightToLeft)
             geometryGeneration += 1
         }
         viewportSize = size
@@ -444,7 +474,7 @@ final class ReviewCollectionDocument: NSView {
         // The same SwiftUI text/header views produce the measurement and pixels.
         // Round only to the actual display pixel, never an assumed font metric.
         let height = measurement.fittingSize.height
-        let scale = max(1, environment.displayScale)
+        let scale = max(1, settings?.displayScale ?? 1)
         return ceil(height * scale) / scale
     }
 
@@ -472,7 +502,7 @@ final class ReviewCollectionDocument: NSView {
         pendingElements = []
         retiredHosts.append(contentsOf: pendingHosts.values)
         pendingHosts = [:]
-        var kept: [ReviewCollectionGeometry.Element.Key: ReviewTileHost] = [:]
+        var kept: [ReviewCollectionGeometry.Element.Key: NSView] = [:]
         if !movableHosts.isEmpty {
             for element in elements {
                 kept[element.key] = movableHosts.removeValue(forKey: content(of: element.key, in: projection))
@@ -516,20 +546,74 @@ final class ReviewCollectionDocument: NSView {
         NSAccessibility.post(element: self, notification: .layoutChanged)
     }
 
+    private func isTile(_ content: Content) -> Bool {
+        if case .item(let entry) = content { return tiles?.handles(entry) == true }
+        return false
+    }
+
+    private func observe(_ store: SessionStore?) {
+        guard tiles?.store !== store else { return }
+        publications = []
+        guard let store else { return }
+        // Measured cues and playback publish on their own.
+        for publisher in [store.objectWillChange, store.qualityCuePublication.objectWillChange,
+                          store.videoPlayback.playStatePublication.objectWillChange] {
+            publisher.sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.tilesAreStale = true
+                    self?.needsLayout = true
+                }
+            }.store(in: &publications)
+        }
+    }
+
+    /// Runs after a publication took effect, in the window's next layout.
+    override func layout() {
+        super.layout()
+        guard tilesAreStale else { return }
+        tilesAreStale = false
+        for cell in hosts.values { (cell.host as? MediaTileView)?.refresh() }
+    }
+
+    private func showTiles() {
+        for cell in hosts.values {
+            if cell.host is MediaTileView { show(cell.content, in: cell.host) }
+        }
+    }
+
+    private func show(_ content: Content, in host: NSView) {
+        guard let tile = host as? MediaTileView, case .item(let entry) = content, let tiles, let look else { return }
+        tile.show(entry, source: tiles, look: look)
+    }
+
+    /// Leaving and re-entering the window costs more than the new content,
+    /// so a retired or spare host takes the incoming tile in place.
+    private func reusedHost(for key: ReviewCollectionGeometry.Element.Key, isTile: Bool) -> NSView? {
+        func fits(_ host: NSView) -> Bool { (host is MediaTileView) == isTile }
+        func take(from list: inout [NSView]) -> NSView? { list.lastIndex(where: fits).map { list.remove(at: $0) } }
+        if let waiting = pendingHosts.removeValue(forKey: key) {
+            if fits(waiting) { return waiting }
+            retiredHosts.append(waiting)
+        }
+        if let host = take(from: &retiredHosts) { return host }
+        if let index = spareKeys.lastIndex(where: { hosts[$0].map { fits($0.host) } == true }) {
+            return hosts.removeValue(forKey: spareKeys.remove(at: index))?.host
+        }
+        return take(from: &reusePool)
+    }
+
     private func build(_ element: ReviewCollectionGeometry.Element, projection: ReviewCollectionProjection) {
-        // Leaving and re-entering the window costs more than the new content,
-        // so a retired or spare host takes the incoming tile in place.
-        let host: ReviewTileHost
-        if let reused = pendingHosts.removeValue(forKey: element.key) ?? retiredHosts.popLast()
-            ?? spareKeys.popLast().flatMap({ hosts.removeValue(forKey: $0)?.host }) ?? reusePool.popLast() {
-            host = reused
-        } else {
-            host = ReviewTileHost(rootView: AnyView(EmptyView()))
+        let content = content(of: element.key, in: projection), isTile = isTile(content)
+        let host = reusedHost(for: element.key, isTile: isTile) ?? {
+            createdHostCount += 1
+            if isTile { return MediaTileView(isGrid: tiles?.isGrid == true) }
+            let host = ReviewTileHost(rootView: AnyView(EmptyView()))
             host.sizingOptions = []
             host.safeAreaRegions = []
-            createdHostCount += 1
-        }
-        let content = content(of: element.key, in: projection)
+            return host
+        }()
+        // A tile draws at its final size once.
+        if isTile, host.frame != element.frame { host.frame = element.frame }
         bind(host, to: content)
         if host.superview !== self { addSubview(host, positioned: .below, relativeTo: selectionOverlay) }
         hosts[element.key] = Cell(host: host, content: content)
@@ -566,8 +650,9 @@ final class ReviewCollectionDocument: NSView {
         }
     }
 
-    private func bind(_ host: ReviewTileHost, to content: Content) {
+    private func bind(_ view: NSView, to content: Content) {
         contentBindCount += 1
+        guard let host = view as? ReviewTileHost else { return show(content, in: view) }
         // SwiftUI updates the tile it already built. State that belongs to one
         // photo is keyed by that photo inside the tile, except an open menu and
         // what VoiceOver has read.
@@ -600,9 +685,10 @@ final class ReviewCollectionDocument: NSView {
             .tint(Color.louppeAccent)
     }
 
-    private func recycle(_ host: ReviewTileHost) {
+    private func recycle(_ host: NSView) {
         host.removeFromSuperview()
-        host.rootView = AnyView(EmptyView())
+        (host as? ReviewTileHost)?.rootView = AnyView(EmptyView())
+        (host as? MediaTileView)?.clear()
         reusePool.append(host)
     }
 

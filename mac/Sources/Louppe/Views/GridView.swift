@@ -175,7 +175,10 @@ struct GridCollectionContent: View, Equatable {
                       store.items.indices.contains(entry.index), store.items[entry.index].id == entry.id
                 else { return nil }
                 return store.items[entry.index].captureDate.map(AppDateFormat.yearAndMonth) ?? L10n.text("Unknown date")
-            } : nil
+            } : nil,
+            tiles: MediaTileSource(store: store, isGrid: true,
+                                   open: { GridCellActions(store: store, index: $0).openInGallery() },
+                                   onPointerCurrentChange: onPointerCurrentChange, imageSizes: tileImageSizes)
         ) { entry in
             AnyView(GridCell(store: store, index: entry.index, id: entry.id,
                              onPointerCurrentChange: onPointerCurrentChange,
@@ -503,7 +506,7 @@ struct GridImmediateClickSurface: NSViewRepresentable {
         nsView.photoID = photoID
     }
 
-    final class ClickView: NSView {
+    class ClickView: NSView {
         private static let dragThresholdSquared: CGFloat = 8 * 8
 
         var onSingleClick: (NSEvent.ModifierFlags) -> Void
@@ -525,12 +528,14 @@ struct GridImmediateClickSurface: NSViewRepresentable {
             self.onSingleClick = onSingleClick
             self.onDoubleClick = onDoubleClick
             super.init(frame: .zero)
-            touchActions.singleTap = { [weak self] _, modifiers in
-                guard let self else { return }
+            touchActions.singleTap = { [weak self] in
+                guard let self, self.takes($0) else { return }
                 self.window?.makeFirstResponder(nil)
-                self.onSingleClick(modifiers)
+                self.onSingleClick($1)
             }
-            touchActions.doubleTap = { [weak self] _ in self?.onDoubleClick?() }
+            touchActions.doubleTap = { [weak self] in
+                if let self, self.takes($0) { self.onDoubleClick?() }
+            }
             touchActions.install(on: self, includesSingleTap: true,
                                  includesDoubleTap: onDoubleClick != nil)
         }
@@ -539,6 +544,9 @@ struct GridImmediateClickSurface: NSViewRepresentable {
         required init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
         }
+
+        /// A touch also reaches the recognizers of views around the one it hit.
+        private func takes(_ point: CGPoint) -> Bool { hitTest(convert(point, to: superview)) === self }
 
         private func cancelPress() {
             mouseDownLocation = nil

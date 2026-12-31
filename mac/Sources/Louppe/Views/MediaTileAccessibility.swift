@@ -145,6 +145,9 @@ enum MediaTileAccessibility {
     /// is fixed for the process.
     private static let starCounts = (1...5).map { L10n.plural("%lld stars", $0) }
     static let setStarsTitles = (1...5).map { L10n.plural("Set %lld Stars", $0) }
+    static let setColorTitles: [(String, PhotoColorLabel)] = [
+        (L10n.text("Set Red Label"), .red), (L10n.text("Set Yellow Label"), .yellow), (L10n.text("Set Green Label"), .green),
+        (L10n.text("Set Blue Label"), .blue), (L10n.text("Set Purple Label"), .purple)]
 
     static func colorDescription(for state: PhotoItemColorLabelState) -> String {
         switch state {

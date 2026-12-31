@@ -30,7 +30,8 @@ final class TileRebindTests: XCTestCase {
             try await mounted.settle()
             for index in first {
                 XCTAssertGreaterThan(try mounted.saturation(ofItem: index), 0.12, "\(mode) \(index) shows its photo")
-                XCTAssertEqual(Set(try mounted.badges(ofItem: index)), mode == .grid ? [.stars, .label] : [.decision, .stars, .label], "\(mode) \(index)")
+                XCTAssertEqual(Set(try mounted.badges(ofItem: index)), [.stars(.stars(.four), vertical: false), .label(.label(.red), compact: false),
+                                                                   .decision(.yes, dimmed: false)], "\(mode) \(index)")
             }
 
             ImagePipeline.shared.dropMemoryCachesForTesting()
@@ -42,7 +43,7 @@ final class TileRebindTests: XCTestCase {
             XCTAssertEqual(mounted.document.createdHostCount, hosts, "The case under test: hosts are refilled")
             for index in second {
                 XCTAssertLessThan(try mounted.saturation(ofItem: index), 0.05, "\(mode) \(index) must wait on a placeholder")
-                XCTAssertEqual(try mounted.badges(ofItem: index), mode == .grid ? [] : [.decision])
+                XCTAssertEqual(try mounted.badges(ofItem: index), [.placeholder, .decision(.undecided, dimmed: false)])
                 let element = try mounted.element(ofItem: index)
                 let value = try XCTUnwrap(element.value(forKey: "accessibilityValue") as? String)
                 XCTAssertTrue(value.contains(L10n.text("Unmarked")) && value.contains(L10n.text("No stars")), value)
@@ -258,16 +259,24 @@ final class TileRebindTests: XCTestCase {
                       captureDate: nil, cameraModel: nil, lensModel: nil, mediaKind: .video, videoIsPlayable: true, fileSize: 1)
         }
         store.rebuildDerivedDataForTesting()
+        mounted.scroll(rows: 10)
+        mounted.scroll(rows: -10)
         try await mounted.settle()
-        let play = SelectionInteractionFixture.elements(mounted.document).filter {
-            SelectionInteractionFixture.label($0) == L10n.text("Play \(L10n.label(store.items[0].mediaKind.singularLabel))")
+        let title = L10n.text("Play \(L10n.label(store.items[0].mediaKind.singularLabel))"), names = Set(store.items.map(\.displayName))
+        var play: [(button: NSObject, clip: String)] = [], clip = ""
+        // A clip's button comes after the clip itself.
+        for element in SelectionInteractionFixture.elements(mounted.document) {
+            guard let label = SelectionInteractionFixture.label(element) else { continue }
+            if names.contains(label) { clip = label }
+            if label == title { play.append((element, clip)) }
         }
         XCTAssertGreaterThan(play.count, 2)
+        XCTAssertEqual(Set(play.map(\.clip)).count, play.count)
         try await apply(.insertBefore, to: mounted, pressed: mounted.visibleIndices[0])
-        let current = store.currentItem?.id
-        for button in play {
+        for (button, clip) in play {
+            let current = store.currentItem?.displayName
             button.perform(NSSelectorFromString("accessibilityPerformPress"))
-            XCTAssertEqual(store.currentItem?.id, current)
+            XCTAssertTrue([current, clip].contains(store.currentItem?.displayName), "\(clip): made \(store.currentItem?.displayName ?? "") current")
         }
     }
 
@@ -334,12 +343,9 @@ final class TileRebindTests: XCTestCase {
         defer { fixture.remove() }
         let store = try fixture.readyStore(count: 3), sizes = GridTileImageSizes()
         store.setIndex(2)
-        func tile(_ index: Int) -> AnyView {
-            AnyView(GridCell(store: store, index: index, id: store.items[index].id, onPointerCurrentChange: {}, tileImageSizes: sizes)
-                .environment(\.accessibilityEnabled, true))
-        }
+        func tile(_ index: Int) -> some View { SelectionInteractionFixture.tile(index, of: store, .grid, sizes: sizes) }
         let host = NSHostingView(rootView: tile(0))
-        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 170, height: 200))
+        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 200, height: 260))
         defer { store.beginTerminationPreparation(); window.contentView = nil; window.close() }
         try await SelectionInteractionFixture.settle(host)
         let button = try XCTUnwrap(decision(of: store.items[0], in: host))
@@ -387,15 +393,13 @@ final class TileRebindTests: XCTestCase {
             let store = mounted.store, index = mounted.visibleIndices[tile], photo = store.items[index]
             let button = try XCTUnwrap(decision(of: photo, in: mounted.document))
             let on = try center(of: button, in: mounted.window), off = try mounted.mediaPoint(ofItem: index)
-            let hosts = SelectionInteractionFixture.descendants(mounted.document).compactMap { $0 as? ReviewTileHost }
-            let host = try XCTUnwrap(hosts.first { $0.convert($0.bounds, to: nil).contains(on) })
+            let tiles = mounted.document.subviews.compactMap { $0 as? MediaTileView }
+            let host = try XCTUnwrap(tiles.first { $0.convert($0.bounds, to: nil).contains(on) })
             let place = host.convert(on, from: nil)
             try send(.leftMouseDown, at: on, to: mounted.window)
             try await mounted.settle()
             try send(.leftMouseDragged, at: off, to: mounted.window)
             try await mounted.settle()
-            // Only the press may hold the button here.
-            hosts.forEach { $0.menuUse.wasReadByAccessibility = false }
             try await apply(change, to: mounted, pressed: index)
             // Back over the button of the same tile, wherever the change put it.
             let back = host.window == nil ? on : host.convert(place, to: nil)
@@ -486,8 +490,7 @@ final class TileRebindTests: XCTestCase {
             // Later rounds read tiles that were replaced once already.
             for round in 1...3 {
                 try await mounted.settle()
-                let name = "\(mode), setting \(on), round \(round)", hosts = mounted.document.subviews.compactMap { $0 as? ReviewTileHost }
-                hosts.forEach { $0.menuUse.wasReadByAccessibility = false }
+                let name = "\(mode), setting \(on), round \(round)"
                 let count = held.count
                 for y in stride(from: clip.bounds.minY + 5, to: clip.bounds.maxY, by: 15) {
                     for x in stride(from: CGFloat(20), to: clip.bounds.maxX, by: 25) {
@@ -500,7 +503,6 @@ final class TileRebindTests: XCTestCase {
                     }
                 }
                 XCTAssertGreaterThan(held.count, count, "\(name): found an element")
-                XCTAssertTrue(hosts.filter { clip.bounds.intersects($0.frame) }.allSatisfy { $0.menuUse.wasReadByAccessibility }, name)
                 mounted.scroll(rows: 6)
                 try await mounted.settle()
                 for (element, photo) in held {
@@ -550,41 +552,20 @@ final class TileRebindTests: XCTestCase {
     func testAHeldDecisionElementNeverRatesThePhotoThatTookItsTile() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3), sizes = GridTileImageSizes()
-        func show(_ index: Int, in host: ReviewTileHost) async throws {
-            host.rootView = AnyView(GridCell(store: store, index: index, id: store.items[index].id, onPointerCurrentChange: {}, tileImageSizes: sizes)
-                .environment(\.accessibilityEnabled, true)
-                .environment(\.tileMenuUse, host.menuUse))
-            try await SelectionInteractionFixture.settle(host)
-        }
-        /// The first tile's button, reached by one route only.
-        func button(by route: String, in host: ReviewTileHost) throws -> NSObject {
-            func nested(_ element: Any) -> [NSObject] {
-                guard let object = element as? NSObject else { return [] }
-                return [object] + ((object.value(forKey: "accessibilityChildren") as? [Any]) ?? []).flatMap(nested)
-            }
-            let first = route == "children" ? host.accessibilityChildren() : host.accessibilityChildrenInNavigationOrder()
-            return try XCTUnwrap((first ?? []).flatMap(nested).first {
-                SelectionInteractionFixture.label($0) == L10n.text("Change decision for \(store.items[0].displayName)")
-            }, route)
-        }
-        let press = NSSelectorFromString("accessibilityPerformPress")
-        let host = ReviewTileHost(rootView: AnyView(EmptyView()))
-        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 170, height: 200))
+        let store = try fixture.readyStore(count: 3)
+        let host = NSHostingView(rootView: SelectionInteractionFixture.tile(0, of: store, .grid))
+        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 200, height: 260))
         defer { store.beginTerminationPreparation(); window.contentView = nil; window.close() }
-        for route in ["children", "navigation order"] {
-            try await show(0, in: host)
-            host.menuUse.wasReadByAccessibility = false
-            let held = try button(by: route, in: host)
-            try await show(1, in: host)
-            let next = try XCTUnwrap(decision(of: store.items[1], in: host))
-            held.perform(press)
-            XCTAssertEqual(store.items[1].rating, .undecided, "\(route): became \(SelectionInteractionFixture.label(held) ?? "")")
-            store.items.indices.forEach { store.rate(.undecided, at: $0) }
-            next.perform(press)
-            XCTAssertEqual(store.items.map(\.rating), [.undecided, .yes, .undecided], route)
-            store.items.indices.forEach { store.rate(.undecided, at: $0) }
-        }
+        try await SelectionInteractionFixture.settle(host)
+        let held = try XCTUnwrap(decision(of: store.items[0], in: host)), press = NSSelectorFromString("accessibilityPerformPress")
+        host.rootView = SelectionInteractionFixture.tile(1, of: store, .grid)
+        try await SelectionInteractionFixture.settle(host)
+        let next = try XCTUnwrap(decision(of: store.items[1], in: host))
+        held.perform(press)
+        XCTAssertEqual(store.items[1].rating, .undecided, "became \(SelectionInteractionFixture.label(held) ?? "")")
+        store.items.indices.forEach { store.rate(.undecided, at: $0) }
+        next.perform(press)
+        XCTAssertEqual(store.items.map(\.rating), [.undecided, .yes, .undecided])
     }
 
     /// Grid reads these sizes to tell a drag on the photo from one beside it.
@@ -719,13 +700,10 @@ final class TileRebindTests: XCTestCase {
             return document.convert(CGPoint(x: media.midX, y: media.midY), to: nil)
         }
 
-        func badges(ofItem index: Int) throws -> [BrowserBadgeRole] {
+        func badges(ofItem index: Int) throws -> [MediaTilePictures.Badge] {
             let slot = try slot(ofItem: index)
-            return SelectionInteractionFixture.descendants(document).compactMap { view in
-                guard let marker = view as? BrowserBadgeMarker.MarkerView, marker.bounds.width >= 1 else { return nil }
-                let frame = marker.convert(marker.bounds, to: document)
-                return slot.contains(CGPoint(x: frame.midX, y: frame.midY)) ? marker.value : nil
-            }
+            let tile = document.subviews.compactMap { $0 as? MediaTileView }.first { $0.frame.contains(CGPoint(x: slot.midX, y: slot.midY)) }
+            return try XCTUnwrap(tile).shownBadges
         }
 
         func findElement(ofItem index: Int) -> NSObject? {
