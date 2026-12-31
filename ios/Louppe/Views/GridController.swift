@@ -137,6 +137,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         layout.prepare()
         collectionView.contentOffset = CGPoint(x: 0, y: anchor.map(layout.offset(keeping:)) ?? layout.end)
         pass()
+        ImageLoader.shared.lookUp(stacks[tilesInView].map { $0.cover(decisions).id })
         collectionView.layoutIfNeeded()
         showDates()
     }

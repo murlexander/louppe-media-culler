@@ -68,6 +68,13 @@ final class ImageLoader {
         assets.merge(found) { $1 }
     }
 
+    /// Looks up the photos of the tiles about to be drawn in one question. Asked one by one, a grid that opens
+    /// before `prepare` has ended would hold up the main thread for each of them.
+    func lookUp(_ ids: [String]) {
+        let missing = ids.filter { assets[$0] == nil && !CardPhoto.isOnCard($0) }
+        if missing.count > 1 { assets.merge(PhotoAssets.fetch(missing)) { $1 } }
+    }
+
     /// Drops pictures of photos that were edited or deleted in Photos since they were loaded.
     func refresh() async {
         let old = assets
