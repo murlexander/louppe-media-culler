@@ -82,6 +82,8 @@ final class Tips {
 
     func buy(_ tip: Tip) async {
         guard purchase != .running, purchase != .pending else { return }
+        // One that a parent approves later arrives through the listener.
+        begin()
         purchase = .running
         do { take(try await shop.buy(tip.id)) } catch { purchase = .failed(error.localizedDescription) }
     }
