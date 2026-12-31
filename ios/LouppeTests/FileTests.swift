@@ -370,6 +370,18 @@ private final class Gate: @unchecked Sendable {
         XCTAssertNil(pictures.origin(CardPhoto.file(.still, of: "card:other")))
         session.disconnect()
         XCTAssertNil(pictures.origin(CardPhoto.file(.raw, of: shot)))
+
+        // With a large picture in the RAW, the tile of the JPEG comes from there. Zoom reads the JPEG itself.
+        let card = ScriptedCard([("DCIM/100_FUJI/DSCF0002.RAF", Shots.raf(Shots.jpeg(0, width: 1500, height: 1000, date: Shots.date(1)), sensor: 1000)),
+                                 ("DCIM/100_FUJI/DSCF0002.JPG", Shots.jpeg(0.5, width: 2400, height: 1600, date: Shots.date(1)))]), pair = CardSession(card, pictures: pictures)
+        pair.open()
+        _ = await waitUntil { pair.state == .open }
+        let still = CardPhoto.file(.still, of: pair.photos[0].id), tile = try await pictures.preview(still, .inView)
+        XCTAssertEqual(tile.width, 1400)
+        XCTAssertEqual(card.reads.filter { $0.name == "DSCF0002.JPG" }.map(\.count), [160], "only its start")
+        XCTAssertEqual(pictures.origin(still)?.shot.sharpest.name, "DSCF0002.JPG")
+        let zoomed = try await pictures.original(still)
+        XCTAssertEqual(zoomed.width, 2400)
     }
 
     func testAPairWhosePartnerIsListedLateStaysInItsFilter() async {

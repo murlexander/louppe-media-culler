@@ -25,6 +25,8 @@ import UniformTypeIdentifiers
     /// A reading, and everyone who waits for it, each with how much it matters to them.
     @ObservationIgnored private var underway: [String: (task: Task<CGImage, any Error>, waiters: [Int: CardQueue.Priority])] = [:]
     @ObservationIgnored private var waiters = 0
+    /// Whether the RAW beside a JPEG holds the same picture large enough, by the name of the JPEG, once that is known.
+    @ObservationIgnored private var isInRAW: [String: Bool] = [:]
 
     init(folder: URL, limit: Int = 600 << 20) { (self.folder, self.limit) = (folder, limit) }
 
@@ -34,6 +36,7 @@ import UniformTypeIdentifiers
         for shot in shots {
             origins[shot.id, default: []].removeAll { $0.card === card }
             origins[shot.id]!.append(Origin(shot: shot, card: card, queue: queue))
+            isInRAW[CardPhoto.file(.still, of: shot.id)] = nil
         }
     }
 
@@ -56,11 +59,34 @@ import UniformTypeIdentifiers
 
     /// The picture as large as a phone needs it. Requests for the same shot share one reading.
     func preview(_ id: String, _ priority: CardQueue.Priority) async throws -> CGImage {
+        if let image = try await fromRAW(id, priority) { return image }
         while true {
             do { return try await share(id, priority) } catch is CancellationError {
                 // Someone else’s reading was stopped just as this one joined it.
                 try Task.checkCancellation()
             }
+        }
+    }
+
+    /// The JPEG of a pair as the camera also put it into the RAW, where it is a third of the size. The two then
+    /// share one reading. Nil for any other photo, for a RAW with nothing large enough, and for a file that can’t
+    /// be read: the JPEG is read then, and says itself what is wrong. A broken RAW has its sign on its own tile.
+    private func fromRAW(_ id: String, _ priority: CardQueue.Priority) async throws -> CGImage? {
+        guard CardPhoto.kind(of: id) == .still, isInRAW[id] != false else { return nil }
+        let shot = CardPhoto.shot(of: id), raw = CardPhoto.file(.raw, of: shot)
+        do {
+            // Once known it holds for a card that was pulled too, whose pictures are kept under the name of the RAW.
+            if isInRAW[id] == nil {
+                guard let pair = origins[shot]?.last, pair.shot.raw != nil, let still = pair.shot.still else { return nil }
+                let beginsWell = try await pair.queue.run(id, priority) { try await PictureFile(file: still, card: pair.card).beginsWell() }
+                guard beginsWell else { return nil }
+            }
+            let image = try await preview(raw, priority), isLarge = max(image.width, image.height) >= Self.side
+            isInRAW[id] = isLarge
+            return isLarge ? image : nil
+        } catch {
+            try Task.checkCancellation()
+            return nil
         }
     }
 

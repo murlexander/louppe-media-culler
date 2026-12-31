@@ -70,6 +70,16 @@ struct PictureFile: Sendable {
         return head
     }
 
+    /// Whether the file can be read and starts as its type does.
+    func beginsWell() async throws -> Bool {
+        let start = try await bytes(0, Int(min(160, file.size)))
+        return switch file.type {
+        case "jpg", "jpeg": start.starts(with: [0xFF, 0xD8])
+        case "hif", "heif", "heic": start.dropFirst(4).starts(with: "ftyp".utf8)
+        default: true
+        }
+    }
+
     /// The picture at about the size asked for, upright. `side` 0 asks for all there is.
     func picture(side: Int) async throws -> CGImage {
         let start = try await bytes(0, Int(min(file.kind == .raw ? 4096 : 160, file.size)))
