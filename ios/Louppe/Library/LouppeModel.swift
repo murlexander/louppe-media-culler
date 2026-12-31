@@ -246,8 +246,12 @@ final class LouppeModel {
         let albums = Array(recentAlbums.prefix(Self.firstAlbums)), trips = tripPicks
         var picks: [String: Int] = [:]
         for trip in homeTrips { picks[trip.id] = trips[trip.id] }
-        // A number counted before the last mark may be old, and is left out.
-        for album in albums where counted[album.id] == marks && albumPicks[album.id, default: 0] > 0 { picks[album.id] = albumPicks[album.id] }
+        // A number counted before the last mark may be old, and is left out. Until one is counted in a run
+        // without a new mark, the number of last time stands.
+        for album in albums {
+            if counted[album.id] == marks { picks[album.id] = albumPicks[album.id].flatMap { $0 > 0 ? $0 : nil } }
+            else if marks == 0, counted[album.id] == nil { picks[album.id] = written?.picks[album.id] }
+        }
         let now = Date.now, memory = HomeMemory(trips: homeTrips, albums: albums.map(HomeMemory.Album.init), types: mediaTypes.map(HomeMemory.Album.init),
                                                 newest: photos.last { !$0.isScreenshot && $0.date <= now }?.date, picks: picks)
         guard memory != written else { return }
@@ -518,6 +522,13 @@ final class LouppeModel {
 
     func source(ofLast days: Int, now: Date = .now) -> Source { source(from: Self.first(ofLast: days, now: now), to: now) }
 
+    /// What the grid of the last days is called, before there are photos to open it with.
+    func title(ofLast days: Int, now: Date = .now) -> String { Self.title(from: Self.first(ofLast: days, now: now), to: now) }
+
+    private static func title(from start: Date, to end: Date) -> String {
+        (days(from: start, to: end).start..<max(start, end)).formatted(.interval.day().month(.wide))
+    }
+
     /// Screenshots do not count, because the grid hides them.
     func hasPhotos(inLast days: Int, now: Date = .now) -> Bool {
         let days = Self.days(from: Self.first(ofLast: days, now: now), to: now)
@@ -532,8 +543,7 @@ final class LouppeModel {
 
     func source(from start: Date, to end: Date) -> Source {
         let interval = Self.days(from: start, to: end), first = interval.start, last = interval.end
-        let title = (first..<max(start, end)).formatted(.interval.day().month(.wide))
-        return Source(id: "dates-\(first.timeIntervalSince1970)-\(last.timeIntervalSince1970)", kind: .dates(interval), title: title, dates: "",
+        return Source(id: "dates-\(first.timeIntervalSince1970)-\(last.timeIntervalSince1970)", kind: .dates(interval), title: Self.title(from: start, to: end), dates: "",
                       photos: PlaceNames.bundled.zoned(Self.photos(photos, from: first, through: last, isHalfOpen: true)))
     }
 

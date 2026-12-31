@@ -137,7 +137,7 @@ struct HomeScreen: View {
     private struct Lists: Equatable { var hasAlbums: Bool, types: Int, trips: [String] }
     private var lists: Lists { Lists(hasAlbums: model.shelves != nil, types: model.mediaTypes.count, trips: model.homeTrips.map(\.id)) }
     /// What stands where among the trips, albums and media types.
-    private var places: [String] { model.homeTrips.map(\.id) + model.recentAlbums.prefix(16).map(\.id) + model.mediaTypes.map(\.id) }
+    private var places: [String] { model.homeTrips.map(\.id) + model.recentAlbums.prefix(12).map(\.id) + model.mediaTypes.map(\.id) }
     /// Nothing is remembered and Photos has not been read: plain shapes stand for what will come.
     private var isBlank: Bool { model.remembered == nil && !model.isLoaded }
 
@@ -224,7 +224,7 @@ struct HomeScreen: View {
     private func title(of wanted: Wanted) -> String {
         switch wanted {
         case .trip(let trip): trip.title
-        case .days(let days, let now): model.source(ofLast: days, now: now).title
+        case .days(let days, let now): model.title(ofLast: days, now: now)
         }
     }
 
