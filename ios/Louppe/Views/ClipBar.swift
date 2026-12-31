@@ -2,7 +2,7 @@ import AVFoundation
 import Photos
 import SwiftUI
 
-/// The video in view: opened, played, and moved about by the bar. The viewer keeps one for each photo at once, so
+/// The video in view: opened, played, and moved about by the bar. The viewer keeps it, so
 /// that a turned iPhone goes on with it.
 @MainActor @Observable final class Clip {
     private(set) var id: String?
@@ -29,8 +29,6 @@ import SwiftUI
     @ObservationIgnored private var isSeeking = false
     @ObservationIgnored private var isHeld = false
     @ObservationIgnored private var hasSound = false
-    /// Only one is heard, also with two side by side.
-    private static weak var playing: Clip?
 
     func player(of id: String) -> AVPlayer? { self.id == id ? opened?.player : nil }
 
@@ -57,8 +55,7 @@ import SwiftUI
         endings.forEach(NotificationCenter.default.removeObserver)
         state?.invalidate()
         opened?.done()
-        // The other of two may be heard now, and the sound is theirs together.
-        if hasSound, Self.playing === self { Self.sound(false) }
+        if hasSound { Self.sound(false) }
         (opened, clock, endings, state, wanted) = (nil, nil, [], nil, nil)
         (hasSound, isReady, isPlaying, isSeeking, isHeld, time) = (false, false, false, false, false, 0)
     }
@@ -139,8 +136,6 @@ import SwiftUI
 
     private func play() {
         guard let player = opened?.player else { return }
-        if Self.playing !== self { Self.playing?.pause() }
-        Self.playing = self
         if length > 0, time >= length - 0.05 { go(to: 0) }
         if !hasSound { hasSound = true; Self.sound(true) }
         player.play()

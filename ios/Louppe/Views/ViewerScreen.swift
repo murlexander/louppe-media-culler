@@ -1,14 +1,11 @@
 import SwiftUI
 
-/// Where the viewer is: which scene, which shot, and what stands next to it.
+/// Where the viewer is: which scene, and which shot of it.
 @MainActor @Observable
 final class Viewer {
     private(set) var scenes: [Stack]
     private(set) var scene: Int
-    /// The shot in the first pane, and the one in the second when two are shown.
-    private(set) var shots: [Int] = [0]
-    /// The pane that decisions and the filmstrip act on.
-    var active = 0
+    private(set) var shot: Int
     /// The stroke that is under way, on the strip or on the photo. It changes with every
     /// move of the finger, so only what shows of it is watched: `leaning` and `verdict`.
     @ObservationIgnored private(set) var stroke: FlowTouch?
@@ -24,14 +21,15 @@ final class Viewer {
     init(scenes: [Stack], scene: Int, shot: Int) {
         self.scenes = scenes
         self.scene = scene
-        shots = [shot]
+        self.shot = shot
         line()
     }
 
     init(scenes: [Stack], photo: String) {
         self.scenes = scenes
-        scene = scenes.firstIndex { $0.photos.contains { $0.id == photo } } ?? 0
-        shots = [scenes[scene].photos.firstIndex { $0.id == photo } ?? 0]
+        let scene = scenes.firstIndex { $0.photos.contains { $0.id == photo } } ?? 0
+        self.scene = scene
+        shot = scenes[scene].photos.firstIndex { $0.id == photo } ?? 0
         line()
     }
 
@@ -57,14 +55,10 @@ final class Viewer {
         return verdict
     }
 
-    /// While he looks closely: the photo in view, the one in the other pane, and the ones beside
-    /// it, the one he is heading for first. Three at most.
+    /// While he looks closely: the photo in view and the ones beside it, the one he is heading for first.
     func closeUp(heading: Int) -> [String] {
         let way = heading < 0 ? -1 : 1
-        var wanted = [photo.id] + shots.map { stack.photos[min($0, stack.count - 1)].id }
-        wanted += [place + way, place - way].filter { ids.indices.contains($0) }.map { ids[$0] }
-        var seen: Set<String> = []
-        return Array(wanted.filter { seen.insert($0).inserted }.prefix(3))
+        return [photo.id] + [place + way, place - way].filter { ids.indices.contains($0) }.map { ids[$0] }
     }
 
     var count: Int { ids.count }
@@ -72,7 +66,7 @@ final class Viewer {
     var place: Int { starts[scene] + shot }
     func id(at place: Int) -> String { ids[place] }
 
-    /// Shows the photo at a place among all photos. Two at once give way to it.
+    /// Shows the photo at a place among all photos.
     func go(to place: Int) {
         guard ids.indices.contains(place) else { return }
         // The last scene that begins at or before the place.
@@ -82,18 +76,12 @@ final class Viewer {
             if starts[middle] <= place { low = middle } else { high = middle - 1 }
         }
         scene = low
-        active = 0
-        shots = [place - starts[low]]
+        shot = place - starts[low]
     }
 
-    /// Goes on or back by so many photos and stops at either end. Of two at once the chosen one changes,
-    /// within the stack. Returns how far it went.
+    /// Goes on or back by so many photos and stops at either end. Returns how far it went.
     @discardableResult
     func walk(_ by: Int) -> Int {
-        guard !isPair else {
-            let way = by.signum()
-            return (0..<abs(by)).prefix { _ in step(way) }.count * way
-        }
         let from = place, to = max(0, min(count - 1, from + by))
         if to != from { go(to: to) }
         return to - from
@@ -104,8 +92,7 @@ final class Viewer {
     @discardableResult
     func update(_ scenes: [Stack], showing wanted: String? = nil) -> Bool {
         guard !scenes.isEmpty else { return false }
-        let old = shots.map { stack.photos[min($0, stack.count - 1)].id }, date = photo.date
-        let target = wanted ?? old[active]
+        let target = wanted ?? photo.id, date = photo.date
         func find(_ id: String) -> (scene: Int, shot: Int)? {
             for (index, stack) in scenes.enumerated() {
                 if let shot = stack.photos.firstIndex(where: { $0.id == id }) { return (index, shot) }
@@ -114,53 +101,21 @@ final class Viewer {
         }
         // A photo deleted in Photos gives way to the next one taken.
         let place = find(target) ?? (scenes.firstIndex { $0.date >= date } ?? scenes.count - 1, 0)
-        let other = isPair && wanted == nil ? find(old[1 - active]) : nil
         self.scenes = scenes
         line()
-        scene = place.scene
-        if let other, other.scene == place.scene, other.shot != place.shot {
-            shots = active == 0 ? [place.shot, other.shot] : [other.shot, place.shot]
-        } else {
-            shots = [place.shot]
-            active = 0
-        }
+        (scene, shot) = (place.scene, place.shot)
         return true
     }
 
     var stack: Stack { scenes[scene] }
-    var shot: Int { shots[active] }
     var photo: Photo { stack.photos[shot] }
-    var isPair: Bool { shots.count == 2 }
 
-    func select(_ shot: Int) {
-        // Choosing the shot that is already in the other pane moves there instead of doubling it.
-        if let pane = shots.firstIndex(of: shot) { active = pane } else { shots[active] = shot }
-    }
-
-    /// The next shot of the stack, skipping the one in the other pane. False at the end of the stack.
-    private func step(_ by: Int) -> Bool {
-        var next = shot + by
-        if next == shots[1 - active] { next += by }
-        guard stack.photos.indices.contains(next) else { return false }
-        shots[active] = next
-        return true
-    }
+    func select(_ shot: Int) { self.shot = shot }
 
     func move(_ by: Int) {
         guard scenes.indices.contains(scene + by) else { return }
         scene += by
-        active = 0
-        let first = by > 0 || stack.count == 1 ? 0 : stack.count - 1
-        shots = isPair && stack.count > 1 ? [0, 1] : [first]
-    }
-
-    func togglePair() {
-        guard stack.count > 1 else { return }
-        if isPair { shots = [shot]; active = 0 } else {
-            let other = shot + 1 < stack.count ? shot + 1 : shot - 1
-            shots = [shot, other]
-            active = 1
-        }
+        shot = by > 0 ? 0 : stack.count - 1
     }
 }
 
@@ -172,7 +127,7 @@ struct ViewerScreen: View {
     @Environment(\.scenePhase) private var phase
     @State private var viewer: Viewer
     @State private var zoom = SharedZoom()
-    @State private var clips = [Clip(), Clip()]
+    @State private var clip = Clip()
     @State private var isShown = false
     @State private var pull: CGFloat = 0
     @State private var notice: String?
@@ -184,8 +139,6 @@ struct ViewerScreen: View {
     /// The end of the list was felt and said in this touch.
     @State private var saidEnd = false
     @State private var thumb = ThumbTouch(fingers: FingerCount())
-    /// Which of two photos at once the finger is on.
-    @State private var touched: Int?
     @State private var presses = Presses()
     /// Where Yes and No stand in the window.
     @State private var places: [Decision: CGRect] = [:]
@@ -224,11 +177,11 @@ struct ViewerScreen: View {
             .background { TurnWatching { endStroke() } }
             // The thumb works at the lower edge: a push down there is not a swipe for the system.
             .defersSystemGestures(on: .bottom)
-            .task(id: viewer.shots.map { viewer.stack.photos[$0].id }) {
+            .task(id: viewer.photo.id) {
                 // Long enough to have looked at it, not just flipped past.
                 try? await Task.sleep(for: .milliseconds(250))
                 guard !Task.isCancelled else { return }
-                for shot in viewer.shots { model.saw(viewer.stack.photos[shot].id) }
+                model.saw(viewer.photo.id)
             }
             .accessibilityAction(.escape) { leave() }
     }
@@ -253,10 +206,9 @@ struct ViewerScreen: View {
             .onChange(of: isClose) { aim() }
             // A card that came back, or a photo edited in Photos: what could not be read is asked for again.
             .onChange(of: PhotoEdits.shared.count) { aim() }
-            .onChange(of: viewer.isPair) { if !viewer.isPair { clips[1].end() } }
             .onDisappear {
                 endStroke()
-                for clip in clips { clip.end() }
+                clip.end()
                 preloader.stop()
                 ImageLoader.shared.keepSharp([])
             }
@@ -297,7 +249,7 @@ struct ViewerScreen: View {
                 undoButton
                 shareButton
                 Spacer(minLength: 4)
-                stackTools
+                if isStack { stackMenu }
                 deleteButton
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 8)
@@ -342,9 +294,9 @@ struct ViewerScreen: View {
                 VStack(spacing: 8) {
                     position
                     HStack(spacing: 8) { undoButton; shareButton; deleteButton }
-                    if isStack { HStack(spacing: 8) { stackTools } }
-                    // Beside each other where a stack needs the height for its own buttons.
-                    if isStack { HStack(spacing: 8) { no; yes }; onlyThis } else { yes; no }
+                    yes; no
+                    // Quick presses go from photo to photo, so Yes and No stay where they are when a stack comes.
+                    if isStack { HStack(spacing: 8) { stackMenu; onlyThis } } else if viewer.count > viewer.scenes.count { Color.clear.frame(height: 44) }
                 }
                 .frame(width: 148)
                 // The side of a closed iPhone Duo has no safe area to keep them off the edge.
@@ -366,7 +318,7 @@ struct ViewerScreen: View {
     private var lift: CGFloat { max(0, FlowTouch.leastRoom - edge) }
 
     private var photoArea: some View {
-        panes
+        pane
             .modifier(AboveFold())
             .offset(y: pull)
             .scaleEffect(1 - min(pull, 300) / 1500)
@@ -397,7 +349,6 @@ struct ViewerScreen: View {
 
     private var shareButton: some View { ShareButton(count: 1, action: share).buttonStyle(ViewerButton()) }
 
-    /// The photo in view, or of two at once the chosen one.
     private func share() { model.share([viewer.photo.id], from: .viewer) }
 
     /// Nothing on a card is ever deleted.
@@ -405,18 +356,8 @@ struct ViewerScreen: View {
         if scan.source.card == nil { DeleteButton(id: viewer.photo.id, tapped: { delete($0) }, held: { drop($0) }).disabled(scan.isDeleting) }
     }
 
-    /// What compares, splits and joins is there only while a stack is open.
+    /// What splits and joins is there only while a stack is open.
     private var isStack: Bool { viewer.stack.count > 1 }
-
-    @ViewBuilder private var stackTools: some View {
-        if isStack {
-            Button(viewer.isPair ? "One" : "Two at once", systemImage: viewer.isPair ? "rectangle" : "rectangle.split.2x1") {
-                withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { viewer.togglePair() }
-            }
-            .buttonStyle(ViewerButton())
-            stackMenu
-        }
-    }
 
     /// The shots of the stack, and the button that keeps the one in view.
     @ViewBuilder private var stackRow: some View {
@@ -472,41 +413,14 @@ struct ViewerScreen: View {
         .buttonStyle(ViewerButton())
     }
 
-    private var panes: some View {
-        GeometryReader { space in
-            let sideBySide = Self.isSideBySide(space.size, ratio: viewer.photo.aspectRatio)
-            let layout = sideBySide ? AnyLayout(HStackLayout(spacing: 3)) : AnyLayout(VStackLayout(spacing: 3))
-            layout {
-                ForEach(viewer.shots.indices, id: \.self) { index in
-                    pane(index)
-                }
-            }
-        }
-    }
-
-    /// Whichever way leaves the two photos larger.
-    static func isSideBySide(_ size: CGSize, ratio: Double) -> Bool {
-        func width(_ pane: CGSize) -> Double { min(pane.width, pane.height * ratio) }
-        return width(CGSize(width: size.width / 2, height: size.height)) >= width(CGSize(width: size.width, height: size.height / 2))
-    }
-
-    private func pane(_ index: Int) -> some View {
-        let photo = viewer.stack.photos[min(viewer.shots[index], viewer.stack.count - 1)]
-        let edits = PhotoEdits.shared.count[photo.id, default: 0]
-        return ClipPane(photo: photo, edits: edits, clip: clips[index], say: { notice = $0 }) { player in
-            ZoomPane(photo: photo, edits: edits, player: player, zoom: zoom, index: index, tap: { viewer.active = index }, mayPinch: { viewer.stroke == nil || thumb.fingers.stirring > 1 }, pinched: { endStroke() }, mark: model.decisions[photo.id], actions: [
-                // Of two at once, VoiceOver acts on the one it stands on.
-                ("Yes", { viewer.active = index; answer(.yes) }), ("No", { viewer.active = index; answer(.no) }),
-                ("Next photo", { viewer.active = index; say(1) }), ("Previous photo", { viewer.active = index; say(-1) }), ("Undo", { undo() }), ("Back to Grid", { leave() }),
+    private var pane: some View {
+        let photo = viewer.photo, edits = PhotoEdits.shared.count[photo.id, default: 0]
+        return ClipPane(photo: photo, edits: edits, clip: clip, say: { notice = $0 }) { player in
+            ZoomPane(photo: photo, edits: edits, player: player, zoom: zoom, mayPinch: { viewer.stroke == nil || thumb.fingers.stirring > 1 }, pinched: { endStroke() }, mark: model.decisions[photo.id], actions: [
+                ("Yes", { answer(.yes) }), ("No", { answer(.no) }), ("Next photo", { say(1) }), ("Previous photo", { say(-1) }), ("Undo", { undo() }), ("Back to Grid", { leave() }),
             ])
         }
-            .overlay(alignment: .bottomTrailing) {
-                if viewer.isPair, let decision = model.decisions[photo.id] { Mark(decision: decision).padding(10).padding(.bottom, photo.isVideo ? ClipBar.height + 10 : 0) }
-            }
-            .overlay {
-                if viewer.isPair, viewer.active == index { Rectangle().strokeBorder(Color.louppeAccent, lineWidth: 3).allowsHitTesting(false) }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// No at the left, Yes at the right, and where he is between them.
@@ -524,7 +438,7 @@ struct ViewerScreen: View {
 
     private var no: some View {
         Button("No", systemImage: "xmark") { if presses.isAbout(viewer.photo.id, at: places[.no] ?? .null) { answer(.no) } }
-            .buttonStyle(VerdictButton(color: .no, fill: .noFill, isOn: clears(.no), height: isLow ? 44 : 54, isTall: isLow || isSideways, isNarrow: isLow ? isStack : isSideways))
+            .buttonStyle(VerdictButton(color: .no, fill: .noFill, isOn: clears(.no), height: isLow ? 44 : 54, isTall: isLow || isSideways, isNarrow: isSideways && !isLow))
             .accessibilityAddTraits(clears(.no) ? .isSelected : [])
             // VoiceOver presses without a finger.
             .accessibilityAction { answer(.no) }
@@ -533,7 +447,7 @@ struct ViewerScreen: View {
 
     private var yes: some View {
         Button("Yes", systemImage: "checkmark") { if presses.isAbout(viewer.photo.id, at: places[.yes] ?? .null) { answer(.yes) } }
-            .buttonStyle(VerdictButton(color: .yes, fill: .yesFill, isOn: clears(.yes), height: isLow ? 44 : 54, isTall: isLow || isSideways, isNarrow: isLow ? isStack : isSideways))
+            .buttonStyle(VerdictButton(color: .yes, fill: .yesFill, isOn: clears(.yes), height: isLow ? 44 : 54, isTall: isLow || isSideways, isNarrow: isSideways && !isLow))
             .accessibilityAddTraits(clears(.yes) ? .isSelected : [])
             .accessibilityAction { answer(.yes) }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { places[.yes] = $0 }
@@ -561,7 +475,7 @@ struct ViewerScreen: View {
         if moved != by, viewer.stroke == nil || !saidEnd {
             saidEnd = true
             Touch.end()
-            let what = viewer.isPair ? "shot" : viewer.photo.isVideo ? "video" : "photo"
+            let what = viewer.photo.isVideo ? "video" : "photo"
             notice = by > 0 ? "Last \(what)" : "First \(what)"
         }
         return moved
@@ -578,10 +492,9 @@ struct ViewerScreen: View {
     private func clears(_ decision: Decision) -> Bool { model.decisions.isWhole(viewer.photo.id, decision) }
 
     /// Yes or No from a button, a key or VoiceOver. The next photo comes, in its stack first and then in the
-    /// next one, and the last one stays and says so. One that takes a mark away stays, and so does one of two
-    /// at once, which he is comparing.
+    /// next one, and the last one stays and says so. One that takes a mark away stays.
     private func answer(_ decision: Decision) {
-        let stays = clears(decision) || viewer.isPair, words = mark(decision)
+        let stays = clears(decision), words = mark(decision)
         if stays { AccessibilityNotification.Announcement(words).post() } else { say(1, after: "\(words). ") }
     }
 
@@ -596,12 +509,12 @@ struct ViewerScreen: View {
     /// One finger, on the strip, on the photo or on the black around it. FlowTouch knows what it means.
     private func stroke(_ event: Stroke) {
         switch event {
-        case .began(let point, let ground, let width, let above, let below, let pane):
+        case .began(let point, let ground, let width, let above, let below):
             endStroke()
             // A stroke belongs to one finger. With another one down it is something else, such as a pinch.
             // Zoomed in, a finger moves the photo about, and only the strip goes through the photos.
             guard isShown, thumb.fingers.down <= 1, ground == .strip || !zoom.isIn else { return }
-            (notice, saidEnd, touched) = (nil, false, pane)
+            (notice, saidEnd) = (nil, false)
             Touch.prepare()
             viewer.aim(FlowTouch(at: point, on: ground, above: above, below: below))
             running = Task {
@@ -621,8 +534,6 @@ struct ViewerScreen: View {
             guard var touch = viewer.stroke else { return }
             let armed = touch.verdict
             let by = touch.move(to: point, speed: speed, at: time)
-            // Of two at once it is about the one it began on.
-            if !touch.isResting, let pane = touched, viewer.isPair { (viewer.active, touched) = (pane, nil) }
             if by != 0 {
                 let moved = walk(by)
                 if moved != by { touch.blocked(by - moved) }
@@ -731,7 +642,7 @@ struct ViewerScreen: View {
         scan.take(model.decisions)
         let scenes = scan.stacks
         // Go where the change is, unless it is in view already.
-        let isInView = viewer.shots.contains { undone.ids.contains(viewer.stack.photos[$0].id) }
+        let isInView = undone.ids.contains(viewer.photo.id)
         let target = isInView ? nil : undone.ids.first { id in scenes.contains { $0.photos.contains { $0.id == id } } }
         viewer.update(scenes, showing: target)
     }
@@ -776,7 +687,6 @@ struct ViewerScreen: View {
             // Held down, they would mark photos that he has not looked at.
             Key("Yes", "f", repeats: false) { answer(.yes) },
             Key("No", "d", repeats: false) { answer(.no) },
-            Key("Two at Once", "s") { viewer.togglePair() },
             Key("Previous Shot", UIKeyCommand.inputLeftArrow) { walk(-1) },
             Key("Next Shot", UIKeyCommand.inputRightArrow) { walk(1) },
             Key("Previous Group", UIKeyCommand.inputUpArrow) { viewer.move(-1) },
@@ -843,7 +753,7 @@ private struct Filmstrip: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel("Shot \(index + 1)")
                             .accessibilityValue(decisions[photo.id].name)
-                            .accessibilityAddTraits(viewer.shots.contains(index) ? .isSelected : [])
+                            .accessibilityAddTraits(viewer.shot == index ? .isSelected : [])
                             .id(photo.id)
                     }
                 }
@@ -866,7 +776,7 @@ private struct Filmstrip: View {
             .clipShape(.rect(cornerRadius: 6))
             .overlay {
                 RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(viewer.shot == index ? Color.louppeAccent : viewer.shots.contains(index) ? .secondary : .clear, lineWidth: 3)
+                    .strokeBorder(viewer.shot == index ? Color.louppeAccent : .clear, lineWidth: 3)
             }
     }
 }

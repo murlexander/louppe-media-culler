@@ -3,10 +3,10 @@ import UIKit
 
 /// What one finger does in the viewer, wherever it landed.
 enum Stroke {
-    /// On the strip or the photo, with the width of what it landed on, the room over and under the finger
-    /// up to the edges of the screen, and which of two photos at once it is on. Places count from the left
-    /// edge of that ground and from the top of the window.
-    case began(CGPoint, on: FlowTouch.Place, width: CGFloat, above: CGFloat, below: CGFloat, pane: Int?)
+    /// On the strip or the photo, with the width of what it landed on, and the room over and under the
+    /// finger up to the edges of the screen. Places count from the left edge of that ground and from the top of
+    /// the window.
+    case began(CGPoint, on: FlowTouch.Place, width: CGFloat, above: CGFloat, below: CGFloat)
     /// With the speed to the right in points a second, where it is known.
     case moved(CGPoint, speed: CGFloat?, time: TimeInterval)
     /// A tap on the strip is told apart by the side it was on: -1 left, 1 right. `falling` is the speed downwards.
@@ -20,8 +20,6 @@ enum Stroke {
 /// A view that a finger can land on to go through the photos.
 @MainActor protocol Ground: UIView {
     var place: FlowTouch.Place { get }
-    /// Which of two photos at once this is.
-    var pane: Int? { get }
 }
 
 /// The strip, or the black around the photo. It stands behind the buttons and takes what they leave.
@@ -34,7 +32,6 @@ struct ThumbArea: UIViewRepresentable {
 
 final class AreaView: UIView, Ground {
     let place: FlowTouch.Place
-    let pane: Int? = nil
 
     init(place: FlowTouch.Place) {
         self.place = place
@@ -104,7 +101,7 @@ final class AreaView: UIView, Ground {
         (across, down) = (PaceMeter(start.x, time: began), PaceMeter(start.y, time: began))
         guard !onlyTaps else { return }
         stroke(.began(start, on: ground.place, width: ground.bounds.width, above: start.y,
-                      below: touch.window.map { $0.bounds.maxY - start.y } ?? .infinity, pane: ground.pane))
+                      below: touch.window.map { $0.bounds.maxY - start.y } ?? .infinity))
     }
 
     func moved(_ touches: Set<UITouch>) {

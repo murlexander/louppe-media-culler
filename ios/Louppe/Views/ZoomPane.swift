@@ -2,7 +2,7 @@ import AVFoundation
 import SwiftUI
 import UIKit
 
-/// One zoom for every pane, so two shots can be judged on the same detail.
+/// The zoom outlives the pane, which a turned phone makes anew, so that shots can be judged on the same detail.
 @MainActor final class SharedZoom {
     /// Zoom as a multiple of "fits the pane", and the middle of the view as a part of the photo.
     private(set) var scale: CGFloat = 1
@@ -14,16 +14,16 @@ import UIKit
     private(set) var isClose = false
     /// The app is out of sight, where the large pictures only take memory.
     var isAway = false { didSet { if isAway != oldValue { for pane in panes.values { pane.sharpen() } } } }
-    /// Whether the panes show the large pictures now.
+    /// Whether the large picture is shown now.
     var showsSharp: Bool { isClose && !isAway }
-    /// Tells the viewer that one of the two changed.
+    /// Tells the viewer that `isIn` or `isClose` changed.
     var changed: () -> Void = {}
     private var panes: [ObjectIdentifier: (follow: () -> Void, sharpen: () -> Void)] = [:]
 
     func join(_ pane: AnyObject, follow: @escaping () -> Void, sharpen: @escaping () -> Void) { panes[ObjectIdentifier(pane)] = (follow, sharpen) }
     func leave(_ pane: AnyObject) { panes[ObjectIdentifier(pane)] = nil }
 
-    /// Without a pane, every pane follows.
+    /// The pane follows, unless the change comes from it.
     func set(scale: CGFloat, center: CGPoint, from pane: AnyObject? = nil) {
         (self.scale, self.center) = (scale, center)
         let source = pane.map { ObjectIdentifier($0) }
@@ -47,9 +47,6 @@ struct ZoomPane: UIViewRepresentable {
     /// Of the video in view, once it is opened.
     var player: AVPlayer?
     let zoom: SharedZoom
-    /// Which of two photos at once this is.
-    var index = 0
-    var tap: () -> Void = {}
     /// Whether two fingers may zoom now, and word that they do.
     var mayPinch: () -> Bool = { true }
     var pinched: () -> Void = {}
@@ -60,8 +57,6 @@ struct ZoomPane: UIViewRepresentable {
     func makeUIView(context: Context) -> PaneView { PaneView(zoom: zoom) }
 
     func updateUIView(_ view: PaneView, context: Context) {
-        view.pane = index
-        view.tap = tap
         view.scroll.mayPinch = mayPinch
         view.pinched = pinched
         view.accessibilityValue = mark.name
@@ -84,8 +79,6 @@ final class PhotoScroll: UIScrollView {
 
 final class PaneView: UIView, UIScrollViewDelegate, Ground {
     let place = FlowTouch.Place.photo
-    var pane: Int?
-    var tap: () -> Void = {}
     var pinched: () -> Void = {}
     var actions: [(name: String, run: () -> Void)] = []
 
@@ -93,7 +86,6 @@ final class PaneView: UIView, UIScrollViewDelegate, Ground {
     let scroll = PhotoScroll()
     private let picture = UIImageView()
     private let double = UITapGestureRecognizer()
-    private let single = UITapGestureRecognizer()
     private var photo: Photo?
     private var edits = 0
     /// The picture in view is the large one that is kept while he looks closely.
@@ -134,10 +126,7 @@ final class PaneView: UIView, UIScrollViewDelegate, Ground {
 
         double.addTarget(self, action: #selector(doubleTapped))
         double.numberOfTapsRequired = 2
-        single.addTarget(self, action: #selector(singleTapped))
-        single.require(toFail: double)
         addGestureRecognizer(double)
-        addGestureRecognizer(single)
         zoom.join(self, follow: { [weak self] in self?.follow() }, sharpen: { [weak self] in self?.sharpen() })
         isAccessibilityElement = true
         accessibilityTraits = .image
@@ -285,10 +274,6 @@ final class PaneView: UIView, UIScrollViewDelegate, Ground {
         UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.2, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { self.zoom.reset() }
     }
 
-    @objc private func singleTapped() { tap() }
-
-    /// Moves every pane in one animation. The scroll view's own animated zoom reports positions
-    /// on the way that the other pane would take over.
     @objc private func doubleTapped(_ tap: UITapGestureRecognizer) {
         let size = picture.bounds.size
         guard size.width > 0, size.height > 0 else { return }
