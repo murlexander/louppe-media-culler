@@ -532,18 +532,10 @@ final class LouppeModel {
         return Array(all[from..<max(from, first { isHalfOpen ? $0 >= end : $0 > end })])
     }
 
-    private nonisolated static func style(_ zone: TimeZone) -> Date.IntervalFormatStyle {
-        var style = Date.IntervalFormatStyle(locale: .days)
-        style.timeZone = zone
-        return style
-    }
-
     /// Days as a name, for a trip without a place and for an album from a card.
-    nonisolated static func name(of days: Range<Date>, in zone: TimeZone) -> String { days.formatted(style(zone).day().month(.abbreviated)) }
+    nonisolated static func name(of days: Range<Date>, in zone: TimeZone) -> String { DayWords.write(days, in: zone, withYear: false) }
 
-    nonisolated static func format(_ dates: Range<Date>, in zone: TimeZone = .current) -> String {
-        dates.formatted(style(zone).day().month(.abbreviated).year())
-    }
+    nonisolated static func format(_ dates: Range<Date>, in zone: TimeZone = .current) -> String { DayWords.write(dates, in: zone) }
 
     func source(for album: PhotoLibrary.Album) async -> Source { await Self.source(album: album.id, title: album.title) }
 
@@ -568,7 +560,7 @@ final class LouppeModel {
     func title(ofLast days: Int, now: Date = .now) -> String { Self.title(from: Self.first(ofLast: days, now: now), to: now) }
 
     private static func title(from start: Date, to end: Date) -> String {
-        (days(from: start, to: end).start..<max(start, end)).formatted(style(.current).day().month(.abbreviated))
+        DayWords.write(days(from: start, to: end).start..<max(start, end), withYear: false)
     }
 
     /// Screenshots do not count, because the grid hides them.

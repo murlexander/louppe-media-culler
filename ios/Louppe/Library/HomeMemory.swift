@@ -76,7 +76,7 @@ extension HomeMemory {
     private static var url: URL { URL.cachesDirectory.appending(path: "home.json") }
 
     /// Titles and dates are kept as text, so one from another language, region or time zone is dropped.
-    static var words: String { [Locale.preferredLanguages.first ?? "", Locale.current.identifier, TimeZone.current.identifier].joined(separator: " ") }
+    static var words: String { [Locale.preferredLanguages.first ?? "", Locale.current.identifier, TimeZone.current.identifier, DayWords.order.map { "\($0)" } ?? ""].joined(separator: " ") }
 
     /// Tests start without one and leave none.
     static var isKept: Bool {

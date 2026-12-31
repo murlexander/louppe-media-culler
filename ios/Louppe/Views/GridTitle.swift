@@ -36,10 +36,8 @@ struct GridTitle {
 
     /// The days in view, as Photos writes them, from the running numbers of the first and the last one.
     static func dates(_ days: ClosedRange<Int>) -> String {
-        var style = Date.IntervalFormatStyle(locale: .days).day().month(.abbreviated).year()
-        style.timeZone = .gmt
         func noon(_ day: Int) -> Date { Date(timeIntervalSince1970: (Double(day) + 0.5) * 86400) }
-        return (noon(days.lowerBound)..<noon(days.upperBound)).formatted(style)
+        return DayWords.write(noon(days.lowerBound)..<noon(days.upperBound), in: .gmt)
     }
 
     /// Away from the end of the grid it says the dates in view, unless a filter or something under way has to be told.

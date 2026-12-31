@@ -491,7 +491,7 @@ private struct DayButton: View {
 
     var body: some View {
         let open = { isOpen = true }
-        Button(day.formatted(.dateTime.day().month(.abbreviated).year()), action: open)
+        Button(DayWords.write(day..<day), action: open)
             .monospacedDigit().buttonStyle(HomeButton(padding: 14)).reached(open: open)
             .accessibilityLabel(name).accessibilityValue(day.formatted(date: .complete, time: .omitted))
             .popover(isPresented: $isOpen) {
