@@ -201,7 +201,7 @@ struct ClipBar: View {
                 Button("Stop", systemImage: "stop.fill") { clip.stopOpening() }.modifier(Look())
             } else {
                 Button(clip.isPlaying ? "Pause" : "Play", systemImage: clip.isPlaying ? "pause.fill" : "play.fill") { clip.toggle() }
-                    .modifier(Look()).contentTransition(.symbolEffect(.replace))
+                    .modifier(Look()).contentTransition(.symbolEffect(.replace)).moves(with: clip.isPlaying)
             }
             Group {
                 if let part = clip.part { ProgressView(value: part).accessibilityLabel("Loading the video") } else { line }
@@ -285,7 +285,9 @@ struct ClipPane<Pane: View>: View {
 
     var body: some View {
         pane(clip.player(of: photo.id))
-            .overlay(alignment: .bottom) { if photo.isVideo { ClipBar(photo: photo, clip: clip) } }
+            .overlay(alignment: .bottom) {
+                ZStack { if photo.isVideo { ClipBar(photo: photo, clip: clip) } }.animation(.easeOut(duration: 0.15), value: photo.isVideo)
+            }
             .onChange(of: "\(photo.id) \(edits)", initial: true) { clip.show(photo, edits: edits) }
             .onChange(of: clip.problem) { if let problem = clip.problem { say(problem); clip.problem = nil } }
             .task(id: "\(photo.id) \(edits)") {
