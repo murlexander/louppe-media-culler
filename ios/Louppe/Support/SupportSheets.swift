@@ -16,6 +16,8 @@ struct SupportHosting: ViewModifier {
     @Environment(Counts.self) private var counts
     @Environment(\.scenePhase) private var phase
     @Binding var sheet: SupportSheet?
+    /// Home is on the screen, and not still the wait for it.
+    let isHome: Bool
     /// He has gone somewhere from Home, or a sheet of Home is open.
     let isElsewhere: Bool
 
@@ -23,7 +25,7 @@ struct SupportHosting: ViewModifier {
         isElsewhere || sheet != nil || model.problem != nil || model.isUnsaved || !model.cards.sessions.isEmpty
             || model.cards.importer.progress != nil || model.cards.importer.interrupted != nil
     }
-    private var isReady: Bool { phase == .active && model.isLoaded && !model.photos.isEmpty && !isBusy && (support.due != nil || counts.isDue) }
+    private var isReady: Bool { phase == .active && isHome && !model.photos.isEmpty && !isBusy && (support.due != nil || counts.isDue) }
 
     func body(content: Content) -> some View {
         content

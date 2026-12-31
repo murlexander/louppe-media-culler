@@ -27,7 +27,10 @@ final class LouppeModel {
     enum Access { case unknown, denied, limited, full }
 
     private(set) var access: Access = .unknown
+    /// Home can be shown.
     private(set) var isLoaded = false
+    /// Nothing is missing any more. Before that, `photos` and `trips` lack the older ones.
+    private(set) var isWhole = false
     private(set) var photos: [Photo] = []
     private(set) var trips: [Source] = []
     /// The trip of each photo that is in one.
@@ -161,6 +164,13 @@ final class LouppeModel {
         // Hundreds of albums take longer than the trips, so Home opens with the few it shows.
         let first = Task.detached(priority: .userInitiated) { isFirst ? PhotoLibrary.firstAlbums(Self.firstAlbums, memory) : [] }
         let shelves = Task.detached(priority: .userInitiated) { _ = await first.value; return PhotoLibrary.shelves(memory) }
+        if isFirst {
+            Task {
+                let first = await first.value
+                await ImageLoader.shared.prepare(first.compactMap(\.cover))
+                if self.shelves == nil, !first.isEmpty { recentAlbums = first }
+            }
+        }
         // A change to albums alone leaves the photos and trips as they are.
         var covers: [String] = []
         if !isLoaded || !memory.hasAllPhotos {
@@ -169,11 +179,6 @@ final class LouppeModel {
         }
         CloudState.shared.forget()
         revision += 1
-        if isFirst {
-            let first = await first.value
-            await ImageLoader.shared.prepare(first.compactMap(\.cover))
-            if self.shelves == nil, !first.isEmpty { recentAlbums = first }
-        }
         // The albums do not wait for the pictures of trips further down.
         async let further: Void = ImageLoader.shared.prepare(covers)
         await take(shelves.value)
@@ -186,12 +191,17 @@ final class LouppeModel {
     /// Reads all photos, finds the trips and answers with the covers of those. Nil when photos were deleted here
     /// meanwhile: the change that Photos reports for the deletion brings the next look.
     private func lookAtPhotos(since before: Int) async -> [String]? {
-        let memory = memory
+        let memory = memory, isFirst = !isLoaded && access == .full
         // The list of towns is read meanwhile. The trips need it for their names.
         Task.detached(priority: .userInitiated) { _ = PlaceNames.bundled }
         let (photos, trips, tripOf, covers, bursts, look) = await Task.detached(priority: .userInitiated) {
-            let (photos, look) = PhotoLibrary.allPhotos(noting: memory)
-            let trips = TripFinder().trips(in: photos.filter { !$0.isScreenshot }).map { Self.source(for: $0, among: photos) }
+            var isOpen = !isFirst
+            let (photos, look) = PhotoLibrary.allPhotos(noting: memory) { newest in
+                guard !isOpen, let (photos, trips) = Self.opening(with: newest) else { return }
+                isOpen = true
+                Task { @MainActor in await self.open(with: photos, trips, since: before) }
+            }
+            let trips = Self.trips(in: photos)
             let tripOf = Dictionary(trips.flatMap { trip in trip.photos.map { ($0.id, trip.id) } }) { first, _ in first }
             return (photos, trips, tripOf, trips.flatMap { Self.covers($0.photos).map(\.id) }, Dictionary(photos.compactMap { photo in photo.burst.map { (photo.id, $0) } }) { first, _ in first }, look)
         }.value
@@ -201,13 +211,39 @@ final class LouppeModel {
         guard before == deletions else { return nil }
         memory.keep(look)
         (self.photos, self.trips, self.tripOf, self.bursts) = (photos, trips, tripOf, bursts)
-        isLoaded = true
+        (isLoaded, isWhole) = (true, true)
         return covers
     }
 
+    nonisolated private static func trips(in photos: [Photo], isWhole: Bool = true) -> [Source] {
+        TripFinder().trips(in: photos.filter { !$0.isScreenshot }, isWhole: isWhole).map { source(for: $0, among: photos) }
+    }
+
+    /// The newest photos in whole days, with their trips, once there are as many trips as Home shows. They stay as
+    /// they are when the older photos have been read too, and nothing on Home moves.
+    nonisolated private static func opening(with newest: [Photo]) -> (photos: [Photo], trips: [Source])? {
+        guard let first = newest.first?.date, let last = newest.last?.date, last.timeIntervalSince(first) > 86400 * Double(TripFinder().homeWindow),
+              let day = Calendar.current.dateInterval(of: .day, for: first) else { return nil }
+        let photos = photos(newest, from: day.end, through: last), trips = trips(in: photos, isWhole: false)
+        return trips.count >= HomeCount.mostTrips ? (photos, trips) : nil
+    }
+
+    /// Home opens with the newest photos, and the others follow.
+    private func open(with photos: [Photo], _ trips: [Source], since before: Int) async {
+        await ImageLoader.shared.prepare(trips.prefix(HomeCount.mostTrips).flatMap { Self.covers($0.photos).map(\.id) })
+        guard !isLoaded, before == deletions else { return }
+        tripOf = Dictionary(trips.flatMap { trip in trip.photos.map { ($0.id, trip.id) } }) { first, _ in first }
+        (self.photos, self.trips) = (photos, trips)
+        isLoaded = true
+    }
+
+    /// Whether all photos since this day have been read.
+    func knows(since day: Date) -> Bool { isWhole || photos.first.map { Calendar.current.startOfDay(for: day) >= Calendar.current.startOfDay(for: $0.date) } == true }
+
     /// More than the trips that Home shows.
     private static let firstCovers = 24
-    private nonisolated static let firstAlbums = 24
+    /// The most that Home shows on any screen.
+    private nonisolated static let firstAlbums = 12
 
     private func take(_ shelves: (own: PhotoLibrary.Shelf, others: [PhotoLibrary.Shelf], types: [PhotoLibrary.Album])) async {
         let own = shelves.own.filled, others = shelves.others.compactMap(\.filled), filled = [own].compactMap { $0 } + others
@@ -221,6 +257,8 @@ final class LouppeModel {
 
     /// Counts the photos marked Yes in an album that is on screen.
     func countPicks(in album: PhotoLibrary.Album) async {
+        // An older pick may belong to a burst that has not been read yet. The next `revision` asks again.
+        guard isWhole else { return }
         let picks = decisions.order.filter { !CardPhoto.isOnCard($0) }, bursts = bursts
         let count = picks.isEmpty ? 0 : await Task.detached(priority: .userInitiated) { PhotoLibrary.count(of: picks, bursts: bursts, inAlbum: album.id) }.value
         guard !Task.isCancelled, albumPicks[album.id] != count else { return }
@@ -346,6 +384,7 @@ final class LouppeModel {
     /// photos meanwhile is known by its days.
     func find(_ was: Whereabouts) async -> Source? {
         if case .trip(let days) = was.kind { return trips.first { if case .trip(let now) = $0.kind { now.intersects(days) } else { false } } }
+        if case .dates(let days) = was.kind, !knows(since: days.start) { return nil }
         let found = await current(Source(id: was.id, kind: was.kind, title: was.title, dates: "", photos: []))
         return found.photos.isEmpty ? nil : found
     }

@@ -40,7 +40,9 @@ Home is one page: cards and cameras, then Dates, Trips, Albums and Media Types. 
 
 An album or a media type opens in the same grid as a trip. Empty albums and folders are left out, and a burst counts once until you open the album. Screenshots and Screen Recordings are left out because the grid hides them. With access to selected photos only, Photos names just the albums those photos are in.
 
-The albums are read away from the main thread and follow changes in Photos. Those that Home shows are counted first and the others after them. After a change, only the albums it touched are counted again, and the photos are read again only when one of them changed. In a simulator with 19,800 photos and 411 albums, Home was there 1.6 seconds after the start, 0.9 of which passed before the app’s own work began. Its albums came 0.1 seconds later, and the rest at 3.6.
+The albums are read away from the main thread and follow changes in Photos. Those that Home shows are counted first and the others after them. After a change, only the albums it touched are counted again, and the photos are read again only when one of them changed. In a simulator with 19,800 photos and 411 albums, Home was there 1.1 seconds after the start, 0.9 of which passed before the app’s own work began. Its albums came with it, all photos were read at 1.5, and the other albums at 3.4.
+
+Home opens as soon as the newest photos have given it six trips, and the older photos follow without moving anything on it. A trip whose first days may not have been read yet is held back until it is whole. With fewer trips, or with access to selected photos only, Home waits for all photos.
 
 **People & Pets is missing because Photos does not give it to apps.** PhotoKit has a folder called “People”, but it is for faces synced by a computer and comes back empty. Shortcuts cannot find photos by person. Photos’ own picker does show People & Pets, but photos are chosen there one by one, and an app cannot open it at a person. To sort the photos of one person, put them into an album in Photos. The album then appears here.
 

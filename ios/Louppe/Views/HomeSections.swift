@@ -2,6 +2,8 @@ import SwiftUI
 
 /// How much of a section Home shows: about five trips and ten albums, in full rows.
 enum HomeCount {
+    /// Three rows of two or two of three.
+    static let mostTrips = 6
     static func trips(of all: Int, columns: Int) -> Int { test ?? shown(about: 5, of: all, columns: columns) }
     static func albums(of all: Int, columns: Int) -> Int { test ?? shown(about: 10, of: all, columns: columns) }
 

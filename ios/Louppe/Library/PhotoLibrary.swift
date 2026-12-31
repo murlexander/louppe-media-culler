@@ -64,17 +64,20 @@ enum PhotoLibrary {
     private static func photos(_ result: PHFetchResult<PHAsset>) -> [Photo] {
         var photos: [Photo] = []
         photos.reserveCapacity(result.count)
-        result.enumerateObjects { asset, _, _ in
-            let isVideo = asset.mediaType == .video
-            guard isVideo || asset.mediaType == .image else { return }
-            photos.append(Photo(
-                id: asset.localIdentifier, date: asset.creationDate ?? .distantPast,
-                coordinate: asset.location.map { Coordinate(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude) },
-                width: asset.pixelWidth, height: asset.pixelHeight,
-                isScreenshot: asset.mediaSubtypes.contains(isVideo ? .videoScreenRecording : .photoScreenshot), isFavorite: asset.isFavorite,
-                burst: asset.burstIdentifier, modified: asset.modificationDate, isVideo: isVideo, duration: isVideo ? asset.duration : nil))
-        }
+        result.enumerateObjects { asset, _, _ in photo(asset).map { photos.append($0) } }
         return photos
+    }
+
+    /// Nil for what is neither a photo nor a video.
+    private static func photo(_ asset: PHAsset) -> Photo? {
+        let isVideo = asset.mediaType == .video
+        guard isVideo || asset.mediaType == .image else { return nil }
+        return Photo(
+            id: asset.localIdentifier, date: asset.creationDate ?? .distantPast,
+            coordinate: asset.location.map { Coordinate(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude) },
+            width: asset.pixelWidth, height: asset.pixelHeight,
+            isScreenshot: asset.mediaSubtypes.contains(isVideo ? .videoScreenRecording : .photoScreenshot), isFavorite: asset.isFavorite,
+            burst: asset.burstIdentifier, modified: asset.modificationDate, isVideo: isVideo, duration: isVideo ? asset.duration : nil)
     }
 
     /// By date, the oldest first.
@@ -82,10 +85,19 @@ enum PhotoLibrary {
 
     fileprivate static func everything() -> PHFetchResult<PHAsset> { PHAsset.fetchAssets(with: options()) }
 
-    /// The same, with what tells later whether any of them has changed.
-    static func allPhotos(noting memory: LibraryMemory) -> (photos: [Photo], look: LibraryMemory.Look) {
+    /// The same, with what tells later whether any of them has changed. They are read from the newest on, and
+    /// `newest` hears a few times what there is so far. All in one pass: read in parts, they take three times as long.
+    static func allPhotos(noting memory: LibraryMemory, newest: ([Photo]) -> Void) -> (photos: [Photo], look: LibraryMemory.Look) {
         let look = LibraryMemory.Look(changes: memory.changes, found: everything())
-        return (photos(look.found), look)
+        var found: [Photo] = [], next = 2000
+        found.reserveCapacity(look.found.count)
+        withoutActuallyEscaping(newest) { newest in
+            look.found.enumerateObjects(options: .reverse) { asset, _, _ in
+                photo(asset).map { found.append($0) }
+                if found.count == next { next *= 2; newest(found.reversed()) }
+            }
+        }
+        return (found.reversed(), look)
     }
 
     /// What files photos consist of, as Photos tells it without opening or downloading one. It says the

@@ -38,9 +38,10 @@ struct TripsScreen: View {
         .navigationTitle("Trips")
     }
 
-    /// Any touch meant for the map opens the large one. Up and down still scrolls the page.
+    /// Any touch meant for the map opens the large one. Up and down still scrolls the page. The pins come together,
+    /// or the map would move with each.
     private var map: some View {
-        TripsMap(trips: model.trips, isSmall: true) { _ in }
+        TripsMap(trips: model.isWhole ? model.trips : [], isSmall: true) { _ in }
             .allowsHitTesting(false).accessibilityHidden(true)
             .frame(height: widthClass == .regular ? 320 : 230)
             .clipShape(.rect(cornerRadius: 20, style: .continuous))
@@ -65,7 +66,7 @@ struct TripsMapScreen: View {
     private struct Together: Identifiable { let id = UUID(); let trips: [Source] }
 
     var body: some View {
-        TripsMap(trips: model.trips) { trips in if trips.count == 1 { show(trips[0]) } else { together = Together(trips: trips) } }
+        TripsMap(trips: model.isWhole ? model.trips : []) { trips in if trips.count == 1 { show(trips[0]) } else { together = Together(trips: trips) } }
             .ignoresSafeArea()
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
             .navigationBarTitleDisplayMode(.inline)

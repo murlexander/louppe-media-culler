@@ -12,6 +12,8 @@ struct HomeScreen: View {
     /// What was open when iOS closed the app, and the tile that its grid opens at until he leaves it.
     @SceneStorage(Whereabouts.key) private var kept: Data?
     @State private var start: Whereabouts.Tile?
+    /// That place was found or given up. From then on a place is only noted for the next start.
+    @State private var isBack = false
     /// The small map grows into the large one.
     @Namespace private var room
     @State private var asksForDates = false
@@ -46,8 +48,8 @@ struct HomeScreen: View {
         }
         .sheet(isPresented: $asksForDates) { DatesSheet { path.append(.source($0)) } }
         .sheet(isPresented: $picksMore) { LimitedPicker().ignoresSafeArea() }
-        .modifier(SupportHosting(sheet: $support, isElsewhere: !path.isEmpty || asksForDates || picksMore))
-        .task(id: model.isLoaded) { await goBack() }
+        .modifier(SupportHosting(sheet: $support, isHome: isHome, isElsewhere: !path.isEmpty || asksForDates || picksMore))
+        .task(id: [model.isLoaded, model.isWhole]) { await goBack() }
         .onChange(of: path) {
             if case .source = path.last { return }
             (kept, start) = (nil, nil)
@@ -73,7 +75,7 @@ struct HomeScreen: View {
                 Text("Allow access in Settings to choose from your photos.").foregroundStyle(Color.quiet)
             } actions: { SettingsButton() }
         case .limited, .full:
-            ZStack { if !model.isLoaded { ProgressView() } else { library } }.animation(.easeOut(duration: 0.2), value: model.isLoaded)
+            ZStack { if !isHome { ProgressView() } else { library } }.animation(.easeOut(duration: 0.2), value: isHome)
         }
     }
 
@@ -111,19 +113,25 @@ struct HomeScreen: View {
         .onGeometryChange(for: CGFloat.self) { max(0, $0.containerCornerInsets.topLeading.height) } action: { windowButtons = $0 }
     }
 
-    /// Back to the grid that was open when iOS closed the app, once Home is there. With a card connected he may have
-    /// come for that, and without access he starts anew.
+    /// Home stays away until then, or the grid would take its place under a finger.
+    private var isReturning: Bool { !isBack && kept != nil && Whereabouts.isKept }
+    private var isHome: Bool { model.isLoaded && !isReturning }
+
+    /// Back to the grid that was open when iOS closed the app, before Home is shown. With a card connected he may
+    /// have come for that, and without access he starts anew.
     private func goBack() async {
-        guard Whereabouts.isKept, let data = kept else { return }
         guard model.access == .full || model.access == .limited else { return kept = nil }
-        guard model.isLoaded else { return }
-        kept = nil
-        guard model.cards.sessions.isEmpty, let was = try? JSONDecoder().decode(Whereabouts.self, from: data), let source = await model.find(was) else { return }
-        guard path.isEmpty, !asksForDates, !picksMore, support == nil else { return }
-        start = was.tile
+        guard model.isLoaded, !isBack else { return }
+        guard Whereabouts.isKept, model.cards.sessions.isEmpty, let was = kept.flatMap({ try? JSONDecoder().decode(Whereabouts.self, from: $0) }) else { return (kept, isBack) = (nil, true) }
+        let source = await model.find(was)
+        // It may be further back than the newest photos, which come first.
+        guard !isBack, source != nil || model.isWhole else { return }
         var transaction = Transaction()
         transaction.disablesAnimations = true
-        withTransaction(transaction) { path = [.source(source)] }
+        withTransaction(transaction) {
+            (kept, isBack) = (nil, true)
+            if let source, path.isEmpty { (start, path) = (was.tile, [.source(source)]) }
+        }
     }
 
     /// Two quick taps open one grid, not two. A large album takes a moment to open. By then he may be
@@ -195,19 +203,21 @@ private struct DatesSheet: View {
     @State private var end = Date()
 
     private var source: Source { model.source(from: start, to: end) }
+    /// Older photos may still be on their way.
+    private var isKnown: Bool { model.knows(since: min(start, end)) }
 
     var body: some View {
         NavigationStack {
             Form {
                 DatePicker("From", selection: $start, displayedComponents: .date)
                 DatePicker("To", selection: $end, displayedComponents: .date)
-                LabeledContent("Photos and Videos", value: "\(source.photos.count)")
+                LabeledContent("Photos and Videos", value: isKnown ? "\(source.photos.count)" : "…")
             }
             .navigationTitle("Dates").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Open") { let chosen = source; dismiss(); open(chosen) }.disabled(source.photos.isEmpty)
+                    Button("Open") { let chosen = source; dismiss(); open(chosen) }.disabled(!isKnown || source.photos.isEmpty)
                 }
             }
         }

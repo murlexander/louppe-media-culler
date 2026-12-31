@@ -45,24 +45,33 @@ struct TripFinder: Sendable {
         var count = 0
     }
 
-    func trips(in photos: [Photo]) -> [Trip] {
+    /// A list that is not whole lacks the older photos and begins with a whole day. Of its trips, only those are
+    /// given that are the same in the whole one: home and his usual day are known a window later, and from the
+    /// next day at home or long pause on, nothing older can belong to a trip.
+    func trips(in photos: [Photo], isWhole: Bool = true) -> [Trip] {
         let days = days(photos)
         guard !days.isEmpty else { return [] }
         var trips: [Trip] = []
+        let known = days[0].number + homeWindow
+        var isSure = isWhole, previous = days[0].number
         /// Days that make the trip what it is, and quiet days since, which count only near one of those.
         var run: [Part] = [], quiet: [Part] = []
 
         func close() {
             let near = quiet.prefix { $0.number - (run.last?.number ?? .min / 2) <= quietDays }
             let photos = (run + near).flatMap(\.photos)
-            if !run.isEmpty, Self.count(photos) >= fewestPhotos { trips.append(Trip(photos: photos, places: Self.places(photos))) }
+            if isSure, !run.isEmpty, Self.count(photos) >= fewestPhotos { trips.append(Trip(photos: photos, places: Self.places(photos))) }
             run = []; quiet = []
         }
 
         for part in parts(days) {
             if let last = (quiet.last ?? run.last), part.number - last.number > longestGap + 1 { close() }
+            if part.number >= known, part.number - previous > longestGap + 1 { isSure = true }
+            previous = part.number
             switch part.kind {
-            case .home: close()
+            case .home:
+                close()
+                if part.number >= known { isSure = true }
             case .quiet: quiet.append(part)
             case .away, .busy:
                 run += run.isEmpty ? quiet.filter { part.number - $0.number <= quietDays } : quiet
