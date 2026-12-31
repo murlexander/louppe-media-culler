@@ -116,9 +116,21 @@ final class PicksController: UICollectionViewController {
     func show(_ picks: [String]) {
         let edits = picks.map { PhotoEdits.shared.count[$0, default: 0] }
         guard picks != self.picks || edits != self.edits else { return }
-        self.edits = edits
-        self.picks = picks
-        collectionView.reloadData()
+        let old = self.picks, change = picks.difference(from: old)
+        func take() { (self.edits, self.picks) = (edits, picks) }
+        // What goes or comes makes the others close up or give way. Many at once, or another order, is a new list.
+        guard change.count <= 12, change.insertions.isEmpty || change.removals.isEmpty, view.window != nil, !UIAccessibility.isReduceMotionEnabled else { take(); return collectionView.reloadData() }
+        collectionView.performBatchUpdates {
+            // Not before: the list first asks how many there were.
+            take()
+            for step in change {
+                switch step {
+                case .remove(let item, _, _): collectionView.deleteItems(at: [IndexPath(item: item, section: 0)])
+                case .insert(let item, _, _): collectionView.insertItems(at: [IndexPath(item: item, section: 0)])
+                }
+            }
+        }
+        refreshNumbers()
     }
 
     @objc private func drag(_ press: UILongPressGestureRecognizer) {
@@ -127,17 +139,21 @@ final class PicksController: UICollectionViewController {
         case .began:
             guard let index = collectionView.indexPathForItem(at: point), collectionView.beginInteractiveMovementForItem(at: index) else { return }
             impact.impactOccurred()
-            UIView.animate(withDuration: 0.15) { self.collectionView.cellForItem(at: index)?.transform = CGAffineTransform(scaleX: 1.08, y: 1.08) }
+            Self.spring { self.collectionView.cellForItem(at: index)?.transform = CGAffineTransform(scaleX: 1.08, y: 1.08) }
         case .changed: collectionView.updateInteractiveMovementTargetPosition(point)
         case .ended: collectionView.endInteractiveMovement(); refreshNumbers()
         default: collectionView.cancelInteractiveMovement(); refreshNumbers()
         }
     }
 
+    private static func spring(_ change: @escaping () -> Void) {
+        UIView.animate(springDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.25, bounce: 0.15, options: .allowUserInteraction, animations: change)
+    }
+
     private func refreshNumbers() {
         for index in collectionView.indexPathsForVisibleItems {
             guard let cell = collectionView.cellForItem(at: index) as? PickCell else { continue }
-            UIView.animate(withDuration: 0.15) { cell.transform = .identity }
+            Self.spring { cell.transform = .identity }
             configure(cell, at: index.item)
         }
     }
@@ -165,6 +181,11 @@ final class PicksController: UICollectionViewController {
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "pick", for: indexPath) as! PickCell
         configure(cell, at: indexPath.item)
         return cell
+    }
+
+    /// One made ready out of view has missed what went before it since.
+    override func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
+        if let cell = cell as? PickCell, indexPath.item < picks.count { configure(cell, at: indexPath.item) }
     }
 
     override func collectionView(_ collectionView: UICollectionView, moveItemAt source: IndexPath, to destination: IndexPath) {
