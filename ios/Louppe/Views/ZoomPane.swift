@@ -271,7 +271,7 @@ final class PaneView: UIView, UIScrollViewDelegate, Ground {
     /// A zoom too small to see would only keep a slide from closing the viewer or going on.
     func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
         guard !following, zoom.scale > 1, zoom.scale < 1.15 else { return }
-        UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.2, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { self.zoom.reset() }
+        spring { self.zoom.reset() }
     }
 
     @objc private func doubleTapped(_ tap: UITapGestureRecognizer) {
@@ -281,8 +281,12 @@ final class PaneView: UIView, UIScrollViewDelegate, Ground {
         let isZoomed = zoom.scale > 1.05
         let center = isZoomed ? CGPoint(x: 0.5, y: 0.5)
             : CGPoint(x: max(0, min(1, point.x / size.width)), y: max(0, min(1, point.y / size.height)))
-        UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.28, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
-            self.zoom.set(scale: isZoomed ? 1 : 3, center: center)
-        }
+        spring { self.zoom.set(scale: isZoomed ? 1 : 3, center: center) }
+    }
+
+    /// A finger that comes down meanwhile takes over at once.
+    private func spring(_ change: @escaping () -> Void) {
+        guard !UIAccessibility.isReduceMotionEnabled else { return change() }
+        UIView.animate(springDuration: 0.3, bounce: 0, options: .allowUserInteraction, animations: change)
     }
 }
