@@ -21,12 +21,7 @@ struct Rail: View {
             let reach = Int(min(middle, widest / 2) / Self.spacing)
             for offset in -reach...reach {
                 let index = place + offset, x = middle + CGFloat(offset) * Self.spacing
-                guard index >= -1, index <= count else { continue }
-                // Where the list ends there is a bar, and nothing beyond it.
-                if index == -1 || index == count {
-                    context.fill(Path(CGRect(x: x - 1, y: y - 15, width: 2, height: 30)), with: .color(.white.opacity(0.5)))
-                    continue
-                }
+                guard index >= 0, index < count else { continue }
                 let decision = decisions[viewer.id(at: index)], isHere = offset == 0
                 let tick = Self.tick(decision, isHere: isHere, x: x, y: y)
                 let color: Color = decision == .yes ? .yes : decision == .no ? .no : .white.opacity(isHere ? 1 : 0.4)

@@ -95,7 +95,7 @@ A photo changes in place, without a slide, and the zoom and the spot stay. Two n
 
 A touch that closes the viewer never marks, however it drifts, and one that has changed a photo never closes it. Zoomed in, one finger moves the photo about, and the strip and the buttons work as before. A finger that lands on a button or on Play belongs to that button.
 
-A thumb that slides to an end of the photo or the strip and rests there waits a moment, then lets the photos run on, slowly at first. Each end of the list is a bar on the strip, a line of text and its own tap in the hand, once in a touch.
+A thumb that slides to an end of the photo or the strip and rests there waits a moment, then lets the photos run on, slowly at first. At each end of the list the ticks stop, and a line of text and its own tap in the hand say so, once in a touch.
 
 Yes and No depend on how far the thumb is above or below the place where it landed, however many photos it has slid through since. Yes is 64 points above and No 48 below. Coming back to within 40 or 28 points takes the mark away before it is given, and the same push again removes a mark. Where the screen ends sooner than that, three quarters of the way to the edge are enough, at least 22 points. A thumb that slides draws an arc and drifts, so a decision only begins once it has gone 24 points mainly up or down. After a slide that rose by 40 points, No is 88 points down from there, because the landing counts.
 
