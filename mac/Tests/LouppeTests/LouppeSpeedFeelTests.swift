@@ -635,6 +635,8 @@ private final class FeelRun {
             if round > 0 { try close() }
             try removeSidecars(from: folder)
             if FileManager.default.fileExists(atPath: caches.path) { try FileManager.default.removeItem(at: caches) }
+            // The app makes this folder once, at launch. Without it no thumbnail is saved for the reopenings.
+            try FileManager.default.createDirectory(at: ImagePipeline.sharedDiskCacheRoot, withIntermediateDirectories: true)
             try open("no caches")
         }
         image("opened")
