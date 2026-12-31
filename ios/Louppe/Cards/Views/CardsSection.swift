@@ -117,14 +117,13 @@ struct CardPill: View {
             }
             VStack(alignment: .leading, spacing: 0) {
                 Text(session.name).font(.subheadline.weight(.semibold))
-                Text(words).font(.caption).monospacedDigit().contentTransition(.numericText())
+                Text(words).font(.caption).monospacedDigit()
             }
             .lineLimit(textSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.85)
         }
         .foregroundStyle(isUsable ? AnyShapeStyle(.white) : AnyShapeStyle(Color.quiet))
         .padding(.leading, 14).padding(.trailing, 20).padding(.vertical, 6)
         .frame(minHeight: 50)
-        .moves(with: words)
         .glassEffect(.regular.tint(isUsable ? .louppeFilledAccent : nil).interactive(), in: .capsule)
         .contentShape(.capsule)
         .accessibilityElement(children: .combine)
