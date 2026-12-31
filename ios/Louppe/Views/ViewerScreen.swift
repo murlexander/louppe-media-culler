@@ -176,6 +176,8 @@ struct ViewerScreen: View {
     /// The end of the list was felt and said in this touch.
     @State private var saidEnd = false
     @State private var thumb = ThumbTouch(fingers: FingerCount())
+    /// A trackpad or a mouse beside an iPad.
+    @State private var scroll = ScrollTouch()
     @State private var presses = Presses()
     @State private var spin: Spin
     /// The finger that is down stopped the wheel.
@@ -239,7 +241,11 @@ struct ViewerScreen: View {
             }
             // A photo that comes while the one before is still on its way stands in its place at once.
             .onChange(of: viewer.photo.id) { flight.comeToRest() }
-            .onChange(of: viewer.ids) { aim() }
+            .onChange(of: viewer.ids) {
+                // A scroll counts its photos from where it began.
+                if scroll.halt() { stop() }
+                aim()
+            }
             .onChange(of: viewer.place) { _, place in
                 // A step that did not come from the wheel turns it.
                 if !spin.isHeld, !spin.isCoasting || place != Int(spin.at.rounded()) { spin.go(to: place) }
@@ -261,10 +267,17 @@ struct ViewerScreen: View {
                 // A second finger ends a stroke without a mark, wherever it comes down.
                 thumb.fingers.joined = { endStroke() }
                 // Before anything else, so that a press is about the photo at which the wheel stopped.
-                thumb.fingers.landed = { [presses] in presses.land($0, at: $1); caught = spin.isCoasting; stop() }
+                thumb.fingers.landed = { [presses] in presses.land($0, at: $1); caught = isRunningOn; stop() }
                 spin.passed = { walk($0 - viewer.place) }
                 spin.bumped = { walk($0) }
                 thumb.stroke = { stroke($0) }
+                // Zoomed in, a scroll over the photo moves the photo.
+                scroll.mayTurn = { isShown && viewer.stroke == nil && ($0 || !zoom.isIn) }
+                scroll.stand = { (viewer.place, viewer.count) }
+                scroll.turned = { turn(to: $0) }
+                scroll.bumped = { walk($0) }
+                scroll.rested = { stop() }
+                scroll.stepped = { stop(); walk($0) }
                 zoom.changed = { isClose = zoom.isClose }
             }
     }
@@ -276,6 +289,7 @@ struct ViewerScreen: View {
         .background { Color.surround.ignoresSafeArea() }
         .background { keys }
         .background { FingerWatching(fingers: thumb.fingers, thumb: thumb) }
+        .background { ScrollWatching(touch: scroll) }
         #if DEBUG
         .background { if FlickClock.isOn { TouchWatching() } }
         #endif
@@ -596,8 +610,18 @@ struct ViewerScreen: View {
         if touch.place == .strip { spin.hold(at: max(0, min(Double(viewer.count - 1), Double(viewer.place) + touch.along))) }
     }
 
+    /// The wheel turns with a scroll. A photo gives way only a little past its border, so none flickers.
+    private func turn(to place: Double) {
+        spin.hold(at: place)
+        if abs(place - Double(viewer.place)) > 0.6 { walk(Int(place.rounded()) - viewer.place) }
+    }
+
+    /// The wheel runs on, and no finger holds it.
+    private var isRunningOn: Bool { spin.isCoasting || scroll.isRunningOn }
+
     /// The wheel comes to rest at the photo in view.
     private func stop() {
+        scroll.halt()
         spin.endPush(atOnce: reduceMotion)
         if spin.isHeld || spin.isCoasting { spin.go(to: viewer.place) }
     }
@@ -707,7 +731,11 @@ struct ViewerScreen: View {
             Key("Back to Grid", " ") { leave() },
         ].map { key in
             // While the wheel runs on, a key only stops it: he has not looked at the photo that is there now.
-            Key(key.title, key.input, key.modifiers, repeats: key.repeats) { if spin.isCoasting { stop() } else { key.action() } }
+            Key(key.title, key.input, key.modifiers, repeats: key.repeats) {
+                if isRunningOn { return stop() }
+                if scroll.halt() { stop() }
+                key.action()
+            }
         })
     }
 }
