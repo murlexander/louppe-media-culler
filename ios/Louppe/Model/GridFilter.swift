@@ -41,9 +41,9 @@ struct FileKind: Hashable, Sendable {
 
 /// What the grid shows of a source. Nothing chosen is everything.
 struct GridFilter: Equatable, Sendable {
-    /// One of these at a time. A file type already says whether it is a photo or a video.
+    /// One of these at a time, and of the file types as many as he likes.
     enum What: Hashable, Sendable {
-        case all, photos, videos, kind(FileKind)
+        case all, photos, videos, kinds(Set<FileKind>)
         /// All of them together with the pictures that no camera took.
         case everything
     }
@@ -58,9 +58,16 @@ struct GridFilter: Equatable, Sendable {
     var mark: Mark?
 
     var isOn: Bool { self != GridFilter() }
+    /// The file types chosen.
+    var chosen: Set<FileKind> { if case .kinds(let kinds) = what { kinds } else { [] } }
 
     /// A second tap on what is chosen goes back.
     mutating func toggle(_ what: What) { self.what = self.what == what ? .all : what }
+    /// The types add up. Without any of them it is all again.
+    mutating func toggle(_ kind: FileKind) {
+        let rest = chosen.symmetricDifference([kind])
+        what = rest.isEmpty ? .all : .kinds(rest)
+    }
     mutating func toggle(_ mark: Mark) { self.mark = self.mark == mark ? nil : mark }
 }
 
@@ -81,16 +88,16 @@ struct FilterCounts: Equatable, Sendable {
     var hasPhotos = false, hasVideos = false
     var allKinds: Set<FileKind> = []
 
-    /// The type chosen now.
-    var chosen: FileKind?
+    /// The types chosen now.
+    var chosen: Set<FileKind> = []
 
     /// A choice between photos and videos needs both.
     var offersMedia: Bool { hasPhotos && hasVideos }
-    /// Types of photo, and types of video, where there is more than one. The chosen one is always among
-    /// them, or there would be no way back from it.
+    /// Types of photo, and types of video, where there is more than one. The chosen ones are always among
+    /// them, or there would be no way back from one.
     var offeredKinds: [FileKind] {
         let photos = allKinds.filter { $0.video == nil }, videos = allKinds.filter { $0.video != nil }
-        return Set((photos.count > 1 ? Array(photos) : []) + (videos.count > 1 ? Array(videos) : []) + [chosen].compactMap { $0 }).sorted(by: FileKind.comesFirst)
+        return Set((photos.count > 1 ? Array(photos) : []) + (videos.count > 1 ? Array(videos) : []) + chosen).sorted(by: FileKind.comesFirst)
     }
     var hasPairs: Bool { allKinds.contains(where: \.isPair) }
 }
@@ -110,10 +117,11 @@ struct Filtered: Equatable, Sendable {
     init(_ photos: [Photo], _ filter: GridFilter, marks: [String: Decision], settled: [String: Decision], keeping kept: Set<String> = [],
          kinds: [String: FileKind] = [:], readings: [String: PhotoReading] = [:]) {
         shown.reserveCapacity(photos.count)
-        if case .kind(let kind) = filter.what { counts.chosen = kind }
+        let chosen = filter.chosen
+        counts.chosen = chosen
         // This runs over every photo at every mark, so nothing is looked up twice, and photos of the same
         // type, which mostly follow each other, are counted together.
-        var unmarked = 0, yes = 0, no = 0, run: (kind: FileKind, passing: Int)?
+        var unmarked = 0, yes = 0, no = 0, run: (kind: FileKind, passing: Int)?, last: (kind: FileKind?, isChosen: Bool) = (nil, false)
         func close() {
             guard let run else { return }
             counts.allKinds.insert(run.kind)
@@ -125,13 +133,14 @@ struct Filtered: Equatable, Sendable {
             // A picture marked Yes counts as a photo: a wrong guess must never make a pick disappear.
             let isCamera = picture == .camera || decision == .yes, wasCamera = picture == .camera || before == .yes
             let kind = photo.files ?? (kinds.isEmpty ? nil : kinds[photo.id]), mark = GridFilter.Mark(decision)
+            if !chosen.isEmpty, kind != last.kind { last = (kind, kind.map(chosen.contains) == true) }
             let passes = filter.mark == nil || filter.mark == mark
             func belongs(_ isCamera: Bool) -> Bool {
                 switch filter.what {
                 case .all: isCamera
                 case .photos: isCamera && !photo.isVideo
                 case .videos: isCamera && photo.isVideo
-                case .kind(let wanted): isCamera && kind == wanted
+                case .kinds: isCamera && last.isChosen
                 case .everything: true
                 }
             }
@@ -175,12 +184,17 @@ extension GridFilter {
         }
     }
 
+    /// HEIF, JPEG and MOV.
+    private static func names(_ names: [String]) -> String {
+        names.count < 2 ? names.first ?? "" : names.dropLast().joined(separator: ", ") + " and " + names.last!
+    }
+
     func name(besidePairs: Bool) -> String {
         let thing: String? = switch what {
         case .all: nil
         case .photos: "photos"
         case .videos: "videos"
-        case .kind(let kind): kind.name(besidePairs: besidePairs)
+        case .kinds(let kinds): Self.names(kinds.sorted(by: FileKind.comesFirst).map { $0.name(besidePairs: besidePairs) })
         case .everything: "photos and hidden pictures"
         }
         guard let thing else { return mark.map(Self.name) ?? "" }

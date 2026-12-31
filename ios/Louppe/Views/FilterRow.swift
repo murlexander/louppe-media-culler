@@ -14,14 +14,13 @@ struct FilterRow: View {
     @Binding var filter: GridFilter
     @Environment(\.dynamicTypeSize) private var textSize
 
-    private var kind: FileKind? { if case .kind(let kind) = filter.what { kind } else { nil } }
     /// A card has both from the start, dimmed while there are none, so that the menu is there at once and
     /// nothing moves under a thumb.
     private var offersMedia: Bool { isOnCard || counts.offersMedia }
     /// Files of a pair are found one after the other, so types come and go until a card’s list is complete.
     /// Seen apart they stay what they are. A card with pairs names its type even where there is no other.
     private var kinds: [FileKind] {
-        if isListing, kind == nil, pairs?.isSeparate != true { return [] }
+        if isListing, filter.chosen.isEmpty, pairs?.isSeparate != true { return [] }
         let offered = counts.offeredKinds
         return pairs == nil || offered.contains { $0.video == nil } ? offered : counts.allKinds.filter { $0.video == nil } + offered
     }
@@ -76,7 +75,7 @@ struct FilterRow: View {
     private func row(_ room: Room, isFull: Bool = false) -> some View {
         // Not in a GlassEffectContainer: there, the glass of the marks took the taps of the menu that opens over it.
         HStack(spacing: 6) {
-            if offersTypes { capsule { types(room, isFull: isFull) } }
+            if offersTypes { capsule(isOn: isTypeChosen) { types(room, isFull: isFull) } }
             capsule {
                 // The signs of the tiles, without words.
                 ForEach(GridFilter.Mark.allCases, id: \.self) { mark in
@@ -85,8 +84,8 @@ struct FilterRow: View {
                 }
             }
             if counts.hiddenCount > 0, !hidesInMenu {
-                capsule {
-                    segment("\(counts.hiddenCount) hidden", room, isOn: showsHidden, identifier: "hidden", action: toggleHidden)
+                capsule(isOn: showsHidden) {
+                    segment("\(counts.hiddenCount) hidden", room, isAlone: true, isOn: showsHidden, identifier: "hidden", action: toggleHidden)
                 }
             }
         }
@@ -106,17 +105,19 @@ struct FilterRow: View {
     private var showsHidden: Bool { filter.what == .everything }
     private func toggleHidden() { filter = GridFilter(what: showsHidden ? .all : .everything) }
 
-    private func capsule(@ViewBuilder _ content: () -> some View) -> some View {
-        HStack(spacing: 0, content: content).padding(.horizontal, 3).glassEffect(.regular.interactive(), in: .capsule)
+    /// With `isOn` for one that has a single button: then the colour fills the whole of it.
+    private func capsule(isOn: Bool? = nil, @ViewBuilder _ content: () -> some View) -> some View {
+        HStack(spacing: 0, content: content).padding(.horizontal, isOn == nil ? 3 : 0)
+            .glassEffect(isOn == true ? .regular.tint(.louppeFilledAccent).interactive() : .regular.interactive(), in: .capsule)
             // In the bar, iOS would take a tap on a dimmed mark for one on the bar, and scroll the grid to its start.
             .contentShape(.capsule).onTapGesture {}
     }
 
     /// `count` is what a tap shows. VoiceOver says it, and none can’t be chosen.
-    private func segment(_ text: String?, _ room: Room, _ count: Int? = nil, shown: String? = nil, symbol: String? = nil, isOn: Bool,
+    private func segment(_ text: String?, _ room: Room, _ count: Int? = nil, shown: String? = nil, symbol: String? = nil, isAlone: Bool = false, isOn: Bool,
                          fill: Color = .louppeFilledAccent, label: String? = nil, identifier: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            FilterLabel(text: text, count: shown, symbol: symbol, isOn: isOn, fill: fill, width: room.width, padding: room.padding)
+            FilterLabel(text: text, count: shown, symbol: symbol, isOn: isOn, fill: fill, isAlone: isAlone, width: room.width, padding: room.padding)
         }
         .buttonStyle(.plain)
         .disabled(count == 0 && !isOn)
@@ -126,14 +127,16 @@ struct FilterRow: View {
         .accessibilityIdentifier(identifier)
     }
 
-    /// Types of photo, and under a line those of video.
-    @ViewBuilder private var kindChoices: some View {
-        ForEach(kinds.filter { $0.video == nil }, id: \.self, content: choice)
-        let videos = kinds.filter { $0.video != nil }
-        if !videos.isEmpty { Section { ForEach(videos, id: \.self, content: choice) } }
+    /// He may choose several, so the menu stays open.
+    private var kindChoices: some View {
+        ForEach(kinds, id: \.self) { kind in
+            Toggle(isOn: Binding { filter.chosen.contains(kind) } set: { _ in filter.toggle(kind) }) {
+                Text(kind.name(besidePairs: counts.hasPairs))
+                Text(howMany(kind))
+            }
+        }
+        .menuActionDismissBehavior(.disabled)
     }
-
-    private func choice(_ kind: FileKind) -> some View { choice(kind.name(besidePairs: counts.hasPairs), howMany(kind), .kind(kind)) }
 
     @ViewBuilder private var pairChoices: some View {
         if let pairs {
@@ -151,8 +154,10 @@ struct FilterRow: View {
         }
     }
 
+    private var isTypeChosen: Bool { filter.what != .all && filter.what != .everything }
+
     private func types(_ room: Room, isFull: Bool) -> some View {
-        let isChosen = filter.what != .all && filter.what != .everything
+        let isChosen = isTypeChosen, several = filter.chosen.count
         let name = isChosen ? GridFilter(what: filter.what).name(besidePairs: counts.hasPairs) : "All"
         // The largest text has no line under the title, so the count stands here.
         let large = name + (!room.hasCounts ? "" : isFull ? " " + String(repeating: "0", count: String(counts.total).count) : " \(counts.matching)")
@@ -166,7 +171,7 @@ struct FilterRow: View {
             if hidesInMenu { Toggle("\(counts.hiddenCount) hidden", isOn: Binding { showsHidden } set: { _ in toggleHidden() }) }
             pairChoices
         } label: {
-            FilterLabel(text: textSize.isAccessibilitySize ? large : isChosen ? name : "Type", isOn: isChosen, opensMenu: true, width: room.width, padding: room.padding)
+            FilterLabel(text: textSize.isAccessibilitySize ? large : several > 1 ? "\(several) types" : isChosen ? name : "Type", isOn: isChosen, opensMenu: true, isAlone: true, width: room.width, padding: room.padding)
         }
         .menuOrder(.fixed)
         .buttonStyle(.plain)
@@ -188,6 +193,8 @@ private struct FilterLabel: View {
     var isOn: Bool
     var fill = Color.louppeFilledAccent
     var opensMenu = false
+    /// Nothing else is in its capsule, which has the colour then.
+    var isAlone = false
     var width: CGFloat
     var padding: CGFloat
 
@@ -201,9 +208,9 @@ private struct FilterLabel: View {
         .font(.subheadline.weight(.medium))
         .foregroundStyle(isOn ? .white : .primary)
         .lineLimit(1).fixedSize()
-        .padding(.horizontal, padding)
-        .frame(minWidth: width, minHeight: 36)
-        .background(isOn ? fill : .clear, in: .capsule)
+        .padding(.horizontal, isAlone ? padding + 6 : padding)
+        .frame(minWidth: width, minHeight: isAlone ? 44 : 36)
+        .background(isOn && !isAlone ? fill : .clear, in: .capsule)
         // On the way from dark to white, the words can't be read.
         .animation(.easeOut(duration: 0.1), value: isOn)
         .opacity(isEnabled ? 1 : 0.4)

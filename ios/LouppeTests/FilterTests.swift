@@ -94,7 +94,7 @@ final class GridFilterTests: XCTestCase {
 
     func testAChangedSourceTakesNoPhotoFromView() async {
         let scan = Scan(source: source([photo("a", raw), photo("b", minutes: 1, raw), photo("c", minutes: 2, pair)], card: "x"), decisions: Decisions())
-        scan.filter.toggle(.kind(raw))
+        scan.filter.toggle(raw)
         scan.isTouched = true
         // The JPEG of the first one is found.
         scan.update(source([photo("a", pair), photo("b", minutes: 1, raw), photo("c", minutes: 2, pair)], card: "x"))

@@ -30,6 +30,7 @@ struct GridTitle {
             let whole = filter.what == .everything ? counts.total + counts.hiddenCount : counts.total
             let name = filter.name(besidePairs: counts.hasPairs)
             return ["\(name), \(counts.matching) of \(whole)\(going)", "\(name), \(counts.matching)\(going)"]
+                + (filter.chosen.count > 1 ? ["\(filter.chosen.count) types, \(counts.matching)\(going)"] : [])
         }
     }
 

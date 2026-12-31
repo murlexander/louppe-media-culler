@@ -94,8 +94,8 @@ final class Scan {
             for id in ids where !old.contains(id) { settled[id] = marks[id] }
             return rebuild()
         }
-        // The type he chose may have no photos now, as RAW + JPEG has none once they are apart.
-        if case .kind(let kind) = filter.what, !source.photos.contains(where: { $0.files == kind }) { filter.what = .all }
+        // A type he chose may have no photos now, as RAW + JPEG has none once they are apart.
+        for kind in filter.chosen where !source.photos.contains(where: { $0.files == kind }) { filter.toggle(kind) }
         settle()
     }
 
