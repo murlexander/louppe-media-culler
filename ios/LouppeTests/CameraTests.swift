@@ -152,7 +152,7 @@ private final class Highest: @unchecked Sendable {
     }
 
     private func bring(_ session: CardSession, _ importer: Importer) async -> Importer.Outcome? {
-        importer.start(session.photos.map { session.shots[$0.id]! }, parts: .both, from: session)
+        importer.start(session.photos.map { session.shots[$0.id]! }, from: session)
         _ = await waitUntil(20) { importer.outcome != nil }
         return importer.outcome
     }
@@ -190,7 +190,7 @@ private final class Highest: @unchecked Sendable {
             after?.list()
         }
         session.reconnect(after.plugIn())
-        importer.start(session.photos.map { session.shots[$0.id]! }, parts: .both, from: session)
+        importer.start(session.photos.map { session.shots[$0.id]! }, from: session)
         XCTAssertFalse(importer.isRunning, "not before the list is complete")
         _ = await waitUntil { session.state == .open }
         let outcome = await bring(session, importer)

@@ -192,19 +192,19 @@ import UIKit
     }
 
     /// The photos in the library that hold files of this shot.
-    func assets(of shot: CardPhoto) -> [String] { past(shot.id).assets(shot.files(.both)) }
+    func assets(of shot: CardPhoto) -> [String] { past(shot.id).assets(shot.files) }
 
     /// What is left to import of a shot, or nil. Two things happen only when he asks for them: `again`
     /// imports what the app no longer finds in the library, and `rest` a file that was left out before.
     /// Photos cannot add a file to a photo it has, so the rest becomes a photo of its own.
-    func job(_ shot: CardPhoto, _ parts: ImportParts, again: Bool = false, rest: Bool = false) -> Job? {
-        let wanted = shot.files(parts), past = past(shot.id), there = past.there, lost = past.lost
+    func job(_ shot: CardPhoto, again: Bool = false, rest: Bool = false) -> Job? {
+        let wanted = shot.files, past = past(shot.id), there = past.there, lost = past.lost
         guard !wanted.isEmpty else { return nil }
-        if there.isEmpty, lost.isEmpty { return Job(shot: shot, files: wanted, key: shot.id, isWhole: wanted.count == shot.files(.both).count) }
+        if there.isEmpty, lost.isEmpty { return Job(shot: shot, files: wanted, key: shot.id, isWhole: true) }
         let files = wanted.filter { !there.contains($0.kind) && (lost.contains($0.kind) ? again : rest) }
         guard let first = files.first else { return nil }
         // An entry that tells of other files too must stay, or they would count as never imported.
-        let kinds = Set(files.map(\.kind)), isWhole = kinds.union(there).isSuperset(of: shot.files(.both).map(\.kind)), entries = journal.entries
+        let kinds = Set(files.map(\.kind)), isWhole = kinds.union(there).isSuperset(of: wanted.map(\.kind)), entries = journal.entries
         let isFree = Self.files(of: entries[shot.id]).isSubset(of: kinds)
         return Job(shot: shot, files: files, key: isFree ? shot.id : Job.key(shot.id, first.kind), isAsked: true, isWhole: isWhole)
     }
@@ -213,12 +213,12 @@ import UIKit
     func cameWhole(_ shot: String) -> Bool { past(shot).isWhole }
 
     /// Whether a file of this shot was imported and can no longer be found.
-    func isMissing(_ shot: CardPhoto) -> Bool { past(shot.id).isMissing(shot.files(.both)) }
+    func isMissing(_ shot: CardPhoto) -> Bool { past(shot.id).isMissing(shot.files) }
 
     /// Whether one file of a pair is imported and the other, which he wants now, never was.
-    func hasRest(_ shot: CardPhoto, _ parts: ImportParts) -> Bool {
+    func hasRest(_ shot: CardPhoto) -> Bool {
         let past = past(shot.id), known = past.there.union(past.lost)
-        return !known.isEmpty && shot.files(parts).contains { !known.contains($0.kind) }
+        return !known.isEmpty && shot.files.contains { !known.contains($0.kind) }
     }
 
     /// What a search for places has to know of earlier imports.
@@ -309,7 +309,7 @@ import UIKit
 
     // MARK: Importing
 
-    func start(_ shots: [CardPhoto], parts: ImportParts, from session: CardSession) { start(shots.compactMap { job($0, parts) }, from: session) }
+    func start(_ shots: [CardPhoto], from session: CardSession) { start(shots.compactMap { job($0) }, from: session) }
 
     /// `search` has the places for shots without one of their own, if he wants them guessed.
     func start(_ jobs: [Job], from session: CardSession, search: PlaceSearch? = nil) {

@@ -77,17 +77,13 @@ final class CardAssemblerTests: XCTestCase {
         XCTAssertEqual(found.values.count(where: \.isPair), 2)
         let second = found.values.first { $0.still?.type == "hif" }!
         XCTAssertEqual(second.raw?.name, "dscf0002.raf")
-        XCTAssertEqual(second.files(.both).map(\.type), ["hif", "raf"], "the camera’s picture first")
-        XCTAssertEqual(second.files(.jpeg).map(\.type), ["hif"])
-        XCTAssertEqual(second.files(.raw).map(\.type), ["raf"])
-        let lone = found.values.first { $0.shown.name == "DSCF0003.JPG" }!
-        XCTAssertEqual(lone.files(.raw).map(\.type), ["jpg"], "a lone file is imported whatever is chosen for pairs")
+        XCTAssertEqual(second.files.map(\.type), ["hif", "raf"], "the camera’s picture first")
     }
 
     func testAThirdFileAndACopyElsewhereStayShotsOfTheirOwn() {
         let found = shots([file("A/DSCF0001.RAF"), file("A/DSCF0001.JPG"), file("A/DSCF0001.HIF"), file("B/DSCF0001.JPG")]) { _ in "20261204" }
         XCTAssertEqual(found.count, 3, "nothing is left out")
-        XCTAssertEqual(Set(found.values.flatMap { $0.files(.both).map(\.path) }).count, 4)
+        XCTAssertEqual(Set(found.values.flatMap { $0.files.map(\.path) }).count, 4)
     }
 
     /// Marks are kept by name, and a camera is read from its newest shot on.
@@ -98,8 +94,8 @@ final class CardAssemblerTests: XCTestCase {
             file("A/DSCF0003.JPG", 100, now - 30 * day), file("B/DSCF0003.JPG"), file("A/DSCF0004.MOV"), file("B/DSCF0004.MOV"),
         ]
         for stamp in ["20260921151320", nil] {
-            let one = shots(files) { _ in stamp }.mapValues { $0.files(.both).map(\.path) }
-            let other = shots(files, isBackwards: true) { _ in stamp }.mapValues { $0.files(.both).map(\.path) }
+            let one = shots(files) { _ in stamp }.mapValues { $0.files.map(\.path) }
+            let other = shots(files, isBackwards: true) { _ in stamp }.mapValues { $0.files.map(\.path) }
             XCTAssertEqual(one.count, 9)
             XCTAssertEqual(one, other)
         }

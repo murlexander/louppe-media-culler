@@ -312,37 +312,4 @@ import XCTest
         XCTAssertTrue(app.staticTexts["added to album"].waitForExistence(timeout: 20), "the album sheet closes, and the import sheet says what happened")
         app.buttons["Done"].firstMatch.tap()
     }
-
-    // MARK: What holds an import back
-
-    func test9TheOtherFileFollows() {
-        start(); openCard(); mark(2); openImport()
-        app.buttons["JPEG"].tap()
-        XCTAssertTrue(app.buttons["JPEG"].isSelected)
-        XCTAssertTrue(app.staticTexts["parts note"].label.contains("The RAW stays on"))
-        shot("25-jpeg-only")
-        app.buttons["import"].tap()
-        XCTAssertEqual(ending, "2 Imported")
-        XCTAssertTrue(app.staticTexts["left on card"].label.contains("The RAW stays on"))
-        app.buttons["Done"].tap(); sleep(1)
-        // No Import button is left beside the picks, so the way back is the menu.
-        XCTAssertFalse(app.buttons["import picks"].exists)
-        app.buttons["More"].tap(); sleep(1)
-        app.buttons.matching(NSPredicate(format: "label == 'Import'")).firstMatch.tap()
-        XCTAssertTrue(text("Every photo marked Yes is in your library").waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["import"].exists, "every photo is there")
-        shot("26-nothing-left")
-        app.buttons["RAW + JPEG"].tap()
-        let rest = app.switches["rest"]
-        XCTAssertTrue(rest.waitForExistence(timeout: 5))
-        // The sheet grows for the switch, and a tap at its old place is lost.
-        sleep(1)
-        rest.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
-        XCTAssertEqual(rest.value as? String, "1")
-        XCTAssertTrue(app.buttons["import"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["import"].isEnabled)
-        shot("27-other-file")
-        app.buttons["import"].tap()
-        XCTAssertEqual(ending, "2 Imported")
-    }
 }

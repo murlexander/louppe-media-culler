@@ -1,17 +1,17 @@
 import Foundation
 
 /// The photos marked Yes on one card, and what is left to import of them. Of a shot with one file marked
-/// Yes there is only that file here, so nothing else of it can be imported, whatever is chosen for pairs.
+/// Yes there is only that file here, so nothing else of it can be imported.
 @MainActor struct CardPost {
     let session: CardSession
     private let importer: Importer
     private let decisions: Decisions
     /// By the time they were taken, whole shots.
     let picks: [String]
-    /// Shots with marks on their files. Those say what he wants, so the choice for pairs is not about them.
+    /// Shots with marks on their files, instead of one that the files share.
     private let own: Set<String>
     /// Pairs of which one file was imported before the other was marked Yes. The mark says that he wants it,
-    /// so it comes without a question, and no choice for pairs can still make one photo of the two.
+    /// so it comes without a question, as a second photo.
     private let late: Set<String>
     private let shots: [CardPhoto]
     /// Marked Yes and never imported.
@@ -33,7 +33,7 @@ import Foundation
         let picked = decisions.picked(of: all).sorted { ($0.shot.photo.date, $0.shot.id) < ($1.shot.photo.date, $1.shot.id) }
         var own = Set<String>(), late = Set<String>(), open: [CardPhoto] = [], missing: [CardPhoto] = [], assets: [String] = [], left: [String] = []
         for (shot, isByFile) in picked {
-            let id = shot.id, files = shot.files(.both), past = past(id), there = past.there, found = past.assets(files)
+            let id = shot.id, files = shot.files, past = past(id), there = past.there, found = past.assets(files)
             // Its files that were never imported, though another one was.
             let rest = past.isNew ? [] : files.filter { !there.contains($0.kind) && !past.lost.contains($0.kind) }
             let isLate = !rest.isEmpty && (isByFile || past.isWhole), isOpen = isLate || past.isNew
@@ -52,22 +52,13 @@ import Foundation
     func isOneFile(_ shot: CardPhoto) -> Bool { Self.isOneFile(shot, of: session.shots[shot.id]) }
     private static func isOneFile(_ shot: CardPhoto, of whole: CardPhoto?) -> Bool { !shot.isPair && whole?.isPair == true }
 
-    /// How many of these bring both files because each of them is marked.
-    func bothFiles(_ jobs: [Importer.Job]) -> Int { jobs.count { own.contains($0.shot.id) && $0.files.count == 2 } }
-
-    /// Whether the choice for pairs leaves some of these pairs alone.
-    func hasExceptions(_ jobs: [Importer.Job]) -> Bool { jobs.contains { session.shots[$0.shot.id]?.isPair == true && !isUpToTheChoice($0.shot) } }
-
-    /// The choice between RAW and JPEG is about pairs that were marked as one photo.
-    private func isUpToTheChoice(_ shot: CardPhoto) -> Bool { shot.isPair && !own.contains(shot.id) && !late.contains(shot.id) }
-
     /// How many of these are the second file of a pair, marked after the first was imported.
     func seconds(_ jobs: [Importer.Job]) -> Int { jobs.count { late.contains($0.shot.id) && $0.files.count == 1 } }
 
     /// The name of what comes of a shot: the whole of it, or the one file. Taking it from the list takes the
     /// mark from that alone, and not from a file that is in the library already.
     func picture(_ shot: CardPhoto) -> String {
-        Self.picture(shot, isOneFile: isOneFile(shot), rest: late.contains(shot.id) ? importer.job(shot, .both, rest: true)?.files ?? [] : [])
+        Self.picture(shot, isOneFile: isOneFile(shot), rest: late.contains(shot.id) ? importer.job(shot, rest: true)?.files ?? [] : [])
     }
 
     /// `rest` are the files of a late pair that are left to import.
@@ -77,7 +68,7 @@ import Foundation
 
     /// The marks of files that are in the library, which have done their work, by the names they are kept under.
     /// A mark that a pair shares stays as long as one of its files is not there. Left to that file alone, it would
-    /// ask for a file that the choice for pairs has left out. While the card is being read, that file may still come.
+    /// bring it without the question about it. While the card is being read, that file may still come.
     var settled: [String] {
         shots.flatMap { shot in
             let there = importer.there(shot)
@@ -97,18 +88,14 @@ import Foundation
         return LouppeModel.name(of: first..<last, in: photos.lazy.compactMap(\.zone).first ?? .current)
     }
 
-    /// Whether the choice between RAW and JPEG matters.
-    var hasPairs: Bool { shots.contains { isUpToTheChoice($0) && importer.job($0, .both, again: true, rest: true) != nil } }
-
-    /// Pairs of which only the other file is imported so far.
-    func rest(_ parts: ImportParts) -> [CardPhoto] { shots.filter { !late.contains($0.id) && importer.hasRest($0, parts) } }
+    /// Pairs of which one file is imported, and no mark says whether he wants the other too.
+    var rest: [CardPhoto] { shots.filter { !late.contains($0.id) && importer.hasRest($0) } }
 
     /// What a tap on Import brings, in the same order. `again` and `rest` are his answers to two questions:
     /// see `Importer.job`.
-    func jobs(_ parts: ImportParts, again: Bool = false, rest: Bool = false) -> [Importer.Job] {
+    func jobs(again: Bool = false, rest: Bool = false) -> [Importer.Job] {
         shots.compactMap { shot in
-            let isAnswered = own.contains(shot.id) || late.contains(shot.id)
-            var job = importer.job(shot, isAnswered ? .both : parts, again: again, rest: isAnswered || rest)
+            var job = importer.job(shot, again: again, rest: rest || late.contains(shot.id))
             // Of a shot with one file nobody can know whether he would have wanted the other.
             if session.shots[shot.id]?.isPair != true { job?.isWhole = false }
             return job

@@ -125,7 +125,7 @@ private final class Asked: @unchecked Sendable {
         importer.freeSpace = { 1 << 40 }
         model.change { $0.mark(Array(ids.prefix(3)), .yes) }
         func bring(_ ids: [String]) async {
-            importer.start(ids.map { session.shots[$0]! }, parts: .both, from: session)
+            importer.start(ids.map { session.shots[$0]! }, from: session)
             let isOver = await waitUntil(20) { importer.outcome != nil }
             XCTAssertTrue(isOver)
             XCTAssertEqual(importer.outcome?.arrived, ids.count)

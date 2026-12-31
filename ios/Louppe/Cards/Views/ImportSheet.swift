@@ -6,7 +6,6 @@ struct ImportSheet: View {
     @Environment(LouppeModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
-    @Environment(\.dynamicTypeSize) private var textSize
     let session: CardSession
     /// The photos in the grid while a filter is on.
     var shown: Set<String>?
@@ -14,7 +13,6 @@ struct ImportSheet: View {
     let cleared: (Int) -> Void
     /// Goes to the grid of another folder, chosen in place of one whose drive is gone.
     let show: (CardSession) -> Void
-    @AppStorage("import parts") private var parts = ImportParts.both
     @State private var free: Int64 = 0
     @State private var showsAlbums = false
     /// What went into an album from here.
@@ -32,7 +30,7 @@ struct ImportSheet: View {
     private var importer: Importer { model.cards.importer }
     private var post: CardPost { CardPost(session, model: model) }
     /// The list goes over every pick, so each part of the sheet makes it once.
-    private func jobs(_ post: CardPost) -> [Importer.Job] { post.jobs(parts, again: again, rest: rest) }
+    private func jobs(_ post: CardPost) -> [Importer.Job] { post.jobs(again: again, rest: rest) }
     /// Before, during and after.
     private var stage: Int { progress != nil ? 1 : outcome != nil ? 2 : 0 }
     private var progress: Importer.Progress? { importer.progress(of: session) }
@@ -49,7 +47,7 @@ struct ImportSheet: View {
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { heights[.header] = $0 }
         }
         .frame(idealHeight: height)
-        .moves(with: stage).moves(with: parts).moves(with: again).moves(with: rest).moves(with: search.found.places.isEmpty)
+        .moves(with: stage).moves(with: again).moves(with: rest).moves(with: search.found.places.isEmpty)
         // On glass they are plain fills, not glass again.
         .buttonBorderShape(.capsule)
         .presentationDetents([.height(height)])
@@ -168,7 +166,7 @@ struct ImportSheet: View {
 
     private var form: some View {
         let post = post, jobs = jobs(post), block = post.block(jobs, free: free)
-        let still = Self.stillName(post), others = post.rest(parts)
+        let others = post.rest
         return VStack(alignment: .leading, spacing: 14) {
             // What stands in the way comes first, where large text shows it without scrolling.
             if block != nil { note(block, post) }
@@ -190,14 +188,11 @@ struct ImportSheet: View {
                     if let shown, let words = Self.hidden(jobs.count { job in !shown.contains(job.shot.id) && !job.files.contains { shown.contains(CardPhoto.file($0.kind, of: job.shot.id)) } }, of: jobs.count) {
                         Text(words).foregroundStyle(Color.quietOnGlass)
                     }
-                    if let words = Self.oneFile(jobs.map(\.shot).filter(post.isOneFile), of: jobs.count, still: still) { Text(words).foregroundStyle(Color.quietOnGlass) }
-                    if let words = Self.bothFiles(post.bothFiles(jobs), of: jobs.count) { Text(words).foregroundStyle(Color.quietOnGlass) }
                     if let words = Self.second(post.seconds(jobs), of: jobs.count) { Text(words).foregroundStyle(Color.quietOnGlass) }
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("import summary")
             }
-            if post.hasPairs { pairs(still, isForOthers: post.hasExceptions(jobs)) }
             if let words = guess(jobs) { question("Guess Location", $guesses, "guess location", words) }
             if !post.missing.isEmpty {
                 question("Import \(CardWords.count(post.missing.count)) again", $again, "again",
@@ -228,21 +223,6 @@ struct ImportSheet: View {
         return count < total ? "The filter hides \(count) of them in the grid." : total == 1 ? "The filter hides it in the grid." : "The filter hides all of them in the grid."
     }
 
-    /// Of a pair with one file marked Yes, only that file comes, whatever is chosen for the others.
-    static func oneFile(_ shots: [CardPhoto], of total: Int, still: String) -> String? {
-        guard !shots.isEmpty else { return nil }
-        let raws = shots.count { $0.raw != nil }
-        let name = raws == shots.count ? "the RAW" : raws == 0 ? "the \(still)" : "one file"
-        if total == 1 { return "Only \(name)." }
-        return "\(shots.count) of them with only \(name)."
-    }
-
-    /// Of a pair with a mark on each file, both come, whatever is chosen for the others.
-    static func bothFiles(_ count: Int, of total: Int) -> String? {
-        if count == 0 { return nil }
-        return total == 1 ? "With both files." : "\(count) of them with both files."
-    }
-
     /// The file that he marked Yes after the other one was imported.
     static func second(_ count: Int, of total: Int) -> String? {
         if count == 0 { return nil }
@@ -254,56 +234,6 @@ struct ImportSheet: View {
     private func guess(_ jobs: [Importer.Job]) -> String? {
         let found = search.found, ids = jobs.map(\.shot.id).filter { found.places[$0] != nil }
         return ids.isEmpty ? nil : CardWords.guess(ids.count, of: jobs.count, towns: ids.compactMap { found.towns[$0] })
-    }
-
-    /// One row for a choice he makes once. The size above follows it.
-    /// It is about pairs marked as one photo. The lines above speak of the others.
-    private func pairs(_ still: String, isForOthers: Bool) -> some View {
-        let both = "RAW + \(still)", name = isForOthers ? "Other photos with a RAW and a \(still)" : "Photos with a RAW and a \(still)"
-        return VStack(alignment: .leading, spacing: 8) {
-            let choice = Picker(name, selection: $parts) {
-                Text(both).tag(ImportParts.both)
-                Text(still).tag(ImportParts.jpeg)
-                Text("RAW").tag(ImportParts.raw)
-            }
-            if textSize.isAccessibilitySize {
-                Text(name).font(.subheadline).foregroundStyle(Color.quietOnGlass)
-                let chosen = parts == .both ? both : parts == .jpeg ? still : "RAW"
-                // The button of a menu picker is one line high and cuts off what wraps. This one grows with its text.
-                Menu { choice.pickerStyle(.inline).labelsHidden() } label: {
-                    HStack(spacing: 8) {
-                        Text(chosen).foregroundStyle(Color.primary).multilineTextAlignment(.leading)
-                        Image(systemName: "chevron.up.chevron.down").imageScale(.small)
-                    }
-                    .fixedSize(horizontal: false, vertical: true).frame(minHeight: 44).contentShape(.rect)
-                }
-                .accessibilityLabel(name).accessibilityValue(chosen)
-            } else {
-                Text(name).font(.subheadline).foregroundStyle(Color.quietOnGlass)
-                choice.pickerStyle(.segmented).controlSize(.large)
-            }
-            // The choice is kept for the next card, and a card is often formatted after an import.
-            if let words = Self.stays(parts, still: still, card: session.name) {
-                Text("\(words) It can only follow as a second photo.")
-                    .font(.footnote).foregroundStyle(Color.quietOnGlass).fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("parts note")
-            }
-        }
-    }
-
-    /// The file of each pair that this choice leaves on the card.
-    static func stays(_ parts: ImportParts, still: String, card: String) -> String? {
-        switch parts {
-        case .both: nil
-        case .jpeg: "The RAW stays on \(card)."
-        case .raw: "The \(still) stays on \(card)."
-        }
-    }
-
-    /// What the camera wrote beside its RAWs.
-    static func stillName(_ post: CardPost) -> String {
-        let types = Set(post.picks.compactMap { post.session.shots[$0] }.filter(\.isPair).compactMap(\.still?.type))
-        return !types.isEmpty && types.isSubset(of: ["hif", "heif", "heic"]) ? "HEIF" : "JPEG"
     }
 
     /// Something he has to decide, off until he says so, with what follows from it.
@@ -320,7 +250,8 @@ struct ImportSheet: View {
     @ViewBuilder private func note(_ block: CardPost.Block?, _ post: CardPost) -> some View {
         switch block {
         case .nothing:
-            trouble("checkmark.circle", !post.missing.isEmpty ? "Every photo marked Yes was imported before." : post.assets.isEmpty ? "Nothing is marked Yes on \(session.name)." : "Every photo marked Yes is in your library.")
+            // Of a pair with one file there, the question about the other says it.
+            if post.rest.isEmpty { trouble("checkmark.circle", !post.missing.isEmpty ? "Every photo marked Yes was imported before." : post.assets.isEmpty ? "Nothing is marked Yes on \(session.name)." : "Every photo marked Yes is in your library.") }
         case .listing:
             trouble("clock", "\(session.name) is still being read. The import can start when the list is complete.")
         case .cutShort(let why):
@@ -370,9 +301,6 @@ struct ImportSheet: View {
             DrawnSymbol(name: words.symbol).font(.system(size: 44)).foregroundStyle(words.canGoOn ? Color.quietOnGlass : .yes).accessibilityHidden(true)
             Text(words.title).font(.title2.bold()).multilineTextAlignment(.center).accessibilityIdentifier("ending")
             Text(words.details).foregroundStyle(Color.quietOnGlass).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("ending details")
-            if !words.canGoOn, post.hasPairs, let words = Self.stays(parts, still: Self.stillName(post), card: outcome.card) {
-                Text(words).foregroundStyle(Color.quietOnGlass).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("left on card")
-            }
             if !outcome.failures.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Not Imported").font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)

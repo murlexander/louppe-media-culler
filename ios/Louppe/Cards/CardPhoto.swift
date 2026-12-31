@@ -29,17 +29,8 @@ struct CardPhoto: Hashable, Sendable {
     /// The file with the most detail that needs no developing.
     var sharpest: CardFile { still ?? raw ?? video! }
 
-    /// What goes into Photos. A shot with one file is imported as it is, whatever is chosen for pairs.
-    func files(_ parts: ImportParts) -> [CardFile] {
-        if let raw, let still {
-            return switch parts {
-            case .both: [still, raw]
-            case .jpeg: [still]
-            case .raw: [raw]
-            }
-        }
-        return [raw, still, video].compactMap(\.self)
-    }
+    /// What goes into Photos, the camera’s picture first.
+    var files: [CardFile] { [still, raw, video].compactMap(\.self) }
 
     static let prefix = "card:"
     static func isOnCard(_ id: String) -> Bool { id.hasPrefix(prefix) }
@@ -96,9 +87,6 @@ extension Photo {
         return shot
     }
 }
-
-/// What to import of a shot that is there twice.
-enum ImportParts: String, CaseIterable, Codable, Sendable { case both, jpeg, raw }
 
 /// Puts files together into shots while a card is still being listed. A partner may come late.
 struct CardAssembler {

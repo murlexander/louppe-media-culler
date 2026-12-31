@@ -10,7 +10,7 @@ final class ImportJournal: @unchecked Sendable {
         var isDone: Bool
         /// Which files of the shot went into this photo.
         var files: Set<CardFile.Kind> = []
-        /// No file marked Yes was left out by the choice for pairs. False where nothing was noted about it.
+        /// No file marked Yes was left out, and the card showed both. False where nothing was noted about it.
         var isWhole = false
         /// The place Louppe guessed for it.
         var guess: PlaceGuess.Place?
