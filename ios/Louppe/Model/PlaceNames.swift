@@ -53,8 +53,9 @@ struct PlaceNames: Sendable {
         self.towns = towns
     }
 
+    /// Read whole: after a restart, a mapped file comes in page by page and takes half as long again.
     static let bundled = PlaceNames(text: Bundle.main.url(forResource: "places", withExtension: "tsv")
-        .flatMap { try? Data(contentsOf: $0, options: .alwaysMapped) } ?? Data())
+        .flatMap { try? Data(contentsOf: $0) } ?? Data())
 
     private func place(_ town: Town) -> Place {
         let start = text.startIndex + town.line
