@@ -247,8 +247,12 @@ final class SessionRatingRecoveryTests: XCTestCase {
         assertCleanUpAvailabilityMatchesFresh(reopen)
         reopen.cleanUpScope = .all
         XCTAssertFalse(reopen.hasCleanUpTargets(for: .trashNo))
+        let views = FollowedValues(reopen)
+        defer { views.close() }
+        try await views.assertCurrent(after: "opening")
         reopen.restoreSessionRecoveryEntries([record.id])
         try await finished(reopen)
+        try await views.assertCurrent(after: "a restored mark")
         assertCleanUpAvailabilityMatchesFresh(reopen)
         XCTAssertTrue(reopen.hasCleanUpTargets(for: .trashNo))
         XCTAssertEqual(reopen.items.first?.rating, .no)

@@ -34,7 +34,6 @@ struct SessionView: View {
     /// The window's width, in steps of ten points.
     @State private var toolbarWidth: CGFloat = 900
     @State private var statusWidth = ToolbarStatusWidth()
-    @AppStorage("louppe.showQuickStart") private var showQuickStart = true
     @AppStorage(ReviewShortcutPreferences.preferenceKey) private var shortcutSettings = ""
     @AppStorage(CommandShortcutPreferences.preferenceKey) private var commandShortcutSettings = ""
 
@@ -109,8 +108,8 @@ struct SessionView: View {
         }
         return ReviewShortcutContext(
             viewMode: store.viewMode,
-            mediaKind: store.currentItem?.mediaKind,
-            isPlayable: store.currentItem?.isPlayableMedia == true
+            mediaKind: store.currentMedia?.kind,
+            isPlayable: store.currentMedia?.isPlayable == true
         )
     }
 
@@ -419,41 +418,12 @@ struct SessionView: View {
         return parts.joined(separator: "\n")
     }
 
-    /// Ready toolbar status line (internal for tests).
-    var subtitle: String {
-        guard !store.items.isEmpty else { return "" }
-        let position = store.currentVisiblePosition.map { $0 + 1 } ?? 0
-        var text = L10n.text("Item \(L10n.number(position)) of \(L10n.number(store.visibleIndices.count))")
-        if store.isFilterActive {
-            text += L10n.text(" (of \(L10n.number(store.archiveScopeCount)) total)")
-        }
-        // Folder-wide totals from O(1) scoped tallies. No appears only once
-        // something is marked No; Unmarked is a normal state, not a backlog.
-        text += L10n.text("  ·  \(L10n.number(store.archiveYesCount)) Yes")
-        if store.archiveNoCount > 0 {
-            text += L10n.text("  ·  \(L10n.number(store.archiveNoCount)) No")
-        }
-        if store.archiveMixedCount > 0 {
-            text += L10n.text("  ·  \(L10n.number(store.archiveMixedCount)) mixed")
-        }
-        if store.selectedIndices.count > 1 {
-            text += L10n.text("  ·  \(L10n.number(store.selectedIndices.count)) selected")
-        }
-        if store.isGroupedReviewActive {
-            text += L10n.text("  ·  grouped review")
-        }
-        return text
-    }
-
-    /// The status opens only the quick-start tips, while they are enabled.
-    private var hasReviewStatusDetails: Bool { showQuickStart }
-
     private var principalStatus: some View {
         Group {
             if let opening {
                 OpeningSessionStatus(state: opening, progress: store.openingProgress, isNarrow: toolbarWidth < 1040)
             } else {
-                SaveStatusReader(activity: store.saveActivity) { statusText }
+                ReviewStatus(store: store, activity: store.saveActivity, maxTextWidth: statusTextWidth)
             }
         }
         // Steps of twenty points, so a growing count does not nudge the label.
@@ -466,47 +436,6 @@ struct SessionView: View {
 
     /// Everything but the name and the status, with the gaps between groups.
     private var toolbarButtonsWidth: CGFloat { toolbarAvailability.leadingPaneToggle ? 590 : 550 }
-
-    private var statusText: some View {
-        Group {
-            if hasReviewStatusDetails {
-                Button { store.isReviewStatusPresented.toggle() } label: {
-                    statusLabel
-                }
-                .buttonStyle(.plain)
-                .popover(isPresented: $store.isReviewStatusPresented, arrowEdge: .bottom) {
-                    SessionReviewStatus(store: store)
-                        .louppePopoverSurface()
-                        .localizedInterface()
-                }
-                .accessibilityLabel(L10n.text("Review tips"))
-                .accessibilityValue("\(subtitle), \(store.sessionSaveStatus)")
-            } else {
-                statusLabel
-                    .accessibilityElement(children: .combine)
-            }
-        }
-        .onChange(of: hasReviewStatusDetails) { _, hasDetails in
-            if !hasDetails { store.isReviewStatusPresented = false }
-        }
-    }
-
-    private var statusLabel: some View {
-        SessionPrincipalStatus(
-            title: Text(subtitle).monospacedDigit(),
-            detail: Text(store.sessionSaveStatus),
-            maxTextWidth: statusTextWidth,
-            showsDisclosure: hasReviewStatusDetails
-        ) {
-            // Background-work spinner. Always present (just invisible when
-            // idle) so the status text doesn't shift when it appears.
-            SessionActivitySpinner(activity: store.galleryActivity,
-                                   isChangingRawJPEGPairingMode: store.isChangingRawJPEGPairingMode,
-                                   isAnalyzingDuplicateBursts: store.isDuplicateBurstAnalysisRunning)
-        }
-        .contentShape(Rectangle())
-        .help(subtitle)
-    }
 
     @ViewBuilder
     private var mainContent: some View {
@@ -522,7 +451,7 @@ struct SessionView: View {
 
     private var hasInfoItem: Bool {
         if let opening { return opening.currentItem != nil }
-        return store.currentItem != nil
+        return store.currentMedia != nil
     }
 
     private var infoPresented: Binding<Bool> {
@@ -536,8 +465,8 @@ struct SessionView: View {
     private var infoContent: some View {
         if let opening {
             OpeningSessionInfo(state: opening)
-        } else if let item = store.currentItem {
-            MetadataPanel(store: store, item: item)
+        } else {
+            CurrentItemInfo(store: store)
         }
     }
 
@@ -1693,12 +1622,89 @@ private struct ViewTabsStyle: ViewModifier {
     }
 }
 
-/// Redraws only the toolbar's save text when a save starts or ends.
-struct SaveStatusReader<Content: View>: View {
+/// The toolbar's text about the session. It follows the current photo and the
+/// saves in a body of its own, so that they don't redraw the window.
+struct ReviewStatus: View {
+    @ObservedObject var store: SessionStore
     @ObservedObject var activity: SaveActivity
-    @ViewBuilder let content: () -> Content
+    let maxTextWidth: CGFloat
+    /// The status opens only the quick-start tips, while they are enabled.
+    @AppStorage("louppe.showQuickStart") private var showsTips = true
 
-    var body: some View { content() }
+    var body: some View {
+        Group {
+            if showsTips {
+                Button { store.isReviewStatusPresented.toggle() } label: {
+                    label
+                }
+                .buttonStyle(.plain)
+                .popover(isPresented: $store.isReviewStatusPresented, arrowEdge: .bottom) {
+                    SessionReviewStatus(store: store)
+                        .louppePopoverSurface()
+                        .localizedInterface()
+                }
+                .accessibilityLabel(L10n.text("Review tips"))
+                .accessibilityValue("\(subtitle), \(store.sessionSaveStatus)")
+            } else {
+                label
+                    .accessibilityElement(children: .combine)
+            }
+        }
+        .onChange(of: showsTips) {
+            if !showsTips { store.isReviewStatusPresented = false }
+        }
+    }
+
+    private var label: some View {
+        SessionPrincipalStatus(
+            title: Text(subtitle).monospacedDigit(),
+            detail: Text(store.sessionSaveStatus),
+            maxTextWidth: maxTextWidth,
+            showsDisclosure: showsTips
+        ) {
+            // Background-work spinner. Always present (just invisible when
+            // idle) so the status text doesn't shift when it appears.
+            SessionActivitySpinner(activity: store.galleryActivity,
+                                   isChangingRawJPEGPairingMode: store.isChangingRawJPEGPairingMode,
+                                   isAnalyzingDuplicateBursts: store.isDuplicateBurstAnalysisRunning)
+        }
+        .contentShape(Rectangle())
+        .help(subtitle)
+    }
+
+    private var subtitle: String {
+        guard !store.items.isEmpty else { return "" }
+        let position = store.currentVisiblePosition.map { $0 + 1 } ?? 0
+        var text = L10n.text("Item \(L10n.number(position)) of \(L10n.number(store.visibleIndices.count))")
+        if store.isFilterActive {
+            text += L10n.text(" (of \(L10n.number(store.archiveScopeCount)) total)")
+        }
+        // Folder-wide totals from O(1) scoped tallies. No appears only once
+        // something is marked No; Unmarked is a normal state, not a backlog.
+        text += L10n.text("  ·  \(L10n.number(store.archiveYesCount)) Yes")
+        if store.archiveNoCount > 0 {
+            text += L10n.text("  ·  \(L10n.number(store.archiveNoCount)) No")
+        }
+        if store.archiveMixedCount > 0 {
+            text += L10n.text("  ·  \(L10n.number(store.archiveMixedCount)) mixed")
+        }
+        if store.selectedIndices.count > 1 {
+            text += L10n.text("  ·  \(L10n.number(store.selectedIndices.count)) selected")
+        }
+        if store.isGroupedReviewActive {
+            text += L10n.text("  ·  grouped review")
+        }
+        return text
+    }
+}
+
+/// Info of the current photo, followed here and not by the window.
+private struct CurrentItemInfo: View {
+    @ObservedObject var store: SessionStore
+
+    var body: some View {
+        if let item = store.currentItem { MetadataPanel(store: store, item: item) }
+    }
 }
 
 /// Gallery decodes change the spinner several times per step; observing them

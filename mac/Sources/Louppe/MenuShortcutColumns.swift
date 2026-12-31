@@ -20,7 +20,7 @@ final class MenuShortcutColumns {
     init(store: SessionStore, defaults: UserDefaults = .standard) {
         self.store = store
         self.defaults = defaults
-        store.objectWillChange.sink { [weak self] _ in
+        store.objectWillChange.merge(with: store.reviewWillChange).sink { [weak self] _ in
             self?.scheduleRefresh()
         }.store(in: &subscriptions)
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)

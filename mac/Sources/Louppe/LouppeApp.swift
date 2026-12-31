@@ -288,7 +288,7 @@ final class SessionMenus: ObservableObject {
         self.store = store
         state = SessionMenuState(store)
         // The map reports on its own when its photos appear.
-        store.objectWillChange.merge(with: store.mapReview.objectWillChange).sink { [weak self] in
+        store.objectWillChange.merge(with: store.reviewWillChange, store.mapReview.objectWillChange).sink { [weak self] in
             self?.hasStoreChanged = true
             self?.scheduleUpdate()
         }.store(in: &subscriptions)

@@ -122,14 +122,14 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
     // MARK: - Following the session
 
     /// Called from SwiftUI's update; does nothing when no shown value changed.
-    func update(isRightToLeft: Bool, reduceMotion: Bool) {
+    func update(currentIndex: Int, selection: Set<Int>, isRightToLeft: Bool, reduceMotion: Bool) {
         guard let store, let state, let points = state.points else { return }
         self.isRightToLeft = isRightToLeft
         self.reduceMotion = reduceMotion
         // Indexes of an older item list mean nothing in this one.
         guard state.pointsGeneration == store.itemsGeneration else { return }
         let previous = shown
-        shown = Shown(currentIndex: store.currentItem == nil ? -1 : store.currentIndex, selection: store.selectedIndices,
+        shown = Shown(currentIndex: currentIndex, selection: selection,
                       place: store.filter.place, isRightToLeft: isRightToLeft)
         if pointsVersion != state.pointsVersion {
             pointsVersion = state.pointsVersion

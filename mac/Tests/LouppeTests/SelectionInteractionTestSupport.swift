@@ -166,3 +166,71 @@ final class FixedScaleTestWindow: NSWindow {
 
     override var backingScaleFactor: CGFloat { scale }
 }
+
+/// One small view for each value that views follow without a general
+/// publication of the store. What it shows must equal a reading made now.
+@MainActor
+final class FollowedValues {
+    private static let readings: [(name: String, read: (SessionStore) -> String)] = {
+        var all: [(String, (SessionStore) -> String)] = [
+            ("current photo", { "\($0.currentIndex) \($0.currentItem?.id ?? "none")" }),
+            ("selection", { "\($0.selectedIndices.sorted())" }),
+            ("photos acted on", { "\($0.effectiveSelection.sorted())" }),
+            ("current decision", { "\($0.effectiveDecisionState)" }),
+            ("current stars", { "\($0.effectiveStarRatingState)" }),
+            ("current color", { "\($0.effectiveColorLabelState)" }),
+            ("a tile", { store in
+                let tile = MediaTileState(store: store, index: 0, id: store.items[0].id)!
+                return "\(tile.marks) \(tile.isCurrent) \(tile.isSelected)"
+            }),
+            ("tally", { "\($0.yesCount) \($0.noCount) \($0.undecidedCount) \($0.mixedCount) \($0.ratedCount)" }),
+            ("folder tally", { "\($0.archiveYesCount) \($0.archiveNoCount) \($0.archiveMixedCount)" }),
+            ("star counts", { store in "\(StarRating.allCases.map { store.starCount($0) }) \(store.unratedStarCount)" }),
+            ("color counts", { store in "\(PhotoColorLabel.allCases.map { store.colorCount($0) }) \(store.noColorCount)" }),
+            ("Undo", { "\($0.canUndo)" }),
+            ("Clear Stars and Labels", { "\($0.canClearArchiveStarsAndLabels)" }),
+        ]
+        for mode in [CleanUpMode.selection, .trashNo, .keepOnlyYes] {
+            all.append(("Clean Up \(mode)", { "\($0.hasCleanUpTargets(for: mode))" }))
+            all.append(("Clean Up count \(mode)", { "\($0.cleanUpCounts(for: mode))" }))
+        }
+        return all
+    }()
+
+    private struct Reader: View {
+        @ObservedObject var store: SessionStore
+        let read: (SessionStore) -> String
+        let shown: (String) -> Void
+
+        var body: some View {
+            let _ = shown(read(store))
+            Color.clear
+        }
+    }
+
+    private let store: SessionStore
+    private let menus: SessionMenus
+    private let window: NSWindow
+    private var shown: [String: String] = [:]
+
+    init(_ store: SessionStore) {
+        self.store = store
+        menus = SessionMenus(store: store)
+        window = SelectionInteractionFixture.mount(NSView(), size: CGSize(width: 40, height: 40))
+        window.contentView = NSHostingView(rootView: VStack(spacing: 0) {
+            ForEach(Self.readings, id: \.name) { reading in
+                Reader(store: store, read: reading.read) { [weak self] in self?.shown[reading.name] = $0 }
+            }
+        })
+    }
+
+    func close() { window.contentView = nil; window.close() }
+
+    func assertCurrent(after change: String, file: StaticString = #filePath, line: UInt = #line) async throws {
+        try await SelectionInteractionFixture.settle(try XCTUnwrap(window.contentView))
+        for reading in Self.readings {
+            XCTAssertEqual(shown[reading.name], reading.read(store), "\(reading.name) after \(change)", file: file, line: line)
+        }
+        XCTAssertEqual(menus.state, SessionMenuState(store), "The menus after \(change)", file: file, line: line)
+    }
+}

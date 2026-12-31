@@ -35,7 +35,9 @@ struct MapReviewView: View {
             } else if !state.allowsAppleMaps {
                 consent
             } else {
-                MapCanvasHost(store: store, state: state)
+                MapCanvasHost(store: store, state: state,
+                              currentIndex: store.currentItem == nil ? -1 : store.currentIndex,
+                              selection: store.selectedIndices)
                     .overlay(alignment: .top) {
                         VStack(spacing: 8) {
                             if state.isOffline { MapOfflineNotice() }
@@ -273,6 +275,8 @@ private struct MapOfflineNotice: View {
 private struct MapCanvasHost: NSViewRepresentable {
     @ObservedObject var store: SessionStore
     @ObservedObject var state: MapReviewState
+    /// From a view's `body`: reads made in `updateNSView` are not followed.
+    let currentIndex: Int, selection: Set<Int>
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -285,7 +289,8 @@ private struct MapCanvasHost: NSViewRepresentable {
             canvas.view.autoresizingMask = [.width, .height]
             host.addSubview(canvas.view)
         }
-        canvas.update(isRightToLeft: layoutDirection == .rightToLeft, reduceMotion: reduceMotion)
+        canvas.update(currentIndex: currentIndex, selection: selection,
+                      isRightToLeft: layoutDirection == .rightToLeft, reduceMotion: reduceMotion)
     }
 
     static func dismantleNSView(_ host: NSView, coordinator: ()) {

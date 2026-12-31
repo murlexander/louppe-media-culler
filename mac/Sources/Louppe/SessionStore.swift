@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import Combine
+import Observation
 import OSLog
 import os
 
@@ -217,6 +218,18 @@ final class SaveActivity: ObservableObject {
 @MainActor
 final class QualityCuePublication: ObservableObject {}
 
+/// The current photo and the selection, apart from the store: a step redraws
+/// only the views whose own `body` reads them. Older systems may not follow a
+/// read in a closure, such as a toolbar's.
+@MainActor @Observable
+final class FollowedState {
+    fileprivate(set) var currentIndex = 0
+    fileprivate(set) var selectedIndices: Set<Int> = []
+
+    /// For a caller that must not follow the current photo.
+    fileprivate var unfollowedIndex: Int { _currentIndex }
+}
+
 /// The app's single source of truth: the loaded session (photos + ratings),
 /// navigation, undo, view state, and persistence to the sidecar file.
 @MainActor
@@ -345,30 +358,52 @@ final class SessionStore: ObservableObject {
             qualityCueInterestReset &+= 1
         }
     }
-    @Published var currentIndex: Int = 0 {
-        didSet {
-            if currentIndex != oldValue {
-                if selectedIndices.isEmpty { rebuildSelectedCleanUpAvailability() }
-                // A dormant surface's opening anchor must never override
-                // navigation performed after the authoritative session mounts.
-                if case .ready = phase { openingViewportReceipts.removeAll() }
-                ForegroundWorkCoordinator.shared.noteInteraction()
-                let now = ContinuousClock.now
-                isIsolatedStep = lastStep.map { now - $0 >= FitRequestTiming.current.isolatedStepInterval } ?? true
-                lastStep = now
-                schedulePinnedPositionSave()
-                if !archiveIsRestoringPosition {
-                    scheduleArchiveNavigationSave()
-                }
-                cancelNeighbourPrefetch(handingOver: true)
-                if case .ready = phase, viewMode == .gallery, items.indices.contains(currentIndex) {
-                    ImagePipeline.shared.yieldWholeImageThumbnails(
-                        to: items[currentIndex], mode: prefetchRawDisplayMode, decoder: prefetchRawDecoder)
-                }
-                videoPlayback.stop()
-                qualityCueShownPhotoDidChange()
-            }
+    private let followed = FollowedState()
+    /// Sends before the current photo or the selection changes, for whatever
+    /// isn't a view body. `objectWillChange` stays silent then.
+    let reviewWillChange = ObservableObjectPublisher()
+
+    var currentIndex: Int {
+        get { followed.currentIndex }
+        set {
+            guard newValue != followed.unfollowedIndex else { return }
+            reviewWillChange.send()
+            if media(at: newValue) != currentMedia { objectWillChange.send() }
+            followed.currentIndex = newValue
+            currentIndexDidChange()
         }
+    }
+
+    /// All that the window's frame (toolbar, Info's presence) shows of the
+    /// current photo. It differs on few steps, which redraw everything; a view
+    /// that reads it does not follow the current photo.
+    struct CurrentMedia: Equatable { let kind: MediaKind, isPlayable: Bool }
+    var currentMedia: CurrentMedia? { media(at: followed.unfollowedIndex) }
+
+    private func media(at index: Int) -> CurrentMedia? {
+        visibleItem(at: index).map { CurrentMedia(kind: $0.mediaKind, isPlayable: $0.isPlayableMedia) }
+    }
+
+    private func currentIndexDidChange() {
+        if selectedIndices.isEmpty { rebuildSelectedCleanUpAvailability() }
+        // A dormant surface's opening anchor must never override
+        // navigation performed after the authoritative session mounts.
+        if case .ready = phase { openingViewportReceipts.removeAll() }
+        ForegroundWorkCoordinator.shared.noteInteraction()
+        let now = ContinuousClock.now
+        isIsolatedStep = lastStep.map { now - $0 >= FitRequestTiming.current.isolatedStepInterval } ?? true
+        lastStep = now
+        schedulePinnedPositionSave()
+        if !archiveIsRestoringPosition {
+            scheduleArchiveNavigationSave()
+        }
+        cancelNeighbourPrefetch(handingOver: true)
+        if case .ready = phase, viewMode == .gallery, items.indices.contains(currentIndex) {
+            ImagePipeline.shared.yieldWholeImageThumbnails(
+                to: items[currentIndex], mode: prefetchRawDisplayMode, decoder: prefetchRawDecoder)
+        }
+        videoPlayback.stop()
+        qualityCueShownPhotoDidChange()
     }
     @Published var viewMode: ViewMode = .gallery {
         didSet {
@@ -795,19 +830,29 @@ final class SessionStore: ObservableObject {
     /// The multi-selection (absolute indices into `items`). Empty is the
     /// normal single-photo state: the selection is just `currentIndex`.
     /// Selection gestures keep `currentIndex` inside the set as the anchor.
-    @Published private(set) var selectedIndices: Set<Int> = [] {
-        didSet {
-            cachedSelectionSummary = nil
-            cachedSelectionMarks = nil
-            rebuildSelectedCleanUpAvailability()
-            if selectedIndices != oldValue {
-                qualityCueSelectionOrder = nil
-                qualityCueSelectionCursor = 0
-                // Info inspects one photo only: the count decides its exact measurement.
-                qualityCueShownPhotoDidChange()
-                if selectedIndices.contains(where: { needsQualityCueMeasurement(at: $0) }) {
-                    wakeQualityCueRest()
-                }
+    private(set) var selectedIndices: Set<Int> {
+        get { followed.selectedIndices }
+        set {
+            let oldValue = followed.selectedIndices
+            if newValue != oldValue {
+                reviewWillChange.send()
+                followed.selectedIndices = newValue
+            }
+            selectedIndicesDidChange(from: oldValue)
+        }
+    }
+
+    private func selectedIndicesDidChange(from oldValue: Set<Int>) {
+        cachedSelectionSummary = nil
+        cachedSelectionMarks = nil
+        rebuildSelectedCleanUpAvailability()
+        if selectedIndices != oldValue {
+            qualityCueSelectionOrder = nil
+            qualityCueSelectionCursor = 0
+            // Info inspects one photo only: the count decides its exact measurement.
+            qualityCueShownPhotoDidChange()
+            if selectedIndices.contains(where: { needsQualityCueMeasurement(at: $0) }) {
+                wakeQualityCueRest()
             }
         }
     }
@@ -2050,9 +2095,13 @@ final class SessionStore: ObservableObject {
         // When a filter matches nothing there is deliberately no current
         // photo; returning the previously current hidden item would expose it
         // in the Info panel and make keyboard actions target it invisibly.
-        guard !visibleIndices.isEmpty, items.indices.contains(currentIndex),
-              preparedIndex.location(forItemIndex: currentIndex) != nil else { return nil }
-        return items[currentIndex]
+        visibleItem(at: currentIndex)
+    }
+
+    private func visibleItem(at index: Int) -> PhotoItem? {
+        guard !visibleIndices.isEmpty, items.indices.contains(index),
+              preparedIndex.location(forItemIndex: index) != nil else { return nil }
+        return items[index]
     }
 
     var canToggleClippingWarnings: Bool {
@@ -5171,6 +5220,7 @@ final class SessionStore: ObservableObject {
     /// What a rating (F/D) applies to: the multi-selection when one is
     /// active, otherwise just the current photo.
     var effectiveSelection: Set<Int> {
+        _ = selectedIndices // A view follows this, not `selectionState`.
         return selectionState.effectiveSelection(
             currentIndex: currentIndex,
             currentIsVisible: preparedIndex.location(forItemIndex: currentIndex) != nil,
@@ -5896,6 +5946,8 @@ final class SessionStore: ObservableObject {
                     dimension, affectedFileIDs: changedIDs,
                     knownDecisions: restoredDecisions.isEmpty || undoRereadsDecisions ? nil
                         : KnownDecisions(itemIndices: affected.map(\.index), states: restoredDecisions))
+            } else {
+                objectWillChange.send() // None of its files is left, but the step is gone.
             }
             scheduleSave()
         case .cleanUp(
@@ -6183,7 +6235,7 @@ final class SessionStore: ObservableObject {
         switch cleanUpScope {
         case .all: return archiveCleanUpAvailability.contains(mode)
         case .filtered: return filteredCleanUpAvailability.contains(mode)
-        case .selected: return selectedCleanUpAvailability.contains(mode)
+        case .selected: return !effectiveSelection.isEmpty && selectedCleanUpAvailability.contains(mode)
         }
     }
 

@@ -33,9 +33,9 @@ final class PublicationTurnTests: XCTestCase {
         store.openFolder(media)
         try await waitUntil { if case .ready = store.phase { return true }; return false }
         defer { store.beginTerminationPreparation() }
-        let host = NSHostingView(rootView: SaveStatusReader(activity: store.saveActivity) { Text(store.sessionSaveStatus) }
+        let host = NSHostingView(rootView: ReviewStatus(store: store, activity: store.saveActivity, maxTextWidth: 400)
             .environment(\.accessibilityEnabled, true))
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 40),
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 480, height: 60),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
@@ -44,7 +44,7 @@ final class PublicationTurnTests: XCTestCase {
         defer { window.orderOut(nil); window.contentView = nil; window.close() }
         func shows(_ text: String) -> Bool {
             host.layoutSubtreeIfNeeded()
-            return accessibilityTexts(in: host).contains(text)
+            return accessibilityTexts(in: host).contains { $0.contains(text) }
         }
         // Opening the folder saves once too.
         try await waitUntil { store.activePersistenceSaveCount == 0 && shows(L10n.text("Saved")) }
@@ -59,7 +59,7 @@ final class PublicationTurnTests: XCTestCase {
         var saves = 0
         let subscription = store.saveActivity.objectWillChange.sink { saves += 1 }
         defer { subscription.cancel() }
-        // The text observes only the save's own activity, so nothing else can redraw it.
+        // The window's own publications stay out of it: only the save's activity redraws the text.
         try await waitUntil { gate.isWaiting && saves == 1 && shows(L10n.text("Saving…")) }
         XCTAssertFalse(shows(L10n.text("Saved")))
         gate.open()

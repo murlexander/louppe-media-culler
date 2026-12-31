@@ -48,21 +48,21 @@ final class LouppeSpeedMapTests: XCTestCase {
             var decision: [Double] = [], drawing: [Double] = []
             for index in 0..<40 {
                 store.setIndex(index * 397 % places.count)
-                canvas.update(isRightToLeft: false, reduceMotion: true)
+                canvas.update(currentIndex: store.currentIndex, selection: store.selectedIndices, isRightToLeft: false, reduceMotion: true)
                 var start = ContinuousClock.now
                 store.rate(index % 2 == 0 ? .yes : .no)
                 decision.append(SpeedBenchmark.milliseconds(start))
                 start = .now
-                canvas.update(isRightToLeft: false, reduceMotion: true)
+                canvas.update(currentIndex: store.currentIndex, selection: store.selectedIndices, isRightToLeft: false, reduceMotion: true)
                 drawing.append(SpeedBenchmark.milliseconds(start))
             }
             store.selectAllVisible()
-            canvas.update(isRightToLeft: false, reduceMotion: true)
+            canvas.update(currentIndex: store.currentIndex, selection: store.selectedIndices, isRightToLeft: false, reduceMotion: true)
             var all: [Double] = []
             for index in 0..<6 {
                 store.rate(index % 2 == 0 ? .yes : .no)
                 let start = ContinuousClock.now
-                canvas.update(isRightToLeft: false, reduceMotion: true)
+                canvas.update(currentIndex: store.currentIndex, selection: store.selectedIndices, isRightToLeft: false, reduceMotion: true)
                 all.append(SpeedBenchmark.milliseconds(start))
             }
             let label = "map.mark.\(name).pins-\(canvas.pinsForTesting.count)"
@@ -155,7 +155,7 @@ final class LouppeSpeedMapTests: XCTestCase {
         for index in 0..<30 {
             let start = ContinuousClock.now
             store.setIndex(index * 97 % store.items.count)
-            canvas.update(isRightToLeft: false, reduceMotion: true)
+            canvas.update(currentIndex: store.currentIndex, selection: store.selectedIndices, isRightToLeft: false, reduceMotion: true)
             steps.append(SpeedBenchmark.milliseconds(start))
         }
         try report.recordObservations(name: "map.\(name).next-item", count: items.count, samplesMS: steps)
