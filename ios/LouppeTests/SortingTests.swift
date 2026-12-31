@@ -12,7 +12,10 @@ private struct Stroking {
         time += after
         return touch.move(to: point, speed: speed, at: time)
     }
-    mutating func runOn(width: CGFloat) -> Int { touch.runOn(width: width) }
+    mutating func runOn(width: CGFloat) -> Int {
+        time += 0.075
+        return touch.runOn(width: width, at: time)
+    }
     mutating func blocked(_ lost: Int) { touch.blocked(lost) }
     var verdict: Decision? { touch.verdict }
     var leaning: Decision? { touch.leaning }
@@ -45,6 +48,12 @@ final class FlowTouchTests: XCTestCase {
             for step in 1...20 { _ = rested.move(to: CGPoint(x: start.x, y: start.y + way * Double(step) / 20), speed: 0, at: 10.5 + Double(step) * 0.01) }
             XCTAssertEqual(rested.verdict, way < 0 ? .yes : .no)
         }
+        // On the photo, once another photo came: a push down is not the way out.
+        var swiped = FlowTouch(at: start, on: .photo, caughtAt: 10)
+        for step in 1...8 { _ = swiped.move(to: CGPoint(x: start.x - Double(step) * 9, y: start.y), speed: -1000, at: 10 + Double(step) * 0.01) }
+        for step in 1...10 { _ = swiped.move(to: CGPoint(x: start.x - 72, y: start.y + Double(step) * 11), speed: 0, at: 10.27 + Double(step) * 0.002) }
+        XCTAssertFalse(swiped.closes(speed: 1000))
+        XCTAssertEqual(swiped.offset, 1)
     }
 
     /// A thumb that swings aside as it sets off, up or down at up to 35 degrees, in every mix of arc,
@@ -167,6 +176,7 @@ final class FlowTouchTests: XCTestCase {
             ("up, then down past the landing", [up, Piece(dy: 260, ms: 400)], nil, false),
             // The thumb only swung aside as it set off, and nobody has seen the photo that flashed by.
             ("a hook of one photo, then down at once", [Piece(dx: -26, ms: 50), pull], nil, true),
+            ("a swipe that curls down at its end", [Piece(dx: -120, ms: 110), Piece(dy: 90, ms: 90)], nil, false),
         ]
         for (name, pieces, verdict, closes) in strokes { for seed in 1...8 {
             let played = play(pieces, on: .photo, seed: UInt64(seed))
@@ -177,13 +187,6 @@ final class FlowTouchTests: XCTestCase {
         } }
         // A short pull that is quick closes too.
         XCTAssertTrue(play([Piece(dy: 60, ms: 90)], on: .photo).touch.closes(speed: 700))
-        // The photos ran on under a thumb at the edge of the photo, and a swipe from there does not lose them.
-        var touch = Stroking(at: CGPoint(x: 220, y: 500), on: .photo)
-        XCTAssertEqual(swipe(&touch, from: CGPoint(x: 220, y: 500), by: -200, speed: 1500).photos, 1)
-        XCTAssertEqual((1...9).map { _ in touch.runOn(width: 440) }.reduce(0, +), 2)
-        XCTAssertEqual(touch.move(to: CGPoint(x: 19, y: 500), speed: nil), 0)
-        XCTAssertEqual(slide(&touch, from: CGPoint(x: 19, y: 500), by: CGVector(dx: 0, dy: -70)).photos, 0)
-        XCTAssertEqual(touch.verdict, .yes)
     }
 
     // MARK: Accidents
@@ -218,18 +221,6 @@ final class FlowTouchTests: XCTestCase {
         } }
     }
 
-    /// Moves at a steady speed, as a swipe does, with the speed told as the pan tells it.
-    private func swipe(_ touch: inout Stroking, from: CGPoint, by dx: CGFloat, speed: CGFloat) -> (photos: Int, end: CGPoint) {
-        var photos = 0, x: CGFloat = 0
-        let way: CGFloat = dx < 0 ? -1 : 1
-        while abs(x) < abs(dx) {
-            // A sample every 120th of a second.
-            x += way * min(speed / 120, abs(dx) - abs(x))
-            photos += touch.move(to: CGPoint(x: from.x + x, y: from.y), speed: way * speed)
-        }
-        return (photos, CGPoint(x: from.x + dx, y: from.y))
-    }
-
     /// S1. The speed comes from moves that follow closely. One move after a pause says nothing,
     /// two in a row are a slow finger whose moves arrive far apart, and its drag is not a swipe.
     func testTheSpeedOfAFingerWhoseMovesArriveFarApart() {
@@ -258,20 +249,7 @@ final class FlowTouchTests: XCTestCase {
             photos += touch.move(to: CGPoint(x: x, y: start.y), speed: slow.speed)
         }
         XCTAssertEqual(slow.speed ?? 0, -100, accuracy: 1)
-        XCTAssertEqual(photos, 3, "104 points slowly is three photos")
-    }
-
-    /// A photo that came a moment before the end of the list has not been seen, however long the thumb is at the edge.
-    func testTheEndOfTheListLeavesTheGlanceAlone() {
-        let start = CGPoint(x: 60, y: 700)
-        var touch = Stroking(at: start, on: .photo), x = start.x
-        while x > 24 { x -= 4; _ = touch.move(to: CGPoint(x: x, y: start.y)) }
-        XCTAssertEqual(touch.offset, 1)
-        for _ in 0..<5 { let by = touch.runOn(width: 440); if by != 0 { touch.blocked(by) } }
-        XCTAssertEqual(touch.offset, 1)
-        for step in 1...8 { _ = touch.move(to: CGPoint(x: x, y: start.y + CGFloat(step) * 16)) }
-        XCTAssertTrue(touch.touch.isClosing)
-        XCTAssertEqual(touch.offset, 0)
+        XCTAssertEqual(photos, 4, "104 points slowly: two photos until the wheel is in the hand, and two with it")
     }
 
     /// Back, on again and against the end, all in a moment: the push is about the photo he was looking at.
@@ -329,17 +307,20 @@ final class FlowTouchTests: XCTestCase {
         XCTAssertGreaterThan(closed, 500)
     }
 
-    /// The photos ran on under a thumb that came to the end of the strip at a slant. He watched
-    /// them come, so a push from there is about the one in view.
-    func testAPushAfterThePhotosRanOnIsAboutThePhotoInView() {
+    /// The photos ran on under a thumb at the end of the strip. A push from there is about the one in view, or about
+    /// the one before when that came only as the push began.
+    func testAPushAfterThePhotosRanOnIsAboutThePhotoHeSaw() {
         let from = CGPoint(x: 60, y: 700)
-        var touch = Stroking(at: from)
-        XCTAssertEqual(slide(&touch, from: from, by: CGVector(dx: -38, dy: 0)).photos, 2)
-        XCTAssertEqual(touch.move(to: CGPoint(x: 7, y: 688)), 1, "a step at a slant, which a push would take back")
-        XCTAssertEqual((1...5).map { _ in touch.runOn(width: 440) }, [0, 0, 0, 0, 1])
-        XCTAssertEqual(touch.move(to: CGPoint(x: 7, y: 640)), 0)
-        XCTAssertTrue(touch.touch.isDeciding)
-        XCTAssertEqual(touch.offset, 4)
+        for (wait, photo) in [(0.25, 4), (0.05, 3)] {
+            var touch = Stroking(at: from)
+            XCTAssertEqual(slide(&touch, from: from, by: CGVector(dx: -38, dy: 0)).photos, 2)
+            XCTAssertEqual(touch.move(to: CGPoint(x: 7, y: 688)), 1)
+            XCTAssertEqual((1...5).map { _ in touch.runOn(width: 440) }, [0, 0, 0, 0, 1])
+            _ = touch.move(to: CGPoint(x: 7, y: 640), after: wait)
+            _ = touch.move(to: CGPoint(x: 7, y: 610))
+            XCTAssertEqual(touch.verdict, .yes)
+            XCTAssertEqual(touch.offset, photo, "\(wait) s after it came")
+        }
     }
 }
 
@@ -666,6 +647,11 @@ final class PreloaderTests: XCTestCase {
         presses.show("c", at: 12)
         presses.land(onYes, at: 11.9)
         XCTAssertFalse(presses.isAbout("c", at: yes))
+        // The press that stops a wheel that runs on is about no photo, however long this one has stood there.
+        presses.land(onYes, at: 13, isCatch: true)
+        XCTAssertFalse(presses.isAbout("c", at: yes))
+        presses.land(onYes, at: 13.3)
+        XCTAssertTrue(presses.isAbout("c", at: yes))
     }
 
     func testTheSecondOfTwoThumbsMarksNothingOnThePhotoThatCame() {

@@ -118,17 +118,18 @@ struct StrokeSimulation {
         }
     }
 
-    /// Goes through photos, drifts, looks, and pushes past the reach that counts from the landing.
+    /// Goes through photos, drifts, looks, and pushes past the reach that counts from the landing. The slow slides take
+    /// hold of the wheel on the photo.
     static func pushes(_ degrees: Double, drifts: [Double], on place: FlowTouch.Place) -> Tally {
         everywhere(place) { landing, screen, count in
-            for meant in [Decision.yes, .no] { for drift in drifts { for side in [-1.0, 1] { for long in [60.0, 210] where abs(drift) <= long / 2 { for beyond in [10.0, 30, 60] { for lean in [-1.0, 1] { for hook in [-14.0, 0, 14] { for ms in [90.0, 180, 350] {
+            for meant in [Decision.yes, .no] { for drift in drifts { for side in [-1.0, 1] { for long in [60.0, 210] where abs(drift) <= long / 2 { for beyond in [10.0, 30, 60] { for lean in [-1.0, 1] { for hook in [-14.0, 0, 14] { for ms in [90.0, 180, 350] { for slide in long > 100 ? [400.0, 1000] : [400] {
                 var hand = Hand(at: landing, on: place, screen, seed: UInt64(long + ms))
-                hand.go(side * long, drift, ms: 400, arc: 8)
+                hand.go(side * long, drift, ms: slide, arc: 8)
                 hand.rest(250)
                 let seen = hand.photos, goal = meant == .yes ? -(hand.touch.reachUp + beyond) : hand.touch.reachDown + beyond, way = goal - drift
                 hand.go(lean * abs(way) * tan(degrees * .pi / 180), way, ms: ms, hook: hook)
                 count(hand, meant, seen)
-            } } } } } } } }
+            } } } } } } } } }
         }
     }
 

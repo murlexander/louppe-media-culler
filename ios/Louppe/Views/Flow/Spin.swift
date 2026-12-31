@@ -56,6 +56,8 @@ import QuartzCore
 
     /// Let go at this many photos a second. It runs on, more and more slowly, and stops at a photo.
     func fling(_ speed: Double, count: Int) {
+        // From where the finger has it. What is drawn is a little behind, and could bring the photo before once more.
+        at = target
         let way = max(-Self.farthest, min(Self.farthest, speed * Self.coasting)), aim = (at + way).rounded()
         let place = max(0, min(Double(count - 1), aim))
         (isHeld, isCoasting, bump) = (false, true, aim > place ? 1 : aim < place ? -1 : 0)

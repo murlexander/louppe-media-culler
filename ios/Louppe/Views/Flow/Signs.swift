@@ -14,9 +14,9 @@ import UIKit
     /// The screen shows another photo. Times are those of touches, which count from the start of the device.
     func show(_ id: String, at time: TimeInterval) { inView = (id, time) }
 
-    /// A finger came down somewhere in the window.
-    func land(_ place: CGPoint, at time: TimeInterval) {
-        landed = landed.suffix(9) + [(place, inView.flatMap { time - $0.since >= Self.frame ? $0.id : nil })]
+    /// A finger came down somewhere in the window. One that stopped the wheel saw no photo that stood still.
+    func land(_ place: CGPoint, at time: TimeInterval, isCatch: Bool = false) {
+        landed = landed.suffix(9) + [(place, inView.flatMap { !isCatch && time - $0.since >= Self.frame ? $0.id : nil })]
     }
 
     /// Whether the last press of the button that stands here is about this photo.

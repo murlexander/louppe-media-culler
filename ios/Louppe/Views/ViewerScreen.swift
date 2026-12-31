@@ -252,8 +252,8 @@ struct ViewerScreen: View {
                 if !Task.isCancelled, isShown { flight.rested(on: viewer.stack.id) }
             }
             .onChange(of: viewer.ids) {
-                // A scroll counts its photos from where it began.
-                if scroll.halt() { stop() }
+                // A scroll counts its photos from where it began, and a wheel that runs on knows where it will stop.
+                if scroll.halt() || spin.isCoasting { stop() }
                 aim()
             }
             .onChange(of: viewer.place) { _, place in
@@ -279,7 +279,7 @@ struct ViewerScreen: View {
                 // A second finger ends a stroke without a mark, wherever it comes down.
                 thumb.fingers.joined = { endStroke() }
                 // Before anything else, so that a press is about the photo at which the wheel stopped.
-                thumb.fingers.landed = { [presses] in presses.land($0, at: $1); caught = isRunningOn; stop() }
+                thumb.fingers.landed = { [presses] in caught = isRunningOn; presses.land($0, at: $1, isCatch: caught); stop() }
                 spin.passed = { walk($0 - viewer.place) }
                 spin.bumped = { walk($0) }
                 thumb.stroke = { stroke($0) }
@@ -436,9 +436,9 @@ struct ViewerScreen: View {
 
     private func share() { model.share([viewer.photo.id], from: .viewer) }
 
-    /// Nothing on a card is ever deleted.
+    /// Nothing on a card is ever deleted. A press that stopped the wheel does nothing else.
     @ViewBuilder private var deleteButton: some View {
-        if scan.source.card == nil { DeleteButton(id: viewer.photo.id, tapped: { delete($0) }, held: { drop($0) }).disabled(scan.isDeleting) }
+        if scan.source.card == nil { DeleteButton(id: viewer.photo.id, tapped: { if !caught { delete($0) } }, held: { if !caught { drop($0) } }).disabled(scan.isDeleting) }
     }
 
     private var position: some View {
@@ -581,7 +581,7 @@ struct ViewerScreen: View {
                 while !Task.isCancelled {
                     try? await Task.sleep(for: FlowTouch.tick)
                     guard !Task.isCancelled, var touch = viewer.stroke else { return }
-                    let by = touch.runOn(width: width)
+                    let by = touch.runOn(width: width, at: ProcessInfo.processInfo.systemUptime)
                     if by != 0 {
                         let moved = walk(by)
                         // At the end of the list it rests, and goes on when the thumb turns round.
@@ -605,13 +605,14 @@ struct ViewerScreen: View {
             running?.cancel()
             let lifted = CGVector(dx: across, dy: falling)
             let wasResting = viewer.stroke?.isResting == true && !caught, speed = -Double(across / (viewer.stroke?.step ?? FlowTouch.pitch))
-            let isFlick = spin.isHeld && abs(viewer.stroke?.offset ?? 0) >= FlowTouch.far && abs(across) > FlowTouch.quick && !reduceMotion
+            let isFlick = viewer.stroke?.coasts(speed: across) == true && !reduceMotion
             if viewer.stroke?.closes(speed: falling) == true {
                 viewer.aim(nil)
                 leave(speed: lifted)
             } else if let verdict = viewer.lift() {
                 AccessibilityNotification.Announcement(mark(verdict)).post()
             } else if isFlick {
+                spin.endPush(atOnce: false)
                 return spin.fling(speed, count: viewer.count)
             } else if let tap, wasResting {
                 walk(tap)
@@ -627,11 +628,12 @@ struct ViewerScreen: View {
         }
     }
 
-    /// Shows how far the stroke has come. On the strip the wheel turns with the thumb.
+    /// Shows how far the stroke has come. The wheel turns with the finger, on the photo as on the strip. With Reduce
+    /// Motion it stands still until the finger has it.
     private func follow(_ touch: FlowTouch) {
         viewer.aim(touch)
         spin.push(touch.push)
-        if touch.place == .strip { spin.hold(at: max(0, min(Double(viewer.count - 1), Double(viewer.place) + touch.along))) }
+        if touch.isHeld || !reduceMotion { spin.hold(at: max(0, min(Double(viewer.count - 1), Double(viewer.place) + touch.along))) }
     }
 
     /// The wheel turns with a scroll. A photo gives way only a little past its border, so none flickers.

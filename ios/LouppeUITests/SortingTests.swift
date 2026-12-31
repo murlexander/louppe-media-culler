@@ -73,7 +73,7 @@ import XCTest
 
     /// Slides four photos on, stays a moment, and pushes to this height over or under the landing.
     private func slideThenPush(from landed: CGPoint, to height: CGFloat, drift: CGFloat = 0, hold: Double = 0.15) -> Fingers.Path {
-        let slid = CGPoint(x: landed.x - 120, y: landed.y + drift), end = CGPoint(x: slid.x + 4, y: landed.y + height)
+        let slid = CGPoint(x: landed.x - 96, y: landed.y + drift), end = CGPoint(x: slid.x + 4, y: landed.y + height)
         return [(landed, 0)] + Fingers.line(landed, slid, from: 0.1, to: 0.9) + Fingers.line(slid, end, from: 1.3, to: 1.55) + [(end, 1.55 + hold)]
     }
 
