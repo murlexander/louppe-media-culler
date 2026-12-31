@@ -197,18 +197,22 @@ persistence reads and final identity checks.
   waiters, so retired work cannot consume a renewed same-key request.
 - Quality cues work with Info closed. One session scheduler prioritizes current/
   selected/rendered/nearby photos and walks the remaining session. The walk
-  estimates clipping from the 320-pixel thumbnail (memory, then disk, else one
-  thumbnail-size decode; RAW uses its embedded preview), 32 per batch, and starts
-  no Fit decode, 1,024-pixel decode or RAW render. The photo shown in Gallery, or
+  estimates clipping from the 320-pixel thumbnail (memory, then disk, else built
+  through the shared thumbnail pipeline; RAW uses its embedded preview), and starts
+  no Fit decode, 1,024-pixel decode or RAW render. A batch is 32 photos, two at a
+  time. Before each it waits until scrolling, stepping and visible decodes rest,
+  at most five seconds, so endless input can't hold it for ever. A photo that comes
+  into view ends the batch early. The photo shown in Gallery, or
   the single photo inspected beside Info, is measured exactly once through the
   histogram pipelines; showing another photo cancels a request in flight. In
   Gallery a JPEG XL photo is measured only from the Fit preview Gallery has cached
   or is decoding; the cue starts no decode of its own there. Exact evidence is
-  never replaced by an estimate. The walk measures one JPEG XL photo per batch;
-  a missing JPEG XL thumbnail is built through the shared thumbnail pipeline
-  once foreground demand settles and written under the Browser's disk-cache
-  key, without admitting its pixels to thumbnail memory, so a later tile is a
-  disk hit. While a
+  never replaced by an estimate. The walk measures one JPEG XL photo per batch.
+  A thumbnail it builds is written under the Browser's disk-cache key, without
+  admitting its pixels to thumbnail memory, so a later tile is a disk hit. A JPEG XL
+  histogram shrinks the Fit on the GPU. Don't move the walk's decodes to
+  `.background`: on a busy Mac it got 2 of 60 photos done in 40 s, and a tile that
+  joins a running decode waits for it. While a
   clipping cue is on, evidence persists per opened folder in
   `quality-cue-evidence-v1/<folder key>.lqc` (exact path plus file identity,
   counts not verdicts; 256 folders, 64 MiB, oldest first): a reopen applies hits
@@ -230,12 +234,16 @@ persistence reads and final identity checks.
   histogram cancellation waits for worker completion. Explicit Pause survives
   automatic suspensions/preferences until Resume. Accepted filter matches flush
   before rest and on ordinary Pause. Between batches, rest is at least 100 ms and
-  the preceding work duration; Low Power/serious thermal state uses three times
+  the preceding work duration, without its waits; Low Power/serious thermal state uses three times
   that duration, critical seven times. Pending current/selection/uncovered-tile
   interest interrupts rest; covered interests and Select All cannot bypass every
   batch. System state is sampled per batch with no idle polling. Admission pacing
   is not a hard CPU/GPU/framework-memory cap. See the
   [resource review](Archive/2026-10-12/QUALITY_CUE_RESOURCES_2026-10-12.md).
+- `VideoPlaybackController.clock` publishes the time 20 times a second. Only the
+  timeline, the audio meters and the waveform observe it. The time and the slider
+  are overlays on placeholders of their size, because a change in the row itself
+  makes SwiftUI lay out the whole window.
 - `AudioLevelPipeline` runs only for the selected playable video/audio after
   Info dwell or a Gallery waveform request. One utility `AVAssetReader` PCM
   task runs at a time; same revisions coalesce. Last-waiter cancellation stops
