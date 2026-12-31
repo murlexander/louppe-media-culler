@@ -122,7 +122,9 @@ struct SessionView: View {
         #if LOUPPE_TEST_SEAMS
         let _ = Self.didEvaluateBody?()
         #endif
-        mainContent
+        // One view for the inspector's split. It replaces a view of another kind, as
+        // Ready is to the opening, and then the whole toolbar is made again.
+        ZStack { mainContent }
             // Guards Ready itself; the phase change starts it after opening.
             .onAppear { store.startQualityCueAnalysis() }
             .toolbar { toolbarContent }
