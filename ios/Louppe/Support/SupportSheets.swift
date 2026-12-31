@@ -174,10 +174,8 @@ struct AboutSheet: View {
                     link("Website", "globe", "https://louppe.eu/")
                     link("Contact Alex", "envelope", "mailto:alex@louppe.eu")
                     link("Privacy Policy", "hand.raised", "https://louppe.eu/privacy/")
-                }
-                Section {
-                    Toggle("Share Anonymous Stats", isOn: $counts.isSharing).tint(.louppeFilledAccent)
-                    link("What’s Sent", "chart.bar", "https://louppe.eu/privacy/#iphone-ipad")
+                    // The privacy policy says what is sent.
+                    Toggle(isOn: $counts.isSharing) { row("Share Anonymous Stats", "chart.bar") }.tint(.louppeFilledAccent)
                 }
                 Section("Open Source") {
                     link("Louppe on GitHub", "chevron.left.forwardslash.chevron.right", "https://github.com/murlexander/louppe-media-culler")
