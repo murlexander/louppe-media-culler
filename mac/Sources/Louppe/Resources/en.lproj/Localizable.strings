@@ -1702,7 +1702,7 @@
 "Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Clean Up asks first, then moves items to Recently Deleted in Photos; Louppe can’t undo that. Copy exports primary originals; Move, Rename, Organize, and XMP are unavailable for Photos." = "Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Clean Up asks first, then moves items to Recently Deleted in Photos; Louppe can’t undo that. Copy exports primary originals; Move, Rename, Organize, and XMP are unavailable for Photos.";
 "File safety and saved decisions" = "File safety and saved decisions";
 "Export copies by default. Move transfers originals and cannot be undone. Rename and Organize change file names or locations only after confirmation." = "Export copies by default. Move transfers originals and cannot be undone. Rename and Organize change file names or locations only after confirmation.";
-"Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog. ⌘Z restores trashed files during the open session while they remain in Trash." = "Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog. ⌘Z restores trashed files during the open session while they remain in Trash.";
+"Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog, but asks first for a camera or Apple Photos. ⌘Z restores trashed files during the open session while they remain in Trash." = "Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog, but asks first for a camera or Apple Photos. ⌘Z restores trashed files during the open session while they remain in Trash.";
 "Folder ratings save to .louppe_session.json; File → Check Saved Decisions… offers recovery. Photos ratings save locally by asset ID." = "Folder ratings save to .louppe_session.json; File → Check Saved Decisions… offers recovery. Photos ratings save locally by asset ID.";
 "Text previews are read-only and selectable: plain text, Markdown, JSON, XML, CSV, TSV, logs, and YAML, up to 1 MiB per file." = "Text previews are read-only and selectable: plain text, Markdown, JSON, XML, CSV, TSV, logs, and YAML, up to 1 MiB per file.";
 
@@ -1917,7 +1917,7 @@
 "Nothing was deleted." = "Nothing was deleted.";
 "The items changed after you were asked. Nothing was deleted. Choose them again." = "The items changed after you were asked. Nothing was deleted. Choose them again.";
 "Louppe couldn’t check what Photos deleted. Use Rescan Folder to see what is left." = "Louppe couldn’t check what Photos deleted. Use Rescan Folder to see what is left.";
-"Deleted items go to Recently Deleted in Photos, where you can recover them for about 30 days. With iCloud Photos, they leave all your devices. Louppe can’t undo this." = "Deleted items go to Recently Deleted in Photos, where you can recover them for about 30 days. With iCloud Photos, they leave all your devices. Louppe can’t undo this.";
+"You can recover deleted items from Recently Deleted in Photos for about 30 days. Only the person who added an item to an iCloud Shared Library can recover it. With iCloud Photos, deleted items leave all your devices. Louppe can’t undo this." = "You can recover deleted items from Recently Deleted in Photos for about 30 days. Only the person who added an item to an iCloud Shared Library can recover it. With iCloud Photos, deleted items leave all your devices. Louppe can’t undo this.";
 "They leave your whole Photos library, not only this album." = "They leave your whole Photos library, not only this album.";
 "Asks first. Items go to Recently Deleted in Photos." = "Asks first. Items go to Recently Deleted in Photos.";
 "Checking what can be deleted…" = "Checking what can be deleted…";
@@ -1925,5 +1925,7 @@
 "macOS asks before anything is deleted." = "macOS asks before anything is deleted.";
 "Items are still being deleted from Photos" = "Items are still being deleted from Photos";
 "Answer the question from macOS or wait for Photos to finish, then quit." = "Answer the question from macOS or wait for Photos to finish, then quit.";
+"Louppe is checking what can be deleted" = "Louppe is checking what can be deleted";
+"Cancel the check or wait for it to finish, then quit." = "Cancel the check or wait for it to finish, then quit.";
 "Everything here was deleted" = "Everything here was deleted";
-"The items are in Recently Deleted in Photos, where you can recover them for about 30 days." = "The items are in Recently Deleted in Photos, where you can recover them for about 30 days.";
+"Photos keeps the items in Recently Deleted for about 30 days." = "Photos keeps the items in Recently Deleted for about 30 days.";

@@ -1878,7 +1878,7 @@
 			<string>已排除 %2$@ 个项目，因为“照片”无法删除它们：它们是共享项目、同步项目或已不存在。</string>
 		</dict>
 	</dict>
-	<key>%lld burst covers are left out: Photos would delete the whole burst with them, including shots you don’t see here.</key>
+	<key>%lld burst shots are left out: Photos could delete the rest of the burst with them.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%1$#@count1@</string>
@@ -1889,7 +1889,7 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>other</key>
-			<string>已排除 %2$@ 张连拍封面：删除封面时，“照片”会删除整组连拍，包括此处未显示的照片。</string>
+			<string>已排除 %2$@ 张连拍照片：“照片”可能会连同它们删除该组连拍的其余照片。</string>
 		</dict>
 	</dict>
 	<key>%@ of %lld items were deleted. The others are still in Photos.</key>

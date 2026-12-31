@@ -2434,7 +2434,7 @@
 			<string>Se omiten %2$@ elementos porque Fotos no puede eliminarlos: son compartidos, están sincronizados o ya no existen.</string>
 		</dict>
 	</dict>
-	<key>%lld burst covers are left out: Photos would delete the whole burst with them, including shots you don’t see here.</key>
+	<key>%lld burst shots are left out: Photos could delete the rest of the burst with them.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%1$#@count1@</string>
@@ -2445,11 +2445,11 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>Se omite %2$@ portada de ráfaga: Fotos eliminaría con ella toda la ráfaga, incluidas las fotos que no ves aquí.</string>
+			<string>Se omite %2$@ foto de ráfaga: Fotos podría eliminar con ella el resto de la ráfaga.</string>
 			<key>many</key>
-			<string>Se omiten %2$@ portadas de ráfaga: Fotos eliminaría con ellas toda la ráfaga, incluidas las fotos que no ves aquí.</string>
+			<string>Se omiten %2$@ fotos de ráfaga: Fotos podría eliminar con ellas el resto de la ráfaga.</string>
 			<key>other</key>
-			<string>Se omiten %2$@ portadas de ráfaga: Fotos eliminaría con ellas toda la ráfaga, incluidas las fotos que no ves aquí.</string>
+			<string>Se omiten %2$@ fotos de ráfaga: Fotos podría eliminar con ellas el resto de la ráfaga.</string>
 		</dict>
 	</dict>
 	<key>%@ of %lld items were deleted. The others are still in Photos.</key>

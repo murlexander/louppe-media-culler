@@ -216,12 +216,14 @@ Clean Up in a Photos review (`SessionStore+PhotosDeletion`) deletes through
 Photos which items can go, then shows the confirmation with a `PhotosDeletionPlan`.
 After the confirmation it saves the decisions and builds the plan again from a fresh
 fetch. It sends one request only if that plan and the live marks equal the confirmed
-ones. The change block fetches the items once more and refuses the whole request if
-one is missing or locked. macOS then asks its own question. A No there changes nothing
+ones. The change block builds the plan once more and refuses the whole request if
+anything differs, bursts included. macOS then asks its own question. A No there changes nothing
 and reports nothing.
-Deleting a burst’s cover deletes its unseen shots, so the plan leaves the cover out,
-with the burst’s other shots, unless every shot is named. With limited access every
-cover stays. The rule matches `ios/Louppe/Library/Deletion.swift`.
+Deleting a burst’s cover deletes its unseen shots. What another shot takes along was
+never seen on macOS, so the plan leaves out every shot of a burst unless all are named.
+With limited access every shot of a burst stays. The iPhone app
+(`ios/Louppe/Library/Deletion.swift`) limits only covers. PhotoKit can’t tell who added
+an item to a Shared Library, so the confirmation always says who can recover it.
 What counts as deleted is what a fetch after the request no longer finds. If access is
 lost, nothing leaves the review and the message says so. `removeDeletedPhotos` drops
 the deleted items, their selection and their undo steps. The pinned fetch result keeps

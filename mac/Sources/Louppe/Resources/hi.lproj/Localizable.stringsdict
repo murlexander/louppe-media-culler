@@ -2156,7 +2156,7 @@
 			<string>%2$@ आइटम छोड़े गए हैं, क्योंकि Photos उन्हें डिलीट नहीं कर सकता: वे शेयर किए गए, सिंक किए गए या पहले ही हट चुके हैं।</string>
 		</dict>
 	</dict>
-	<key>%lld burst covers are left out: Photos would delete the whole burst with them, including shots you don’t see here.</key>
+	<key>%lld burst shots are left out: Photos could delete the rest of the burst with them.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%1$#@count1@</string>
@@ -2167,9 +2167,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>%2$@ बर्स्ट कवर छोड़ा गया है: Photos उसके साथ पूरा बर्स्ट डिलीट कर देगा, वे शॉट भी जो यहाँ नहीं दिखते।</string>
+			<string>%2$@ बर्स्ट शॉट छोड़ा गया है: Photos उसके साथ बाकी बर्स्ट भी डिलीट कर सकता है।</string>
 			<key>other</key>
-			<string>%2$@ बर्स्ट कवर छोड़े गए हैं: Photos उनके साथ पूरा बर्स्ट डिलीट कर देगा, वे शॉट भी जो यहाँ नहीं दिखते।</string>
+			<string>%2$@ बर्स्ट शॉट छोड़े गए हैं: Photos उनके साथ बाकी बर्स्ट भी डिलीट कर सकता है।</string>
 		</dict>
 	</dict>
 	<key>%@ of %lld items were deleted. The others are still in Photos.</key>

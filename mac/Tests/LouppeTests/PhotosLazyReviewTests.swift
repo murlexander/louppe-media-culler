@@ -514,7 +514,8 @@ actor MockPhotosDeletion: PhotosDeletionLibrary {
             ($0, PhotosDeletability(isFree: !locked.contains($0), brings: bursts[$0] ?? []))
         })
     }
-    func delete(_ ids: [String]) throws {
+    func delete(_ plan: PhotosDeletionPlan) throws {
+        let ids = plan.candidates.map(\.assetID).filter(plan.assetIDs.contains)
         requests.append(ids)
         if !kept.isEmpty || failure == nil { gone.formUnion(Set(ids).subtracting(kept)) }
         if let failure { throw failure }

@@ -48,7 +48,7 @@ struct SessionEmptyView: View {
         case .trashedUndoable:
             return L10n.text("The items were moved to the Trash.")
         case .deletedFromPhotos:
-            return L10n.text("The items are in Recently Deleted in Photos, where you can recover them for about 30 days.")
+            return L10n.text("Photos keeps the items in Recently Deleted for about 30 days.")
         case .movedOut:
             return L10n.text("Originals are intact at the destination. Move exports cannot be undone.")
         case .unavailableAfterFailedRestore:

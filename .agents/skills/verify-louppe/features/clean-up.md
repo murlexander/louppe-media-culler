@@ -9,7 +9,7 @@ A user sends rejected items to the macOS Trash. Clean Up offers Trash No…, Tra
 - `cleanup-scope` limits Clean Up to All Media, Filtered or Selected.
 - `cleanup-undo` restores the trashed batch with ⌘Z.
 - `cleanup-selection` trashes the selection with ⌘⌫ and no dialog.
-- `cleanup-photos` deletes from an opened Apple Photos review into Recently Deleted, after a confirmation that counts what is left out. There is no Undo, and ⌘⌫ asks first.
+- `cleanup-photos` deletes from an opened Apple Photos review into Recently Deleted, after a confirmation that counts what is left out. A burst goes only as a whole. There is no Undo, and ⌘⌫ asks first.
 
 ## How to get to it (user POV)
 

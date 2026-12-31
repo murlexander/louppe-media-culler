@@ -245,7 +245,7 @@ final class PhotosOrganizationSessionTests: XCTestCase {
         try await confirm(store, .trashNo)
         let plan = try XCTUnwrap(store.photosDeletionPlan)
         XCTAssertEqual(plan.assetIDs, ["asset-5", "asset-7"])
-        XCTAssertEqual([plan.lockedCount, plan.coverCount], [1, 1], "A shared item and a burst cover stay and are counted")
+        XCTAssertEqual([plan.lockedCount, plan.burstCount], [1, 1], "A shared item and a burst shot stay and are counted")
         try await perform(store, .trashNo)
         var requests = await fixture.deletion.requests
         XCTAssertEqual(requests, [["asset-5", "asset-7"]], "One request, so macOS asks once, and never a Yes")
@@ -329,17 +329,18 @@ final class PhotosOrganizationSessionTests: XCTestCase {
         _ = await store.saveSessionForTermination()
     }
 
-    func testABurstGoesOnlyAsAWholeAndThroughItsCover() {
+    func testABurstGoesOnlyAsAWhole() {
         let candidates = ["cover", "shot", "other", "lone"].map { PhotosDeletionPlan.Candidate(assetID: $0, rating: .no) }
-        let says: [String: PhotosDeletability] = ["cover": .init(isFree: true, brings: ["shot"]), "shot": .init(isFree: true),
+        let says: [String: PhotosDeletability] = ["cover": .init(isFree: true, brings: ["shot"]), "shot": .init(isFree: true, brings: ["cover"]),
                                                   "other": .init(isFree: true, brings: ["kept"]), "lone": .init(isFree: true)]
         let whole = PhotosDeletionPlan(mode: .trashNo, candidates: candidates, deletability: says)
         XCTAssertEqual(whole.assetIDs, ["cover", "shot", "lone"])
-        XCTAssertEqual(whole.requestIDs, ["cover", "lone"])
-        XCTAssertEqual(whole.coverCount, 1)
-        let part = PhotosDeletionPlan(mode: .trashNo, candidates: candidates.filter { $0.assetID != "shot" }, deletability: says)
-        XCTAssertEqual(part.assetIDs, ["lone"])
-        XCTAssertEqual(part.coverCount, 2)
+        XCTAssertEqual(whole.burstCount, 1)
+        for left in ["cover", "shot"] {
+            let part = PhotosDeletionPlan(mode: .trashNo, candidates: candidates.filter { $0.assetID != left }, deletability: says)
+            XCTAssertEqual(part.assetIDs, ["lone"], "Without \(left) the rest of its burst stays")
+            XCTAssertEqual(part.burstCount, 2)
+        }
     }
 
     private func confirm(_ store: SessionStore, _ mode: CleanUpMode) async throws {

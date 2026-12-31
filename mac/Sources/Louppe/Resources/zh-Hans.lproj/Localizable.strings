@@ -1706,7 +1706,7 @@
 "Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Clean Up asks first, then moves items to Recently Deleted in Photos; Louppe can’t undo that. Copy exports primary originals; Move, Rename, Organize, and XMP are unavailable for Photos." = "评分保存在本机。“文件 → 添加到相簿…”仅在确认后添加项目，且保留现有相簿归属。“清理”会先询问，然后将项目移到“照片”的“最近删除”中；Louppe 无法撤销此操作。“复制”导出主要原始文件；“照片”不支持移动、重命名、整理和 XMP。";
 "File safety and saved decisions" = "文件安全与已保存的决定";
 "Export copies by default. Move transfers originals and cannot be undone. Rename and Organize change file names or locations only after confirmation." = "导出默认复制文件。移动会转移原始文件，且无法撤销。重命名和整理仅在确认后更改文件名或位置。";
-"Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog. ⌘Z restores trashed files during the open session while they remain in Trash." = "清理会先询问，再将文件移到废纸篓。⌘⌫ 无需对话框便会将所选项目移到废纸篓。在会话仍打开且文件仍在废纸篓中时，⌘Z 可将其恢复。";
+"Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog, but asks first for a camera or Apple Photos. ⌘Z restores trashed files during the open session while they remain in Trash." = "清理会先询问，再将文件移到废纸篓。⌘⌫ 无需对话框便会将所选项目移到废纸篓，但对相机或 Apple Photos 中的项目会先询问。在会话仍打开且文件仍在废纸篓中时，⌘Z 可将其恢复。";
 "Folder ratings save to .louppe_session.json; File → Check Saved Decisions… offers recovery. Photos ratings save locally by asset ID." = "文件夹评分保存在 .louppe_session.json 中；“文件 → 检查已保存的决定…”提供恢复功能。“照片”的评分按资源 ID 保存在本机。";
 "Text previews are read-only and selectable: plain text, Markdown, JSON, XML, CSV, TSV, logs, and YAML, up to 1 MiB per file." = "文本预览为只读且可选择：纯文本、Markdown、JSON、XML、CSV、TSV、日志和 YAML，每个文件最大 1 MiB。";
 
@@ -1921,7 +1921,7 @@
 "Nothing was deleted." = "未删除任何项目。";
 "The items changed after you were asked. Nothing was deleted. Choose them again." = "询问之后项目发生了变化。未删除任何项目。请重新选择。";
 "Louppe couldn’t check what Photos deleted. Use Rescan Folder to see what is left." = "Louppe 无法确认“照片”删除了哪些项目。请使用“重新扫描文件夹”查看剩余项目。";
-"Deleted items go to Recently Deleted in Photos, where you can recover them for about 30 days. With iCloud Photos, they leave all your devices. Louppe can’t undo this." = "删除的项目会移到“照片”的“最近删除”中，大约 30 天内可以恢复。如果使用 iCloud 照片，它们会从你的所有设备上移除。Louppe 无法撤销此操作。";
+"You can recover deleted items from Recently Deleted in Photos for about 30 days. Only the person who added an item to an iCloud Shared Library can recover it. With iCloud Photos, deleted items leave all your devices. Louppe can’t undo this." = "删除的项目大约 30 天内可以从“照片”的“最近删除”中恢复。iCloud 共享图库中的项目只能由添加它的人恢复。如果使用 iCloud 照片，删除的项目会从你的所有设备上移除。Louppe 无法撤销此操作。";
 "They leave your whole Photos library, not only this album." = "它们会从整个照片图库中移除，而不仅仅是从此相簿中移除。";
 "Asks first. Items go to Recently Deleted in Photos." = "会先询问。项目会移到“照片”的“最近删除”中。";
 "Checking what can be deleted…" = "正在检查可删除的项目…";
@@ -1929,5 +1929,7 @@
 "macOS asks before anything is deleted." = "删除任何项目之前，macOS 会先询问。";
 "Items are still being deleted from Photos" = "仍在从“照片”中删除项目";
 "Answer the question from macOS or wait for Photos to finish, then quit." = "请回答 macOS 的询问，或等待“照片”完成，然后再退出。";
+"Louppe is checking what can be deleted" = "Louppe 正在检查可删除的项目";
+"Cancel the check or wait for it to finish, then quit." = "请取消检查或等待检查完成，然后再退出。";
 "Everything here was deleted" = "此处的全部项目均已删除";
-"The items are in Recently Deleted in Photos, where you can recover them for about 30 days." = "项目位于“照片”的“最近删除”中，大约 30 天内可以恢复。";
+"Photos keeps the items in Recently Deleted for about 30 days." = "“照片”会将这些项目在“最近删除”中保留大约 30 天。";

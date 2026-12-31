@@ -1702,7 +1702,7 @@
 "Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Clean Up asks first, then moves items to Recently Deleted in Photos; Louppe can’t undo that. Copy exports primary originals; Move, Rename, Organize, and XMP are unavailable for Photos." = "रेटिंग स्थानीय रहती हैं। फ़ाइल → ऐल्बम में जोड़ें… पुष्टि के बाद ही आइटम जोड़ता है और मौजूदा ऐल्बम सदस्यताएँ बनाए रखता है। सफ़ाई पहले पूछती है, फिर आइटम को Photos में “हालिया डिलीट किए गए” में भेजती है; Louppe इसे पूर्ववत नहीं कर सकता। कॉपी प्राथमिक मूल फ़ाइलें निर्यात करता है; Photos के लिए मूव, नाम बदलें, व्यवस्थित करें और XMP उपलब्ध नहीं हैं।";
 "File safety and saved decisions" = "फ़ाइल सुरक्षा और सहेजे गए निर्णय";
 "Export copies by default. Move transfers originals and cannot be undone. Rename and Organize change file names or locations only after confirmation." = "निर्यात डिफ़ॉल्ट रूप से कॉपी करता है। मूव मूल फ़ाइलें स्थानांतरित करता है और इसे पूर्ववत नहीं किया जा सकता। नाम बदलें और व्यवस्थित करें केवल पुष्टि के बाद फ़ाइलों के नाम या स्थान बदलते हैं।";
-"Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog. ⌘Z restores trashed files during the open session while they remain in Trash." = "साफ़ करें फ़ाइलें ट्रैश में भेजने से पहले पूछता है। ⌘⌫ चयन को बिना संवाद के ट्रैश में भेजता है। सत्र खुला रहने पर, जब तक फ़ाइलें ट्रैश में हैं, ⌘Z उन्हें बहाल करता है।";
+"Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog, but asks first for a camera or Apple Photos. ⌘Z restores trashed files during the open session while they remain in Trash." = "साफ़ करें फ़ाइलें ट्रैश में भेजने से पहले पूछता है। ⌘⌫ चयन को बिना संवाद के ट्रैश में भेजता है, लेकिन कैमरे या Apple Photos के लिए पहले पूछता है। सत्र खुला रहने पर, जब तक फ़ाइलें ट्रैश में हैं, ⌘Z उन्हें बहाल करता है।";
 "Folder ratings save to .louppe_session.json; File → Check Saved Decisions… offers recovery. Photos ratings save locally by asset ID." = "फ़ोल्डर की रेटिंग .louppe_session.json में सहेजी जाती हैं; फ़ाइल → सहेजे गए निर्णय जाँचें… से पुनर्प्राप्ति मिलती है। Photos की रेटिंग ऐसेट ID के अनुसार स्थानीय रूप से सहेजी जाती हैं।";
 "Text previews are read-only and selectable: plain text, Markdown, JSON, XML, CSV, TSV, logs, and YAML, up to 1 MiB per file." = "टेक्स्ट पूर्वावलोकन केवल पढ़ने और चयन करने के लिए हैं: सादा टेक्स्ट, Markdown, JSON, XML, CSV, TSV, लॉग और YAML, प्रति फ़ाइल अधिकतम 1 MiB।";
 
@@ -1917,7 +1917,7 @@
 "Nothing was deleted." = "कुछ भी डिलीट नहीं हुआ।";
 "The items changed after you were asked. Nothing was deleted. Choose them again." = "पूछे जाने के बाद आइटम बदल गए। कुछ भी डिलीट नहीं हुआ। उन्हें फिर से चुनें।";
 "Louppe couldn’t check what Photos deleted. Use Rescan Folder to see what is left." = "Louppe यह जाँच नहीं सका कि Photos ने क्या डिलीट किया। क्या बचा है, यह देखने के लिए “फ़ोल्डर फिर स्कैन करें” का उपयोग करें।";
-"Deleted items go to Recently Deleted in Photos, where you can recover them for about 30 days. With iCloud Photos, they leave all your devices. Louppe can’t undo this." = "डिलीट किए गए आइटम Photos में “हालिया डिलीट किए गए” में जाते हैं, जहाँ से उन्हें लगभग 30 दिनों तक वापस लाया जा सकता है। iCloud Photos के साथ वे आपके सभी डिवाइस से हट जाते हैं। Louppe इसे पूर्ववत नहीं कर सकता।";
+"You can recover deleted items from Recently Deleted in Photos for about 30 days. Only the person who added an item to an iCloud Shared Library can recover it. With iCloud Photos, deleted items leave all your devices. Louppe can’t undo this." = "डिलीट किए गए आइटम Photos में “हालिया डिलीट किए गए” से लगभग 30 दिनों तक वापस लाए जा सकते हैं। iCloud की शेयर की गई लाइब्रेरी का आइटम सिर्फ़ वही व्यक्ति वापस ला सकता है जिसने उसे जोड़ा था। iCloud Photos के साथ डिलीट किए गए आइटम आपके सभी डिवाइस से हट जाते हैं। Louppe इसे पूर्ववत नहीं कर सकता।";
 "They leave your whole Photos library, not only this album." = "वे सिर्फ़ इस ऐल्बम से नहीं, आपकी पूरी Photos लाइब्रेरी से हट जाते हैं।";
 "Asks first. Items go to Recently Deleted in Photos." = "पहले पूछता है। आइटम Photos में “हालिया डिलीट किए गए” में जाते हैं।";
 "Checking what can be deleted…" = "जाँच हो रही है कि क्या डिलीट किया जा सकता है…";
@@ -1925,5 +1925,7 @@
 "macOS asks before anything is deleted." = "कुछ भी डिलीट करने से पहले macOS पूछता है।";
 "Items are still being deleted from Photos" = "Photos से आइटम अभी डिलीट हो रहे हैं";
 "Answer the question from macOS or wait for Photos to finish, then quit." = "macOS के सवाल का जवाब दें या Photos के पूरा होने का इंतज़ार करें, फिर ऐप बंद करें।";
+"Louppe is checking what can be deleted" = "Louppe जाँच रहा है कि क्या डिलीट किया जा सकता है";
+"Cancel the check or wait for it to finish, then quit." = "जाँच रद्द करें या उसके पूरा होने का इंतज़ार करें, फिर ऐप बंद करें।";
 "Everything here was deleted" = "यहाँ का सब कुछ डिलीट हो गया";
-"The items are in Recently Deleted in Photos, where you can recover them for about 30 days." = "आइटम Photos में “हालिया डिलीट किए गए” में हैं, जहाँ से उन्हें लगभग 30 दिनों तक वापस लाया जा सकता है।";
+"Photos keeps the items in Recently Deleted for about 30 days." = "Photos आइटम को लगभग 30 दिनों तक “हालिया डिलीट किए गए” में रखता है।";

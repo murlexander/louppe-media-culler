@@ -844,7 +844,7 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "dialog-photos-delete", description: "Clean Up in an Apple Photos review with 4 selected: its menu and its confirmation, laid out as a page.") { fixture in
             try await fixture.photosDeletion(.selection)
         },
-        Scenario(name: "dialog-photos-delete-left-out", description: "The same for Trash No, with shared items and a burst cover left out.") { fixture in
+        Scenario(name: "dialog-photos-delete-left-out", description: "The same for Trash No, with shared items and a burst shot left out.") { fixture in
             try await fixture.photosDeletion(.trashNo, locked: ["asset-4", "asset-5"], bursts: ["asset-6": ["unseen"]])
         },
         Scenario(name: "dialog-clear-stars-labels", description: "Clear Stars and Labels confirmation for more than 15 items (live capture shows the alert).") { fixture in

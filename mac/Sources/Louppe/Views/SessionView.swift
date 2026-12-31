@@ -16,7 +16,7 @@ import AppKit
 ///   ⌘⇧←/→ select to first/last
 ///   Esc clear selection
 ///   ⌘F Filter search · ⌘K Command Palette
-///   ⌘⌫ trash selection (no confirmation — ⌘Z restores)
+///   ⌘⌫ trash selection (no confirmation — ⌘Z restores; a camera or Apple Photos asks first)
 ///   (⇧-click range and ⌘-click add/remove live in the thumbnail views)
 ///
 /// While a large folder opens (`store.openingSession != nil`, phase scanning)

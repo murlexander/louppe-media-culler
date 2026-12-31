@@ -6,8 +6,8 @@ import os
 struct PhotosDeletability: Equatable, Sendable {
     /// Photos lets no app delete shared and synced items.
     var isFree: Bool
-    /// The other shots of the burst this item is the cover of. Deleting a cover deletes the whole burst;
-    /// deleting another shot of it deletes only that one.
+    /// The other shots of this item's burst. Photos deletes a whole burst with its cover, and may do so
+    /// with another shot.
     var brings: Set<String> = []
 }
 
@@ -18,9 +18,9 @@ protocol PhotosDeletionLibrary: Sendable {
     /// Fetched anew on every call. An item that isn't in the answer is no longer in the library.
     /// Throws without access, so that a lost permission never reads as deleted items.
     func deletability(of ids: [String], cancellation: CancelFlag) async throws -> [String: PhotosDeletability]
-    /// One change with exactly these items, or none (`PhotosDeletionError.changed`). macOS asks first, and a
-    /// refusal throws `PHPhotosError.userCancelled`.
-    func delete(_ ids: [String]) async throws
+    /// One change with exactly the plan's items, or none (`PhotosDeletionError.changed`) if the plan no longer
+    /// holds. macOS asks first, and a refusal throws `PHPhotosError.userCancelled`.
+    func delete(_ plan: PhotosDeletionPlan) async throws
 }
 
 /// What one Clean Up choice takes from Photos. The confirmation shows it, and right before the request it is
@@ -35,33 +35,26 @@ struct PhotosDeletionPlan: Equatable, Sendable {
     /// Everything the choice and its scope mean, left-out items included.
     let candidates: [Candidate]
     let assetIDs: Set<String>
-    /// What Photos is asked for: of a burst that goes as a whole only the cover, so that macOS names no other shots.
-    let requestIDs: [String]
     let noCount: Int
     /// Items that Photos can't delete, or no longer has.
     let lockedCount: Int
-    /// Covers of bursts with a shot that isn't among these items. They stay, or that shot would go unseen.
-    let coverCount: Int
+    /// Shots of bursts that don't go as a whole. They stay, or a shot nobody chose could go with them.
+    let burstCount: Int
 
     init(mode: CleanUpMode, candidates: [Candidate], deletability: [String: PhotosDeletability]) {
         self.mode = mode
         self.candidates = candidates
         var ids = Set(candidates.lazy.map(\.assetID).filter { deletability[$0]?.isFree == true })
         lockedCount = candidates.count - ids.count
-        let covers = ids.filter { deletability[$0]?.brings.isEmpty == false }.sorted()
-        // A cover that stays can be one that another burst counted on, so go on until nothing changes.
+        let shots = ids.filter { deletability[$0]?.brings.isEmpty == false }
+        // A shot that stays can be one that others counted on, so go on until nothing changes.
         while true {
-            let kept = covers.filter { ids.contains($0) && !deletability[$0]!.brings.isSubset(of: ids) }
+            let kept = shots.filter { ids.contains($0) && !deletability[$0]!.brings.isSubset(of: ids) }
             guard !kept.isEmpty else { break }
             ids.subtract(kept)
         }
-        coverCount = candidates.count - lockedCount - ids.count
-        var brought: Set<String> = []
-        for cover in covers where ids.contains(cover) && !brought.contains(cover) {
-            brought.formUnion(deletability[cover]!.brings)
-        }
+        burstCount = candidates.count - lockedCount - ids.count
         assetIDs = ids
-        requestIDs = candidates.map(\.assetID).filter { ids.contains($0) && !brought.contains($0) }
         noCount = candidates.count { $0.rating == .no && ids.contains($0.assetID) }
     }
 }
@@ -71,20 +64,42 @@ actor NativePhotosDeletionLibrary: PhotosDeletionLibrary {
     static let shared = NativePhotosDeletionLibrary()
 
     func deletability(of ids: [String], cancellation: CancelFlag) throws -> [String: PhotosDeletability] {
-        let isLimited = try Self.authorization() == .limited
+        try Self.deletability(of: ids, cancellation: cancellation)
+    }
+
+    func delete(_ plan: PhotosDeletionPlan) async throws {
+        _ = try Self.authorization()
+        let refused = OSAllocatedUnfairLock(initialState: false)
+        // `@Sendable`: PhotoKit runs this on its own queue, not on this actor.
+        try await PHPhotoLibrary.shared().performChanges { @Sendable in
+            // Once more, bursts included, because PhotoKit may have queued the change behind another.
+            let assets = Self.assets(Array(plan.assetIDs))
+            guard Set(assets.map(\.localIdentifier)) == plan.assetIDs,
+                  let says = try? Self.deletability(of: plan.candidates.map(\.assetID), cancellation: CancelFlag()),
+                  PhotosDeletionPlan(mode: plan.mode, candidates: plan.candidates, deletability: says) == plan else {
+                refused.withLock { $0 = true }
+                return
+            }
+            PHAssetChangeRequest.deleteAssets(assets as NSArray)
+        }
+        if refused.withLock({ $0 }) { throw PhotosDeletionError.changed }
+    }
+
+    private static func deletability(of ids: [String], cancellation: CancelFlag) throws -> [String: PhotosDeletability] {
+        let isLimited = try authorization() == .limited
         var answer: [String: PhotosDeletability] = [:]
         answer.reserveCapacity(ids.count)
         for start in stride(from: 0, to: ids.count, by: 1_000) {
             if cancellation.isSet { throw CancellationError() }
             autoreleasepool {
-                for asset in Self.assets(Array(ids[start..<min(ids.count, start + 1_000)])) {
+                for asset in assets(Array(ids[start..<min(ids.count, start + 1_000)])) {
                     var said = PhotosDeletability(isFree: asset.canPerform(.delete))
-                    if asset.representsBurst, let burst = asset.burstIdentifier {
-                        PHAsset.fetchAssets(withBurstIdentifier: burst, options: Self.options()).enumerateObjects { shot, _, _ in
+                    if let burst = asset.burstIdentifier {
+                        PHAsset.fetchAssets(withBurstIdentifier: burst, options: options()).enumerateObjects { shot, _, _ in
                             said.brings.insert(shot.localIdentifier)
                         }
-                        // A burst that doesn't list its own cover, or access to chosen items only: there may be
-                        // shots that Louppe can't see, so the cover stays.
+                        // A burst that doesn't list this shot, or access to chosen items only: there may be
+                        // shots that Louppe can't see, so this one stays.
                         if said.brings.remove(asset.localIdentifier) == nil || isLimited { said.brings.insert("unseen") }
                     }
                     answer[asset.localIdentifier] = said
@@ -92,24 +107,8 @@ actor NativePhotosDeletionLibrary: PhotosDeletionLibrary {
             }
         }
         // Access lost on the way would leave items out of the answer.
-        _ = try Self.authorization()
+        _ = try authorization()
         return answer
-    }
-
-    func delete(_ ids: [String]) async throws {
-        _ = try Self.authorization()
-        let refused = OSAllocatedUnfairLock(initialState: false)
-        // `@Sendable`: PhotoKit runs this on its own queue, not on this actor.
-        try await PHPhotoLibrary.shared().performChanges { @Sendable in
-            // Once more, because PhotoKit may have queued the change behind another.
-            let assets = Self.assets(ids)
-            guard Set(assets.map(\.localIdentifier)) == Set(ids), assets.allSatisfy({ $0.canPerform(.delete) }) else {
-                refused.withLock { $0 = true }
-                return
-            }
-            PHAssetChangeRequest.deleteAssets(assets as NSArray)
-        }
-        if refused.withLock({ $0 }) { throw PhotosDeletionError.changed }
     }
 
     private static func authorization() throws -> PHAuthorizationStatus {

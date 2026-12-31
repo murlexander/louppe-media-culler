@@ -52,7 +52,7 @@ extension SessionStore {
         do {
             let fresh = try await photosDeletionPlan(plan.mode, plan.candidates, CancelFlag())
             guard fresh == plan, isCurrent() else { throw PhotosDeletionError.changed }
-            try await photosDeletion.delete(plan.requestIDs)
+            try await photosDeletion.delete(plan)
         } catch PHPhotosError.userCancelled { return nil
         } catch let error as PhotosDeletionError { return Self.photosDeletionProblem(error)
         } catch { failure = error.localizedDescription }
@@ -107,7 +107,7 @@ extension PhotosDeletionPlan {
     /// Why the rest stays.
     var leftOutLines: [String] {
         [lockedCount == 0 ? nil : L10n.plural("%lld items are left out because Photos can’t delete them: they are shared, synced or already gone.", lockedCount),
-         coverCount == 0 ? nil : L10n.plural("%lld burst covers are left out: Photos would delete the whole burst with them, including shots you don’t see here.", coverCount)]
+         burstCount == 0 ? nil : L10n.plural("%lld burst shots are left out: Photos could delete the rest of the burst with them.", burstCount)]
             .compactMap(\.self)
     }
 }
@@ -119,7 +119,7 @@ extension SessionStore {
             parts.append(L10n.plural("Includes %lld No and %lld Unmarked items. Stars and color labels do not protect them.",
                                      counts: [plan.noCount, plan.assetIDs.count - plan.noCount]))
         }
-        parts.append(L10n.text("Deleted items go to Recently Deleted in Photos, where you can recover them for about 30 days. With iCloud Photos, they leave all your devices. Louppe can’t undo this."))
+        parts.append(L10n.text("You can recover deleted items from Recently Deleted in Photos for about 30 days. Only the person who added an item to an iCloud Shared Library can recover it. With iCloud Photos, deleted items leave all your devices. Louppe can’t undo this."))
         if photosBatch?.snapshot.query.albumID != nil {
             parts.append(L10n.text("They leave your whole Photos library, not only this album."))
         }

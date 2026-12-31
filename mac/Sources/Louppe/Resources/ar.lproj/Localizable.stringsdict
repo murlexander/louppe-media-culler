@@ -3268,7 +3268,7 @@
 			<string>تم استثناء %2$@ عنصر لأن تطبيق الصور لا يستطيع الحذف: عناصر مشتركة أو متزامنة أو لم تعد موجودة.</string>
 		</dict>
 	</dict>
-	<key>%lld burst covers are left out: Photos would delete the whole burst with them, including shots you don’t see here.</key>
+	<key>%lld burst shots are left out: Photos could delete the rest of the burst with them.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%1$#@count1@</string>
@@ -3279,17 +3279,17 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>zero</key>
-			<string>تم استثناء %2$@ أغلفة للقطات متتابعة: سيحذف تطبيق الصور معها اللقطات المتتابعة كلها، بما فيها لقطات لا تراها هنا.</string>
+			<string>تم استثناء %2$@ لقطات متتابعة: قد يحذف تطبيق الصور معها بقية المجموعة.</string>
 			<key>one</key>
-			<string>تم استثناء غلاف واحد للقطات متتابعة: سيحذف تطبيق الصور معها اللقطات المتتابعة كلها، بما فيها لقطات لا تراها هنا.</string>
+			<string>تم استثناء لقطة واحدة من لقطات متتابعة: قد يحذف تطبيق الصور معها بقية المجموعة.</string>
 			<key>two</key>
-			<string>تم استثناء غلافين للقطات متتابعة: سيحذف تطبيق الصور معها اللقطات المتتابعة كلها، بما فيها لقطات لا تراها هنا.</string>
+			<string>تم استثناء لقطتين من لقطات متتابعة: قد يحذف تطبيق الصور معهما بقية المجموعة.</string>
 			<key>few</key>
-			<string>تم استثناء %2$@ أغلفة للقطات متتابعة: سيحذف تطبيق الصور معها اللقطات المتتابعة كلها، بما فيها لقطات لا تراها هنا.</string>
+			<string>تم استثناء %2$@ لقطات متتابعة: قد يحذف تطبيق الصور معها بقية المجموعة.</string>
 			<key>many</key>
-			<string>تم استثناء %2$@ غلافًا للقطات متتابعة: سيحذف تطبيق الصور معها اللقطات المتتابعة كلها، بما فيها لقطات لا تراها هنا.</string>
+			<string>تم استثناء %2$@ لقطة متتابعة: قد يحذف تطبيق الصور معها بقية المجموعة.</string>
 			<key>other</key>
-			<string>تم استثناء %2$@ غلاف للقطات متتابعة: سيحذف تطبيق الصور معها اللقطات المتتابعة كلها، بما فيها لقطات لا تراها هنا.</string>
+			<string>تم استثناء %2$@ لقطة متتابعة: قد يحذف تطبيق الصور معها بقية المجموعة.</string>
 		</dict>
 	</dict>
 	<key>%@ of %lld items were deleted. The others are still in Photos.</key>

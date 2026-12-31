@@ -1702,7 +1702,7 @@
 "Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Clean Up asks first, then moves items to Recently Deleted in Photos; Louppe can’t undo that. Copy exports primary originals; Move, Rename, Organize, and XMP are unavailable for Photos." = "Las valoraciones se guardan localmente. Archivo → Añadir al álbum… añade elementos solo tras la confirmación y conserva los álbumes existentes. Limpiar pregunta antes y lleva los elementos a Eliminados en Fotos; Louppe no puede deshacerlo. Copiar exporta los originales principales; Mover, Renombrar, Organizar y XMP no están disponibles para Fotos.";
 "File safety and saved decisions" = "Seguridad de archivos y decisiones guardadas";
 "Export copies by default. Move transfers originals and cannot be undone. Rename and Organize change file names or locations only after confirmation." = "Exportar copia de forma predeterminada. Mover transfiere los originales y no se puede deshacer. Renombrar y Organizar cambian nombres o ubicaciones solo tras la confirmación.";
-"Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog. ⌘Z restores trashed files during the open session while they remain in Trash." = "Limpiar pide confirmación antes de mover archivos a la Papelera. ⌘⌫ envía la selección a la Papelera sin diálogo. ⌘Z restaura los archivos durante la sesión abierta mientras sigan en la Papelera.";
+"Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog, but asks first for a camera or Apple Photos. ⌘Z restores trashed files during the open session while they remain in Trash." = "Limpiar pide confirmación antes de mover archivos a la Papelera. ⌘⌫ envía la selección a la Papelera sin diálogo, pero pregunta antes si es de una cámara o de Apple Photos. ⌘Z restaura los archivos durante la sesión abierta mientras sigan en la Papelera.";
 "Folder ratings save to .louppe_session.json; File → Check Saved Decisions… offers recovery. Photos ratings save locally by asset ID." = "Las valoraciones de carpetas se guardan en .louppe_session.json; Archivo → Comprobar decisiones guardadas… permite recuperarlas. Las valoraciones de Fotos se guardan localmente por identificador del recurso.";
 "Text previews are read-only and selectable: plain text, Markdown, JSON, XML, CSV, TSV, logs, and YAML, up to 1 MiB per file." = "Las vistas de texto son de solo lectura y permiten seleccionar: texto sin formato, Markdown, JSON, XML, CSV, TSV, registros y YAML, hasta 1 MiB por archivo.";
 
@@ -1917,7 +1917,7 @@
 "Nothing was deleted." = "No se eliminó nada.";
 "The items changed after you were asked. Nothing was deleted. Choose them again." = "Los elementos cambiaron después de la pregunta. No se eliminó nada. Elígelos de nuevo.";
 "Louppe couldn’t check what Photos deleted. Use Rescan Folder to see what is left." = "Louppe no pudo comprobar qué eliminó Fotos. Usa Volver a escanear carpeta para ver qué queda.";
-"Deleted items go to Recently Deleted in Photos, where you can recover them for about 30 days. With iCloud Photos, they leave all your devices. Louppe can’t undo this." = "Los elementos eliminados van a Eliminados en Fotos, donde puedes recuperarlos durante unos 30 días. Con Fotos en iCloud, desaparecen de todos tus dispositivos. Louppe no puede deshacerlo.";
+"You can recover deleted items from Recently Deleted in Photos for about 30 days. Only the person who added an item to an iCloud Shared Library can recover it. With iCloud Photos, deleted items leave all your devices. Louppe can’t undo this." = "Puedes recuperar los elementos eliminados desde Eliminados en Fotos durante unos 30 días. Solo quien añadió un elemento a una fototeca compartida de iCloud puede recuperarlo. Con Fotos en iCloud, los elementos eliminados desaparecen de todos tus dispositivos. Louppe no puede deshacerlo.";
 "They leave your whole Photos library, not only this album." = "Desaparecen de toda tu fototeca, no solo de este álbum.";
 "Asks first. Items go to Recently Deleted in Photos." = "Pregunta antes. Los elementos van a Eliminados en Fotos.";
 "Checking what can be deleted…" = "Comprobando qué se puede eliminar…";
@@ -1925,5 +1925,7 @@
 "macOS asks before anything is deleted." = "macOS pregunta antes de eliminar nada.";
 "Items are still being deleted from Photos" = "Aún se están eliminando elementos de Fotos";
 "Answer the question from macOS or wait for Photos to finish, then quit." = "Responde a la pregunta de macOS o espera a que Fotos termine y luego sal.";
+"Louppe is checking what can be deleted" = "Louppe está comprobando qué se puede eliminar";
+"Cancel the check or wait for it to finish, then quit." = "Cancela la comprobación o espera a que termine y luego sal.";
 "Everything here was deleted" = "Se eliminó todo lo que había aquí";
-"The items are in Recently Deleted in Photos, where you can recover them for about 30 days." = "Los elementos están en Eliminados en Fotos, donde puedes recuperarlos durante unos 30 días.";
+"Photos keeps the items in Recently Deleted for about 30 days." = "Fotos conserva los elementos en Eliminados durante unos 30 días.";

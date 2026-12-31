@@ -187,13 +187,14 @@ additions; completed additions stay. Album additions have no Louppe Undo.
 **Clean Up** deletes from Photos: the selection, the items marked No, or No and
 Unmarked, for All, Filtered or Selected. Louppe asks first, even for **⌘⌫**, and
 then macOS asks once more. Deleted items go to **Recently Deleted** in Photos,
-where you can recover them for about 30 days. With iCloud Photos they leave all
+where you can recover them for about 30 days. Only the person who added an item to
+an iCloud Shared Library can recover it. With iCloud Photos, deleted items leave all
 your devices, and they always leave the whole library, not only the album. If you
 recover an item, its marks return with it. **⌘Z** can’t bring it back.
 Louppe leaves out and counts items that Photos can’t delete, such as shared or
-synced ones, and burst covers when the burst has shots you didn’t include,
-because Photos deletes a whole burst with its cover. With access to only some
-photos, every burst cover stays.
+synced ones. It also leaves out shots of a burst unless you include every shot,
+because Photos could delete the rest with them. With access to only some photos,
+every burst shot stays.
 
 One-destination Copy is
 available; Photos routing Copy, file Rename/Move/Organize, XMP and RAW-only or

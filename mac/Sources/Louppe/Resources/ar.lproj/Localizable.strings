@@ -1702,7 +1702,7 @@
 "Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Clean Up asks first, then moves items to Recently Deleted in Photos; Louppe can’t undo that. Copy exports primary originals; Move, Rename, Organize, and XMP are unavailable for Photos." = "تبقى التقييمات محلية. يضيف «ملف ← إضافة إلى ألبوم…» العناصر بعد التأكيد فقط ويحافظ على عضويتها في الألبومات الحالية. يسأل «تنظيف» أولًا ثم ينقل العناصر إلى «المحذوفة مؤخرًا» في تطبيق الصور، ولا يمكن لـ Louppe التراجع عن ذلك. يصدّر «نسخ» الأصول الأساسية؛ ولا تتوفر خيارات النقل وإعادة التسمية والتنظيم وXMP لعناصر تطبيق الصور.";
 "File safety and saved decisions" = "سلامة الملفات والقرارات المحفوظة";
 "Export copies by default. Move transfers originals and cannot be undone. Rename and Organize change file names or locations only after confirmation." = "ينسخ التصدير الملفات افتراضيًا. ينقل «نقل» الأصول ولا يمكن التراجع عنه. لا تغيّر إعادة التسمية والتنظيم أسماء الملفات أو مواقعها إلا بعد التأكيد.";
-"Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog. ⌘Z restores trashed files during the open session while they remain in Trash." = "يطلب «تنظيف» التأكيد قبل نقل الملفات إلى سلة المهملات. ينقل ⌘⌫ التحديد إلى السلة دون مربع حوار. يستعيد ⌘Z الملفات أثناء الجلسة المفتوحة ما دامت في سلة المهملات.";
+"Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog, but asks first for a camera or Apple Photos. ⌘Z restores trashed files during the open session while they remain in Trash." = "يطلب «تنظيف» التأكيد قبل نقل الملفات إلى سلة المهملات. ينقل ⌘⌫ التحديد إلى السلة دون مربع حوار، لكنه يسأل أولًا إذا كان من كاميرا أو من Apple Photos. يستعيد ⌘Z الملفات أثناء الجلسة المفتوحة ما دامت في سلة المهملات.";
 "Folder ratings save to .louppe_session.json; File → Check Saved Decisions… offers recovery. Photos ratings save locally by asset ID." = "تُحفَظ تقييمات المجلد في .louppe_session.json؛ ويوفر «ملف ← التحقق من القرارات المحفوظة…» الاسترداد. تُحفَظ تقييمات تطبيق الصور محليًا حسب معرّف الأصل.";
 "Text previews are read-only and selectable: plain text, Markdown, JSON, XML, CSV, TSV, logs, and YAML, up to 1 MiB per file." = "معاينات النص للقراءة فقط ويمكن تحديدها: نص عادي وMarkdown وJSON وXML وCSV وTSV وسجلات وYAML، حتى 1 MiB لكل ملف.";
 
@@ -1917,7 +1917,7 @@
 "Nothing was deleted." = "لم يُحذف أي شيء.";
 "The items changed after you were asked. Nothing was deleted. Choose them again." = "تغيّرت العناصر بعد طرح السؤال. لم يُحذف أي شيء. اخترها مجددًا.";
 "Louppe couldn’t check what Photos deleted. Use Rescan Folder to see what is left." = "تعذّر على Louppe التحقق مما حذفه تطبيق الصور. استخدم «إعادة فحص المجلد» لرؤية ما تبقى.";
-"Deleted items go to Recently Deleted in Photos, where you can recover them for about 30 days. With iCloud Photos, they leave all your devices. Louppe can’t undo this." = "تنتقل العناصر المحذوفة إلى «المحذوفة مؤخرًا» في تطبيق الصور، حيث يمكنك استعادتها لمدة 30 يومًا تقريبًا. مع صور iCloud، تُزال من جميع أجهزتك. لا يمكن لـ Louppe التراجع عن ذلك.";
+"You can recover deleted items from Recently Deleted in Photos for about 30 days. Only the person who added an item to an iCloud Shared Library can recover it. With iCloud Photos, deleted items leave all your devices. Louppe can’t undo this." = "يمكنك استعادة العناصر المحذوفة من «المحذوفة مؤخرًا» في تطبيق الصور لمدة 30 يومًا تقريبًا. لا يمكن استعادة عنصر في مكتبة صور iCloud المشتركة إلا للشخص الذي أضافه. مع صور iCloud، تُزال العناصر المحذوفة من جميع أجهزتك. لا يمكن لـ Louppe التراجع عن ذلك.";
 "They leave your whole Photos library, not only this album." = "تُزال من مكتبة الصور بأكملها، وليس من هذا الألبوم فقط.";
 "Asks first. Items go to Recently Deleted in Photos." = "يسأل أولًا. تنتقل العناصر إلى «المحذوفة مؤخرًا» في تطبيق الصور.";
 "Checking what can be deleted…" = "جارٍ التحقق مما يمكن حذفه…";
@@ -1925,5 +1925,7 @@
 "macOS asks before anything is deleted." = "يسألك macOS قبل حذف أي شيء.";
 "Items are still being deleted from Photos" = "لا يزال حذف العناصر من تطبيق الصور جاريًا";
 "Answer the question from macOS or wait for Photos to finish, then quit." = "أجب عن سؤال macOS أو انتظر حتى ينتهي تطبيق الصور، ثم أنهِ التطبيق.";
+"Louppe is checking what can be deleted" = "يتحقق Louppe مما يمكن حذفه";
+"Cancel the check or wait for it to finish, then quit." = "ألغِ التحقق أو انتظر حتى ينتهي، ثم أنهِ التطبيق.";
 "Everything here was deleted" = "حُذف كل ما كان هنا";
-"The items are in Recently Deleted in Photos, where you can recover them for about 30 days." = "العناصر موجودة في «المحذوفة مؤخرًا» في تطبيق الصور، حيث يمكنك استعادتها لمدة 30 يومًا تقريبًا.";
+"Photos keeps the items in Recently Deleted for about 30 days." = "يحتفظ تطبيق الصور بالعناصر في «المحذوفة مؤخرًا» لمدة 30 يومًا تقريبًا.";
