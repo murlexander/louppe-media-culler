@@ -218,7 +218,7 @@ final class MediaTileView: GridImmediateClickSurface.ClickView {
         mediaRect = TileMediaGeometry.fittedRect(in: slot, imageSize: imageSize, alignment: source.isGrid ? .bottom : .center)
         let isDashed = look.dashesSelection && state.isSelected && !state.isCurrent
         media.frame = wholePixels(mediaRect)
-        let drawing = drawing(for: item, size: media.frame.size), playsVideo = source.isGrid && item.isVideo && state.isInPlayer
+        let drawing = drawing(for: item, size: mediaRect.size), playsVideo = source.isGrid && item.isVideo && state.isInPlayer
         let isEmpty = image == nil && drawing == nil && !isInPhotos
         media.contents = image?.cgImage(forProposedRect: nil, context: nil, hints: nil)
         media.backgroundColor = isEmpty ? look.placeholder : nil
@@ -228,13 +228,13 @@ final class MediaTileView: GridImmediateClickSurface.ClickView {
         ring.borderColor = state.isCurrent ? look.currentInk : look.selectedInk
 
         usedBadges = 0
-        if let drawing { place(drawing, media.frame, level: Level.part) }
+        if let drawing { place(drawing, mediaRect, level: Level.part) }
         if isEmpty {
             let size = pictures.size(of: .placeholder)
             place(.placeholder, CGRect(x: mediaRect.midX - size.width / 2, y: mediaRect.midY - size.height / 2,
                                        width: size.width, height: size.height))
         }
-        if isDashed { place(.dashedOutline(mediaRect.size), mediaRect) }
+        if isDashed { place(.dashedOutline(media.frame.size), media.frame) }
         if source.isGrid { arrangeGridBadges(state, pictures) } else { arrangeBrowserBadges(state, pictures) }
         for layer in badges[usedBadges...] { layer.isHidden = true }
         arrangeParts(state, look, playsVideo: playsVideo)
@@ -324,7 +324,8 @@ final class MediaTileView: GridImmediateClickSurface.ClickView {
         arrangeCues(CGRect(x: mediaRect.minX + TileBadgeLayout.inset, y: mediaRect.maxY - TileBadgeLayout.inset - size.height,
                            width: size.width, height: size.height))
         let top = slot.maxY + ReviewCollectionMetrics.captionSpacing
-        caption?.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top))
+        caption?.room = bounds.width
+        caption?.frame = wholePixels(CGRect(x: 0, y: top, width: bounds.width, height: max(0, bounds.height - top)))
     }
 
     private func arrangeBrowserBadges(_ state: MediaTileState, _ pictures: MediaTilePictures) {
@@ -577,6 +578,9 @@ final class MediaTileView: GridImmediateClickSurface.ClickView {
 
 /// The filename under a Grid tile.
 private final class MediaTileCaption: StillLayer {
+    /// The tile's width. The layer itself covers whole pixels, or Grid's
+    /// uneven widths would blur the name.
+    var room: CGFloat = 0
     private var title = "", color = NSColor.secondaryLabelColor.cgColor
     private var pictures: MediaTilePictures?
 
@@ -591,7 +595,7 @@ private final class MediaTileCaption: StillLayer {
     /// has to shorten, which Core Text does in other places, or one with emoji.
     override func draw(in context: CGContext) {
         guard let pictures else { return }
-        let font = NSFont.preferredFont(forTextStyle: .caption1), scale = contentsScale, width = bounds.width
+        let font = NSFont.preferredFont(forTextStyle: .caption1), scale = contentsScale, width = room
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: title, attributes: [
             .font: font, NSAttributedString.Key(kCTForegroundColorAttributeName as String): color]))
         let length = CTLineGetTypographicBounds(line, nil, nil, nil)
