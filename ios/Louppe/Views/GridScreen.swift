@@ -392,16 +392,19 @@ struct GridScreen: View {
         if let post, !post.picks.isEmpty, post.left.isEmpty { Section { Button("Import", systemImage: "square.and.arrow.down") { showsImport = true } } }
         let marked = model.decisions.marked(in: scan.ids)
         let removals = model.isWaitingForFile ? [] : scan.removals(model.decisions)
-        if !marked.isEmpty || !removals.isEmpty {
+        // Not in red: it takes no photo away, and Undo brings the marks back.
+        if !marked.isEmpty {
             Section {
-                if !marked.isEmpty {
-                    Button(role: .destructive, action: clear) {
-                        let yes = marked.count { model.decisions[$0] == .yes }
-                        Text("Clear All Marks")
-                        Text("\(yes) Yes, \(marked.count - yes) No")
-                        Image(systemName: "eraser")
-                    }
+                Button(action: clear) {
+                    let yes = marked.count { model.decisions[$0] == .yes }
+                    Text("Clear All Marks")
+                    Text("\(yes) Yes, \(marked.count - yes) No")
+                    Image(systemName: "eraser")
                 }
+            }
+        }
+        if !removals.isEmpty {
+            Section {
                 ForEach(removals, id: \.what) { removal in
                     Button(role: .destructive) { if removal.what == .no { delete(removal) } else { asked = removal } } label: {
                         Text(removal.name)
