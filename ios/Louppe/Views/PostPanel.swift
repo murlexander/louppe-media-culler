@@ -32,7 +32,7 @@ struct PostPanel: View {
                 ContentUnavailableView("Nothing Marked Yes", systemImage: "checkmark.circle")
             } else {
                 Text(isImport ? "\(picks.count) to import" : CardWords.count(picks, videos: videos))
-                    .font(.title3.weight(.semibold)).monospacedDigit().contentTransition(.numericText())
+                    .font(.title3.weight(.semibold)).rolls(with: picks.count)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.vertical, 10)

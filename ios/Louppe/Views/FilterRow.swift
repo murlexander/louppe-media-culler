@@ -82,6 +82,7 @@ struct FilterRow: View {
             }
         }
         .fixedSize()
+        .moves(with: filter).moves(with: counts.marks).moves(with: counts.hiddenCount)
     }
 
     /// Unmarked has none: the title says how many the choice shows. No number says that there are none.
@@ -184,7 +185,7 @@ private struct FilterLabel: View {
         HStack(spacing: 4) {
             if let symbol { Image(systemName: symbol).imageScale(.medium) }
             if let text { Text(text) }
-            if let count { Text(count).monospacedDigit().contentTransition(.numericText()) }
+            if let count { Text(count).rolls(with: count) }
             if opensMenu { Image(systemName: "chevron.down").imageScale(.small) }
         }
         .font(.subheadline.weight(.medium))
@@ -193,6 +194,8 @@ private struct FilterLabel: View {
         .padding(.horizontal, padding)
         .frame(minWidth: width, minHeight: 36)
         .background(isOn ? fill : .clear, in: .capsule)
+        // On the way from dark to white, the words can't be read.
+        .animation(.easeOut(duration: 0.1), value: isOn)
         .opacity(isEnabled ? 1 : 0.4)
         // The whole height of the row takes the tap.
         .frame(minHeight: 44)

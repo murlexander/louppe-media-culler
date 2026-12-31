@@ -52,6 +52,22 @@ extension Decision? {
     }
 }
 
+/// What moves by itself moves by one spring of the system: short, and turned round at once by the next tap.
+/// With Reduce Motion everything is in its place at once.
+private struct Moves<Value: Equatable>: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let value: Value, duration: Double
+
+    func body(content: Content) -> some View { content.animation(reduceMotion ? nil : .snappy(duration: duration), value: value) }
+}
+
+extension View {
+    /// Whatever this value changes in the view comes, goes and rolls instead of jumping.
+    func moves(with value: some Equatable) -> some View { modifier(Moves(value: value, duration: 0.25)) }
+    /// A number whose digits roll. Quick enough to be read between two of five marks a second.
+    func rolls(with value: some Equatable) -> some View { monospacedDigit().contentTransition(.numericText()).modifier(Moves(value: value, duration: 0.13)) }
+}
+
 /// A square or free picture from the library.
 struct LibraryImage: View {
     let id: String

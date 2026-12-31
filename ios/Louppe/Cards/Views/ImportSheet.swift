@@ -324,8 +324,8 @@ struct ImportSheet: View {
 
     private func running(_ progress: Importer.Progress) -> some View {
         VStack(spacing: 12) {
-            Text("\(progress.arrived) of \(progress.total)").font(.largeTitle.bold()).monospacedDigit().contentTransition(.numericText()).accessibilityIdentifier("arrived")
-            ProgressView(value: Double(progress.bytes), total: Double(max(1, progress.totalBytes)))
+            Text("\(progress.arrived) of \(progress.total)").font(.largeTitle.bold()).rolls(with: progress.arrived).accessibilityIdentifier("arrived")
+            ProgressView(value: Double(progress.bytes), total: Double(max(1, progress.totalBytes))).moves(with: progress.bytes)
             Text("\(CardWords.size(progress.bytes)) of \(CardWords.size(progress.totalBytes))").foregroundStyle(Color.quiet).monospacedDigit()
             Text(progress.isPaused ? "Paused while the app was in the background." : "Keep \(session.name) plugged in.")
                 .font(.subheadline).foregroundStyle(Color.quiet).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)

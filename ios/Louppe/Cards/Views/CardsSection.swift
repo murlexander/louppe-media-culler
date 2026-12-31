@@ -189,8 +189,8 @@ struct ImportLine: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(progress.isPaused ? "Import paused" : "Importing \(min(progress.arrived + 1, progress.total)) of \(progress.total)").monospacedDigit()
-            ProgressView(value: Double(progress.bytes), total: Double(max(1, progress.totalBytes)))
+            Text(progress.isPaused ? "Import paused" : "Importing \(min(progress.arrived + 1, progress.total)) of \(progress.total)").rolls(with: progress.arrived)
+            ProgressView(value: Double(progress.bytes), total: Double(max(1, progress.totalBytes))).moves(with: progress.bytes)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("importing")

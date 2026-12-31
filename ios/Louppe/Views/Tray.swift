@@ -62,7 +62,7 @@ struct Tray: View {
             if !isImport {
                 HStack(spacing: 4) {
                     Image(systemName: "checkmark").foregroundStyle(Color.yes)
-                    Text("\(picks.count)").monospacedDigit().contentTransition(.numericText())
+                    Text("\(picks.count)").rolls(with: picks.count)
                 }
                 .font(.headline).fixedSize()
             }
@@ -87,7 +87,7 @@ extension Tray {
         Button(action: start) {
             // Without a number when the picks were all imported before and the sheet has to ask about them.
             Text(importCount > 0 ? "Import \(importCount)" : "Import")
-                .font(.headline).monospacedDigit().contentTransition(.numericText())
+                .font(.headline).rolls(with: importCount)
                 .foregroundStyle(.white)
                 .lineLimit(1).fixedSize()
                 .padding(.horizontal, 20)
