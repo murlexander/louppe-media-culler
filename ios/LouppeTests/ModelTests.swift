@@ -102,11 +102,10 @@ final class DecisionTests: XCTestCase {
         XCTAssertEqual(decisions, Decisions())
     }
 
-    /// All marks of a trip go in one step and come back in one, with the order of the post. Another trip keeps its own.
+    /// All marks of a trip go in one step and come back in one, the picks in their order. Another trip keeps its own.
     func testClearingATripIsOneStep() {
         var decisions = Decisions()
-        decisions.mark(["a", "b", "c", "other"], .yes)
-        decisions.reorder(["c", "a", "b"])
+        decisions.mark(["c", "a", "b", "other"], .yes)
         decisions.mark(["d"], .no)
         let before = decisions, trip: Set<String> = ["a", "b", "c", "d", "e"]
         XCTAssertEqual(decisions.marked(in: trip).sorted(), ["a", "b", "c", "d"])
@@ -118,15 +117,6 @@ final class DecisionTests: XCTestCase {
         XCTAssertEqual(undone?.ids.count, 4)
         XCTAssertEqual(decisions.marks, before.marks)
         XCTAssertEqual(decisions.picks(in: trip), ["c", "a", "b"])
-    }
-
-    func testUndoOfAnOrderLeavesLaterPicksOfAnotherTrip() {
-        var decisions = Decisions()
-        decisions.mark(["a", "b", "c"], .yes)
-        decisions.reorder(["c", "b", "a"])
-        decisions.mark(["other"], .yes)
-        XCTAssertEqual(decisions.undo(in: ["a", "b", "c"])?.act, .order)
-        XCTAssertEqual(decisions.order, ["a", "b", "c", "other"])
     }
 
     func testUndoOfASharedStepTakesBackOnlyThisSide() {
@@ -173,17 +163,6 @@ final class DecisionTests: XCTestCase {
         XCTAssertEqual(decisions.marks, [:])
     }
 
-    func testReorderLeavesOtherTripsAlone() {
-        var decisions = Decisions()
-        decisions.mark(["a", "other", "b", "c"], .yes)
-        XCTAssertTrue(decisions.reorder(["c", "a", "b"]))
-        XCTAssertEqual(decisions.order, ["c", "other", "a", "b"])
-        decisions.undo(in: all)
-        XCTAssertEqual(decisions.order, ["a", "other", "b", "c"])
-        XCTAssertFalse(decisions.reorder(["a", "missing"]))
-        XCTAssertFalse(decisions.reorder(["a", "a"]))
-    }
-
     // MARK: On disk
 
     private func temporary() -> URL { FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)/decisions.json") }
@@ -191,7 +170,7 @@ final class DecisionTests: XCTestCase {
     func testDecisionsSurviveARelaunch() async throws {
         let url = temporary()
         var decisions = Decisions()
-        decisions.mark(["a", "b"], .yes); decisions.mark(["c"], .no); decisions.reorder(["b", "a"])
+        decisions.mark(["b", "a"], .yes); decisions.mark(["c"], .no)
         try await DecisionFile(url: url).save(decisions)
         let loaded = try DecisionFile(url: url).load()
         XCTAssertEqual(loaded.state, .good)

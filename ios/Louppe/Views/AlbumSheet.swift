@@ -1,7 +1,7 @@
 import PhotosUI
 import SwiftUI
 
-/// Puts the photos marked Yes into an album, in his order.
+/// Puts the photos marked Yes into an album, by date.
 struct AlbumSheet: View {
     @Environment(LouppeModel.self) private var model
     @Environment(\.dismiss) private var dismiss

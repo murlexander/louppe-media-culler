@@ -179,11 +179,9 @@ final class FileMarkTests: XCTestCase {
             for _ in 0..<12 {
                 let before = (marks: decisions.marks, order: decisions.order), steps = decisions.history.count
                 let number = Int.random(in: 1...3, using: &random), id = [shot(number), raw(number), jpeg(number)].randomElement(using: &random)!
-                switch Int.random(in: 0..<6, using: &random) {
+                switch Int.random(in: 0..<4, using: &random) {
                 case 0: decisions.mark([id], nil)
                 case 1: decisions.mark([id], .no)
-                case 2: decisions.reorder(decisions.picks(in: together).shuffled(using: &random))
-                case 3: decisions.reorder(decisions.picks(in: apart).shuffled(using: &random))
                 default: decisions.mark([id], .yes)
                 }
                 if decisions.history.count > steps { states.append(before) }
@@ -198,23 +196,6 @@ final class FileMarkTests: XCTestCase {
             }
             XCTAssertTrue(decisions.history.isEmpty)
         }
-    }
-
-    // MARK: Order
-
-    func testFilesGetPlacesOfTheirOwn() {
-        var decisions = pairs()
-        for number in 1...3 { decisions.mark([shot(number)], .yes) }
-        XCTAssertTrue(decisions.reorder([raw(1), jpeg(2), raw(2), jpeg(3), raw(3), jpeg(1)]))
-        XCTAssertEqual(decisions.picks(in: apart), [raw(1), jpeg(2), raw(2), jpeg(3), raw(3), jpeg(1)])
-        XCTAssertEqual(decisions.picks(in: together), [shot(1), shot(2), shot(3)])
-        XCTAssertTrue(decisions.reorder([shot(3), shot(2), shot(1)]))
-        XCTAssertEqual(decisions.picks(in: together), [shot(3), shot(2), shot(1)])
-        decisions.undo(in: together); decisions.undo(in: together)
-        XCTAssertEqual(decisions.order, [shot(1), shot(2), shot(3)])
-        XCTAssertFalse(decisions.reorder([shot(1), "card:unknown"]))
-        XCTAssertFalse(decisions.reorder([jpeg(1), raw(1)]), "they lie so already")
-        XCTAssertEqual(decisions.marks[shot(1)], .yes, "and nothing was split for it")
     }
 
     // MARK: Saved marks

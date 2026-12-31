@@ -369,7 +369,7 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         while decisions.canUndo(in: all) {
             let before = decisions
             guard let undone = decisions.undo(in: all) else { XCTFail("a button that does nothing", line: line); break }
-            XCTAssertTrue(before.marks != decisions.marks || before.order != decisions.order || before.groups != decisions.groups, "\(undone)", line: line)
+            XCTAssertTrue(before.marks != decisions.marks || before.groups != decisions.groups, "\(undone)", line: line)
             steps.append(undone)
         }
         return steps
@@ -382,27 +382,6 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         XCTAssertEqual(decisions["b"], .no)
         XCTAssertEqual(undoAll(&decisions), [.init(act: .no, ids: ["c"]), .init(act: .yes, ids: ["a"])], "it speaks only of c")
         XCTAssertEqual(decisions.marks, ["b": .no])
-    }
-
-    func testAnOrderWithADeletedPhotoIsNotUndone() {
-        var decisions = Decisions()
-        decisions.mark(["a", "b"], .yes)
-        decisions.reorder(["b", "a"])
-        decisions.mark(["c"], .yes)
-        // Puts a and b back as they lay at first, and c goes later.
-        decisions.reorder(["a", "b", "c"].reversed()); decisions.reorder(["a", "b", "c"])
-        decisions.mark(["c"], .no)
-        decisions.forgetSteps(of: ["c"])
-        XCTAssertEqual(decisions.order, ["a", "b"])
-        XCTAssertEqual(undoAll(&decisions), [.init(act: .yes, ids: ["a", "b"])], "the earlier order would change nothing")
-    }
-
-    func testOrdersOfOtherPhotosCanStillBeUndone() {
-        var decisions = Decisions()
-        decisions.mark(["a", "b", "c"], .yes); decisions.reorder(["b", "a", "c"]); decisions.mark(["d"], .no)
-        decisions.forgetSteps(of: ["d"])
-        XCTAssertEqual(decisions.undo(in: all)?.act, .order)
-        XCTAssertEqual(decisions.order, ["a", "b", "c"])
     }
 
     func testAStackWithADeletedPhotoIsNotUndone() {

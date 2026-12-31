@@ -83,7 +83,7 @@ The More menu has two ways to delete many, each shown with its count while there
 
 These two take only photos that the grid shows and that match the filter now, and never one marked Yes. Hidden pictures count only while they are shown. With grouping on, the shots behind a cover count one by one. In an album, the photos go from Photos and not only from the album. Photos that iOS lets no app delete, such as synced and shared ones, are left out and counted. So is the cover of a camera burst while another shot of that burst stays: asked for a cover, iOS deletes the whole burst (seen on iOS 27.3), and asked for another shot only that one. If the marks, the filter or the library change before iOS asks, nothing is deleted and the app says so.
 
-Deleted photos stay in Recently Deleted in Photos for 30 days, and only Photos can bring them back. Undo skips them: it takes back what a step did to the other photos, and leaves out steps that changed the order or a stack with a deleted photo in it. Their marks are kept, so a recovered photo has its mark again. On a card or camera there is nothing to delete with.
+Deleted photos stay in Recently Deleted in Photos for 30 days, and only Photos can bring them back. Undo skips them: it takes back what a step did to the other photos, and leaves out splits and joins of a stack with a deleted photo in it. Their marks are kept, so a recovered photo has its mark again. On a card or camera there is nothing to delete with.
 
 ## Sharing
 
