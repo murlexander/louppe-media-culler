@@ -332,33 +332,6 @@ struct CaptureYear: Hashable, Comparable, Sendable {
     }
 }
 
-/// Each capture day's start, year and label, worked out once for a pass that
-/// builds many files.
-final class CaptureDays: @unchecked Sendable {
-    struct Day { let start: Date, end: Date, year: CaptureYear, label: String? }
-
-    private let calendar = Calendar.current
-    private let labelsShareDays = AppDateFormat.dayTimeZone == TimeZone.current
-    private let lock = NSLock()
-    /// By UTC day, which can hold parts of several local days.
-    private var days: [Int: [Day]] = [:]
-
-    func day(of date: Date) -> Day? {
-        let seconds = date.timeIntervalSinceReferenceDate
-        guard abs(seconds) < 1e11 else { return nil }
-        let key = Int((seconds / 86_400).rounded(.down))
-        lock.lock()
-        defer { lock.unlock() }
-        if let known = days[key]?.first(where: { $0.start <= date && date < $0.end }) { return known }
-        guard let interval = calendar.dateInterval(of: .day, for: date),
-              interval.start == calendar.startOfDay(for: date) else { return nil }
-        let day = Day(start: interval.start, end: interval.end, year: CaptureYear(date, calendar: calendar),
-                      label: labelsShareDays ? AppDateFormat.day(date) : nil)
-        days[key, default: []].append(day)
-        return day
-    }
-}
-
 /// One physical media file and everything Louppe learned about it.
 ///
 /// RAW+JPEG pairing is a presentation choice, so the individual files retain
@@ -466,8 +439,7 @@ struct PhotoFile: Identifiable, Equatable, Sendable {
         colorChangedAt: Date? = nil,
         photosMedia: PhotosMediaReference? = nil,
         location: PhotoGPSCoordinate? = nil,
-        calendar: Calendar = .current,
-        days: CaptureDays? = nil
+        calendar: Calendar = .current
     ) {
         let displayName = url.lastPathComponent
         let format = Self.makeFileTypeLabel(url: url, mediaKind: mediaKind)
@@ -492,9 +464,8 @@ struct PhotoFile: Identifiable, Equatable, Sendable {
         self.captureDate = captureDateEvidence?.date ?? captureDate
         self.captureDateEvidence = captureDateEvidence
             ?? captureDate.map { CaptureDateEvidence(date: $0, source: .unspecified) }
-        let day = self.captureDate.flatMap { days?.day(of: $0) }
-        self.captureDay = day?.start ?? self.captureDate.map { calendar.startOfDay(for: $0) }
-        self.captureYear = day?.year ?? self.captureDate.map { CaptureYear($0, calendar: calendar) }
+        self.captureDay = self.captureDate.map { calendar.startOfDay(for: $0) }
+        self.captureYear = self.captureDate.map { CaptureYear($0, calendar: calendar) }
         self.cameraModel = cameraModel
         self.lensModel = lensModel
         self.filmSimulation = filmSimulation
@@ -522,10 +493,7 @@ struct PhotoFile: Identifiable, Equatable, Sendable {
         if let cameraModel { parts.append(cameraModel) }
         if let lensModel { parts.append(lensModel) }
         if let filmSimulation { parts.append(filmSimulation.label) }
-        if let captureDate {
-            parts.append(captureDate == self.captureDate ? day?.label ?? AppDateFormat.day(captureDate)
-                : AppDateFormat.day(captureDate))
-        }
+        if let captureDate { parts.append(AppDateFormat.day(captureDate)) }
         searchableText = PhotoItem.normalizeForSearch(parts.joined(separator: " "))
     }
 

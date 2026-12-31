@@ -19,9 +19,6 @@ enum AppDateFormat {
         dayFormatter.string(from: date)
     }
 
-    /// The zone whose midnights change `day(_:)`.
-    static var dayTimeZone: TimeZone? { dayFormatter.timeZone }
-
     /// e.g. "2026.07.11, 2:32 PM" (12/24-hour clock per system setting)
     static func dayAndTime(_ date: Date) -> String {
         dayAndTimeFormatter.string(from: date)

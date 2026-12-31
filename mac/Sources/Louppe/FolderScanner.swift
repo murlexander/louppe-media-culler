@@ -722,7 +722,7 @@ enum FolderScanner {
         partners: Set<Int>,
         isCancelled: @Sendable () -> Bool
     ) throws -> [PhotoFile] {
-        let slots = PhotoFileSlots(count: candidates.count), days = CaptureDays()
+        let slots = PhotoFileSlots(count: candidates.count)
         try forEachInParallel(count: candidates.count, minimumChunk: 512, isCancelled: isCancelled) { index in
             let candidate = candidates[index], facts = facts[index]
             if let metadataIndex, let identity = facts?.identity, !partners.contains(index),
@@ -734,9 +734,9 @@ enum FolderScanner {
                         CaptureDateEvidence(date: $0, source: .fileCreation)
                     },
                     mediaKind: candidate.mediaKind, modificationDate: facts?.modificationDate,
-                    fileSize: facts?.size ?? 0, scannedIdentity: identity, days: days), at: index)
+                    fileSize: facts?.size ?? 0, scannedIdentity: identity), at: index)
             } else {
-                slots.set(lightweightFile(candidate, facts: facts, paths: paths, days: days), at: index)
+                slots.set(lightweightFile(candidate, facts: facts, paths: paths), at: index)
             }
         }
         return slots.files()
@@ -1283,8 +1283,7 @@ enum FolderScanner {
     private static func lightweightFile(
         _ candidate: PairingCandidate,
         facts: FileFacts?,
-        paths: RelativePaths,
-        days: CaptureDays
+        paths: RelativePaths
     ) -> PhotoFile {
         PhotoFile(
             id: paths.identity(of: candidate.url, identityPath: candidate.identityPath),
@@ -1300,8 +1299,7 @@ enum FolderScanner {
             modificationDate: facts?.modificationDate,
             fileSize: facts?.size ?? 0,
             scannedIdentity: facts?.identity,
-            metadataIsLoaded: false,
-            days: days
+            metadataIsLoaded: false
         )
     }
 

@@ -164,7 +164,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
                        captureDate: Date?, captureDateEvidence: CaptureDateEvidence?,
                        mediaKind: MediaKind, modificationDate: Date?, fileSize: Int64,
                        scannedIdentity: FileOperationJournal.FileIdentity?,
-                       decision: PhotoFileMetadataSnapshot? = nil, days: CaptureDays? = nil) -> PhotoFile {
+                       decision: PhotoFileMetadataSnapshot? = nil) -> PhotoFile {
             let evidence = capture?.evidence
             let refreshedEvidence = evidence?.source == .fileCreation
                 ? captureDateEvidence : evidence
@@ -189,8 +189,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
                 starRating: decision?.starRating, starsChangedAt: decision?.starsChangedAt,
                 colorLabel: decision?.colorLabel, colorChangedAt: decision?.colorChangedAt,
                 location: PhotoGPSCoordinate(latitude: latitude, latitudeRef: nil,
-                                             longitude: longitude, longitudeRef: nil),
-                days: days
+                                             longitude: longitude, longitudeRef: nil)
             )
         }
     }
