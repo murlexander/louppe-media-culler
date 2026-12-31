@@ -19,6 +19,8 @@ import QuartzCore
     @ObservationIgnored var bumped: (Int) -> Void = { _ in }
     @ObservationIgnored private(set) var isCoasting = false
     @ObservationIgnored private(set) var isHeld = false
+    /// Other photos are still to come. The last one comes to the middle a while before the wheel stands still.
+    var isPassing: Bool { isCoasting && abs(target - at) >= 0.5 }
     @ObservationIgnored private var target: Double
     @ObservationIgnored private var bump = 0
     @ObservationIgnored private var link: CADisplayLink?
@@ -61,7 +63,9 @@ import QuartzCore
         let way = max(-Self.farthest, min(Self.farthest, speed * Self.coasting)), aim = (at + way).rounded()
         let place = max(0, min(Double(count - 1), aim))
         (isHeld, isCoasting, bump) = (false, true, aim > place ? 1 : aim < place ? -1 : 0)
-        head(for: place)
+        // Also when it stands at the end of the list already, or it would never be done.
+        target = place
+        run()
     }
 
     private func head(for place: Double) {

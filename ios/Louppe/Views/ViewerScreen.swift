@@ -279,7 +279,7 @@ struct ViewerScreen: View {
                 // A second finger ends a stroke without a mark, wherever it comes down.
                 thumb.fingers.joined = { endStroke() }
                 // Before anything else, so that a press is about the photo at which the wheel stopped.
-                thumb.fingers.landed = { [presses] in caught = isRunningOn; presses.land($0, at: $1, isCatch: caught); stop() }
+                thumb.fingers.landed = { [presses] in caught = isRunningOn; presses.land($0, at: $1, onWheel: caught); stop() }
                 spin.passed = { walk($0 - viewer.place) }
                 spin.bumped = { walk($0) }
                 thumb.stroke = { stroke($0) }
@@ -436,9 +436,9 @@ struct ViewerScreen: View {
 
     private func share() { model.share([viewer.photo.id], from: .viewer) }
 
-    /// Nothing on a card is ever deleted. A press that stopped the wheel does nothing else.
+    /// Nothing on a card is ever deleted.
     @ViewBuilder private var deleteButton: some View {
-        if scan.source.card == nil { DeleteButton(id: viewer.photo.id, tapped: { if !caught { delete($0) } }, held: { if !caught { drop($0) } }).disabled(scan.isDeleting) }
+        if scan.source.card == nil { DeleteButton(id: viewer.photo.id, isCatch: { presses.isCatch }, tapped: { delete($0) }, held: { drop($0) }).disabled(scan.isDeleting) }
     }
 
     private var position: some View {
@@ -642,8 +642,8 @@ struct ViewerScreen: View {
         if abs(place - Double(viewer.place)) > 0.6 { walk(Int(place.rounded()) - viewer.place) }
     }
 
-    /// The wheel runs on, and no finger holds it.
-    private var isRunningOn: Bool { spin.isCoasting || scroll.isRunningOn }
+    /// The wheel runs on, no finger holds it, and other photos are still to come.
+    private var isRunningOn: Bool { spin.isPassing || scroll.isRunningOn }
 
     /// The wheel comes to rest at the photo in view.
     private func stop() {
@@ -815,6 +815,8 @@ struct Mark: View {
 /// A tap and a long press do different things here. Each is about the photo that was in view when the finger came down.
 private struct DeleteButton: View {
     let id: String
+    /// The finger that is down only stopped the wheel. VoiceOver presses without one.
+    let isCatch: () -> Bool
     let tapped: (String) -> Void
     let held: (String) -> Void
     @State private var aimed: String?
@@ -822,8 +824,8 @@ private struct DeleteButton: View {
 
     var body: some View {
         Label("Delete", systemImage: "trash").modifier(ViewerButtonLook())
-            .onTapGesture { tapped(take()) }
-            .onLongPressGesture(minimumDuration: 0.5, maximumDistance: 30) { held(take()) } onPressingChanged: { isPressed = $0; if $0 { aimed = id } }
+            .onTapGesture { press(tapped) }
+            .onLongPressGesture(minimumDuration: 0.5, maximumDistance: 30) { press(held) } onPressingChanged: { isPressed = $0; if $0 { aimed = id } }
             // What an earlier finger was about is nothing to the next one.
             .onChange(of: id) { if !isPressed { aimed = nil } }
             .accessibilityElement(children: .ignore)
@@ -832,9 +834,9 @@ private struct DeleteButton: View {
             .accessibilityAction(named: "Delete when I close") { held(id) }
     }
 
-    private func take() -> String {
+    private func press(_ act: (String) -> Void) {
         defer { aimed = nil }
-        return aimed ?? id
+        if !isCatch() { act(aimed ?? id) }
     }
 }
 

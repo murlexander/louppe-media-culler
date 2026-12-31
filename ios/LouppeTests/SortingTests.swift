@@ -177,6 +177,7 @@ final class FlowTouchTests: XCTestCase {
             // The thumb only swung aside as it set off, and nobody has seen the photo that flashed by.
             ("a hook of one photo, then down at once", [Piece(dx: -26, ms: 50), pull], nil, true),
             ("a swipe that curls down at its end", [Piece(dx: -120, ms: 110), Piece(dy: 90, ms: 90)], nil, false),
+            ("the same, and after a look up", [Piece(dx: -120, ms: 110), Piece(dy: 30, ms: 50), look, Piece(dy: -110, ms: 180)], .yes, false),
         ]
         for (name, pieces, verdict, closes) in strokes { for seed in 1...8 {
             let played = play(pieces, on: .photo, seed: UInt64(seed))
@@ -648,9 +649,11 @@ final class PreloaderTests: XCTestCase {
         presses.land(onYes, at: 11.9)
         XCTAssertFalse(presses.isAbout("c", at: yes))
         // The press that stops a wheel that runs on is about no photo, however long this one has stood there.
-        presses.land(onYes, at: 13, isCatch: true)
-        XCTAssertFalse(presses.isAbout("c", at: yes))
-        presses.land(onYes, at: 13.3)
+        presses.land(onNo, at: 13, onWheel: true)
+        XCTAssertFalse(presses.isAbout("c", at: no))
+        presses.land(onYes, at: 13.15)
+        XCTAssertFalse(presses.isAbout("c", at: yes), "the other thumb right after it")
+        presses.land(onYes, at: 13.4)
         XCTAssertTrue(presses.isAbout("c", at: yes))
     }
 

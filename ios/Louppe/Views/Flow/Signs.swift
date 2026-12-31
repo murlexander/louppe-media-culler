@@ -10,12 +10,18 @@ import UIKit
     private var inView: (id: String, since: TimeInterval)?
     /// The last fingers that came down, where, and the photo that each one saw.
     private var landed: [(place: CGPoint, id: String?)] = []
+    /// When a finger last stopped the wheel, and whether the last finger that came down presses nothing because of it.
+    private var stopped = -TimeInterval.infinity
+    private(set) var isCatch = false
 
     /// The screen shows another photo. Times are those of touches, which count from the start of the device.
     func show(_ id: String, at time: TimeInterval) { inView = (id, time) }
 
-    /// A finger came down somewhere in the window. One that stopped the wheel saw no photo that stood still.
-    func land(_ place: CGPoint, at time: TimeInterval, isCatch: Bool = false) {
+    /// A finger came down somewhere in the window. One that stopped the wheel saw no photo that stood still, and nor
+    /// did another one right after it.
+    func land(_ place: CGPoint, at time: TimeInterval, onWheel: Bool = false) {
+        if onWheel { stopped = time }
+        isCatch = time - stopped < FlowTouch.catching
         landed = landed.suffix(9) + [(place, inView.flatMap { !isCatch && time - $0.since >= Self.frame ? $0.id : nil })]
     }
 

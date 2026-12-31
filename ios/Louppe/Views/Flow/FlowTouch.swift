@@ -109,6 +109,8 @@ struct FlowTouch: Equatable, Sendable {
     private var wasArmed = false
     private var strokeStart = CGPoint.zero
     private var lockPoint = CGPoint.zero
+    /// The height a curling swipe has come to, and since when, until it rests.
+    private var curl: Stay?
     /// The highest and the lowest place of the stroke that decides.
     private var highest: CGFloat = 0
     private var lowest: CGFloat = 0
@@ -258,10 +260,12 @@ struct FlowTouch: Equatable, Sendable {
             anchor = point
         } else if dy >= (point.y > anchor.y ? turnDown : turnUp), dy > 1.2 * dx {
             // The photo he was looking at before the stroke, not the one a leaning stroke slid on to. A swipe across
-            // the photo that curls at its end keeps its photo, since no mark can come of it.
-            let isSwipe = !isForMarks && abs(point.x - start.x) > 1.5 * abs(point.y - start.y)
-            if !isSwipe, let first = recent.first {
+            // the photo that curls at its end keeps its photo.
+            if !isForMarks, !recent.isEmpty, abs(point.x - start.x) > 1.5 * abs(point.y - start.y) {
+                curl = Stay(place: point.y, since: now)
+            } else if let first = recent.first {
                 offset = first.from
+                recent = []
                 settle()
             }
             lock(from: anchor, speed)
@@ -318,7 +322,6 @@ struct FlowTouch: Equatable, Sendable {
         strokeStart = point
         (highest, lowest) = (point.y, point.y)
         lockPoint = self.point
-        recent = []
         // Straight down on the photo, before another one came: he is leaving.
         phase = isForMarks || offset != 0 || self.point.y < point.y ? .deciding : .closing
         if isDeciding { decide(speed) }
@@ -328,6 +331,11 @@ struct FlowTouch: Equatable, Sendable {
         // The height over the landing decides. The way of this stroke only has to be long enough, and
         // to lead there: a thumb that drifted down and comes back up is not on its way to a No.
         let height = start.y - point.y
+        if let last = curl {
+            // The curl is no push. One can begin once the finger has rested.
+            (highest, lowest) = (point.y, point.y)
+            if now - last.since > Self.resting.time { curl = nil } else if abs(point.y - last.place) > Self.resting.way { curl = Stay(place: point.y, since: now) }
+        }
         (highest, lowest) = (min(highest, point.y), max(lowest, point.y))
         let risen = lowest - point.y, fallen = point.y - highest
         switch verdict {
