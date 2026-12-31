@@ -121,8 +121,8 @@ add("ar-SA",
 SHARED = {"en-US": "Louppe: Photo Culling & Viewer Rate & sort RAW, JPEG, video", "en-GB": "Louppe: Photo Culling & Viewer Rate & sort RAW, JPEG, video",
  "de-DE": "Louppe: Fotos aussortieren RAW, JPEG & Video bewerten", "fr-FR": "Louppe : tri photo et RAW Visionneuse JPEG et vidéo",
  "es-ES": "Louppe: Selección de fotos Visor RAW, JPEG y vídeo", "es-MX": "Louppe: Selección de fotos Visor RAW, JPEG y video",
- "pt-BR": "Louppe: Seleção de fotos Avalie RAW, JPEG e vídeo", "ja": "Louppe: 写真選別・画像ビューア RAW+JPEGペア・動画再生・星評価",
- "zh-Hans": "Louppe：照片筛选与 RAW 看图 JPEG 配对、视频选片与星级评分", "hi": "Louppe: फ़ोटो चयन RAW, JPEG और वीडियो देखें", "ar-SA": "Louppe: فرز الصور عرض RAW وJPEG وتقييم بالنجوم"}
+ "pt-BR": "Louppe: Seleção de fotos Avalie RAW, JPEG e vídeo", "ja": "Louppe: 写真選別・画像ビューア RAW+JPEGペア・動画を選別",
+ "zh-Hans": "Louppe：照片筛选与 RAW 看图 JPEG 配对、照片与视频选片", "hi": "Louppe: फ़ोटो चयन RAW, JPEG और वीडियो देखें", "ar-SA": "Louppe: فرز الصور عرض RAW وJPEG والفيديو"}
 bad = []
 for locale, f in L.items():
     n = dict(promotionalText=len(f["promotionalText"]), description=len(f["description"]), keywords=len(f["keywords"].encode()))

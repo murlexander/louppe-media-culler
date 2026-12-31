@@ -169,13 +169,13 @@ The five new locales are en-GB, de-DE, fr-FR, ja, and es-MX.
 | en-GB | Louppe: Photo Culling & Viewer | Rate & sort RAW, JPEG, video | `loupe,image,browser,exif,metadata,xmp,star,rating,duplicate,burst,picker,organiser,shortlist,cull` (97) |
 | de-DE | Louppe: Fotos aussortieren | RAW, JPEG & Video bewerten | `bilder,bildbetrachter,sortieren,auswahl,sterne,metadaten,duplikat,serienaufnahme,lupe` (85) |
 | fr-FR | Louppe : tri photo et RAW | Visionneuse JPEG et vidéo | `trier,sélection,image,étoile,métadonnées,doublon,rafale,shortlist,archive,album` (83) |
-| ja | Louppe: 写真選別・画像ビューア | RAW+JPEGペア・動画再生・星評価 | `メタデータ,連写,重複,整理,セレクト,ヒストグラム,フォルダ` (81) |
+| ja | Louppe: 写真選別・画像ビューア | RAW+JPEGペア・動画を選別 | `メタデータ,連写,重複,整理,セレクト,ヒストグラム,フォルダ` (81) |
 | es-MX | Louppe: Selección de fotos | Visor RAW, JPEG y video | `cull,imágenes,clasificar,ordenar,estrella,metadatos,duplicado,ráfaga,organizer` (80) |
 | es-ES | Louppe: Selección de fotos | Visor RAW, JPEG y vídeo | `imágenes,clasificar,ordenar,estrella,metadatos,duplicado,ráfaga,lupa,carpeta,etiqueta` (87) |
 | pt-BR | Louppe: Seleção de fotos | Avalie RAW, JPEG e vídeo | `visualizador,imagens,classificar,organizar,estrela,metadados,duplicata,sorter,lupa` (82) |
-| zh-Hans | Louppe：照片筛选与 RAW 看图 | JPEG 配对、视频选片与星级评分 | `图片浏览器,元数据,连拍,重复,查看器,culler,heic,tiff,png` (70) |
+| zh-Hans | Louppe：照片筛选与 RAW 看图 | JPEG 配对、照片与视频选片 | `图片浏览器,元数据,连拍,重复,查看器,culler,heic,tiff,png` (70) |
 | hi | Louppe: फ़ोटो चयन | RAW, JPEG और वीडियो देखें | `रेटिंग,मेटाडेटा,छँटाई,गैलरी,culling,viewer` (90) |
-| ar-SA | Louppe: فرز الصور | عرض RAW وJPEG وتقييم بالنجوم | `اختيار,بيانات,تكرار,عارض,select,jxl,avif,webp,audio` (72) |
+| ar-SA | Louppe: فرز الصور | عرض RAW وJPEG والفيديو | `اختيار,بيانات,تكرار,عارض,select,jxl,avif,webp,audio` (72) |
 
 Keep core English terms in en-US/en-GB because they serve different storefront
 sets. Spread extra US-indexed English terms: `shortlist` in fr-FR,
