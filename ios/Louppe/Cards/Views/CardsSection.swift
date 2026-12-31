@@ -33,6 +33,7 @@ struct CardsSection: View {
                         devices.frame(idealWidth: 150)
                         ChooseFolderButton(padding: padding, open: open).fixedSize()
                     }
+                    .moves(with: cards.sessions.map { "\($0.id) \($0.state) \($0.photos.count)" })
                     // As wide as the page: a row that grew from its middle threw the button to the left when a card came.
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
