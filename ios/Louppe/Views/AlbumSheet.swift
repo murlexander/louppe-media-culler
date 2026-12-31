@@ -8,6 +8,8 @@ struct AlbumSheet: View {
     let picks: [String]
     let suggestedName: String
     var videos: Set<String> = []
+    /// Every pick is in the album. Told what to say about it, and closes the sheet.
+    let added: (String) -> Void
 
     @State private var name = ""
     @State private var isWorking = false
@@ -106,8 +108,13 @@ struct AlbumSheet: View {
         Task {
             do {
                 let what = try await PhotoLibrary.add(picks, to: target)
-                result = Result(name: title, what: what, hasVideos: picks.contains(where: videos.contains))
-                if what.added > 0, what.missing == 0 { model.reached(.firstFinish) }
+                let result = Result(name: title, what: what, hasVideos: picks.contains(where: videos.contains))
+                if what.added > 0, what.missing == 0 {
+                    model.reached(.firstFinish)
+                    // The rows stay off while the sheet closes, or a second tap would make a second album.
+                    return added(result.line)
+                }
+                self.result = result
             } catch { failure = error.localizedDescription }
             isWorking = false
         }
@@ -115,6 +122,12 @@ struct AlbumSheet: View {
 }
 
 extension AlbumSheet.Result {
+    /// Said on the screen below when every pick is in the album. What went another way has a page to read.
+    var line: String {
+        let there = what.present == 0 ? "" : what.present == 1 ? ", 1 was there already" : ", \(what.present) were there already"
+        return "\(what.added) added to “\(name)”\(there)" + (what.added + what.present > 1 && !what.isInOrder ? ". The album keeps its own order." : "")
+    }
+
     var title: String {
         switch what.added {
         case 0: "Nothing New to Add"

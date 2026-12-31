@@ -309,7 +309,7 @@ import XCTest
         // An earlier run may have left an album of this name.
         let second = button("Make a Second One")
         (second.exists ? second : button("Create and Add")).tap()
-        XCTAssertTrue(app.staticTexts["4 Photos Added"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["added to album"].waitForExistence(timeout: 20), "the album sheet closes, and the import sheet says what happened")
         app.buttons["Done"].firstMatch.tap()
     }
 

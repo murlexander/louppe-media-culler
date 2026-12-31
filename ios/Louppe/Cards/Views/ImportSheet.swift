@@ -17,6 +17,8 @@ struct ImportSheet: View {
     @AppStorage("import parts") private var parts = ImportParts.both
     @State private var free: Int64 = 0
     @State private var showsAlbums = false
+    /// What went into an album from here.
+    @State private var added: String?
     /// His answers to two questions that only some cards raise: see `Importer.job`.
     @State private var again = false
     @State private var rest = false
@@ -56,7 +58,11 @@ struct ImportSheet: View {
             }
         }
         .onDisappear { importer.close(session) }
-        .sheet(isPresented: $showsAlbums) { AlbumSheet(picks: post.assets, suggestedName: session.name, videos: post.videos) }
+        .sheet(isPresented: $showsAlbums) { AlbumSheet(picks: post.assets, suggestedName: session.name, videos: post.videos) { words in
+            showsAlbums = false
+            added = words
+            AccessibilityNotification.Announcement(words).post()
+        } }
     }
 
     private var page: some View {
@@ -83,6 +89,7 @@ struct ImportSheet: View {
     @ViewBuilder private var actions: some View {
         let post = post, jobs = jobs
         VStack(spacing: 10) {
+            if let added { Text(added).foregroundStyle(Color.quiet).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("added to album") }
             if let progress {
                 Button { importer.stop() } label: { wide(progress.isStopping ? "Stopping" : "Stop") }.buttonStyle(.bordered).tint(.primary).disabled(progress.isStopping)
             } else if let outcome {

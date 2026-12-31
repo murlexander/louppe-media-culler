@@ -168,7 +168,7 @@ import XCTest
         return now.map { one in before.indices.min { apart(one, before[$0]) < apart(one, before[$1]) }! }
     }
 
-    /// Picks are put in order and go into a new album. Adding them again says that they are there.
+    /// Picks are put in order and go into a new album.
     func testPicksBecomeAnAlbum() {
         let store = UUID().uuidString, title = "Flow \(UUID().uuidString.prefix(4))"
         start(store); openBansko()
@@ -194,13 +194,11 @@ import XCTest
         name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + title)
         sleep(2) // On an iPad the keyboard slides in only now, and a tap meanwhile is lost.
         app.buttons["Create and Add"].tap()
-        let added = app.staticTexts["3 Photos Added"].waitForExistence(timeout: 30)
-        if !added { shot("22-album-not-added") }
+        let added = app.staticTexts["3 added to “\(title)”"].waitForExistence(timeout: 30)
+        shot(added ? "22-album-added" : "22-album-not-added")
         XCTAssertTrue(added)
-        XCTAssertTrue(app.staticTexts["They are in “\(title)”."].exists)
-        shot("22-album-added")
-        app.buttons["Done"].tap(); sleep(1)
-        if !hasPanel { app.buttons["Close"].firstMatch.tap(); sleep(1) }
+        XCTAssertTrue(name.waitForNonExistence(timeout: 5)); sleep(1)
+        XCTAssertFalse(app.collectionViews["picks"].exists && !hasPanel, "both sheets are closed")
         app.navigationBars.buttons.firstMatch.tap()
 
         XCTAssertTrue(app.buttons["trip"].firstMatch.waitForExistence(timeout: 5))
