@@ -13,7 +13,7 @@ the task, choosing the good photos quickly, in Alex’s own voice.
   names cameras and the map, and says that six anonymous counts are sent only
   after Share. The old “no app analytics” sentence is gone, because it would be false.
 - The speed line gives one absolute figure from the changelog (Yes or No in Gallery,
-  17,000 photos, M2 Pro: 27 ms) and no multiple, because the comparison build was
+  17,000 photos, M2 Pro: 15 ms) and no multiple, because the comparison build was
   1.16 before the speed work and not 1.15.
 - Paste it only with a build that has the six counts, and check it against the
   final changelog first. If Share fails in the signed Store build, remove its What’s
