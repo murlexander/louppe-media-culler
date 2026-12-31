@@ -331,6 +331,17 @@ final class ImageLoader {
         if ahead[id]?.number == number { ahead[id]?.request = request }
     }
 
+    private var glancing: Set<String> = []
+
+    /// Reads the small copies of photos that are still further away, so that going through them fast shows no
+    /// black. On a card the thumbnails of the list do that.
+    func glance(_ ids: [String]) {
+        for id in ids where assets[id] != nil && ready(id) == nil && !glancing.contains(id) {
+            glancing.insert(id)
+            load(id, .tile(Self.quickSide), then: { _ in }, finished: { [weak self] in self?.glancing.remove(id) })
+        }
+    }
+
     func startCaching(_ ids: [String], _ size: Size) {
         if size == .preview { for id in ids where CardPhoto.isOnCard(id) && !CardPictures.shared.unreadable.contains(id) { readAhead(id) } }
         let (pixels, mode) = Self.target(size)

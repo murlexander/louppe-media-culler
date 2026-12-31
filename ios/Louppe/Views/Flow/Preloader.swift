@@ -8,6 +8,8 @@ import Foundation
 @MainActor final class Preloader {
     /// How many photos ahead and behind are read.
     nonisolated static let ahead = 5, behind = 2
+    /// How many photos ahead have their small picture ready, for a fast run through them.
+    nonisolated static let glances = 25
 
     typealias Load = @MainActor (_ id: String, _ isNear: Bool, _ finished: @escaping @MainActor () -> Void) -> ImageLoader.Request?
 
@@ -15,13 +17,14 @@ import Foundation
     private let load: Load
     private let cancel: @MainActor (ImageLoader.Request?) -> Void
     private let look: @MainActor (String) -> Void
+    private let glance: @MainActor ([String]) -> Void
     private var requests: [String: (number: Int, request: ImageLoader.Request?)] = [:]
     private var count = 0
 
     /// `has` says that nothing needs reading, `load` reads, `cancel` stops a reading, and `look`
-    /// is told of every photo within reach.
-    init(has: @escaping @MainActor (String) -> Bool, load: @escaping Load, cancel: @escaping @MainActor (ImageLoader.Request?) -> Void, look: @escaping @MainActor (String) -> Void = { _ in }) {
-        (self.has, self.load, self.cancel, self.look) = (has, load, cancel, look)
+    /// is told of every photo within reach. `glance` is told of those further on.
+    init(has: @escaping @MainActor (String) -> Bool, load: @escaping Load, cancel: @escaping @MainActor (ImageLoader.Request?) -> Void, look: @escaping @MainActor (String) -> Void = { _ in }, glance: @escaping @MainActor ([String]) -> Void = { _ in }) {
+        (self.has, self.load, self.cancel, self.look, self.glance) = (has, load, cancel, look, glance)
     }
 
     convenience init() {
@@ -29,7 +32,8 @@ import Foundation
         self.init(has: { ImageLoader.shared.hasPreview($0) || CardPictures.shared.unreadable.contains($0) },
                   load: { id, isNear, finished in ImageLoader.shared.load(id, .preview, isNear: isNear, then: { _ in }, finished: finished) },
                   cancel: { ImageLoader.shared.cancel($0) },
-                  look: { CloudState.shared.check($0) })
+                  look: { CloudState.shared.check($0) },
+                  glance: { ImageLoader.shared.glance($0) })
     }
 
     /// The places to read, in the order to read them, beginning with the one in view. `heading`
@@ -67,6 +71,7 @@ import Foundation
             look(id)
             if requests[id] == nil, !has(id) { start(id, isNear: index != place) }
         }
+        glance(heading < 0 ? ids[max(0, place - Self.glances)..<place].reversed() : Array(ids[place..<min(ids.count, place + 1 + Self.glances)]))
     }
 
     private func start(_ id: String, isNear: Bool) {
