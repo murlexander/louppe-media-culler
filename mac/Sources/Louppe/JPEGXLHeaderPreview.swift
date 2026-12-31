@@ -99,6 +99,46 @@ enum JPEGXLHeaderPreview {
         return nil
     }
 
+    /// The TIFF part of the Exif box, and the XMP box, empty without one. Nil for a
+    /// file that isn't whole, for a box that comes twice, and for XMP that can hide a name.
+    static func metadata(file: Int32) -> (exif: Data, xmp: Data)? {
+        var status = stat()
+        guard fstat(file, &status) == 0 else { return nil }
+        let end = Int(status.st_size)
+        var offset = 0, exif: Data?, xmp: Data?
+        while offset < end {
+            guard let start = read(file, at: offset, count: 16), start.count >= 12 else { return nil }
+            var size = integer(start.prefix(4)), body = 8, kind = start[4..<8]
+            if size == 1 {
+                guard start.count == 16, start[8] == 0 else { return nil }
+                size = integer(start[8..<16])
+                body = 16
+            } else if size == 0 {
+                size = end - offset
+            }
+            guard size >= body, size <= end - offset, offset > 0 || kind == Data("JXL ".utf8) else { return nil }
+            let isPacked = kind == Data("brob".utf8)
+            if isPacked {
+                guard body == 8, size > 12 else { return nil }
+                kind = start[8..<12]
+                body = 12
+            }
+            let isExif = kind == Data("Exif".utf8)
+            if isExif || kind == Data("xml ".utf8) {
+                guard (isExif ? exif : xmp) == nil, size - body <= exifByteLimit,
+                      let stored = read(file, at: offset + body, count: size - body), stored.count == size - body,
+                      let content = isPacked ? decompressed(stored) : stored, content.count < exifByteLimit else { return nil }
+                if isExif { exif = content } else { xmp = content }
+            }
+            offset += size
+        }
+        // Four zeros: the TIFF header follows at once. In UTF-16 a zero follows "<",
+        // and a declared entity can stand for a name.
+        guard let exif, exif.starts(with: [0, 0, 0, 0]),
+              xmp?.range(of: Data([0x3c, 0])) == nil, xmp?.range(of: Data("<!".utf8)) == nil else { return nil }
+        return (exif.dropFirst(4), xmp ?? Data())
+    }
+
     private static func read(_ file: Int32, at offset: Int, count: Int) -> Data? {
         guard count > 0 else { return nil }
         var data = Data(count: count)

@@ -56,7 +56,8 @@ final class ShortJPEGHeaderTests: XCTestCase {
         }
     }
 
-    /// Without IPTC, a name is enough, whatever its value, so ImageIO's choice between Exif and XMP never matters.
+    /// Without IPTC, a name is enough, so ImageIO's choice between Exif and XMP never matters.
+    /// Only the attributes that ImageIO writes itself may repeat Exif's very value.
     func testWithoutIPTCAnyFieldInXMPUsesTheFullRead() throws {
         let otherPhotoshopData = segment(0xed, Data("Photoshop 3.0\0".utf8) + Data("8BIM".utf8) + Data([0x04, 0x0b, 0, 0, 0, 0, 0, 2, 0x41, 0x42]))
         for (name, value) in [
@@ -65,13 +66,51 @@ final class ShortJPEGHeaderTests: XCTestCase {
             ("exifEX:LensModel", "XF23mmF2 R WR"), ("aux:Lens", "XF23mmF2 R WR"), ("exif:FNumber", "28/10"), ("exif:ApertureValue", "297/100"),
             ("exif:ExposureTime", "1/250"), ("exif:ShutterSpeedValue", "797/100"), ("exif:ISOSpeedRatings", "320"),
             ("exifEX:PhotographicSensitivity", "320"), ("exif:GPSLatitude", "12,15.0N"), ("photoshop:Latitude", "12.25"), ("xmp:longitude", "34.5"),
+            ("photoshop:DateCreated", "2026-06-28T22:19:41"), ("photoshop:DateCreated", "2026-06-28"), ("xmp:CreateDate", "2001-02-03T04:05:06"), ("aux:Lens", "XF23mmF2 R"),
         ] {
+            let repeats = [("photoshop:DateCreated", "2026-06-28T22:19:40"), ("xmp:CreateDate", "2026-06-28T22:19:40"), ("aux:Lens", "XF23mmF2 R WR")].contains { $0 == (name, value) }
             for (form, block) in [("attribute", xmp("\(name)=\"\(value)\"")), ("element", xmp("", body: "<\(name)>\(value)</\(name)>"))] {
-                XCTAssertFalse(try assertSameFields(jpeg("named", blocks: [block]), "\(name) \(form)"), "\(name) \(form)")
-                XCTAssertFalse(try assertSameFields(jpeg("named", blocks: [otherPhotoshopData, block]), "\(name) \(form), Photoshop"), "\(name) \(form), Photoshop")
+                let isShort = repeats && form == "attribute"
+                XCTAssertEqual(try assertSameFields(jpeg("named", blocks: [block]), "\(name) \(form)"), isShort, "\(name) \(form)")
+                XCTAssertEqual(try assertSameFields(jpeg("named", blocks: [otherPhotoshopData, block]), "\(name) \(form), Photoshop"), isShort, "\(name) \(form), Photoshop")
             }
         }
+        for (key, attribute) in [(kCGImagePropertyExifDateTimeOriginal, #"photoshop:DateCreated="2026-06-28T22:19:40""#), (kCGImagePropertyExifLensModel, #"aux:Lens="XF23mmF2 R WR""#)] {
+            XCTAssertFalse(try assertSameFields(jpeg("only in XMP", without: key, blocks: [xmp(attribute)]), attribute), "only in XMP: \(attribute)")
+        }
         XCTAssertTrue(try assertSameFields(jpeg("rating", blocks: [otherPhotoshopData, xmp(Self.cameraPacket)]), "Photoshop data without IPTC"))
+    }
+
+    /// The Exif box of a JPEG XL is read as a JPEG's, in either byte order.
+    func testAJPEGXLsBoxesGiveTheSameFields() throws {
+        let square = try Data(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/ModernImages/square.jxl"))
+        func box(_ kind: String, _ content: Data) -> Data {
+            Data([24, 16, 8, 0].map { UInt8((content.count + 8) >> $0 & 0xff) }) + Data(kind.utf8) + content
+        }
+        /// The signature and type boxes, then `boxes`, then the picture.
+        func jxl(_ name: String, _ boxes: [Data]) throws -> URL {
+            let url = folder.appendingPathComponent("\(name).jxl")
+            try (square.prefix(32) + boxes.reduce(Data(), +) + square.dropFirst(32)).write(to: url)
+            return url
+        }
+        for littleEndian in [true, false] {
+            let whole = Exif(littleEndian: littleEndian, make: "FUJIFILM", model: "X-T50", lens: "XF23mmF2 R WR", subsecond: "65", offset: "+02:00", film: 0x600, latitude: 12.5)
+            let exif = box("Exif", Data(count: 4) + whole.tiff), rating = box("xml ", Data(Self.cameraPacket.utf8))
+            for (name, boxes, isShort) in [
+                ("Exif", [exif], true), ("rating", [exif, rating], true), ("rating first", [rating, exif], true),
+                ("the same date", [exif, box("xml ", Data(packet(#"photoshop:DateCreated="2026-06-28T22:19:40""#).utf8))], true),
+                ("another date", [exif, box("xml ", Data(packet(#"photoshop:DateCreated="2001-02-03T04:05:06" exif:DateTimeOriginal="2001-02-03T04:05:06""#).utf8))], false),
+                ("only XMP", [box("xml ", Data(packet(#"photoshop:DateCreated="2001-02-03T04:05:06" tiff:Model="X-T50""#).utf8))], false),
+                ("two Exif", [exif, exif], false),
+                ("no lens", [box("Exif", Data(count: 4) + Exif(littleEndian: littleEndian, make: "FUJIFILM", model: "X-T50").tiff)], false),
+            ] {
+                XCTAssertEqual(try assertSameFields(jxl(name, boxes), "\(name), little endian \(littleEndian)"), isShort, name)
+            }
+            let cut = try jxl("cut", [exif])
+            try Data(contentsOf: cut).dropLast().write(to: cut)
+            XCTAssertNil(ShortJPEGHeader.properties(of: cut))
+        }
     }
 
     /// For a value with another count than one, ImageIO takes XMP's.
@@ -301,7 +340,7 @@ final class ShortJPEGHeaderTests: XCTestCase {
                 if !dated, digest == .none, !xmpFirst {
                     let url = try jpeg("alone", gps: gps, blocks: [xmpBlock].compactMap { $0 }), name = "GPS \(header), XMP \(xmpName), no IPTC"
                     try overwriteGPS(edits, in: url)
-                    XCTAssertEqual(try assertSameFields(url, name), xmpName == "camera", name)
+                    XCTAssertEqual(try assertSameFields(url, name), ["camera", "no position"].contains(xmpName), name)
                 }
                 let name = "GPS \(header), XMP \(xmpName)\(xmpFirst ? " first" : ""), IPTC \(dated ? "dated" : "no date"), digest \(digest)"
                 XCTAssertTrue(try assertSameFields(url, name), name)
@@ -426,7 +465,7 @@ final class ShortJPEGHeaderTests: XCTestCase {
     /// Every length a copy can have reached: the short read answers only once the
     /// header is whole, and then as the finished file does.
     func testAFileCutShortOrStillBeingWritten() throws {
-        for (name, blocks) in [("XMP", [xmp(Self.cameraPacket)]), ("IPTC", [iptc([(80, "Someone")]), xmp("")])] {
+        for (name, blocks) in [("XMP", [xmp(#"photoshop:DateCreated="2026-06-28T22:19:40" aux:Lens="XF23mmF2 R WR""#)]), ("IPTC", [iptc([(80, "Someone")]), xmp("")])] {
             let whole = try Data(contentsOf: jpeg("whole \(name)", blocks: blocks)), finished = ShortJPEGHeader.properties(of: folder.appendingPathComponent("whole \(name).jpg"))
             let answer = String(describing: MetadataExtractor.scanInfo(for: folder.appendingPathComponent("whole \(name).jpg")))
             XCTAssertNotNil(finished)

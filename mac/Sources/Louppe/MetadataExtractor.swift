@@ -122,7 +122,7 @@ enum MetadataExtractor {
     /// the scan, so interactive changes never have to re-open every file.
     static func scanInfo(for url: URL) -> ScanInfo {
         CameraFolder.read(url, .details) { file in
-            (ShortJPEGHeader.properties(of: file.url) ?? (file.isWhole ? ShortNEFRead.properties(of: file.url) : nil) ?? fullProperties(of: file.url)).map { scanInfo(for: file.url, properties: $0) }
+            (ShortJPEGHeader.properties(of: file.url, isWhole: file.isWhole) ?? (file.isWhole ? ShortNEFRead.properties(of: file.url) : nil) ?? fullProperties(of: file.url)).map { scanInfo(for: file.url, properties: $0) }
         } ?? ScanInfo(extractionSucceeded: false)
     }
 
@@ -565,19 +565,55 @@ final class MetadataDetailPipeline: @unchecked Sendable {
 
 /// The scan's read of a JPEG that carries XMP or an IPTC block (APP13), as many
 /// cameras' files and most exports do. ImageIO parses both behind process-wide
-/// locks, so parallel readers queue for them. This hands ImageIO the header
-/// without them, and only when they cannot have changed the answer. Without
-/// IPTC, as from a camera, the XMP names no field the scan keeps. With IPTC,
-/// ImageIO takes a field from XMP when Exif lacks it, so every such field is in
-/// Exif or nowhere, and every IPTC or XMP date names Exif's moment.
+/// locks, so parallel readers queue for them. Without IPTC, as from a camera, the
+/// XMP names no field the scan keeps, and the fields come from Exif itself. With
+/// IPTC, ImageIO gets the header without both blocks, and only when they cannot
+/// have changed the answer: it takes a field from XMP when Exif lacks it, so every
+/// such field is in Exif or nowhere, and every IPTC or XMP date names Exif's moment.
+///
+/// A RAF's embedded JPEG and a JPEG XL's box hold the camera's Exif too. ImageIO
+/// would hand the RAF to the system's RAW engine and open the JPEG XL's picture.
 enum ShortJPEGHeader {
-    /// Nil means "read the whole file", never "no metadata".
-    static func properties(of url: URL) -> [CFString: Any]? {
-        guard ["jpg", "jpeg", "jpe"].contains(url.pathExtension.lowercased()) else { return nil }
+    /// Nil means "read the whole file", never "no metadata". A photo still on a camera isn't whole.
+    static func properties(of url: URL, isWhole: Bool = true) -> [CFString: Any]? {
+        let format = url.pathExtension.lowercased(), isJPEG = ["jpg", "jpeg", "jpe"].contains(format)
+        guard isJPEG || isWhole && ["raf", "jxl"].contains(format) else { return nil }
         let file = open(url.path, O_RDONLY | O_CLOEXEC)
         guard file >= 0 else { return nil }
         defer { close(file) }
-        guard let header = Header(file: file), let own = header.exif, own.hasScanFields,
+        func read(_ start: Int, _ count: Int) -> Data? {
+            var data = Data(count: count)
+            return data.withUnsafeMutableBytes { pread(file, $0.baseAddress, count, off_t(start)) } == count ? data : nil
+        }
+        switch format {
+        case "jxl":
+            guard let boxes = JPEGXLHeaderPreview.metadata(file: file), let own = ExifValues(tiff: boxes.exif),
+                  own.xmp?.isEmpty == true, Header.namesNoField(boxes.xmp, besides: own) else { return nil }
+            // ImageIO has no maker note here.
+            return own.properties(zone: true, makerNote: false)
+        case "raf":
+            // Reading ahead would fetch the photo.
+            _ = fcntl(file, F_RDAHEAD, 0)
+            var status = stat()
+            guard let start = read(0, 108), start.starts(with: Data("FUJIFILMCCD-RAW".utf8)), fstat(file, &status) == 0 else { return nil }
+            func number(_ offset: Int) -> Int { start[offset..<(offset + 4)].reduce(0) { $0 << 8 | Int($1) } }
+            // The RAW data comes last, so a file cut short lacks some of it.
+            let jpeg = number(84), raw = number(100)
+            guard raw > jpeg, raw + number(104) <= Int(status.st_size),
+                  let header = Header(isEmbedded: true, read: { read(jpeg + $0, $1) }), !header.hasIPTC,
+                  let own = header.exif, own.xmp?.isEmpty == true, own.make?.uppercased().hasPrefix("FUJI") == true else { return nil }
+            // ImageIO leaves the zone out.
+            return own.properties(zone: false, makerNote: true)
+        default:
+            guard let header = Header(read: read) else { return nil }
+            if isWhole, !header.hasIPTC, let own = header.exif, own.xmp?.isEmpty == true,
+               let fields = own.properties(zone: true, makerNote: true) { return fields }
+            return properties(from: header)
+        }
+    }
+
+    private static func properties(from header: Header) -> [CFString: Any]? {
+        guard let own = header.exif, own.hasScanFields,
               !header.xmpAddsText(to: own), header.everyDateMatches(own),
               let source = CGImageSourceCreateWithData(
                 header.shortened as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
@@ -602,7 +638,11 @@ enum ShortJPEGHeader {
 
         /// `segment` is a whole APP1: marker, length, "Exif" and two zeros, then TIFF.
         init?(segment: Data) {
-            let bytes = Array(segment.dropFirst(10))
+            self.init(tiff: segment.dropFirst(10))
+        }
+
+        init?(tiff: Data) {
+            let bytes = Array(tiff)
             self.init { start, count in
                 start >= 0 && count >= 0 && start + count <= bytes.count ? bytes[start..<(start + count)] : nil
             }
@@ -658,11 +698,38 @@ enum ShortJPEGHeader {
             text(main[0x0110], trimmed: false) != camera || text(exif[0xa434], trimmed: false) != lens
         }
 
-        func hasMain(_ tag: Int) -> Bool { main[tag] != nil }
+        /// The scan's fields under ImageIO's names, for a file where only Exif holds them.
+        /// Nil unless all are there and plain.
+        func properties(zone: Bool, makerNote: Bool) -> [CFString: Any]? {
+            guard let make, let camera, let date, let lens, let position, !hasPaddedNames, main[0x83bb] == nil else { return nil }
+            var fields: [CFString: Any] = [kCGImagePropertyExifDateTimeOriginal: date, kCGImagePropertyExifLensModel: lens]
+            fields[kCGImagePropertyExifSubsecTimeOriginal] = subsecond
+            if zone { fields[kCGImagePropertyExifOffsetTimeOriginal] = offset }
+            if makerNote, make.uppercased().hasPrefix("FUJI") {
+                guard let note = block(exif[0x927c]) else { return nil }
+                fields[kCGImagePropertyExifMakerNote] = note
+            }
+            // ImageIO passes over an ISO of another type than Exif's.
+            for (tag, type) in [(0x829d, 5), (0x829a, 5), (0x8827, 3)] {
+                guard let entry = exif[tag], number(at: entry.lowerBound + 2, size: 2) == type else { return nil }
+            }
+            for (key, value) in values {
+                // Exif has no room for a higher ISO here and says 65535.
+                guard let value, value < 65_535 else { return nil }
+                fields[key] = value
+            }
+            // A date no calendar has makes the scan look further.
+            guard MetadataExtractor.captureDateEvidence(exif: fields, tiff: [:])?.source == .exifOriginal else { return nil }
+            return [kCGImagePropertyExifDictionary: fields, kCGImagePropertyGPSDictionary: position,
+                    kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFMake: make, kCGImagePropertyTIFFModel: camera] as [CFString: Any]]
+        }
 
-        /// The bytes of a block in the main directory, empty when there is none.
-        func block(_ tag: Int) -> Data? {
-            guard let entry = main[tag] else { return Data() }
+        /// The XMP inside Exif, empty when there is none.
+        var xmp: Data? { block(main[0x02bc]) }
+
+        /// The bytes of a block, empty when there is none.
+        private func block(_ entry: Range<Int>?) -> Data? {
+            guard let entry else { return Data() }
             guard let type = number(at: entry.lowerBound + 2, size: 2), [1, 2, 7].contains(type),
                   let count = number(at: entry.lowerBound + 4, size: 4), (5...(1 << 20)).contains(count),
                   let start = number(at: entry.lowerBound + 8, size: 4) else { return nil }
@@ -754,25 +821,23 @@ enum ShortJPEGHeader {
         private var iptc = Data()
         private var xmp = Data()
         private(set) var exif: ExifValues?
+        private(set) var hasIPTC = false
 
-        /// Nil when there is nothing to leave out before the scan, and for anything unusual.
-        init?(file: Int32) {
+        /// `read` gives the bytes from an offset, or nil without all of them. Nil for anything
+        /// unusual, and for a whole JPEG with nothing to leave out before the scan.
+        init?(isEmbedded: Bool = false, read: (Int, Int) -> Data?) {
             var segments: [(marker: UInt8, range: Range<Int>)] = []
             var position = 2
-            var bytes = [UInt8](repeating: 0, count: 4)
-            guard pread(file, &bytes, 2, 0) == 2, bytes[0] == 0xff, bytes[1] == 0xd8 else { return nil }
+            guard read(0, 2) == Data([0xff, 0xd8]) else { return nil }
             repeat {
-                guard segments.count < 256, pread(file, &bytes, 4, off_t(position)) == 4,
-                      bytes[0] == 0xff, (0xc0...0xfe).contains(bytes[1]), !(0xd0...0xd9).contains(bytes[1])
+                guard segments.count < 256, let bytes = read(position, 4).map(Array.init), bytes[0] == 0xff, (0xc0...0xfe).contains(bytes[1]), !(0xd0...0xd9).contains(bytes[1])
                 else { return nil }
                 let end = position + 2 + Int(bytes[2]) << 8 + Int(bytes[3])
                 segments.append((bytes[1], position..<end))
                 position = end
             } while segments.last?.marker != 0xda
             guard segments.count(where: { $0.marker == 0xed }) <= 1 else { return nil }
-            var data = Data(count: position)
-            guard data.withUnsafeMutableBytes({ pread(file, $0.baseAddress, position, 0) }) == position
-            else { return nil }
+            guard let data = read(0, position) else { return nil }
             var xmpBlocks = Set<Int>()
             for (marker, range) in segments {
                 let segment = data[range], body = segment.dropFirst(4)
@@ -796,18 +861,40 @@ enum ShortJPEGHeader {
             }
             // Which of Exif and XMP wins is known only for the ImageIO versions the tests
             // ran on. Exports accept that; other files take it only when XMP has no say.
-            if iptc.range(of: Data("8BIM".utf8) + [4, 4]) == nil {
-                let lowercased = Data(xmp.map { $0 | 0x20 })
-                guard Self.scanNames.allSatisfy({ lowercased.range(of: $0) == nil }) else { return nil }
+            hasIPTC = iptc.range(of: Data("8BIM".utf8) + [4, 4]) != nil
+            if !hasIPTC {
+                guard let exif, Self.namesNoField(xmp, besides: exif) else { return nil }
             }
             // ImageIO adds a position in XMP to Exif's the same way without the
             // IPTC block, so XMP that has one stays.
             if xmpMentions("GPS") { xmpBlocks = [] }
-            guard !iptc.isEmpty || !xmpBlocks.isEmpty else { return nil }
+            guard isEmbedded || !iptc.isEmpty || !xmpBlocks.isEmpty else { return nil }
             for (marker, range) in segments where marker != 0xed && !xmpBlocks.contains(range.lowerBound) {
                 shortened.append(data[range])
             }
             shortened.append(contentsOf: [0xff, 0xd9])
+        }
+
+        /// Whether the packet has no say in any field of the scan. ImageIO's own JPEGs repeat Exif's
+        /// moment and lens in it; those very values change nothing, and another one stays and is refused.
+        static func namesNoField(_ xmp: Data, besides exif: ExifValues) -> Bool {
+            guard !xmp.isEmpty else { return true }
+            var rest = xmp
+            if let date = exif.date?.split(separator: " "), date.count == 2 {
+                let moment = date[0].replacingOccurrences(of: ":", with: "-") + "T" + date[1]
+                for name in ["photoshop:DateCreated", "xmp:CreateDate", "xmp:ModifyDate"] {
+                    if let same = rest.range(of: Data(" \(name)=\"\(moment)\"".utf8)) { rest.removeSubrange(same) }
+                }
+            }
+            if let lens = exif.lens, let same = rest.range(of: Data(" aux:Lens=\"\(lens)\"".utf8)) { rest.removeSubrange(same) }
+            // The scan reads neither.
+            for name in ["aux:LensInfo", "aux:LensSerialNumber"] {
+                if let start = rest.range(of: Data(" \(name)=\"".utf8)), let end = rest[start.upperBound...].firstIndex(of: 0x22) {
+                    rest.removeSubrange(start.lowerBound...end)
+                }
+            }
+            let lowercased = Data(rest.map { $0 | 0x20 })
+            return scanNames.allSatisfy { lowercased.range(of: $0) == nil }
         }
 
         private func xmpMentions(_ name: String) -> Bool { xmp.range(of: Data(name.utf8)) != nil }
@@ -907,9 +994,7 @@ enum ShortNEFRead {
         }
         return withoutActuallyEscaping(bytes) { bytes in
             guard let own = ShortJPEGHeader.ExifValues(bytes: bytes),
-                  let make = own.make, make.uppercased().hasPrefix("NIKON"), let camera = own.camera,
-                  let date = own.date, let lens = own.lens, let position = own.position, !own.hasPaddedNames, !own.hasMain(0x83bb),
-                  let xmp = own.block(0x02bc), xmp.range(of: Data([0x3c, 0])) == nil, xmp.range(of: Data("<!".utf8)) == nil
+                  own.make?.uppercased().hasPrefix("NIKON") == true, let date = own.date, let xmp = own.xmp, xmp.range(of: Data([0x3c, 0])) == nil, xmp.range(of: Data("<!".utf8)) == nil
             else { return nil }
             // The camera repeats Exif's moment here, some without the fraction. The same one changes nothing; another one stays and is refused.
             let parts = date.split(separator: " ")
@@ -921,17 +1006,8 @@ enum ShortNEFRead {
             }
             let lowercased = Data(names.map { $0 | 0x20 })
             guard scanNames.allSatisfy({ lowercased.range(of: $0) == nil }) else { return nil }
-            var exif: [CFString: Any] = [kCGImagePropertyExifDateTimeOriginal: date, kCGImagePropertyExifLensModel: lens]
-            exif[kCGImagePropertyExifSubsecTimeOriginal] = own.subsecond
-            for (key, value) in own.values {
-                // Exif has no room for a higher ISO here and says 65535.
-                guard let value, value < 65_535 else { return nil }
-                exif[key] = value
-            }
-            // A date no calendar has makes the scan look further.
-            guard MetadataExtractor.captureDateEvidence(exif: exif, tiff: [:])?.source == .exifOriginal else { return nil }
-            return [kCGImagePropertyExifDictionary: exif, kCGImagePropertyGPSDictionary: position,
-                    kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFMake: make, kCGImagePropertyTIFFModel: camera] as [CFString: Any]]
+            // ImageIO leaves out the zone and the maker note.
+            return own.properties(zone: false, makerNote: false)
         }
     }
 }
