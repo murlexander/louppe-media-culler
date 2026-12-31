@@ -92,10 +92,12 @@ struct LibraryImage: View {
     let id: String
     var size: ImageLoader.Size = .tile(300)
     var fill = true
+    /// A cover on Home, which is remembered for the next start.
+    var cover: CoverShape?
     @State private var image: UIImage?
 
     var body: some View {
-        let picture = image ?? ImageLoader.shared.ready(id)
+        let picture = image ?? cover.flatMap { CoverPack.shared.picture(for: id, $0) } ?? ImageLoader.shared.ready(id)
         Color(uiColor: .secondarySystemFill)
             .overlay {
                 if let picture { Image(uiImage: picture).resizable().aspectRatio(contentMode: fill ? .fill : .fit) }
@@ -103,10 +105,16 @@ struct LibraryImage: View {
             // One that had to be read fades in. One at hand is there with the rest of the screen.
             .animation(.easeOut(duration: 0.15), value: picture == nil)
             .clipped()
+            .launchCover(isThere: picture != nil)
             .contentShape(.rect)
             .task(id: "\(id) \(PhotoEdits.shared.count[id, default: 0])") {
                 image = nil
-                ImageLoader.shared.load(id, size) { image = $0 }
+                guard let cover else { ImageLoader.shared.load(id, size) { image = $0 }; return }
+                await ImageLoader.shared.find(id)
+                guard !Task.isCancelled, ImageLoader.shared.isKnown(id), let asset = ImageLoader.shared.asset(id), !CoverPack.shared.isCurrent(asset, cover) else { return }
+                // What is there stays until there is a better one.
+                let least = (image ?? CoverPack.shared.picture(for: id, cover)).map { min($0.size.width, $0.size.height) * $0.scale } ?? 0
+                ImageLoader.shared.load(id, size) { if min($0.size.width, $0.size.height) * $0.scale > least { image = $0 } }
             }
             .accessibilityHidden(true)
     }

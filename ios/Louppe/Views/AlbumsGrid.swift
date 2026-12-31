@@ -143,7 +143,7 @@ private struct AlbumCard: View {
         let picks = model.albumPicks[album.id] ?? 0
         VStack(alignment: .leading, spacing: 6) {
             Color.clear.aspectRatio(1, contentMode: .fit)
-                .overlay { if let cover = album.cover { LibraryImage(id: cover, size: .tile(ImageLoader.quickSide)) } }
+                .overlay { if let cover = album.cover { LibraryImage(id: cover, size: .tile(ImageLoader.quickSide), cover: .album) } }
                 .overlay { if isOpening { ProgressView().padding(12).background(.regularMaterial, in: .circle) } }
                 .moves(with: isOpening)
                 .clipShape(.rect(cornerRadius: 12, style: .continuous))

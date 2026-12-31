@@ -68,6 +68,31 @@ final class ImageLoader {
         assets.merge(found) { $1 }
     }
 
+    private var asked: Set<String> = []
+    private var asking: Task<Void, Never>?
+
+    /// Looks up a cover of Home. All that are drawn at the same time ask Photos one question, away from the main thread.
+    func find(_ id: String) async {
+        await CoverPack.shared.check()
+        guard assets[id] == nil, !CardPhoto.isOnCard(id) else { return }
+        asked.insert(id)
+        if asking == nil {
+            asking = Task {
+                let ids = Array(asked)
+                (asking, asked) = (nil, [])
+                await prepare(ids)
+            }
+        }
+        await asking?.value
+    }
+
+    /// The remembered covers, before anything else is asked of Photos.
+    func lookFirst(_ ids: [String]) async -> [String: PHAsset] {
+        let found = await Task.detached(priority: .userInitiated) { PhotoAssets.fetch(ids) }.value
+        assets.merge(found) { _, new in new }
+        return found
+    }
+
     /// Looks up the photos of the tiles about to be drawn in one question. Asked one by one, a grid that opens
     /// before `prepare` has ended would hold up the main thread for each of them.
     func lookUp(_ ids: [String]) {
@@ -103,6 +128,7 @@ final class ImageLoader {
             assets[id] = asset
             forget(id)
         }
+        CoverPack.shared.drop(Set(changed.lazy.filter { $0.asset == nil }.map(\.id)))
     }
 
     /// Lets go of every picture of a photo that no longer looks like them, the large one he may
@@ -130,6 +156,10 @@ final class ImageLoader {
     }
 
     func readyTile(_ id: String) -> UIImage? { tiles.object(forKey: id as NSString) }
+
+    /// The tile at hand if it was made for this side or a larger one.
+    func wholeTile(_ id: String, atLeast side: Int) -> UIImage? { whole(id, .tile(side)) }
+    func isKnown(_ id: String) -> Bool { assets[id] != nil }
 
     /// Whether the picture that fills a phone is at hand, so that the viewer need not read it ahead.
     func hasPreview(_ id: String) -> Bool { previews.object(forKey: id as NSString) != nil }
@@ -162,7 +192,7 @@ final class ImageLoader {
         })
     }
 
-    private static func target(_ size: Size) -> (CGSize, PHImageContentMode) {
+    nonisolated private static func target(_ size: Size) -> (CGSize, PHImageContentMode) {
         switch size {
         case .tile(let side): (CGSize(width: side, height: side), .aspectFill)
         case .preview: (CGSize(width: 1400, height: 1400), .aspectFit)
