@@ -11,10 +11,10 @@ struct SessionOpeningPreparation: Sendable {
     let folderIndex: ArchiveFolderIndex?
     /// Optional metadata-cache update, run after Ready. Nil for Photos.
     var metadataCommit: SessionOpeningMetadataCommit? = nil
-    /// Repeats the final file, folder and root barrier. A caller that awaits
-    /// any other work after `prepare` returns must run it again immediately
-    /// before publication. Nil for Photos, which has no physical files.
-    var repeatFinalBarrier: (@Sendable (_ isCancelled: @Sendable () -> Bool) throws -> Void)? = nil
+    /// The final file, folder and root barrier. A caller that awaits any other
+    /// work after `prepare` returns must run it immediately before publication.
+    /// Nil for Photos, which has no physical files.
+    var finalBarrier: (@Sendable (_ isCancelled: @Sendable () -> Bool) throws -> Void)? = nil
     /// `FolderScanner.Inventory.leftOut`, for the review's notice.
     var leftOut = LeftOutItems()
 }
@@ -140,7 +140,7 @@ enum SessionOpeningWorker {
         /// Runs inside the post-Ready metadata-cache commit, before any work.
         var willCommitMetadataIndex: (@Sendable () -> Void)? = nil
         /// SessionStore runs this after loading pin positions and folder
-        /// memory, which follow the worker's final barrier.
+        /// memory, just before the final barrier.
         var didLoadOpeningStateForTesting: (@Sendable () -> Void)? = nil
         #if LOUPPE_TEST_SEAMS
         /// Replaces live bookmark resolution and scope for ancestor grants.
@@ -167,6 +167,8 @@ enum SessionOpeningWorker {
         metadataReady: (@Sendable (OpeningMetadataUpdate) -> Void)? = nil,
         metadataInterest: OpeningMetadataInterest? = nil,
         nestedSessions: NestedSessionMerge.Environment? = NestedSessionMerge.Environment(),
+        /// The caller reads more first and then runs `finalBarrier` itself.
+        leavesFinalBarrier: Bool = false,
         hooks: Hooks = Hooks()
     ) async throws -> SessionOpeningPreparation {
         let cancelFlag = CancelFlag()
@@ -357,8 +359,8 @@ enum SessionOpeningWorker {
             // metadata, persistence, restoration or derived preparation
             // cannot reach publication. Nothing slow follows it.
             try checkpoint(.finalIdentityValidation)
-            try recorder.measure(.finalIdentityValidation) {
-                try identityBarrier(restoration.items)
+            if !leavesFinalBarrier {
+                try recorder.measure(.finalIdentityValidation) { try identityBarrier(restoration.items) }
             }
             if cancelFlag.isSet { throw CancellationError() }
             try Task.checkCancellation()
@@ -374,7 +376,7 @@ enum SessionOpeningWorker {
                                                          foregroundWork: hooks.foregroundWork) : nil,
                                                      willCommitForTesting: hooks.willCommitMetadataIndex)
                                              },
-                                             repeatFinalBarrier: { [inventory, identity, items = restoration.items,
+                                             finalBarrier: { [inventory, identity, items = restoration.items,
                                                                     resolver = hooks.volumeResolver] isCancelled in
                                                  try FolderScanner.validateScannedIdentities(items, isCancelled: isCancelled,
                                                      volumes: .init(resolver: resolver))

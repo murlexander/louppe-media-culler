@@ -4361,7 +4361,7 @@ final class SessionStore: ObservableObject {
                             )
                         }
                     }, metadataReady: { metadataBuffer.append($0) },
-                    metadataInterest: metadataInterest, nestedSessions: nestedSessions, hooks: openingHooks
+                    metadataInterest: metadataInterest, nestedSessions: nestedSessions, leavesFinalBarrier: true, hooks: openingHooks
                 )
                 try Task.checkCancellation()
                 var rememberedPosition: PinnedFolderRestoredPosition?
@@ -4396,14 +4396,14 @@ final class SessionStore: ObservableObject {
                 let navigationError = navigationWarning
                 openingHooks.didLoadOpeningStateForTesting?()
                 try Task.checkCancellation()
-                // Pin positions and folder memory were read after the worker's
-                // final barrier. Repeat it so a file replaced during those reads
-                // cannot reach Ready with its predecessor's identity or rating.
-                if let repeatFinalBarrier = result.repeatFinalBarrier {
+                // The one complete check comes after the pin position and folder
+                // memory, so a file replaced at any point before it cannot
+                // reach Ready with its predecessor's identity or rating.
+                if let finalBarrier = result.finalBarrier {
                     let barrierCancelled = CancelFlag()
                     try await withTaskCancellationHandler {
                         try recorder.measure(.finalIdentityValidation) {
-                            try repeatFinalBarrier({ barrierCancelled.isSet })
+                            try finalBarrier({ barrierCancelled.isSet })
                         }
                     } onCancel: {
                         barrierCancelled.set()

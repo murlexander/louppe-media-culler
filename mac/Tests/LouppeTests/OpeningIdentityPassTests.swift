@@ -319,8 +319,8 @@ final class OpeningIdentitySessionTests: XCTestCase {
         }
     }
 
-    /// Pin positions and folder memory load after the worker's final barrier;
-    /// the repeated barrier must stop a replacement made during that load.
+    /// Pin positions and folder memory load before the one final barrier,
+    /// which must stop a replacement made during that load.
     func testReplacementWhileLoadingOpeningStateNeverReachesReady() async throws {
         for directory in [false, true] {
             let fixture = try IdentityFixture(withSidecar: false)
