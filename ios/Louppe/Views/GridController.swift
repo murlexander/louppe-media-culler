@@ -178,7 +178,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     /// Putting the grid somewhere ends its flight, and the system may not say so.
     private func landed() {
         DispatchQueue.main.async { [weak self] in
-            guard let self, !collectionView.isTracking, !collectionView.isDecelerating else { return }
+            guard let self, !isPinching, !collectionView.isTracking, !collectionView.isDecelerating else { return }
             touched(false)
         }
     }
@@ -565,6 +565,8 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     private lazy var spring = Spring { [weak self] in self?.settle($0, isThere: $1) }
 
     @objc private func pinched(_ pinch: UIPinchGestureRecognizer) {
+        // First of all: whatever became of the grid meanwhile, it must scroll again.
+        if [.ended, .cancelled, .failed].contains(pinch.state) { return released(pinch) }
         guard !stacks.isEmpty else { return }
         if UIAccessibility.isReduceMotionEnabled {
             guard pinch.state == .changed, pinch.scale > 1.28 || pinch.scale < 0.78 else { return }
@@ -582,17 +584,20 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
             grip = pinch.scale / (zoom.map { $0.scale(at: $0.part) } ?? 1)
         case .changed:
             follow(pinch.scale / grip, pinch)
-        case .ended, .cancelled, .failed:
-            isPinching = false
-            collectionView.panGestureRecognizer.isEnabled = true
-            if let zoom {
-                let speed = pinch.velocity / max(0.01, pinch.scale) / zoom.way
-                spring.run(from: zoom.part, to: zoom.part + speed * 0.12 > 0.5 ? 1 : 0, speed: speed)
-            } else if let stretched, let now = layout.zoom, now.index == stretched {
-                spring.run(from: now.scale - 1, to: 0, speed: 0)
-            } else { touched(false) }
         default: break
         }
+    }
+
+    private func released(_ pinch: UIPinchGestureRecognizer) {
+        guard isPinching else { return }
+        isPinching = false
+        collectionView.panGestureRecognizer.isEnabled = true
+        if let zoom {
+            let speed = pinch.velocity / max(0.01, pinch.scale) / zoom.way
+            spring.run(from: zoom.part, to: zoom.part + speed * 0.12 > 0.5 ? 1 : 0, speed: speed)
+        } else if let stretched, let now = layout.zoom, now.index == stretched {
+            spring.run(from: now.scale - 1, to: 0, speed: 0)
+        } else { touched(false) }
     }
 
     private func follow(_ scale: CGFloat, _ pinch: UIPinchGestureRecognizer) {
@@ -640,9 +645,11 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     /// Ends what is under way at once, before the grid gets other photos or another size.
     private func endZoom() {
+        guard zoom != nil || stretched != nil else { return }
         spring.stop()
         letGo()
         if zoom != nil { arrive() }
+        landed()
     }
 
     /// The grid has its new size.
