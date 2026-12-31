@@ -67,11 +67,12 @@ final class MediaPerformanceTests: XCTestCase {
             XCTAssertEqual(gate.calls, 1, "the executing block must retain its bounded lane")
             gate.release.signal()
             let result = await renewed.value
-            XCTAssertEqual(result?.size.width, 2, "obsolete completion must not consume renewed waiters")
+            // A thumbnail's decode goes on for whoever asks next; a Fit starts again.
+            XCTAssertEqual(result?.size.width, full ? 2 : 1)
             let cached = await load(photo, pipeline: pipeline, full: full)
-            XCTAssertEqual(cached?.size.width, 2, "abandoned pixels must never enter memory cache")
+            XCTAssertEqual(cached?.size.width, full ? 2 : 1)
             XCTAssertEqual(gate.maximumConcurrent, 1)
-            XCTAssertEqual(gate.calls, 2)
+            XCTAssertEqual(gate.calls, full ? 2 : 1)
             await pipeline.waitForPendingDiskWrites()
         }
     }

@@ -220,11 +220,11 @@ final class ImagePipeline: @unchecked Sendable {
     private var wholeImageYieldGeneration: UInt64 = 0
     private let diskQueue = DispatchQueue(label: "louppe.thumbnail-disk-cache", qos: .utility)
     private let diskCacheRoot: URL
-    // Optional writes retain at most 1/32 of the thumbnail cache's byte budget.
+    // A fast scroll decodes faster than one lane writes; what doesn't fit is decoded again later.
     // Count also bounds tiny images/queue bookkeeping; the active write counts.
     // The cue walk may reserve one more thumbnail and drains before its next build.
-    static let pendingDiskWriteByteLimit = 8 * 1024 * 1024
-    static let pendingDiskWriteCountLimit = 32
+    static let pendingDiskWriteByteLimit = 24 * 1024 * 1024
+    static let pendingDiskWriteCountLimit = 96
     static let neighbourPrefetchLimit = 4 // Existing [+1, +2, +3, -1] window.
     private let diskWriteLock = NSLock()
     private var diskWrites: [URL: CGImage] = [:]
@@ -1013,7 +1013,8 @@ final class ImagePipeline: @unchecked Sendable {
             inFlightLock.unlock()
             return
         }
-        if pending.waiters.isEmpty {
+        // A thumbnail in the middle of its decode is kept: its tile only scrolled away.
+        if pending.waiters.isEmpty, request.kind == .full || !pending.operation.isExecuting {
             inFlight.removeValue(forKey: request)
             pending.admissionTask?.cancel()
             // BlockOperation cancellation never releases an executing lane:

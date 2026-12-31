@@ -376,8 +376,9 @@ actual-size mode also retains source-recipe interest for them. Grid cancels full
 Changing the neighborhood removes only its waiters, preserving foreground joins
 and occupied lanes until worker exit. Thumbnail cells keep valid same-revision
 pixels after NSCache eviction. Optional disk writes coalesce keys and retain at
-most 8 MiB/32 images including the active write; excess writes are skipped while
-visible pixels remain available. These bounds supplement the cache budgets below.
+most 24 MiB/96 images including the active write; excess writes are skipped while
+visible pixels remain available. A thumbnail whose tile scrolls away in the middle
+of its decode is finished and kept. These bounds supplement the cache budgets below.
 
 Unreadable subfolders fail visibly; incomplete traversal cannot become a saved
 session. The one exception is a folder or media file whose name isn't valid Unicode, which
