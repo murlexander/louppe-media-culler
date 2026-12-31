@@ -169,7 +169,10 @@ import XCTest
         XCTAssertEqual(values(), marked)
         XCTAssertEqual(left(ids).count, 8)
 
-        menu("Delete No", says: three); item("Delete No").tap()
+        // The button in the bar does the same.
+        let bin = app.buttons["delete no"].firstMatch
+        XCTAssertEqual(bin.label, "Delete 3 marked No from Photos, not only the album"); shot("delete-2-bar")
+        bin.tap()
         answer("Delete", count: 3)
         XCTAssertTrue(notice.waitForExistence(timeout: 5))
         XCTAssertEqual(notice.label, "Deleted 3 photos. They stay in Recently Deleted in Photos for 30 days."); shot("delete-3-deleted")
@@ -201,6 +204,7 @@ import XCTest
         XCTAssertEqual(fetch(nil), before.subtracting([1, 2, 3, 4, 6, 7].map { ids[$0] }))
 
         // With only Yes there is nothing to delete.
+        XCTAssertFalse(app.buttons["delete no"].exists)
         menu("Delete No", says: nil)
         XCTAssertFalse(item("Delete No and Unmarked").exists)
         closeMenu()

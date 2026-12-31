@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The photos marked Yes, within reach of the thumb.
+/// The photos marked Yes, and the way to delete those marked No, within reach of the thumb.
 struct Tray: View {
     let picks: [String]
     var videos: Set<String> = []
@@ -15,9 +15,22 @@ struct Tray: View {
     /// On a card: straight to the import, and to an album for what is imported.
     var start: () -> Void = {}
     var album: () -> Void = {}
+    /// Not on a card: how many photos Delete No would take.
+    var rejects = 0
+    var isAlbum = false
+    var delete: () -> Void = {}
+    /// The picks stand beside the grid, and the bar has nothing but the photos marked No.
+    var isBesidePicks = false
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        Group { if !isBesidePicks || rejects > 0 { bar } }
+            // The first mark brings the bar and each next one its picture.
+            .moves(with: picks).moves(with: imported).moves(with: rejects)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+
+    private var bar: some View {
         GlassEffectContainer(spacing: 8) {
             HStack(spacing: 8) {
                 if picks.isEmpty, imported > 0 {
@@ -34,14 +47,12 @@ struct Tray: View {
                     shareButton
                     if isImport { importButton }
                 }
+                if rejects > 0 { deleteButton }
             }
         }
-        // The first mark brings the bar and each next one its picture.
-        .moves(with: picks).moves(with: imported)
         .padding(.horizontal, 16)
         .padding(.bottom, 4)
         .padding(.top, 8)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     private var strip: some View {
@@ -103,6 +114,28 @@ extension Tray {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("import picks")
+    }
+
+    /// iOS asks before anything goes. It is not filled, because the picks beside it come first.
+    private var deleteButton: some View {
+        Button(action: delete) {
+            HStack(spacing: 6) {
+                if textSize.isAccessibilitySize { Image(systemName: "trash") }
+                Text(textSize.isAccessibilitySize ? "\(rejects)" : "Delete \(rejects)").rolls(with: rejects)
+            }
+            .font(.headline)
+            .foregroundStyle(Color.no)
+            .lineLimit(1).fixedSize()
+            .padding(.horizontal, 20)
+            .frame(minHeight: 56)
+            .contentShape(.capsule)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .glassEffectTransition(.materialize)
+            .pointed(.capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Delete \(rejects) marked No" + (isAlbum ? " from Photos, not only the album" : ""))
+        .accessibilityIdentifier("delete no")
     }
 
     /// Every pick of this card is in the library. What is left to do with them is an album.

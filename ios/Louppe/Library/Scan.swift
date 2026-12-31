@@ -133,9 +133,22 @@ final class Scan {
     func removals(_ decisions: Decisions) -> [Removal] {
         guard source.card == nil else { return [] }
         let marks = decisions.marks, known = fresh.isEmpty ? readings : readings.merging(fresh) { $1 }
-        let here = Filtered(stacks.flatMap(\.photos), filter, marks: marks, settled: marks, kinds: kinds, readings: known).shown
+        let here = passing(stacks.flatMap(\.photos), marks, known)
         let isWaiting = !isRead && filter.what != .everything && here.contains { marks[$0.id] == nil && !$0.isScreenshot && known[$0.id] == nil }
         return Removal.choices(among: here, marks: marks, canDelete: canDelete, isWaiting: isWaiting)
+    }
+
+    private func passing(_ photos: [Photo], _ marks: [String: Decision], _ known: [String: PhotoReading]) -> [Photo] {
+        Filtered(photos, filter, marks: marks, settled: marks, kinds: kinds, readings: known).shown
+    }
+
+    /// How many photos Delete No would take now. The bar asks at every mark, so only those marked No are looked at.
+    func countOfNo(_ decisions: Decisions) -> Int {
+        guard source.card == nil else { return 0 }
+        let marks = decisions.marks, no = stacks.flatMap { $0.photos.filter { marks[$0.id] == .no } }
+        guard !no.isEmpty else { return 0 }
+        let here = passing(no, marks, fresh.isEmpty ? readings : readings.merging(fresh) { $1 })
+        return Removal.choices(among: here, marks: marks, canDelete: canDelete).first { $0.what == .no }?.ids.count ?? 0
     }
 
     /// These are gone from the library. The app hears of it from Photos too, but only a moment later.

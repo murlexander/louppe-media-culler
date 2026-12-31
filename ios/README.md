@@ -62,7 +62,7 @@ The cover of a burst stays until the other shots are gone, and the app says why.
 
 The More menu has two ways to delete many, each shown with its count while there is something to delete:
 
-- **Delete No** takes the photos marked No. iOS asks before it deletes.
+- **Delete No** takes the photos marked No. iOS asks before it deletes. The button with their number at the right end of the bar does the same.
 - **Delete No and Unmarked** leaves only the photos marked Yes. The app asks first, with both counts, and then iOS asks.
 
 These two take only photos that the grid shows and that match the filter now, and never one marked Yes. Hidden pictures count only while they are shown. With grouping on, the shots behind a cover count one by one. In an album, the photos go from Photos and not only from the album. Photos that iOS lets no app delete, such as synced and shared ones, are left out and counted. So is the cover of a camera burst while another shot of that burst stays: asked for a cover, iOS deletes the whole burst (seen on iOS 27.3), and asked for another shot only that one. If the marks, the filter or the library change before iOS asks, nothing is deleted and the app says so.

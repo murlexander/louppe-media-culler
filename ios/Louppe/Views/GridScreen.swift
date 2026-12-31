@@ -306,9 +306,12 @@ struct GridScreen: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
                 if let session { ImportButton(session: session) { showsImport = true } }
-                if !isWide, !source.photos.isEmpty {
+                let rejects = model.isWaitingForFile ? 0 : scan.countOfNo(model.decisions)
+                if isWide {
+                    Tray(picks: [], open: {}, rejects: rejects, isAlbum: isAlbum, delete: deleteNo, isBesidePicks: true)
+                } else if !source.photos.isEmpty {
                     let post = post, picks = picks(post)
-                    Tray(picks: picks, videos: scan.videos, isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, shared: shared(post).count, share: share, open: { postHeight = picks.count > 3 ? .large : .medium; showsPost = true }, start: { showsImport = true }, album: { showsAlbums = true })
+                    Tray(picks: picks, videos: scan.videos, isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, shared: shared(post).count, share: share, open: { postHeight = picks.count > 3 ? .large : .medium; showsPost = true }, start: { showsImport = true }, album: { showsAlbums = true }, rejects: rejects, isAlbum: isAlbum, delete: deleteNo)
                         .frame(maxWidth: 560)
                 }
             }
@@ -458,6 +461,9 @@ struct GridScreen: View {
 
     /// The words under his finger were about these photos.
     private func delete(_ removal: Removal) { Task { if let words = await Deletion().run(removal, in: scan, model) { notice = words } } }
+
+    /// The button in the bar does what Delete No in the menu does.
+    private func deleteNo() { if let removal = scan.removals(model.decisions).first(where: { $0.what == .no }) { delete(removal) } }
 
     /// iOS asks about everything thrown out in the viewer once that is closed.
     private func deleteDropped() {
