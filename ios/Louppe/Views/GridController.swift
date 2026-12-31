@@ -474,7 +474,8 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     /// Where a tile stands in the window and what it shows, if any of it is in view.
     func tileInView(_ id: String) -> (frame: CGRect, image: UIImage?)? {
         guard collectionView.window != nil, let index = index(of: id) else { return nil }
-        let frame = layout.frame(at: index)
+        // As it is shown, which is between two sizes while the tiles change theirs.
+        let frame = layout.shownFrame(at: index)
         guard frame.intersects(collectionView.bounds) else { return nil }
         return (collectionView.convert(frame, to: nil), (collectionView.cellForItem(at: IndexPath(item: index, section: 0)) as? GridCell)?.image)
     }
@@ -675,6 +676,8 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     /// Changes the tile size around a point, or around the middle of the screen, where a grid at its end stays there.
     private func start(_ next: Int, around point: CGPoint?) {
+        // A photo on its way into a tile would arrive where that tile no longer is.
+        flight?.gridMoved()
         hasMoved = true
         var anchor = anchor ?? (index: stacks.count - 1, center: -.infinity)
         if let point, let index = collectionView.indexPathForItem(at: point)?.item {
