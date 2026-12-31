@@ -252,6 +252,9 @@ struct ViewerScreen: View {
                 clip.end()
                 preloader.stop()
                 ImageLoader.shared.keepSharp([])
+                // These hold the state of this screen, which holds them. Left in place, no viewer would ever be let go.
+                (thumb.fingers.joined, thumb.fingers.landed, thumb.stroke) = ({}, { _, _ in }, { _ in })
+                (spin.passed, spin.bumped, zoom.changed) = ({ _ in }, { _ in }, {})
             }
             .onAppear {
                 Touch.prepare()
