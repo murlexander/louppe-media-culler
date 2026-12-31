@@ -1,3 +1,4 @@
+import os
 import Photos
 import UniformTypeIdentifiers
 
@@ -61,11 +62,26 @@ enum PhotoLibrary {
         return options
     }
 
-    private static func photos(_ result: PHFetchResult<PHAsset>) -> [Photo] {
-        var photos: [Photo] = []
-        photos.reserveCapacity(result.count)
-        result.enumerateObjects { asset, _, _ in photo(asset).map { photos.append($0) } }
-        return photos
+    private static func photos(_ result: PHFetchResult<PHAsset>) -> [Photo] { photos(result, 0..<result.count) }
+
+    /// Photos hands out several blocks of one answer at the same time, and three lanes take under half as long as one.
+    /// More are no quicker, and `enumerateObjects` lets only one in.
+    private static func photos(_ result: PHFetchResult<PHAsset>, _ range: Range<Int>) -> [Photo] {
+        let size = 500, blocks = (range.count + size - 1) / size
+        nonisolated(unsafe) let result = result
+        let found = OSAllocatedUnfairLock(initialState: (next: 0, blocks: [[Photo]](repeating: [], count: blocks)))
+        DispatchQueue.concurrentPerform(iterations: min(3, blocks)) { _ in
+            while true {
+                let index = found.withLock { state in state.next += 1; return state.next - 1 }
+                guard index < blocks else { return }
+                autoreleasepool {
+                    let start = range.lowerBound + index * size
+                    let photos = result.objects(at: IndexSet(integersIn: start..<min(range.upperBound, start + size))).compactMap(photo)
+                    found.withLock { $0.blocks[index] = photos }
+                }
+            }
+        }
+        return found.withLock { Array($0.blocks.joined()) }
     }
 
     /// Nil for what is neither a photo nor a video.
@@ -86,18 +102,17 @@ enum PhotoLibrary {
     fileprivate static func everything() -> PHFetchResult<PHAsset> { PHAsset.fetchAssets(with: options()) }
 
     /// The same, with what tells later whether any of them has changed. They are read from the newest on, and
-    /// `newest` hears a few times what there is so far. All in one pass: read in parts, they take three times as long.
+    /// `newest` hears a few times what there is so far.
     static func allPhotos(noting memory: LibraryMemory, newest: ([Photo]) -> Void) -> (photos: [Photo], look: LibraryMemory.Look) {
         let look = LibraryMemory.Look(changes: memory.changes, found: everything())
-        var found: [Photo] = [], next = 2000
-        found.reserveCapacity(look.found.count)
-        withoutActuallyEscaping(newest) { newest in
-            look.found.enumerateObjects(options: .reverse) { asset, _, _ in
-                photo(asset).map { found.append($0) }
-                if found.count == next { next *= 2; newest(found.reversed()) }
-            }
+        var found: [Photo] = [], first = look.found.count
+        while first > 0 {
+            let before = max(0, first - max(2000, look.found.count - first))
+            found = photos(look.found, before..<first) + found
+            first = before
+            if first > 0 { newest(found) }
         }
-        return (found.reversed(), look)
+        return (found, look)
     }
 
     /// What files photos consist of, as Photos tells it without opening or downloading one. It says the
