@@ -50,6 +50,10 @@ final class HoldTests: XCTestCase {
                     for step in 1...24 { touch.move(to: CGPoint(x: touch.origin.x + side * CGFloat(step) / 24, y: touch.origin.y - 70 * CGFloat(step) / 24), after: 0.3 + Double(step) / 48) }
                     XCTAssertEqual(touch.lift(after: 0.8), meant, "70 points up and \(side) aside, \(name)")
                 }
+                // Delete has to be reached. Straight up under it is how a thumb scrolls in the right column.
+                touch = HoldTouch(origin: CGPoint(x: targets[2].frame.midX, y: targets[2].frame.maxY + 110), targets: targets)
+                for step in 1...24 { touch.move(to: CGPoint(x: touch.origin.x, y: touch.origin.y - 80 * CGFloat(step) / 24), after: 0.3 + Double(step) / 48) }
+                XCTAssertEqual(touch.lift(after: 0.8), .close, "80 points up under Delete, \(name)")
             }
         }
     }

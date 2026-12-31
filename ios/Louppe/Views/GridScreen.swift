@@ -18,6 +18,7 @@ struct GridView: UIViewControllerRepresentable {
     let focus: String?
     var onCard: (String) -> GridCell.CardState? = { _ in nil }
     var bars = UIEdgeInsets.zero
+    let isCovered: Bool
     let proxy: GridProxy
     @Binding var density: Int
     let start: Whereabouts.Tile?
@@ -34,6 +35,7 @@ struct GridView: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: GridController, context: Context) {
         controller.bars = bars
+        controller.isCovered = isCovered
         controller.act = act
         controller.chose = chose
         controller.holding = { proxy.isHolding = $0 }
@@ -284,7 +286,7 @@ struct GridScreen: View {
 
     @ViewBuilder private var grid: some View {
         ZStack {
-            GridView(scan: scan, decisions: model.decisions, focus: focus, onCard: onCard, bars: bars, proxy: proxy, density: $density, start: start,
+            GridView(scan: scan, decisions: model.decisions, focus: focus, onCard: onCard, bars: bars, isCovered: isCovered, proxy: proxy, density: $density, start: start,
                      focusLeft: { focus = nil }, act: act, chose: chose)
                 .modifier(BesideTheBar())
             ZStack {
@@ -455,7 +457,6 @@ struct GridScreen: View {
         Task {
             if let why = await Deletion().refusal(of: photo, dropping: false, in: scan) { return notice = why }
             let removal = Removal.of([photo], canDelete: scan.canDelete)
-            guard !removal.ids.isEmpty else { return }
             if let words = await Deletion().run(removal, in: scan, model) { notice = words }
         }
     }

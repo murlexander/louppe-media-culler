@@ -50,8 +50,15 @@ struct HoldTouch {
     private var wasOnItsWay = false
     private(set) var aimed: HoldChoice?
     private var last: CGPoint
+    /// Elements that came up right under the finger. They count once it has left them.
+    private var underneath: [Target]
 
-    init(origin: CGPoint, targets: [Target]) { (self.origin, self.targets, last) = (origin, targets, origin) }
+    init(origin: CGPoint, targets: [Target]) {
+        (self.origin, self.targets, last) = (origin, targets, origin)
+        underneath = targets.filter { Self.isOn($0, origin) }
+    }
+
+    private static func isOn(_ target: Target, _ point: CGPoint) -> Bool { target.frame.insetBy(dx: -margin, dy: -margin).contains(point) }
 
     /// How far a slide must go before its direction counts: part of the way to the element, so that a far one
     /// needs no long slide and a near one is not chosen by a twitch.
@@ -62,18 +69,21 @@ struct HoldTouch {
 
     mutating func move(to point: CGPoint, after time: TimeInterval) {
         last = point
+        underneath.removeAll { !Self.isOn($0, point) }
         let way = CGVector(dx: point.x - origin.x, dy: point.y - origin.y), length = hypot(way.dx, way.dy)
         if length > Self.still, !hasMoved { (hasMoved, wasOnItsWay) = (true, time < Self.early) }
         guard hasMoved, !wasOnItsWay, time >= Self.blind else { return aimed = nil }
         // On an element, whatever the way there was. Between two, the one it had keeps it.
-        let under = targets.filter { $0.frame.insetBy(dx: -Self.margin, dy: -Self.margin).contains(point) }.sorted { distance(point, $0) < distance(point, $1) }
+        let under = targets.filter { Self.isOn($0, point) && !underneath.contains($0) }.sorted { distance(point, $0) < distance(point, $1) }
         if let nearest = under.first {
             if under.contains(where: { $0.choice == aimed }) && under.count > 1 && distance(point, under[1]) - distance(point, nearest) < Self.margin { return }
             if under.count == 1 || distance(point, under[1]) - distance(point, nearest) >= Self.margin / 2 { return aimed = nearest.choice }
         }
         // Or heading for one: far enough, not past it, and plainly for that one and not its neighbour.
+        // Never for Delete, which stands straight above a finger at the right edge: that one has to be reached.
         let angles = targets.map { target in (target: target, angle: Self.angle(way, CGVector(dx: target.frame.midX - origin.x, dy: target.frame.midY - origin.y))) }.sorted { $0.angle < $1.angle }
         func holds(_ target: Target, _ angle: Double, extra: Double) -> Bool {
+            guard target.choice != .delete else { return false }
             let far = hypot(target.frame.midX - origin.x, target.frame.midY - origin.y) + target.frame.width / 2 + Self.past
             return angle <= Self.spread + extra && length >= Self.reach(to: target.frame, from: origin) - (extra > 0 ? 10 : 0) && length <= far
         }
@@ -165,11 +175,11 @@ private struct HoldElements: View {
             // The photo itself, for VoiceOver.
             Color.clear
                 .frame(width: face.layout.photo.width, height: face.layout.photo.height)
-                .position(x: face.layout.photo.midX, y: face.layout.photo.midY)
                 .accessibilityElement()
                 .accessibilityLabel("Open").accessibilityAddTraits(.isButton)
                 .accessibilityAction { face.opens() }
                 .accessibilityIdentifier("held photo")
+                .position(x: face.layout.photo.midX, y: face.layout.photo.midY)
             GlassEffectContainer(spacing: 6) {
                 ZStack(alignment: .topLeading) {
                     ForEach(face.layout.elements, id: \.choice) { element in
@@ -191,6 +201,8 @@ private struct HoldElements: View {
         .accessibilityAction(.escape) { face.closes() }
         // The grid is dark under them in either appearance.
         .environment(\.colorScheme, .dark)
+        // The finger is measured in the window, where left is left in every language.
+        .environment(\.layoutDirection, .leftToRight)
     }
 }
 
@@ -234,7 +246,9 @@ private struct HoldElement: ButtonStyle {
     private let face: HoldFace
     private let host: UIHostingController<HoldElements>
     private var touch: HoldTouch
-    private let opened = CACurrentMediaTime()
+    /// When the elements came up. Until then he can't mean one.
+    private var shown: Double?
+    private var age: Double { shown.map { CACurrentMediaTime() - $0 } ?? 0 }
     private var moves: [UIViewPropertyAnimator] = []
     private var request: ImageLoader.Request?
     private var port: UIView?
@@ -303,6 +317,13 @@ private struct HoldElement: ButtonStyle {
             DispatchQueue.main.async { [weak self] in
                 guard let self, !isOver else { return }
                 withAnimation(isCalm ? .easeOut(duration: 0.2) : .spring(duration: 0.28, bounce: 0.32)) { face.isShown = true }
+                shown = CACurrentMediaTime()
+                // A finger that went on its way during the first moment and rests since then would never be asked again.
+                DispatchQueue.main.asyncAfter(deadline: .now() + HoldTouch.blind + 0.01) { [weak self] in
+                    guard let self, !isOver, !face.takesTaps else { return }
+                    touch.look(after: age)
+                    show()
+                }
             }
         }
         tick.prepare()
@@ -317,14 +338,10 @@ private struct HoldElement: ButtonStyle {
             guard let self, !isOver, hero.image.map({ image.size.width * image.scale > $0.size.width * $0.scale }) ?? true else { return }
             hero.image = image
         }
-        // A finger that went on its way during the first moment and rests since then would never be asked again.
-        DispatchQueue.main.asyncAfter(deadline: .now() + HoldTouch.blind + 0.01) { [weak self] in
-            guard let self, !isOver, !face.takesTaps else { return }
-            touch.look(after: CACurrentMediaTime() - opened)
-            show()
-        }
         if finger == nil { takeTaps() }
     }
+
+    var takesTaps: Bool { face.takesTaps }
 
     /// The finger that opened it is gone: from now on a tap chooses.
     private func takeTaps() {
@@ -337,7 +354,7 @@ private struct HoldElement: ButtonStyle {
 
     func moved(to point: CGPoint) {
         guard !isOver, !face.takesTaps else { return }
-        touch.move(to: point, after: CACurrentMediaTime() - opened)
+        touch.move(to: point, after: age)
         show()
     }
 
@@ -351,7 +368,7 @@ private struct HoldElement: ButtonStyle {
     /// The finger is gone. Says what that meant.
     func lifted() -> HoldTouch.Outcome {
         guard !isOver, !face.takesTaps else { return .stay }
-        let outcome = touch.lift(after: CACurrentMediaTime() - opened)
+        let outcome = touch.lift(after: age)
         if outcome == .stay { takeTaps() }
         return outcome
     }
@@ -397,6 +414,7 @@ private struct HoldElement: ButtonStyle {
     private func land() {
         guard !UIAccessibility.isReduceMotionEnabled, let grid, let target = grid.tileInView(stack.id) else {
             grid?.lift(stack.id, false)
+            grid?.focus(stack.id)
             UIView.animate(withDuration: 0.2, delay: 0, options: .curveEaseOut) { self.hero.alpha = 0 } completion: { _ in self.remove() }
             return
         }

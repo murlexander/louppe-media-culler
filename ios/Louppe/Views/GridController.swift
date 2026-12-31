@@ -31,6 +31,8 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     /// A choice in the hold menu, about the photo that the tile showed as it opened.
     var chose: (Stack, Photo, HoldChoice) -> Void = { _, _, _ in }
     var holding: (Bool) -> Void = { _ in }
+    /// The viewer, a sheet or iOS's question is over the grid, or about to be.
+    var isCovered = false
     /// Carries a photo between its tile and the viewer.
     weak var flight: Flight?
     /// Tiles whose photo is on that way. They show nothing meanwhile.
@@ -68,6 +70,8 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     private lazy var press = UILongPressGestureRecognizer(target: self, action: #selector(held))
     /// The photo that is held, with Yes, No and Delete above it, and one that is on its way back into its tile.
     private var hold: HoldMenu?
+    /// When a tap last closed it.
+    private var closed = 0.0
     private weak var landing: HoldMenu?
     /// What the finger came down on: the tile, and the photo it showed then.
     private var pressed: (stack: String, photo: String)?
@@ -538,6 +542,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         // A picture on its way would arrive where its tile no longer is.
         flight?.rest()
         closeHold(.now)
+        landing?.gridMoved()
         super.viewWillTransition(to: size, with: coordinator)
     }
 
@@ -570,6 +575,8 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     // MARK: Touch
 
     @objc private func tapped(_ tap: UITapGestureRecognizer) {
+        // The second half of a double tap that closed the menu is not about the photo behind it.
+        guard CACurrentMediaTime() - closed > 0.35 else { return }
         var point = tap.location(in: collectionView)
         point.y -= collectionView.contentOffset.y
         guard let (index, frame) = aim(of: point) else { return }
@@ -622,7 +629,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     }
 
     private func open(_ pressed: (stack: String, photo: String), finger: CGPoint?) {
-        guard hold == nil, !isPinching, zoom == nil, stretched == nil, let index = index(of: pressed.stack) else { return }
+        guard hold == nil, !isCovered, !isPinching, zoom == nil, stretched == nil, let index = index(of: pressed.stack) else { return }
         // Only the photo that was under the finger as it came down.
         let stack = stacks[index], cover = stack.cover(decisions)
         guard cover.id == pressed.photo else { return }
@@ -642,6 +649,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     func closeHold(_ ending: HoldMenu.Ending = .back) {
         guard let menu = hold else { return }
         hold = nil
+        if menu.takesTaps { closed = CACurrentMediaTime() }
         if ending == .back { landing = menu }
         menu.end(ending)
         holding(false)
@@ -672,8 +680,6 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         // No flight took it, with Reduce Motion or a photo that went a moment ago.
         if flight?.isOpening != true { lift(menu.stack.id, false) }
     }
-
-    var isHolding: Bool { hold != nil }
 
     @objc private func leftTheFront() { closeHold(.now) }
 
