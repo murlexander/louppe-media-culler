@@ -71,9 +71,10 @@ struct FilterMenu: View {
                     Label(mark == .unmarked || count == 0 ? name : "\(count) \(name)", systemImage: mark.symbol)
                 }
                 .disabled(count == 0 && !isOn)
-                .accessibilityIdentifier("filter \(mark)")
             }
         }
+        // Not in the colour of the button.
+        .tint(.primary)
     }
 
     /// What this button has chosen. Marks beside it show their own state, and grouping leaves nothing out.
