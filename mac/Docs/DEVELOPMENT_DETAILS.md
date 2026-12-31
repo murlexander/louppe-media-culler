@@ -317,8 +317,10 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
   the drive (`DurableFileIO.syncTogether`). Nothing relies on either before the
   second succeeds. Both must be on one APFS volume; elsewhere, or if either call
   isn't supported, each gets its own full flush; a real error stops the job. ExFAT returns success for calls that
-  `fcntl(2)` doesn't list for it, so success alone proves nothing. Session
-  sidecars and XMP packets written in place keep separate full flushes.
+  `fcntl(2)` doesn't list for it, so success alone proves nothing. A
+  session file and its backup each use one such pair (contents, then folder), and
+  the backup is touched only after the sidecar's full flush has returned. XMP
+  packets written in place keep separate full flushes.
   Recovery preserves staged/completed copies without the source volume and
   publishes verified temporaries only by exclusive rename to the planned path.
   Operation-created copy checks use volume/inode/birth/size/mtime, excluding
