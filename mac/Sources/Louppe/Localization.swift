@@ -24,10 +24,6 @@ enum L10n {
         return "en"
     }
 
-    #if LOUPPE_TESTING
-    // The standalone regression harnesses intentionally have no SwiftPM bundle.
-    static let resourceBundle = Bundle.main
-    #else
     static let resourceBundle: Bundle = {
         // A packaged app owns its resource bundle in Contents/Resources; look
         // there first. Bundle.module serves XCTest and unpackaged products.
@@ -37,7 +33,6 @@ enum L10n {
         }
         return Bundle.module
     }()
-    #endif
 
     private static let languageBundles: [String: Bundle] = {
         Dictionary(uniqueKeysWithValues: supportedLanguages.compactMap { language in

@@ -442,14 +442,6 @@ enum FileOperationJournal {
             operationLock = nil
         }
 
-#if LOUPPE_TESTING
-        /// Models process death: the OS releases the advisory lock while the
-        /// persistent journal and filesystem state survive for launch recovery.
-        func relinquishOperationLockForCrashSimulation() {
-            releaseOperationLock()
-        }
-#endif
-
         private func stateURL(at index: Int) -> URL {
             stepsDirectory.appendingPathComponent(
                 String(format: "%08d.json", index)

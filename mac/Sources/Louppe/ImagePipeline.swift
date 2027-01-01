@@ -1760,7 +1760,7 @@ final class ImagePipeline: @unchecked Sendable {
 
     // MARK: - Cache keys
 
-    /// Internal so the performance checks can enforce that cache lookup stays
+    /// Internal so tests can enforce that cache lookup stays
     /// independent of the live filesystem after scanning.
     static func cacheKey(for item: PhotoItem) -> String {
         // Relative IDs repeat across folders and survive same-folder rescans.

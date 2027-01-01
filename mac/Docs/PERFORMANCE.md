@@ -10,16 +10,13 @@ equivalence, real JPEG I/O and optional RAW measurements. See
 [the runner guide](SPEED_TESTS.md) and
 [the 12 October 2026 inspection](Archive/2026-10-12/PERFORMANCE_REVIEW_2026-10-12.md) and
 [implemented results](Archive/2026-10-12/PERFORMANCE_IMPLEMENTATION_2026-10-12.md) for evidence,
-limits and the implementation acceptance list. These complement the existing
-71 safety checks.
+limits and the implementation acceptance list. These complement the
+file-safety suites.
 
 For checkpoint capture alone, run
-`Tests/run_performance_checks.sh --snapshot-only --optimized` (omit
-`--optimized` for the unoptimized comparison). It uses the same 100,000-file
-fixture, excludes one warmup, then prints seven main-actor capture and detached
-construction samples. `LOUPPE_SNAPSHOT_REPETITIONS` accepts 1–30 samples.
-The runner holds `~/.louppe-perf/measure.lock` during these measurements, waiting
-for an existing owner. Compare both revisions on the same Mac and toolchain;
+`LOUPPE_SPEED_FILTER=testSnapshotCaptureAndDetachedConstruction LOUPPE_SPEED_SIZES=100000 Tests/run_speed_tests.sh`.
+It excludes one warmup, then records seven main-actor capture and detached
+construction samples. Compare both revisions on the same Mac and toolchain;
 fixture setup and compilation are outside the timed regions.
 
 `Tests/run_xmp_job_cost.sh` measures optimized production standalone XMP
@@ -573,7 +570,7 @@ fingerprint scheduling queues only touched physical IDs rather than flattening,
 sorting and walking the whole folder on every decision. Starting a check orders
 the pending IDs by precomputed keys (recovery history first, then exact ID);
 never hash or move whole files in the comparator, which took 2.7 s for 200k files
-(`run_performance_checks.sh` times it against a plain ID sort). Up to 512 pending
+(`LouppeSpeedPersistenceTests` times it against a plain ID sort). Up to 512 pending
 IDs are ordered and admitted in the starting turn. A larger cohort (Select All,
 Resume) owns the content task at once and shows progress with Pause over the
 cohort size: a detached planner orders a copy of the pending set. After one
@@ -742,7 +739,7 @@ Maintenance runs only after a snapshot write: unpinned snapshots keep 256 folder
 oldest first; all snapshots share 256 MiB, evicting unpinned first and the oldest
 pin only when pins alone exceed it. `PinnedFoldersStore` publishes the pinned set
 (in memory, plus an async `pinned-folders` list for later launches); opening adds
-no I/O for it. XCTest/`LOUPPE_TESTING` hosts use a disposable per-process cache root.
+no I/O for it. XCTest hosts use a disposable per-process cache root.
 Extraction failures/timeouts are not reusable negative observations; extractor
 context 2 invalidates earlier failed entries. Cache hits do no source I/O; the
 final barrier rejects a file replaced after discovery. The worker returns a
@@ -1267,7 +1264,7 @@ facets skip deriving their labels.
 One `PreparedPhotoFilter` prepares query, whole-day bounds,
 and ranges before traversal. When folded text and every token are printable
 ASCII, search compares bytes; other strings use the general `contains`
-(`SearchMatchEquivalenceTests`). The performance checks bound date grouping
+(`SearchMatchEquivalenceTests`). `LouppeSpeedScanTests` bounds grouping
 and two-token search as ratios of an ungrouped restore and an equal camera filter. Decision-only exclusions read each file's decision
 alone (one lock, no snapshot); with a star or color exclusion, all three read one
 mutable snapshot per file. Never immutable `searchableText`. Decision/star/color sorts use finite
@@ -1723,9 +1720,8 @@ builds a prepared index, scans metadata, or changes inventory/metadata overlays.
 
 ## Verification
 
-Follow [AGENTS.md](../AGENTS.md) for build, test, and real launch. Performance
-changes also run `./Tests/run_performance_checks.sh` on disposable media with
-macOS Trash access for round trips. Never test Clean Up on irreplaceable originals.
+Follow [AGENTS.md](../AGENTS.md) for build, test, and real launch. Changes
+to Clean Up also run its opt-in real Trash test. Never test Clean Up on irreplaceable originals.
 
 ## Cue refresh lifecycle, 12 October 2026 review
 
