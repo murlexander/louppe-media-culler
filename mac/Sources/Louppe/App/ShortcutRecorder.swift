@@ -136,3 +136,58 @@ final class ShortcutRecorderButton: NSButton {
         }
     }
 }
+
+/// Previews modifier layers without consuming the keys, and only for its own
+/// window.
+struct ShortcutModifierObserver: NSViewRepresentable {
+    var onChange: (ReviewKeyboardLayer) -> Void
+
+    func makeNSView(context: Context) -> MonitorView {
+        let view = MonitorView()
+        view.onChange = onChange
+        return view
+    }
+    func updateNSView(_ view: MonitorView, context: Context) {
+        view.onChange = onChange
+        view.installIfNeeded()
+    }
+    static func dismantleNSView(_ view: MonitorView, coordinator: Void) { view.removeMonitor() }
+
+    final class MonitorView: NSView {
+        var onChange: (ReviewKeyboardLayer) -> Void = { _ in }
+        private var monitor: Any?
+        private var observers: [NSObjectProtocol] = []
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window == nil { removeMonitor() } else { installIfNeeded() }
+        }
+        func installIfNeeded() {
+            guard let window, monitor == nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+                self?.preview(event)
+                return event
+            }
+            for (name, object) in [(NSWindow.didResignKeyNotification, window as AnyObject),
+                                   (NSApplication.didResignActiveNotification, NSApp as AnyObject)] {
+                observers.append(NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.onChange(.base) }
+                })
+            }
+        }
+        func preview(_ event: NSEvent) {
+            guard let window, window.isKeyWindow, NSApp.isActive, event.window == nil || event.window === window else { return }
+            if let recorder = window.firstResponder as? ShortcutRecorderButton, recorder.isRecording { onChange(.base); return }
+            let flags = event.modifierFlags
+            guard !(NSWorkspace.shared.isVoiceOverEnabled && flags.contains(.capsLock)) else { onChange(.base); return }
+            guard flags.intersection([.control, .option, .function, .help]).isEmpty else { onChange(.base); return }
+            onChange(.init(command: flags.contains(.command), shift: flags.contains(.shift)))
+        }
+        func removeMonitor() {
+            if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
+            observers.forEach(NotificationCenter.default.removeObserver)
+            observers.removeAll()
+            onChange(.base)
+        }
+    }
+}
