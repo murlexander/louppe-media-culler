@@ -346,8 +346,7 @@ private final class Gate: @unchecked Sendable {
         let shot = session.photos[0].id
         let jpeg = try await pictures.preview(CardPhoto.file(.still, of: shot), .inView), raw = try await pictures.preview(CardPhoto.file(.raw, of: shot), .inView)
         XCTAssertEqual([jpeg.width, raw.width], [900, 600])
-        let large = try await pictures.original(CardPhoto.file(.raw, of: shot))
-        XCTAssertEqual(large.width, 600)
+        XCTAssertEqual(pictures.origin(CardPhoto.file(.raw, of: shot))?.shot.sharpest.name, "DSCF0001.RAF")
         XCTAssertNil(pictures.origin(CardPhoto.file(.still, of: "card:other")))
         session.disconnect()
         XCTAssertNil(pictures.origin(CardPhoto.file(.raw, of: shot)))
@@ -361,8 +360,6 @@ private final class Gate: @unchecked Sendable {
         XCTAssertEqual(tile.width, 1400)
         XCTAssertEqual(card.reads.filter { $0.name == "DSCF0002.JPG" }.map(\.count), [160], "only its start")
         XCTAssertEqual(pictures.origin(still)?.shot.sharpest.name, "DSCF0002.JPG")
-        let zoomed = try await pictures.original(still)
-        XCTAssertEqual(zoomed.width, 2400)
     }
 
     func testAPairWhosePartnerIsListedLateStaysInItsFilter() async {

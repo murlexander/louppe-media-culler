@@ -246,7 +246,6 @@ import Synchronization
 
 /// Play, a line to move along and the sound, over the lower edge of a video as in Photos.
 struct ClipBar: View {
-    let photo: Photo
     let clip: Clip
     static let height: CGFloat = 48
 
@@ -343,7 +342,7 @@ struct ClipPane<Pane: View>: View {
     var body: some View {
         pane(clip.player(of: photo.id))
             .overlay(alignment: .bottom) {
-                ZStack { if photo.isVideo { ClipBar(photo: photo, clip: clip) } }.animation(.easeOut(duration: 0.15), value: photo.isVideo)
+                ZStack { if photo.isVideo { ClipBar(clip: clip) } }.animation(.easeOut(duration: 0.15), value: photo.isVideo)
             }
             .onChange(of: "\(photo.id) \(edits)", initial: true) { clip.show(photo, edits: edits) }
             .onChange(of: clip.problem) { if let problem = clip.problem { say(problem); clip.problem = nil } }

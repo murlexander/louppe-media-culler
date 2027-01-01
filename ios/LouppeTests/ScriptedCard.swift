@@ -205,6 +205,13 @@ enum Shots {
     }
 }
 
+extension Importer {
+    func start(_ shots: [CardPhoto], from session: CardSession) { start(shots.compactMap { job($0) }, from: session) }
+
+    /// Whether a file of this shot was imported and can no longer be found.
+    func isMissing(_ shot: CardPhoto) -> Bool { past(shot.id).isMissing(shot.files) }
+}
+
 @MainActor func waitUntil(_ seconds: Double = 10, _ isTrue: () -> Bool) async -> Bool {
     for _ in 0..<Int(seconds * 100) {
         if isTrue() { return true }

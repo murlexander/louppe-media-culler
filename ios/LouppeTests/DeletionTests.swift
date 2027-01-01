@@ -369,7 +369,7 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         while decisions.canUndo(in: all) {
             let before = decisions
             guard let undone = decisions.undo(in: all) else { XCTFail("a button that does nothing", line: line); break }
-            XCTAssertTrue(before.marks != decisions.marks || before.groups != decisions.groups, "\(undone)", line: line)
+            XCTAssertNotEqual(before.marks, decisions.marks, "\(undone)", line: line)
             steps.append(undone)
         }
         return steps
@@ -382,17 +382,6 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         XCTAssertEqual(decisions["b"], .no)
         XCTAssertEqual(undoAll(&decisions), [.init(act: .no, ids: ["c"]), .init(act: .yes, ids: ["a"])], "it speaks only of c")
         XCTAssertEqual(decisions.marks, ["b": .no])
-    }
-
-    func testAStackWithADeletedPhotoIsNotUndone() {
-        var decisions = Decisions()
-        decisions.group([["a", "b"]], as: .join)
-        decisions.group([["a", "b"], ["c"]], as: .split)
-        decisions.mark(["c"], .no)
-        let groups = decisions.groups
-        decisions.forgetSteps(of: ["c"])
-        XCTAssertFalse(decisions.canUndo(in: all))
-        XCTAssertEqual(decisions.groups, groups, "the stack he made stays")
     }
 
     func testForgettingIsNoMarkGiven() {

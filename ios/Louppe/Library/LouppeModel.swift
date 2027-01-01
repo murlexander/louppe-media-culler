@@ -313,10 +313,6 @@ final class LouppeModel {
 
     func load() async {
         guard access == .full || access == .limited else { return }
-        #if DEBUG
-        // For a look at Home as it stands before the library is read.
-        if !isLoaded, let wait = ProcessInfo.processInfo.environment["POCKET_WAIT"].flatMap(Double.init) { try? await Task.sleep(for: .seconds(wait)) }
-        #endif
         if observer == nil {
             observer = LibraryObserver { [weak self, memory] change in
                 memory.take(change)
@@ -677,9 +673,6 @@ final class LouppeModel {
         while saving != nil, !isUnsaved { try? await Task.sleep(for: .milliseconds(5)) }
         return !isUnsaved && !isDirty
     }
-
-    /// The picks of one source.
-    func picks(in ids: Set<String>) -> [String] { decisions.picks(in: ids) }
 
     /// How many photos of each trip are marked Yes.
     var tripPicks: [String: Int] {

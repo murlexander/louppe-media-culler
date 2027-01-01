@@ -246,7 +246,6 @@ private final class HoldElement: UIControl {
     private var age: Double { shown.map { CACurrentMediaTime() - $0 } ?? 0 }
     private var moves: [UIViewPropertyAnimator] = []
     private var request: ImageLoader.Request?
-    private var port: UIView?
     private var isOver = false
     private let tick = UISelectionFeedbackGenerator()
     /// As a photo has that is held in Photos.
@@ -426,7 +425,6 @@ private final class HoldElement: UIControl {
             port.clipsToBounds = true
             curtain.insertSubview(port, aboveSubview: dim)
             port.addSubview(hero)
-            self.port = port
             frame = frame.offsetBy(dx: -room.minX, dy: -room.minY)
             narrows = { port.frame = room }
         }

@@ -221,9 +221,6 @@ import UIKit
     /// Whether everything that was marked Yes of this shot when it was imported came along.
     func cameWhole(_ shot: String) -> Bool { past(shot).isWhole }
 
-    /// Whether a file of this shot was imported and can no longer be found.
-    func isMissing(_ shot: CardPhoto) -> Bool { past(shot.id).isMissing(shot.files) }
-
     /// Whether one file of a pair is imported and the other, which he wants now, never was.
     func hasRest(_ shot: CardPhoto) -> Bool {
         let past = past(shot.id), known = past.there.union(past.lost)
@@ -317,8 +314,6 @@ import UIKit
     func close(_ session: CardSession) { if endedSession == session.id { (outcome, untold) = (nil, nil) } }
 
     // MARK: Importing
-
-    func start(_ shots: [CardPhoto], from session: CardSession) { start(shots.compactMap { job($0) }, from: session) }
 
     /// `search` has the places for shots without one of their own, if he wants them guessed.
     func start(_ jobs: [Job], from session: CardSession, search: PlaceSearch? = nil) {

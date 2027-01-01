@@ -12,8 +12,16 @@ struct Cover: Hashable, Codable, Sendable { let id: String; let shape: CoverShap
 /// JPEG they took 7 to 10 ms, as a HEIC 60, and mapped into memory, page by page, 20 to 60.
 @MainActor
 final class CoverPack {
-    /// Tests have one of their own for each store.
-    static let shared = CoverPack(url: URL.cachesDirectory.appending(path: "home-covers-1" + (ProcessInfo.processInfo.environment["POCKET_STORE"].map { "-" + $0 } ?? "")))
+    static let shared = CoverPack(url: URL.cachesDirectory.appending(path: "home-covers-1" + ending))
+
+    /// Tests have a file of their own for each store.
+    private static var ending: String {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["POCKET_STORE"].map { "-" + $0 } ?? ""
+        #else
+        ""
+        #endif
+    }
 
     struct Entry: Codable, Sendable {
         let cover: Cover
