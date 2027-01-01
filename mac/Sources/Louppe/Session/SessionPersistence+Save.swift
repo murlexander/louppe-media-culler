@@ -156,7 +156,7 @@ extension SessionPersistence {
             // An ejected card's session goes to its backup, without touching the
             // absent path. The sidecar can't be inspected any more, so its last
             // proven revision counts.
-            return try saveToBackup(save, sidecarFailure: .volumeUnavailable, acceptsPossibleSidecar: true)
+            return try saveToBackup(save, sidecarFailure: .volumeUnavailable)
         }
     }
 
@@ -266,17 +266,14 @@ extension SessionPersistence {
             }
         }
         try requireReplaceableCopies(save)
-        return try saveToBackup(save, sidecarFailure: sidecarFailure, acceptsPossibleSidecar: false)
+        return try saveToBackup(save, sidecarFailure: sidecarFailure)
     }
 
-    /// Makes the backup the newest copy. `acceptsPossibleSidecar` is for a folder
-    /// that was gone: if it is back, its sidecar may also be the one that an
-    /// earlier save perhaps left there. If another folder is at the path now, this
-    /// is a conflict, so that it can't inherit the ratings.
+    /// Makes the backup the newest copy. If another folder is at the path now,
+    /// this is a conflict, so that it can't inherit the ratings.
     private func saveToBackup(
         _ save: SaveTransaction,
-        sidecarFailure: FailureReason,
-        acceptsPossibleSidecar: Bool
+        sidecarFailure: FailureReason
     ) throws -> SaveResult {
         guard save.backupRevision != .unavailable else {
             return .failed(SaveFailure(sidecar: sidecarFailure, backup: .other))
@@ -290,9 +287,7 @@ extension SessionPersistence {
         var sidecar = save.sidecarRevision
         do {
             try writeBackup(save) {
-                sidecar = try requireSidecar(
-                    save.sidecarRevision, of: save, orPossible: acceptsPossibleSidecar
-                )
+                sidecar = try requireSidecar(save.sidecarRevision, of: save)
             }
             recordSuccessfulSave(save, sidecar: sidecar, backup: save.newRevision)
             if sidecar == save.newRevision {
@@ -317,11 +312,11 @@ extension SessionPersistence {
     }
 
     /// The revision of a sidecar that is still the expected one. An absent folder
-    /// can't be inspected, so the expected revision stands.
+    /// can't be inspected, so the expected revision stands. If it came back, its
+    /// sidecar may also be the one that an earlier save perhaps left there.
     private func requireSidecar(
         _ expected: SidecarRevision,
-        of save: SaveTransaction,
-        orPossible: Bool
+        of save: SaveTransaction
     ) throws -> SidecarRevision {
         do {
             try requireFolder(of: save)
@@ -330,7 +325,7 @@ extension SessionPersistence {
         }
         let current = sidecarRevision(at: save.sidecar)
         guard Self.revisionsMatch(expected: expected, current: current)
-                || orPossible && current == possibleCommittedSidecarRevisionByAccessID[save.access.id]
+                || current == possibleCommittedSidecarRevisionByAccessID[save.access.id]
         else {
             throw SaveGuardError.sidecarChanged
         }
@@ -378,7 +373,7 @@ extension SessionPersistence {
         guard sidecarRevision(at: save.backup) == save.newRevision else { return false }
         recordObservedSave(save, sidecar: sidecar, backup: save.newRevision)
         try retryDirectorySync(at: save.backup) {
-            _ = try requireSidecar(sidecar, of: save, orPossible: true)
+            _ = try requireSidecar(sidecar, of: save)
             guard sidecarRevision(at: save.backup) == save.newRevision else {
                 throw SaveGuardError.sidecarChanged
             }
