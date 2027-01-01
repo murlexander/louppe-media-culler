@@ -192,6 +192,7 @@ struct AboutSheet: View {
             .navigationTitle("About and Support").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() }.keyboardShortcut(.cancelAction) } }
         }
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .presentationDetents([.medium, .large])
         .task { await tips.load() }
         .onDisappear { tips.closed() }
@@ -247,6 +248,7 @@ private struct SupportPage<Words: View, Actions: View>: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.keyboardShortcut(.cancelAction) } }
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { heights[0] = $0 }
         }
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .frame(idealHeight: height)
         .buttonBorderShape(.capsule)
         .presentationDetents([.height(height)])

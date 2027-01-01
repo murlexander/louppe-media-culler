@@ -46,6 +46,7 @@ struct ImportSheet: View {
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.keyboardShortcut(.cancelAction) } }
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { heights[.header] = $0 }
         }
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .frame(idealHeight: height)
         .moves(with: stage).moves(with: again).moves(with: rest).moves(with: search.found.places.isEmpty)
         // On glass they are plain fills, not glass again.

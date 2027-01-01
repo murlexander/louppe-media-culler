@@ -29,6 +29,7 @@ struct CameraHelp: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() }.keyboardShortcut(.cancelAction) } }
         }
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .presentationDetents([.medium, .large])
     }
 }

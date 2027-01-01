@@ -86,6 +86,7 @@ struct TripsMapScreen: View {
                     .navigationTitle("\(here.trips.count) Trips").navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { together = nil }.keyboardShortcut(.cancelAction) } }
                 }
+                .scrollEdgeEffectStyle(.soft, for: .top)
                 .presentationDetents([.medium, .large])
             }
     }

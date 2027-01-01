@@ -91,6 +91,8 @@ struct HomeScreen: View {
                     }
                 }
         }
+        // For every page. A sheet doesn't take it over and has its own. iOS 27 would end the fade at a straight line.
+        .scrollEdgeEffectStyle(.soft, for: .top)
         // A second tap while the sheet leaves opens nothing more.
         .sheet(isPresented: $asksForDates) { DatesSheet { if path.isEmpty { path.append(.source($0)) } } }
         .sheet(isPresented: $picksMore) { LimitedPicker().ignoresSafeArea() }
