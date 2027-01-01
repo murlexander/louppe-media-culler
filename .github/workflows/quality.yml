@@ -18,6 +18,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The two jobs run side by side. A branch rule has to require both.
   verify:
     name: Swift, filesystem, UI logic, and release package
     # RAW 9 resource APIs require the macOS 27 SDK.
@@ -38,7 +39,7 @@ jobs:
         run: ./Scripts/check_credentials.sh --all-refs
 
       # Skip the steps below when the change can't affect the Mac app. The job
-      # still reports success, so a required "verify" check never waits forever.
+      # still reports success, so a required check never waits forever.
       - name: Detect whether the Mac app needs a build
         id: changes
         working-directory: .
@@ -55,27 +56,46 @@ jobs:
           swift --version
           xcrun --sdk macosx --show-sdk-version
 
-      - name: Strict Swift 6 build
+      - name: Debug build, app and tests, without warnings
         if: steps.changes.outputs.code != 'false'
-        run: |
-          swift build --disable-keychain \
-            -Xswiftc -strict-concurrency=complete \
-            -Xswiftc -warnings-as-errors
+        run: swift build --disable-keychain --build-tests -Xswiftc -warnings-as-errors
 
       - name: XCTest
         if: steps.changes.outputs.code != 'false'
         env:
           LOUPPE_FOREGROUND_UI: "1"
-        run: swift test --disable-keychain
+        run: swift test --disable-keychain --skip-build
 
-      - name: Release build-order regression checks
-        if: steps.changes.outputs.code != 'false'
-        run: python3 -I Tests/test_release_build_order.py
+  package:
+    name: Release build and verifiers
+    runs-on: xcode-27
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: mac
 
-      # They prove the release verifier refuses a damaged bundle or signature.
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect whether the Mac app needs a build
+        id: changes
+        working-directory: .
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: ./.github/scripts/classify_changes.sh "$EVENT_NAME" "$BASE_SHA" "$HEAD_SHA"
+
+      # They prove the release verifier refuses a damaged bundle or signature,
+      # and a build number that was used before.
       - name: Release verifier regression checks
         if: steps.changes.outputs.code != 'false'
         run: |
+          python3 -I Tests/test_release_build_order.py
           ./Tests/run_resource_bundle_checks.sh
           ./Tests/run_release_signature_checks.sh
 
