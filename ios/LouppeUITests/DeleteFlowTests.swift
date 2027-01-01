@@ -149,6 +149,8 @@ import XCTest
 
     /// Two are Yes, one of them in a burst. Everything else goes in two steps.
     func testDeletingNoAndThenTheUnmarked() async throws {
+        // The library has the same pictures a second time. Those must get no mark from the deleted ones.
+        _ = try await add(5, burst: 3, album: "Copies \(UUID().uuidString.prefix(6))")
         let title = "Delete \(UUID().uuidString.prefix(6))", store = UUID().uuidString, ids = try await add(5, burst: 3, album: title), before = fetch(nil)
         open(title, store: store)
         waitForTiles(Array(repeating: "Unmarked", count: 8))
@@ -234,7 +236,7 @@ import XCTest
         XCTAssertEqual(fetch(nil), before.subtracting([0, 1, 2].map { ids[$0] }))
     }
 
-    /// A photo held in the grid. A slide towards Yes marks that photo and no other, a slide to nowhere and a rest
+    /// A photo held in the grid. A slide to the right marks that photo and no other, a slide to nowhere and a rest
     /// mark nothing, and Delete asks as the viewer’s does.
     func testHoldingAPhoto() async throws {
         let title = "Hold \(UUID().uuidString.prefix(6))", ids = try await add(6, burst: 0, album: title), before = fetch(nil)
@@ -257,8 +259,8 @@ import XCTest
         hold(middle, to: CGPoint(x: middle.x, y: middle.y + (aim.y < middle.y ? 90 : -90)))
         XCTAssertTrue(yes.waitForNonExistence(timeout: 5))
         waitForTiles(none)
-        // Half of the way towards Yes is enough.
-        hold(middle, to: CGPoint(x: (middle.x + aim.x) / 2, y: (middle.y + aim.y) / 2))
+        // To the right, far from the element.
+        hold(middle, to: CGPoint(x: middle.x + 45, y: middle.y))
         waitForTiles(["Unmarked", "Unmarked", "Unmarked", "Unmarked", "Yes", "Unmarked"])
         XCTAssertFalse(yes.exists)
         // Delete is iOS’s question about that one photo.

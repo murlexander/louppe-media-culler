@@ -428,12 +428,15 @@ enum PhotoLibrary {
         PHPhotoLibrary.shared().cloudIdentifierMappings(forLocalIdentifiers: ids).compactMapValues { try? $0.get().stringValue }
     }
 
-    /// The photos here that carry these iCloud names.
+    /// The photos here that carry these iCloud names. For a name that is gone Photos answers with any other photo of
+    /// the same content: after one of two copies was deleted, its No would go on to the one he kept. So only the same photo counts.
     static func localNames(of names: [String]) -> [String: String] {
         // Photos throws an exception that Swift cannot catch when a name is malformed.
         let names = names.filter { $0.wholeMatch(of: #/[0-9A-Fa-f-]{36}:\d+:[A-Za-z0-9+/=_-]+/#) != nil }.map(PHCloudIdentifier.init(stringValue:))
         let found = PHPhotoLibrary.shared().localIdentifierMappings(for: names)
-        return Dictionary(found.compactMap { name, id in (try? id.get()).map { (name.stringValue, $0) } }) { first, _ in first }
+        let here = Dictionary(found.compactMap { name, id in (try? id.get()).map { (name.stringValue, $0) } }) { first, _ in first }
+        let own = cloudNames(of: Array(here.values))
+        return here.filter { name, id in own[id]?.prefix(36) == name.prefix(36) }
     }
 
     private final class Placeholder: @unchecked Sendable { var id: String? }

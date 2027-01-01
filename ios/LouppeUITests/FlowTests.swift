@@ -62,13 +62,14 @@ import XCTest
     func testMarkingUndoAndRelaunch() {
         let store = UUID().uuidString
         start(store); openBansko()
-        let tile = visible(tiles)[1], label = tile.label
+        // One photo: a video says its length too, and a group what is marked in it.
+        let tile = visible(tiles).dropFirst().first { $0.value as? String == "Unmarked" && !$0.label.hasPrefix("Group") }!, label = tile.label
         tile.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.86)).tap()
         XCTAssertEqual(value(label), "Yes", "the corner marks without opening")
         tile.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.86)).tap()
         XCTAssertEqual(value(label), "Unmarked")
         tile.tap(); app.buttons["No"].firstMatch.tap(); app.leaveViewer()
-        XCTAssertEqual(value(label), tile.label.hasPrefix("Group") ? "Unmarked, 1 marked No" : "No")
+        XCTAssertEqual(value(label), "No")
         app.buttons["Undo"].firstMatch.tap()
         XCTAssertEqual(notice, "Undid No on 1 item")
         XCTAssertEqual(value(label), "Unmarked")
