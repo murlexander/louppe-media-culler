@@ -159,8 +159,8 @@ The chooser remembers the source, dates and order, and reads the library again e
 
 **Download from iCloud** decides what happens with photos and videos that aren't on
 this Mac. With it on, they download when you view, play or copy them. With it off,
-Louppe downloads nothing from iCloud and shows what is already on this Mac. Louppe
-asks when you first choose photos. Change your answer there or in **Settings → Permissions**.
+Louppe downloads nothing from iCloud and shows what is already on this Mac. The
+switch is on when you first choose photos. Turn it off there or in **Settings → Permissions**.
 
 Opening a selection doesn't download it. Pictures load as you browse. Zoom in and
 Louppe loads the full-size file by itself, as for a RAW file in a folder. Play loads
@@ -269,7 +269,8 @@ unavailable files must be made accessible in Photos first.
   another app from the macOS share menu. In **Export**, **Share…** sends the items
   Copy would include, without XMP sidecars, and the sheet closes once they are
   sent. It stays open if originals were missing and names how many. When a
-  RAW+JPEG pair is included, choose **JPEG Only…** or **RAW + JPEG…**. Not available for Apple Photos items.
+  RAW+JPEG pair is included, choose **JPEG Only…** or **RAW + JPEG…**. Not available for
+  Apple Photos items or photos still on a camera.
 - **File → Open With** (also in the Grid, Browser and Gallery context menus and
   the Command Palette) opens the same originals in place in Lightroom Classic,
   Capture One, Photoshop or Preview, whichever are installed, or in each file's
@@ -291,7 +292,8 @@ to share six anonymous counts with Louppe: that you chose **Share**, your first
 Yes or No, a Yes or No on a later day within 30 days, your first finished job,
 such as Copy or Clean Up, and your first use of a camera or card and of Apple
 Photos. Each is sent once,
-with only the week and whether Louppe came from the App Store or as a download;
+with only the week and whether Louppe came from the App Store or as a download
+(“existing” instead of the week if you used Louppe before 1.16);
 never your photos, file names, folders or Mac. **What’s sent** opens the privacy page with the full list. **Don’t Share**
 sends nothing, and Louppe works the same either way.
 **Settings → Permissions → Share anonymous stats** changes the choice at any time;
@@ -311,9 +313,10 @@ layout. Connected drives and cards appear on the start screen with capacity
 and a folder chooser.
 
 A camera on a USB cable appears there too, even one that never shows up as a
-drive. Click it and its photos and videos open like a folder. They stay on the
-camera: Louppe reads what it shows and forgets it when you close the folder. Rate,
-filter, sort, compare and use the map as usual. Your ratings are saved on the
+drive. One that does show up as a drive works like a card. Click any other, and
+its photos and videos open like a folder. They stay on the camera: Louppe reads
+what it shows and forgets it when you close the folder. Rate, filter, sort,
+compare and use the map as usual. Your ratings are saved on the
 Mac, because most cameras accept no files by cable, and are there again when you
 reconnect the same camera. Use **Rescan Folder** to see photos taken since.
 
