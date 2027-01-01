@@ -476,9 +476,10 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.isRefreshingCamera = true
             return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
-        Scenario(name: "session-nested-merge-notice", description: "Decisions included from earlier folder sessions, over a disposable Gallery session.") { fixture in
-            fixture.ready(mode: .gallery)
-            fixture.store.nestedSessionMergeSummary = .init(changedFiles: 12, contributingSessions: 3)
+        Scenario(name: "session-capture-bursts", description: "The line over a review of capture bursts.") { fixture in
+            fixture.ready(mode: .grid)
+            fixture.store.enterGroupedReview(.captureBursts)
+            try await Task.sleep(for: .milliseconds(500))
             return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
         Scenario(name: "session-left-out-folder", description: "A folder whose name macOS can't read, named over the rest of the opened card.") { fixture in
@@ -556,7 +557,7 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "panel-export-complete", description: "Clean Copy result in the floating status panel over the Gallery, after the Export sheet closes.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.announce = { _ in }
-            fixture.store.exportCompletionVisibleDuration = .seconds(600)
+            fixture.store.resultPanelVisibleDuration = .seconds(600)
             fixture.store.isExportPresented = true
             fixture.store.simulateCopyLifecycleForTesting()
             fixture.store.presentExportCompletion(.init(mode: .copy, files: 2, failedPhotos: 0,
@@ -586,7 +587,7 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "panel-xmp-complete", description: "Clean Metadata (XMP) result in the status panel: its title and one count line, zero counts left out.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.announce = { _ in }
-            fixture.store.exportCompletionVisibleDuration = .seconds(600)
+            fixture.store.resultPanelVisibleDuration = .seconds(600)
             if let notice = CountReportNotice(xmp: XMPPublicationResult(created: 3, updated: 2, alreadyCurrent: 1,
                     skipped: 0, conflicts: 0, failed: 0, cancelled: false, details: [])) {
                 fixture.store.presentCountReportForTesting(notice)
@@ -596,7 +597,7 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "panel-photos-organize-complete", description: "Clean Add to Album result in the status panel: its title and the count added to the album.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.announce = { _ in }
-            fixture.store.exportCompletionVisibleDuration = .seconds(600)
+            fixture.store.resultPanelVisibleDuration = .seconds(600)
             if let notice = CountReportNotice(album: PhotosOrganizationReport(disposition: .completed, requested: 12,
                     verified: 12, alreadyPresent: 0, missing: 0, uncertain: 0, unprocessed: 0,
                     destinationPath: "Photos Library › Keepers")) {
@@ -609,6 +610,7 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.announce = { _ in }
             fixture.store.rate(.yes, at: 0) // ⌘Z can run, as after a real Rename's refresh.
             fixture.store.treatsNoticeAsNextUndoForTesting = true
+            fixture.store.resultPanelVisibleDuration = .seconds(600)
             fixture.store.presentSourceFileOperationNoticeForTesting(kind: .rename,
                 outcome: .init(movedFiles: 10, failedItems: 0, message: nil, wasUndo: false), undoRecordID: UUID())
             return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
@@ -616,6 +618,7 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "panel-organize-refreshing", description: "Clean Organize result in the status panel while the session refreshes.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.announce = { _ in }
+            fixture.store.resultPanelVisibleDuration = .seconds(600)
             fixture.store.presentSourceFileOperationNoticeForTesting(kind: .organization,
                 outcome: .init(movedFiles: 10, failedItems: 0, message: nil, wasUndo: false))
             fixture.store.phase = .scanning(found: 9)
@@ -624,6 +627,7 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "panel-restore-complete", description: "Clean restore after Undo in the status panel: Close only.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.announce = { _ in }
+            fixture.store.resultPanelVisibleDuration = .seconds(600)
             fixture.store.presentSourceFileOperationNoticeForTesting(kind: .rename,
                 outcome: .init(movedFiles: 10, failedItems: 0, message: nil, wasUndo: true))
             return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)

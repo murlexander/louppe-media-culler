@@ -246,7 +246,7 @@ unavailable files must be made accessible in Photos first.
   filename separators. Extensions stay unchanged and recognized RAW+JPEG/XMP
   families follow. When renaming or organizing finishes without problems, the
   sheet closes and a notice over your photos shows the count with **Undo**
-  until you close it. **⌘Z** restores renamed files and organized locations during
+  for a few seconds. **⌘Z** restores renamed files and organized locations during
   the open session. Without **Sequence**, files that would share a name get a
   number per shared name, oldest first (`2026.02.20_001`), skipping names
   already in the folder. Name collisions never overwrite another file.

@@ -1302,7 +1302,6 @@
 
 
 
-"Dismiss notification" = "सूचना बंद करें";
 
 
 "Luminance histogram" = "चमक हिस्टोग्राम";
@@ -1858,7 +1857,7 @@
 "“{0}” on the camera is not the photo shown here. Use Rescan Folder, then try again." = "कैमरे पर “{0}” यहाँ दिख रही फ़ोटो नहीं है। फ़ोल्डर फिर स्कैन करें का उपयोग करें, फिर कोशिश करें।";
 "Slow connection" = "धीमा कनेक्शन";
 "This connection is slow, but the device supports a faster one. With a USB 3 or USB-C 10 Gbps cable, or another port, photos load faster." = "यह कनेक्शन धीमा है, लेकिन डिवाइस इससे तेज़ कनेक्शन पर भी चलता है। USB 3 या USB-C 10 Gbps केबल या किसी दूसरे पोर्ट से फ़ोटो जल्दी लोड होते हैं।";
-"Reading what is on “{0}”…" = "“{0}” की सामग्री पढ़ी जा रही है…";
+"Reading the camera…" = "कैमरा पढ़ा जा रहा है…";
 "Not possible with photos on a camera. Copy your picks to this Mac first." = "कैमरे में मौजूद फ़ोटो के साथ यह संभव नहीं है। पहले अपनी चुनी हुई फ़ोटो इस Mac में कॉपी करें।";
 "This camera doesn’t let a computer delete photos." = "यह कैमरा कंप्यूटर को फ़ोटो मिटाने नहीं देता।";
 "Photos on a camera can only be copied." = "कैमरे की फ़ोटो केवल कॉपी की जा सकती हैं।";

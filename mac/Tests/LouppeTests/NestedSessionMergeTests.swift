@@ -220,7 +220,6 @@ final class NestedSessionMergeTests: XCTestCase {
         XCTAssertEqual(try metadata(store, "Day2/D.png").ratedAt, nil)
         XCTAssertEqual(store.nestedSessionMergeSummary, .init(changedFiles: 4, contributingSessions: 3))
         XCTAssertNotNil(store.openingMetrics?.secondsByStage[.nestedSessionMerge])
-        XCTAssertEqual(store.nestedSessionMergeNotice, "Included 4 decisions from 3 earlier folder sessions.")
         XCTAssertNil(store.persistenceWarning)
         XCTAssertTrue(store.pendingSessionRecoveryEntries.isEmpty)
 
@@ -238,7 +237,6 @@ final class NestedSessionMergeTests: XCTestCase {
         let again = self.store(tree, spy: Spy())
         try await open(again, tree.archive)
         XCTAssertNil(again.nestedSessionMergeSummary)
-        XCTAssertNil(again.nestedSessionMergeNotice)
         XCTAssertEqual(try metadata(again, "Day1/Sub/C.png").rating, .no)
         XCTAssertEqual(try saved(tree.archive)["Day1/A.png"]?.ratedAt, at(10))
         XCTAssertEqual(try saved(tree.archive).mapValues(\.rating), try JSONDecoderSessionEntries(rootBytes).mapValues(\.rating))
@@ -860,7 +858,6 @@ final class NestedSessionMergeTests: XCTestCase {
         XCTAssertEqual(try metadata(store, "Day1/A.png").rating, .yes)
         XCTAssertEqual(try metadata(store, "Day1/A%20link.png").rating, .yes)
         XCTAssertEqual(store.nestedSessionMergeSummary, .init(changedFiles: 2, contributingSessions: 1))
-        XCTAssertEqual(store.nestedSessionMergeNotice, "Included 2 decisions from 1 earlier folder session.")
     }
 
     func testReadOnlyRootWarnsAndQuitsAsWithoutNestedSessions() async throws {
@@ -887,10 +884,9 @@ final class NestedSessionMergeTests: XCTestCase {
             if let bytes = child[tree.day1.path] ?? nil { try bytes.write(to: sidecar(tree.day1)) }
             let merged = try await openReadOnly(withBackup: withBackup)
             try FileManager.default.removeItem(at: sidecar(tree.day1))
-            // Merged values and notice, but no new warning and no blocked Quit.
+            // Merged values, but no new warning and no blocked Quit.
             XCTAssertEqual(try metadata(merged.0, "Day1/A.png").rating, .yes)
             XCTAssertEqual(merged.0.nestedSessionMergeSummary?.rootIsWritable, false)
-            XCTAssertNotNil(merged.0.nestedSessionMergeNotice)
             XCTAssertEqual(merged.0.persistenceWarning, plain.0.persistenceWarning, "backup: \(withBackup)")
             XCTAssertNil(plain.1)
             XCTAssertNil(merged.1, "backup: \(withBackup)")

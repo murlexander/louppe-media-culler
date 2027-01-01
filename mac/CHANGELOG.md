@@ -18,7 +18,7 @@ Hey, Alex here. Louppe 1.16 gets you to your best photos faster. You wait less i
 - See what Louppe may use, and take it back, in the new Settings → Permissions: Apple Photos, folders and cameras, Apple’s map and anonymous stats.
 - See the file name, size in pixels and place of an Apple Photos item in Info, without downloading it. Filter, Sort and Export show only what works there.
 - Never check a list of old decisions again. When another app writes a location or caption into your photos, Louppe keeps their marks by itself. After a new export under the same name, stars and color labels stay, and Yes or No starts fresh. Before, a window could ask you to go through hundreds of photos one by one.
-- Press Esc to close the panel that tells you a job is done, such as Organize, Rename or Export. Before, only its ✕ did.
+- Choose photos with fewer interruptions. Louppe brings in marks from earlier folder sessions without a notice, the line over duplicates and bursts is shorter, and panels that tell you a job is done close by themselves or with Esc.
 - Use less battery while you choose. Playing a video takes about a fifth of the energy it did, and so does checking a JPEG for blur and exposure.
 - See the ISO of Canon CR3 photos in Info. Before, it could be missing.
 - Keep choosing in Grid when you start one video after another. Louppe could quit at that moment.
@@ -84,7 +84,7 @@ Hey, Alex here. Louppe 1.16 gets you to your best photos faster. You wait less i
 - Mark a whole large folder at once without a long pause: Select All then F on 100,000 RAW+JPEG pairs took about 3 seconds and now takes about half a second, and undoing it takes half as long as before.
 - Choose what Export includes from a Preset menu (Keepers, 4–5 Stars, All Selected, or Custom once you change a checkbox); the Yes, No and Unmarked checkboxes sit in a Decisions row.
 - Show the progress of Clean Up, Export, Metadata (XMP), Rename, Organize, Add to Album and Apple Photos opening in one glass panel over the window. While a job runs, the window takes no clicks, keys, menus or drops until it ends; a job that finishes within a quarter second shows no panel. Result sheets shrink to what they show.
-- Show clean results in the same panel. Export's closes after 6 seconds, Rename and Organize results stay until you close them, with Undo, and Metadata (XMP) and Add to Album show their counts. A result with problems opens in a sheet.
+- Show clean results in the same panel. Each closes after 6 seconds; Rename and Organize offer Undo, and Metadata (XMP) and Add to Album show their counts. A result with problems opens in a sheet.
 - Stop a running job with the ✕ beside its progress bar, or with Escape. Copy still asks first.
 - Make Organize's round Remove button the same small size as other round buttons in sheets and popovers, line up the start screen's warning with the rest of its column, and show a centered message when Check Saved Decisions has nothing to check.
 - Line up Filter's search field, Decision buttons and section dividers on one edge, with the scroll bar in the margin beside them. Filter sections slide open (at once with Reduce Motion) and keep their title row the same height open or closed. The Sort toolbar button is a circled icon like Filter's, and both fill in purple while active. The Command Palette highlights the chosen action in purple with white text, like Spotlight, instead of gray.

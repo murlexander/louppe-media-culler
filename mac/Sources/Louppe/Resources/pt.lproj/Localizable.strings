@@ -1302,7 +1302,6 @@
 
 
 
-"Dismiss notification" = "Dispensar notificação";
 
 
 "Luminance histogram" = "Histograma de luminância";
@@ -1858,7 +1857,7 @@
 "“{0}” on the camera is not the photo shown here. Use Rescan Folder, then try again." = "“{0}” na câmera não é a foto mostrada aqui. Use Verificar pasta novamente e tente novamente.";
 "Slow connection" = "Conexão lenta";
 "This connection is slow, but the device supports a faster one. With a USB 3 or USB-C 10 Gbps cable, or another port, photos load faster." = "Esta conexão é lenta, mas o dispositivo aceita uma mais rápida. Com um cabo USB 3 ou USB-C de 10 Gbps, ou em outra porta, as fotos carregam mais rápido.";
-"Reading what is on “{0}”…" = "Lendo o conteúdo de “{0}”…";
+"Reading the camera…" = "Lendo a câmera…";
 "Not possible with photos on a camera. Copy your picks to this Mac first." = "Não é possível com fotos que estão numa câmera. Copie primeiro as escolhidas para este Mac.";
 "This camera doesn’t let a computer delete photos." = "Esta câmera não permite que um computador exclua fotos.";
 "Photos on a camera can only be copied." = "As fotos de uma câmera só podem ser copiadas.";

@@ -1302,7 +1302,6 @@
 
 
 
-"Dismiss notification" = "关闭通知";
 
 
 "Luminance histogram" = "亮度直方图";
@@ -1862,7 +1861,7 @@
 "“{0}” on the camera is not the photo shown here. Use Rescan Folder, then try again." = "相机上的“{0}”不是这里显示的照片。请使用“重新扫描文件夹”，然后重试。";
 "Slow connection" = "连接较慢";
 "This connection is slow, but the device supports a faster one. With a USB 3 or USB-C 10 Gbps cable, or another port, photos load faster." = "当前连接较慢，但该设备支持更快的连接。使用 USB 3 或 USB-C 10 Gbps 线缆，或换一个端口，照片加载会更快。";
-"Reading what is on “{0}”…" = "正在读取“{0}”上的内容…";
+"Reading the camera…" = "正在读取相机…";
 "Not possible with photos on a camera. Copy your picks to this Mac first." = "相机上的照片无法执行此操作。请先将选中的照片复制到这台 Mac。";
 "This camera doesn’t let a computer delete photos." = "此相机不允许电脑删除照片。";
 "Photos on a camera can only be copied." = "相机上的照片只能复制。";

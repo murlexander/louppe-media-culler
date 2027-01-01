@@ -1302,7 +1302,6 @@
 
 
 
-"Dismiss notification" = "Dismiss notification";
 
 
 "Luminance histogram" = "Luminance histogram";
@@ -1858,7 +1857,7 @@
 "“{0}” on the camera is not the photo shown here. Use Rescan Folder, then try again." = "“{0}” on the camera is not the photo shown here. Use Rescan Folder, then try again.";
 "Slow connection" = "Slow connection";
 "This connection is slow, but the device supports a faster one. With a USB 3 or USB-C 10 Gbps cable, or another port, photos load faster." = "This connection is slow, but the device supports a faster one. With a USB 3 or USB-C 10 Gbps cable, or another port, photos load faster.";
-"Reading what is on “{0}”…" = "Reading what is on “{0}”…";
+"Reading the camera…" = "Reading the camera…";
 "Not possible with photos on a camera. Copy your picks to this Mac first." = "Not possible with photos on a camera. Copy your picks to this Mac first.";
 "This camera doesn’t let a computer delete photos." = "This camera doesn’t let a computer delete photos.";
 "Photos on a camera can only be copied." = "Photos on a camera can only be copied.";

@@ -611,7 +611,7 @@ date wins; the opened copy wins a tie, then the folder closest to the file;
 undated foreign fields are skipped and dated clears are values. The merge is
 skipped for Photos, Open as New Session, blocked/relocated/legacy-confirmation
 reads, and archive navigation (it does not reopen). A real change publishes
-the `nestedSessionMergeSummary` notice (hard links count once) and marks the
+`nestedSessionMergeSummary` (hard links count once, no notice) and marks the
 session dirty once before Ready's save, unless Quit has begun or the opened
 folder is not writable (`faccessat` off-main): then the merged values stay in
 memory, ride the ordinary Ready save, and merge again on the next open, so a
@@ -1176,9 +1176,9 @@ precedence over the remembered position; it keeps the opening's verified folder.
   session leaves Ready, closes after 6 seconds (paused for hover and keyboard
   focus, off under VoiceOver) and defers the Store review prompt until it
   closes. Rename and Organize notices stay
-  through their same-folder refresh and until closed, showing "Refreshing the
-  session…" meanwhile. Their Undo and ⌘Z reminder (shown and spoken) appear
-  only while the change's own undo record is the next step
+  through their same-folder refresh, showing "Refreshing the
+  session…", and then close after the same 6 seconds. Their Undo (shown) and ⌘Z
+  reminder (spoken) appear only while the change's own undo record is the next step
   (`isNextUndo(of:)`), and Undo runs `undoSourceChange(recordID:)`, which
   re-checks that record in the same turn; a later rating or a reload hides
   both. Undo starts the restore, whose clean result is a new panel.

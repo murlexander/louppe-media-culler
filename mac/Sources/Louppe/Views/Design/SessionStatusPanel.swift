@@ -2,11 +2,10 @@ import SwiftUI
 
 /// A finished operation's status over the session, in the same
 /// `FloatingStatusPanel` as `ProgressPanel`: one panel surface,
-/// width, padding, heading and position. Title, detail, optional
-/// extra lines and a refreshing line, one action and the Close ✕. Export's
-/// panel closes itself after `closesAfter` unless the pointer rests on it, a
-/// button has keyboard focus or VoiceOver runs; Rename and Organize pass nil
-/// and stay until closed.
+/// width, padding, heading and position. Title, detail, a refreshing
+/// line, one action and the Close ✕, which Esc also does (`SessionView`).
+/// It closes itself after `closesAfter` unless the pointer rests on it, a
+/// button has keyboard focus or VoiceOver runs; nil while a refresh runs.
 struct SessionStatusPanel: View {
     struct Action {
         let title: String
@@ -21,11 +20,10 @@ struct SessionStatusPanel: View {
     @FocusState private var focusedControl: Control?
     let title: String
     let detail: String
-    var lines: [String] = []
     /// A spinner line, such as "Refreshing the session…".
     var activity: String? = nil
     var action: Action? = nil
-    /// Nil: the panel stays until closed.
+    /// Nil: the panel stays.
     var closesAfter: Duration? = nil
     let dismiss: () -> Void
 
@@ -39,13 +37,6 @@ struct SessionStatusPanel: View {
                 .lineLimit(4)
                 .truncationMode(.middle)
                 .fixedSize(horizontal: false, vertical: true)
-            ForEach(lines, id: \.self) { line in
-                Text(line)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
             if let activity {
                 HStack(spacing: 6) {
                     ProgressView()

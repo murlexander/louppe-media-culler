@@ -271,7 +271,7 @@ final class SessionStore: ObservableObject {
                 if case .ready = phase {} else { closeSetupSheetsForRefresh() }
                 if let folder = statusNoticeFolder, sourceFolder?.standardizedFileURL != folder {
                     dismissStatusNotice()
-                } else if statusNotice?.closesItself == true {
+                } else if statusNotice?.endsWithReady == true {
                     if case .ready = phase {} else { dismissStatusNotice() }
                 }
             }
@@ -542,9 +542,9 @@ final class SessionStore: ObservableObject {
         if case .sourceOperation(let notice) = statusNotice { return notice }
         return nil
     }
-    /// How long the Export notice stays without a hovering pointer; captures
-    /// and tests lengthen it. Rename and Organize notices stay until closed.
-    var exportCompletionVisibleDuration: Duration = .seconds(6)
+    /// How long a result panel stays without a hovering pointer; captures
+    /// and tests lengthen it.
+    var resultPanelVisibleDuration: Duration = .seconds(6)
     @Announced var exportKeepersRequested = false
     /// The running Export flow's owner, from `presentExport` to `endExportFlow`.
     @Announced private(set) var exportFlow: ExportFlowOwner?
@@ -6461,7 +6461,7 @@ final class SessionStore: ObservableObject {
         guard case .welcome = phase else { return false }
         return statusNotice == nil && scanError == nil && persistenceWarning == nil
             && cameraOpening.notice == nil && pinnedFolders.statusMessage == nil
-            && nestedSessionMergeNotice == nil && operationRecoveryReport == nil
+            && operationRecoveryReport == nil
             && !recoveryNeedsAttention && !isRecoveringInterruptedOperations
             && !isFileOperationRunning && !isXMPPublicationRunning && !isProgressFlowLocking
             && !isSessionCommandPresentationActive
@@ -6572,6 +6572,7 @@ final class SessionStore: ObservableObject {
             return currentSessionIsDurable ? L10n.text("Saved · see notice") : L10n.text("Not saved")
         }
         if activePersistenceSaveCount > 0 { return L10n.text("Saving…") }
+        if isRefreshingCamera { return L10n.text("Reading the camera…") }
         if sessionChangeGeneration == 0 { return L10n.text("Saved") }
         return currentSessionIsDurable ? L10n.text("Saved") : L10n.text("Saving…")
     }

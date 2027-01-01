@@ -510,23 +510,14 @@ struct SessionView: View {
 
     private var groupedReviewBanner: some View {
         StatusBanner(systemImage: groupedReviewSymbol) {
-            VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
                 Text(store.groupedReviewMode.displayName)
-                    .font(.subheadline.weight(.semibold))
-                Group {
-                    if store.groupedReviewMode == .captureBursts {
-                        Text(L10n.plural("%lld groups", store.groupedReviewGroupCount))
-                            .help(store.groupedReviewExplanation)
-                    } else {
-                        Text(
-                            L10n.plural("%@ %lld groups are visible. Review only — nothing is changed automatically.", store.groupedReviewGroupCount, arguments: [store.groupedReviewExplanation])
-                        )
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
+                    .fontWeight(.semibold)
+                Text(L10n.plural("%lld groups", store.groupedReviewGroupCount))
+                    .foregroundStyle(.secondary)
             }
+            .lineLimit(1)
+            .help(store.groupedReviewExplanation)
         } actions: {
             Button(L10n.text("Normal Review")) {
                 store.exitGroupedReview()

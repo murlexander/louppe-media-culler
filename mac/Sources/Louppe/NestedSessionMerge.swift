@@ -652,15 +652,4 @@ extension SessionStore {
         #endif
         return environment
     }
-
-    var nestedSessionMergeNotice: String? {
-        guard case .ready = phase, let summary = nestedSessionMergeSummary,
-              summary.changedFiles > 0 else { return nil }
-        return L10n.plural("Included %lld decisions from %lld earlier folder sessions.",
-                           counts: [summary.changedFiles, summary.contributingSessions])
-    }
-
-    func dismissNestedSessionMergeNotice() {
-        nestedSessionMergeSummary = nil
-    }
 }
