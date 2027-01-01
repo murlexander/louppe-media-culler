@@ -436,7 +436,9 @@ struct FilterView: View {
     private var searchField: some View {
         NativeSearchField(
             text: $store.filter.searchText,
-            placeholder: L10n.text("Search name, type, camera, lens…"),
+            placeholder: store.reviewsApplePhotos
+                ? L10n.text("Search media")
+                : L10n.text("Search name, type, camera, lens…"),
             accessibilityLabel: L10n.text("Search media"),
             accessibilityIdentifier: "louppe.filterSearch",
             clearAccessibilityLabel: L10n.text("Clear Search"),
