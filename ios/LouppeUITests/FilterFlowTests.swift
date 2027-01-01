@@ -34,15 +34,11 @@ import XCTest
     func test4TheImportSaysWhatTheFilterHides() throws {
         try start()
         for place in shown().prefix(2) { tapCircle(place.frame) }
-        // The panel stays open from one choice to the next.
+        // The panel stays open from one choice to the next, and the bar is back once it is closed.
         app.panel(isOpen: true); shot("09-panel")
-        let filter = app.control("filter type")
-        for (what, value) in [("Videos", "Filter, Videos, 1"), ("All", "Filter, All, 46"), ("Videos", "Filter, Videos, 1")] {
-            app.choice(what).tap()
-            XCTAssertTrue(filter.wait(for: \.label, toEqual: value, timeout: 5), filter.label)
-        }
-        // On an iPhone the panel covers Import.
+        for what in ["Videos", "All", "Videos"] { app.choice(what).tap(); sleep(1) }
         app.panel(isOpen: false)
+        XCTAssertEqual(app.control("filter type").label, "Filter, Videos, 1")
         XCTAssertEqual(app.buttons["import picks"].firstMatch.label, "Import 2")
         app.buttons["import picks"].firstMatch.tap()
         let summary = app.descendants(matching: .any)["import summary"].firstMatch

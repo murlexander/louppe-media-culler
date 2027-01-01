@@ -429,12 +429,9 @@ struct GridScreen: View {
     }
 
     private var bar: some ToolbarContent {
-        let actions = actions, rows = cleanup, isOpen = Binding { showsPanel } set: { $0 ? openPanel() : closePanel() }
-        return GridBar(counts: scan.counts, filter: scan.filter, actions: actions, hidesActions: showsPanel && isNarrow, isOpen: isOpen, show: show) { panel(rows, actions) }
+        let rows = cleanup, isOpen = Binding { showsPanel } set: { $0 ? openPanel() : closePanel() }
+        return GridBar(counts: scan.counts, filter: scan.filter, actions: actions, isOpen: isOpen, show: show) { panel(rows) }
     }
-
-    /// Whether the panel is about as wide as the bar.
-    private var isNarrow: Bool { width < 500 }
 
     private var actions: GridActions {
         let post = post, yes = scan.filter.mark == .yes ? shared(post).count : 0
@@ -445,17 +442,15 @@ struct GridScreen: View {
     }
 
     /// It stays open while he tries one choice after the other. A tap beside it closes it.
-    private func panel(_ cleanup: [FilterPanel.Cleanup], _ actions: GridActions) -> some View {
-        let content = FilterPanel(counts: scan.counts, filter: Bindable(scan).filter, isGrouped: $isGrouped, pairs: pairs, isOnCard: isOnCard, isListing: isListing, cleanup: cleanup)
-            .padding(.top, 12)
+    private func panel(_ cleanup: [FilterPanel.Cleanup]) -> some View {
+        let content = FilterPanel(counts: scan.counts, filter: Bindable(scan).filter, isGrouped: $isGrouped, pairs: pairs, isOnCard: isOnCard, isListing: isListing, cleanup: cleanup, show: show)
+            .padding(.vertical, 16)
         let pull = DragGesture(minimumDistance: 24).onEnded { if $0.translation.height > max(40, 2 * abs($0.translation.width)) { showsPanel = false } }
         return VStack(alignment: .leading, spacing: 0) {
             ViewThatFits(in: .vertical) {
                 content.contentShape(.rect).simultaneousGesture(pull)
                 ScrollView { content }.defaultScrollAnchor(.bottom)
             }
-            BarInPanel(counts: scan.counts, filter: scan.filter, actions: actions, hasActions: isNarrow, close: { showsPanel = false }, show: show)
-                .contentShape(.rect).simultaneousGesture(pull)
         }
             .background(PanelMarkView(way: proxy.panel, leaves: closePanel))
             .frame(idealWidth: 372)

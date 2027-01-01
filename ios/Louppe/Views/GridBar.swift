@@ -6,8 +6,6 @@ struct GridBar<Panel: View>: ToolbarContent {
     let counts: FilterCounts
     let filter: GridFilter
     let actions: GridActions
-    /// The open panel covers the actions too, and has them at its foot.
-    let hidesActions: Bool
     @Binding var isOpen: Bool
     let show: (GridFilter.Mark) -> Void
     @ViewBuilder let panel: () -> Panel
@@ -24,10 +22,15 @@ struct GridBar<Panel: View>: ToolbarContent {
             .popover(isPresented: $isOpen, content: panel)
             .accessibilityIdentifier("filter type")
         }
-        set(.yes, "Marked Yes", "checkmark", .yesFill, id: "post")
-        set(.no, "Marked No", "xmark", .noFill, id: "marked no")
+        // The button becomes the panel, and the rest of the bar goes with it. Were another button to come or go
+        // under the open panel, iOS would draw the round one again, and its edge would show at the panel's corner.
+        if !isOpen {
+            set(.yes, "Marked Yes", "checkmark", .yesFill, id: "post")
+            set(.no, "Marked No", "xmark", .noFill, id: "marked no")
+        }
+        // An iPad would put the filter button in the middle without this.
         ToolbarSpacer(.flexible, placement: .bottomBar)
-        if !hidesActions {
+        if !isOpen {
             if actions.hasShare { ToolbarItemGroup(placement: .bottomBar) { actions.share } }
             if actions.toImport != nil {
                 ToolbarSpacer(.fixed, placement: .bottomBar)
@@ -57,7 +60,7 @@ struct GridBar<Panel: View>: ToolbarContent {
     }
 }
 
-/// What can be done with the photos the grid shows: buttons for the bar and for the foot of its panel.
+/// What can be done with the photos the grid shows: the buttons at the right of the bar.
 @MainActor struct GridActions {
     /// On a card: how many picks an import would bring now. Nil when all were imported.
     let toImport: Int?
@@ -97,56 +100,4 @@ struct GridBar<Panel: View>: ToolbarContent {
 
 private extension GridFilter {
     func spoken(_ counts: FilterCounts) -> String { "Filter, \(isOn ? name(besidePairs: counts.hasPairs) : "All"), \(counts.matching)" }
-}
-
-/// The bar once more, at the foot of the panel, which covers it. Each button stays where it was.
-struct BarInPanel: View {
-    let counts: FilterCounts
-    let filter: GridFilter
-    let actions: GridActions
-    /// Where the panel leaves the right end of the bar free, the actions stay there.
-    let hasActions: Bool
-    let close: () -> Void
-    let show: (GridFilter.Mark) -> Void
-
-    var body: some View {
-        HStack(spacing: 2) {
-            Button(action: close) { Image(systemName: "line.3.horizontal.decrease").frame(width: 56, height: 48).contentShape(.rect) }
-                .foregroundStyle(filter.what != .all || filter.mark == .unmarked ? Color.louppeAccent : .primary)
-                .accessibilityLabel(filter.spoken(counts)).accessibilityIdentifier("filter type")
-            set(.yes, "Marked Yes", "checkmark", .yes, .yesFill, id: "post")
-            set(.no, "Marked No", "xmark", .no, .noFill, id: "marked no")
-            if hasActions {
-                Spacer(minLength: 0)
-                Group {
-                    if actions.hasShare { actions.share.labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 48).contentShape(.rect) }
-                    if actions.rejects > 0 { actions.delete.foregroundStyle(Color.no).frame(minHeight: 48).contentShape(.rect) }
-                }
-                .fixedSize().foregroundStyle(Color.louppeAccent)
-                if actions.toImport != nil { actions.start.fixedSize() }
-            }
-        }
-        .buttonStyle(.plain)
-        .font(.body.weight(.medium))
-        // As far as the system's bar lets its own grow.
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-    }
-
-    @ViewBuilder private func set(_ mark: GridFilter.Mark, _ name: String, _ symbol: String, _ color: Color, _ fill: Color, id: String) -> some View {
-        let count = counts.marks[mark, default: 0], isOn = filter.mark == mark
-        if count > 0 || isOn {
-            Button { show(mark) } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: symbol)
-                    if actions.toImport == nil || mark != .yes { Text("\(count)").monospacedDigit().rolls(with: count) }
-                }
-                .foregroundStyle(isOn ? .white : color)
-                .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 36)
-                .background(isOn ? fill : .clear, in: .capsule)
-                .padding(.horizontal, 3).frame(minHeight: 48)
-                .contentShape(.rect)
-            }
-            .accessibilityLabel("\(name), \(CardWords.count(count))").accessibilityAddTraits(isOn ? .isSelected : []).accessibilityIdentifier(id)
-        }
-    }
 }

@@ -27,6 +27,7 @@ struct FilterPanel: View {
     var isOnCard = false
     var isListing = false
     var cleanup: [Cleanup] = []
+    let show: (GridFilter.Mark) -> Void
     @Environment(\.dynamicTypeSize) private var textSize
 
     /// A card has both from the start, dimmed while there are none, so that nothing moves under a thumb.
@@ -36,7 +37,7 @@ struct FilterPanel: View {
     private var kinds: [FileKind] {
         if isListing, filter.chosen.isEmpty, pairs?.isSeparate != true { return [] }
         let offered = counts.offeredKinds
-        return pairs == nil || offered.contains { $0.video == nil } ? offered : counts.allKinds.filter { $0.video == nil } + offered
+        return pairs == nil || offered.contains { $0.video == nil } ? offered : counts.allKinds.union(offered).sorted(by: FileKind.comesFirst)
     }
 
     var body: some View {
@@ -58,6 +59,12 @@ struct FilterPanel: View {
                 pair {
                     choice("All", nil, isOn: !filter.isOn) { filter = GridFilter() }
                     choice("Unmarked", counts.marks[.unmarked, default: 0], isOn: filter.mark == .unmarked) { filter.toggle(.unmarked) }
+                }
+                if marked(.yes) || marked(.no) {
+                    pair {
+                        choice("Yes", counts.marks[.yes, default: 0], isOn: filter.mark == .yes) { show(.yes) }
+                        choice("No", counts.marks[.no, default: 0], isOn: filter.mark == .no) { show(.no) }
+                    }
                 }
             }
             .toggleStyle(ChipStyle())
@@ -111,6 +118,8 @@ struct FilterPanel: View {
     }
 
     // MARK: Choices
+
+    private func marked(_ mark: GridFilter.Mark) -> Bool { counts.marks[mark, default: 0] > 0 || filter.mark == mark }
 
     /// Two of one kind share the width. The largest text needs a line for each.
     private func pair(@ViewBuilder _ two: () -> some View) -> some View {
