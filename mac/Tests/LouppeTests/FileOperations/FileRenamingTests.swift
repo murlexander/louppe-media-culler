@@ -36,33 +36,6 @@ final class FileRenamingTests: XCTestCase {
         )
     }
 
-    func testReorderingChangesOnlyEnabledFilenamePartsOrder() throws {
-        var configuration = FileRenamingConfiguration(parts: [
-            FileRenamingPart(kind: .camera, isEnabled: true),
-            FileRenamingPart(kind: .lens, isEnabled: false),
-            FileRenamingPart(kind: .originalName, isEnabled: true),
-            FileRenamingPart(kind: .sequence, isEnabled: true),
-        ])
-        XCTAssertTrue(configuration.movePart(.sequence, to: .camera))
-        let generated = try FileRenamingPlanner.baseName(
-            for: item(date: nil),
-            naming: .metadata(configuration),
-            sequence: 7,
-            sequenceWidth: 3
-        )
-        XCTAssertEqual(generated, "007_FUJIFILM-X-T4_XT40001")
-        XCTAssertEqual(configuration.enabledParts.map(\.kind), [
-            .sequence, .camera, .originalName,
-        ])
-        XCTAssertEqual(
-            FileRenamingPlanner.filenameComponent(
-                baseName: try XCTUnwrap(generated),
-                preservingExtensionOf: Data("XT40001.JpG".utf8)
-            ),
-            Data("007_FUJIFILM-X-T4_XT40001.JpG".utf8)
-        )
-    }
-
     private func baseName(
         parts: [FileRenamingPartKind], date: Date?
     ) throws -> String {

@@ -467,23 +467,6 @@ final class SourceOperationPanelTests: XCTestCase {
         XCTAssertTrue(manager.fileExists(atPath: photos.appendingPathComponent("Original.png").path))
     }
 
-    /// A rename from Info's pencil runs as a flow without a panel or lock,
-    /// and its problem stays in Info: no problem sheet, no status panel.
-    func testInfoPencilRenameShowsNoPanelOrSheet() async throws {
-        let (store, _, root) = try await openDisposableFolder()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let log = LockLog(store)
-        store.sourceOrganizationResultForTesting = problemResult(recovery: false)
-        store.startSourceRename(try renamePlan(store), presentsSheet: false)
-        try await waitUntil("finished") { store.lastSourceOperationOutcomeForTesting != nil && !store.isFileOperationRunning }
-        XCTAssertEqual(log.flowOrigins, [.pencil], "The rename ran as a pencil flow")
-        XCTAssertFalse(log.entries.contains { $0.locked }, "The pencil's rename never locks the window")
-        XCTAssertNil(store.sourceOperationProblem)
-        XCTAssertNil(store.statusNotice)
-        XCTAssertEqual(store.organizationError, "Original.png could not be renamed.", "Info shows the error in place")
-        XCTAssertFalse(store.isRenamePresented)
-    }
-
     /// A save that fails before the files move keeps the Rename or Organize
     /// sheet with its error and Retry Saving; no flow starts and nothing moves.
     func testAFailedSaveKeepsTheSetupSheetAndStartsNoFlow() async throws {

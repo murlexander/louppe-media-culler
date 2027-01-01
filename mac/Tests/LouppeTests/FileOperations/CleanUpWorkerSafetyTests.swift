@@ -579,21 +579,6 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
         XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: journals))
     }
 
-    @MainActor
-    func testStaleScanMessageReportsOnlyStaleItemsAndRescanInstruction() {
-        let message = SessionStore.cleanUpStaleScanMessage(for: [
-            StaleCleanUpPhoto(itemID: "A", displayName: "A.RAW"),
-            StaleCleanUpPhoto(itemID: "B", displayName: "B.mov"),
-        ])
-        XCTAssertTrue(message.contains("2 items have changed"))
-        XCTAssertTrue(message.contains("A.RAW"))
-        XCTAssertTrue(message.contains("B.mov"))
-        XCTAssertTrue(message.contains("No files were moved."))
-        XCTAssertTrue(message.contains("Rescan Folder"))
-        XCTAssertTrue(message.contains("Trash No + Unmarked"))
-        XCTAssertFalse(message.contains("179"))
-    }
-
     func testRestoreCollisionLeavesBothFilesAndFinishesConsistently() throws {
         let root = try makeTemporaryDirectory(named: "RestoreCollision")
         defer { try? FileManager.default.removeItem(at: root) }

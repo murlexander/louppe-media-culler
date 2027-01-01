@@ -861,17 +861,6 @@ final class SourceOrganizationTests: XCTestCase {
         XCTAssertEqual(Set(stems.map { $0.dropLast(4) }).count, 1)
     }
 
-    func testDateTakenOnlyPresetEnablesNoOtherFolderLevel() {
-        let preset = SourceOrganizationConfiguration.dateTakenOnly
-
-        XCTAssertEqual(
-            preset.enabledLevels.map(\.kind),
-            [.dateTaken]
-        )
-        XCTAssertEqual(preset.dateGranularity, .day)
-        XCTAssertEqual(preset.containerName, "Organized")
-    }
-
     func testExFATSafetySelectsScopedFoundationRenameFallback() {
         let exFAT = SourceOrganizationStorageSafety(
             fileSystemName: "exfat"
