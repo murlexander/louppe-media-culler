@@ -75,9 +75,8 @@ enum XMPMetadataDimension: String, CaseIterable, Hashable, Sendable {
     case color
 }
 
-/// Typed, immutable data for one same-name conflict. Filesystem paths remain
-/// the planner's family authority; stable model IDs and scan identities are
-/// the only authority SessionStore may use to apply a resolution.
+/// One same-name conflict. SessionStore applies a resolution by file ID and scan
+/// identity, never by path.
 struct XMPSameStemConflictDescriptor: Equatable, Sendable, Identifiable {
     enum Role: String, Equatable, Sendable {
         case raw
@@ -117,11 +116,8 @@ struct XMPSameStemConflictDescriptor: Equatable, Sendable, Identifiable {
     var rawMember: Member? { members.first(where: { $0.role == .raw }) }
     var jpegMember: Member? { members.first(where: { $0.role == .jpeg }) }
 
-    /// Do not trust the stored eligibility flag by itself at the SessionStore
-    /// mutation boundary. A resolvable descriptor must still be exactly the
-    /// two distinct physical files and metadata difference the planner says it
-    /// is. This makes malformed or accidentally duplicated internal requests
-    /// fail closed instead of assigning the wrong winner.
+    /// Checked again before ratings change, so that a malformed request can't pick
+    /// the wrong winner.
     var isStructurallyResolvable: Bool {
         guard resolutionEligibility == .eligible,
               members.count == 2,
@@ -221,8 +217,8 @@ struct XMPSameStemConflictDescriptor: Equatable, Sendable, Identifiable {
     }
 }
 
-/// Authority frozen by preflight for the entire shared stem family, including
-/// siblings excluded by the export predicate. Folder timestamps are not identity.
+/// What the preview saw of the whole same-stem family, including files that
+/// aren't exported.
 struct XMPPublicationSourceValidation: Equatable, Sendable {
     struct Member: Equatable, Sendable {
         let path: XMPExactFileSystemPath
@@ -307,9 +303,7 @@ struct XMPPublicationPlanEntry: Equatable, Sendable, Identifiable {
     let excludedACRCompanionCount: Int
     let sameStemConflict: XMPSameStemConflictDescriptor?
     let sourceValidation: XMPPublicationSourceValidation?
-    /// Whether a packet was really on disk at preflight. A failed *create*
-    /// still carries the sidecar path it was going to write, so the path alone
-    /// cannot answer "how many recognized sidecars are already there".
+    /// A failed *create* carries a path too, so the path can't answer this.
     let canonicalSidecarExisted: Bool
 }
 
@@ -414,10 +408,8 @@ struct XMPPublicationInput: Sendable {
         self.profile = profile
         self.visibleDecisionKeywords = visibleDecisionKeywords
         self.allowExternalLabelReplacement = allowExternalLabelReplacement
-        // A stem sidecar describes every same-stem physical file, including a
-        // sibling currently excluded by the compact Export predicate. Capture
-        // the whole live session as immutable conflict context, then retain
-        // only families intersecting the selected paths during planning.
+        // A sidecar describes every file with its stem, so take the whole
+        // session; planning keeps the families that touch the selection.
         let context = familyContextItems ?? items
         members = try context.flatMap { item in
             try item.individualFiles.map { file in
@@ -739,8 +731,6 @@ enum XMPPublicationPlanner {
                 excludedACRCompanionCount: excludedACRCompanionCount,
                 sameStemConflict: sameStemConflict,
                 sourceValidation: sourceValidation,
-                // The prepared paths below state existence exactly. Anywhere
-                // else, only a real directory entry counts.
                 canonicalSidecarExisted: sidecarExisted
                     ?? (sidecar?.entryExists == true)
             )

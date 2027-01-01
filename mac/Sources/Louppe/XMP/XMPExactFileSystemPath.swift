@@ -1,9 +1,7 @@
 import Darwin
 import Foundation
 
-/// A path whose authority is its exact NUL-free filesystem bytes. Display URLs
-/// may be derived from it, but publication plans never regenerate these bytes
-/// from a Swift path string.
+/// A path kept as its exact filesystem bytes, never rebuilt from a Swift string.
 struct XMPExactFileSystemPath: Hashable, Sendable {
     enum PathError: LocalizedError {
         case invalidRepresentation
@@ -39,7 +37,7 @@ struct XMPExactFileSystemPath: Hashable, Sendable {
     }
 
     var url: URL {
-        // Every initializer proves this conversion and byte-for-byte round trip.
+        // Every initializer proved this conversion.
         try! Self.makeURL(bytes: bytes)
     }
 
@@ -80,9 +78,7 @@ struct XMPExactFileSystemPath: Hashable, Sendable {
         return path
     }
 
-    /// Whether a directory entry exists at these exact bytes. `lstat` keeps a
-    /// symlink visible as an entry; the store's own open path decides whether
-    /// the target is a safe regular file.
+    /// A symlink counts as an entry; opening it decides whether it is safe.
     var entryExists: Bool {
         var info = Darwin.stat()
         return withFileSystemRepresentation { Darwin.lstat($0, &info) == 0 }

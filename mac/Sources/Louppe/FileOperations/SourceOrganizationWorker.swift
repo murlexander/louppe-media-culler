@@ -2,8 +2,7 @@ import Darwin
 import Foundation
 
 struct SourceOrganizationUndoRecord: Sendable {
-    /// Identifies this change on the undo stack, so its result panel offers
-    /// Undo only while this change is the next step.
+    /// The result panel offers Undo only while this is the next step.
     let id = UUID()
     let sourceFolder: URL
     let sourceFolderIdentity: SessionPersistence.SourceFolderIdentity
@@ -233,10 +232,8 @@ enum SourceOrganizationWorker {
         }
     }
 
-    /// ExFAT on macOS rejects RENAME_EXCL and directory fsync. Before touching
-    /// a photograph, prove Foundation's documented no-overwrite move contract
-    /// and require that its successful move preserves the physical identity.
-    /// Failure leaves the active journal consistent and stops at zero.
+    /// ExFAT rejects RENAME_EXCL and directory fsync. Before touching a photo,
+    /// prove that Foundation's move never overwrites and keeps the file's identity.
     private static func verifyMoveCompatibility(
         for plan: SourceOrganizationPlan
     ) throws {

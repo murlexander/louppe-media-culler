@@ -1,6 +1,6 @@
 import Foundation
 
-/// Background smoke launches neither activate the app nor remember test folders.
+/// Background test launches neither activate the app nor remember folders.
 enum LouppeLaunchEnvironment {
     static func isBackgroundLaunch(
         in environment: [String: String] = ProcessInfo.processInfo.environment
@@ -9,8 +9,7 @@ enum LouppeLaunchEnvironment {
     }
 }
 
-/// Foundation's scope operations stay injectable so tests can enforce balanced
-/// ownership without pretending an unsandboxed test process has picker grants.
+/// Injectable so that tests can check that every start has its stop.
 struct SecurityScopedResourceAccess: Sendable {
     let start: @Sendable (URL) -> Bool
     let stop: @Sendable (URL) -> Void
@@ -21,9 +20,7 @@ struct SecurityScopedResourceAccess: Sendable {
     )
 }
 
-/// Holds a sandbox extension for one user-selected folder. `NSOpenPanel` and
-/// Finder drops grant short-lived access; keeping this token alive lets the
-/// scanner, media readers, and journalled file operations finish safely.
+/// Keeps the sandbox access to one chosen folder open while it is used.
 @MainActor
 final class SecurityScopedFolderAccess {
     let url: URL
@@ -45,13 +42,13 @@ final class SecurityScopedFolderAccess {
         MediaReadAccess(authorizedURL: resourceURL, resourceAccess: resourceAccess)
     }
 
-    /// A detached task owns its own start/stop pair after the UI lease ends.
+    /// For a detached task that outlives this access.
     func makeIndependentAccess() -> SecurityScopedFolderAccess {
         SecurityScopedFolderAccess(url: resourceURL, resourceAccess: resourceAccess)
     }
 
-    /// The bound destination owns the stored path; the retained URL creates
-    /// its bookmark. Callers first verify that both name the same directory.
+    /// Stores the path of `destination` with a bookmark of the retained URL.
+    /// Callers first verify that both name the same directory.
     func recordRecoveryDestination(
         for destination: URL,
         in defaults: UserDefaults = .standard,
@@ -85,8 +82,8 @@ struct NestedSessionGrant: Equatable, Sendable {
     let bookmark: Data
 }
 
-/// Persists only folders explicitly selected by the photographer. Failed
-/// resolution or bookmark refresh never discards the stored access record.
+/// Stores only folders the photographer chose. A bookmark that can't be resolved
+/// or refreshed stays stored.
 enum SecurityScopedFolderBookmarks {
     private static let recentsKey = "recentFolderBookmarks"
     private static let legacyPathsKey = "recentFolders"
@@ -232,8 +229,8 @@ enum SecurityScopedFolderBookmarks {
         }
     }
 
-    /// Retain a destination only while a journal could need it after an
-    /// interruption. A later destination must not erase an inaccessible one.
+    /// Stored while a journal could need it after an interruption. A later
+    /// destination must not erase an inaccessible one.
     static func recordRecoveryDestination(
         _ url: URL,
         authorityURL: URL? = nil,
@@ -284,8 +281,7 @@ enum SecurityScopedFolderBookmarks {
         defaults.removeObject(forKey: recoveryDestinationsKey)
     }
 
-    /// Run refresh and inspection under one temporary scope, then return an
-    /// inactive URL. The open session or recovery worker owns its next lease.
+    /// Refreshes and inspects under one temporary access, which ends here.
     private static func withResolvedEntry<T>(
         _ entry: Entry,
         operations: Operations,

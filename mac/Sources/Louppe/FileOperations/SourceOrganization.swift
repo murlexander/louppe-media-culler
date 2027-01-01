@@ -64,9 +64,8 @@ struct SourceOrganizationPlanningSnapshot: Sendable {
     let knownOriginFolderPathBytesByFileID: [String: Data]
 }
 
-/// The scanner's exact, unambiguous RAW+JPEG relationship. Renaming carries
-/// this separately from the current review projection because the default
-/// projection presents the two physical files as independent items.
+/// A RAW+JPEG pair found by the scanner. The review may show its two files as
+/// separate items, so a rename carries the pair along.
 struct SourceOrganizationPairedFiles: Equatable, Hashable, Sendable {
     let rawFileID: String
     let jpegFileID: String
@@ -434,9 +433,8 @@ enum SourceOrganizationPlanner {
             disjointSet.union(rawIndex, jpegIndex)
         }
 
-        // One representative supplies both metadata and the sequence number
-        // for every physical RAW+JPEG family. Prefer the RAW member when the
-        // pair is shown as two separate review items.
+        // One item, the RAW if there is one, gives its whole RAW+JPEG family the
+        // metadata and the sequence number.
         var representativeIndexByRoot: [Int: Int] = [:]
         for index in selectedItems.indices {
             let root = disjointSet.find(index)
@@ -663,10 +661,8 @@ enum SourceOrganizationPlanner {
             }
         }
 
-        // A rename must not accidentally create a new RAW+JPEG family. Run
-        // the scanner's folder-wide pairing rule over the complete projected
-        // destination, then reject any relationship that did not exist in the
-        // scan snapshot. This also covers pairs spanning subfolders.
+        // A rename must neither create a RAW+JPEG pair nor break one, so pair
+        // the planned names as the scanner would and compare.
         if configuration.fileNaming != .unchanged {
             let contextFiles = familyContextItems.flatMap(\.individualFiles)
             var sourceFileIDByResultPath: [String: String] = [:]
@@ -734,10 +730,8 @@ enum SourceOrganizationPlanner {
             }
         }
 
-        // Existing XMP packets are moved unchanged. A shared canonical packet
-        // is allowed only when every family member is in scope and resolves to
-        // one target directory; otherwise the preview blocks rather than
-        // silently separating media from its metadata.
+        // XMP packets move unchanged. A shared one needs its whole family in
+        // scope and going to one folder; otherwise the preview blocks.
         var parentGroups:
             [XMPExactFileSystemPath: [XMPStemFamilyMember]] = [:]
         for file in familyContextItems.flatMap(\.individualFiles) {
@@ -1184,10 +1178,8 @@ enum SourceOrganizationPlanner {
             return relative
         }
 
-        // Foundation may enumerate `/var` through its `/private/var` alias.
-        // Resolve only after the byte-exact prefix attempt, and only when the
-        // resolved root is still the same physical directory. The returned
-        // suffix remains the actual directory-entry bytes below that root.
+        // Foundation may list `/var` as `/private/var`. Resolve only after the
+        // exact attempt, and only if the root is still the same folder.
         let resolvedRoot = root.resolvingSymlinksInPath()
         guard ExportDestinationValidator.directoriesReferToSameEntry(
                 root,

@@ -1,12 +1,10 @@
 import Foundation
 
-/// Value snapshots passed from SessionStore to the background filesystem loop.
 struct CleanUpPhotoSnapshot: Sendable {
     let index: Int
     let item: PhotoItem
-    /// Files whose unchanged scan identity is required for the action to stay
-    /// valid. Pair-member cleanup moves only `item`, but validates both halves
-    /// so it can never remove the last trustworthy copy of a stale pair.
+    /// Files that must be unchanged since the scan. Trashing one member of a pair
+    /// checks both, so it never removes the last trustworthy copy.
     let validationFiles: [PhotoFile]
 
     init(
@@ -44,9 +42,7 @@ struct TrashedPhotoSnapshot: Sendable {
 
 struct TrashBatchResult: Sendable {
     let succeeded: [TrashedPhotoSnapshot]
-    /// Review items whose current physical files no longer exactly match the
-    /// scan snapshot. A RAW+JPEG pair contributes at most one entry even when
-    /// both physical files changed.
+    /// Photos whose files no longer match the scan. Nothing was touched then.
     let stalePhotos: [StaleCleanUpPhoto]
     let failedPhotos: Int
     let inconsistentPhotos: Int
@@ -60,8 +56,6 @@ struct TrashBatchResult: Sendable {
     var wasStopped = false
 }
 
-/// A read-only preflight finding. This is deliberately separate from a
-/// journal failure: no journal has been activated and no source was touched.
 struct StaleCleanUpPhoto: Equatable, Sendable {
     let itemID: String
     let displayName: String
@@ -75,9 +69,8 @@ struct RestoreBatchResult: Sendable {
     let requiresRecovery: Bool
 }
 
-/// Filesystem-only Clean Up implementation. It owns no UI state and creates a
-/// fresh FileManager inside each worker call. RAW+JPEG pairs are rolled back
-/// together after a partial failure; the result reports if rollback also fails.
+/// The file work of Clean Up and its undo, without UI state. A RAW+JPEG pair is
+/// rolled back together; the result reports if the rollback failed too.
 enum CleanUpWorker {
     typealias Progress = @Sendable (_ done: Int, _ total: Int) -> Void
 
@@ -187,13 +180,6 @@ enum CleanUpWorker {
                         try writer.requireUnchangedSource(at: fileIndex)
                         trashCallAttempted = true
                         try fm.trashItem(at: url, resultingItemURL: &trashURL)
-                        // `trashItem` owns the destination inside macOS's
-                        // protected .Trash/.Trashes container. That directory
-                        // can reject a direct open/fsync even though the system
-                        // move succeeded. Persist the directory-entry removal
-                        // on the ordinary photo-folder side; the returned URL,
-                        // exact identity, and following journal checkpoint bind
-                        // the Trash result without opening its parent.
                         try syncPhotoDirectory(containing: url)
                     } catch {
                         if let landed = trashURL as URL?,
@@ -213,11 +199,8 @@ enum CleanUpWorker {
                                 index: fileIndex
                             ))
                         } else if trashCallAttempted {
-                            // A pathname reappearing at the source is not
-                            // proof that Trash had no effect: it may be a
-                            // same-named replacement. The exact planned inode
-                            // must be proved either here or at the returned
-                            // Trash URL before the journal can be retired.
+                            // A file at the source path may be a same-named
+                            // replacement, so prove that it is the planned one.
                             destinationUnknown =
                                 (try? writer.requirePlannedIdentity(
                                     at: fileIndex,
@@ -230,9 +213,8 @@ enum CleanUpWorker {
                 reporter.advance()
                 guard !failed else { break }
                 guard let landed = trashURL as URL? else {
-                    // FileManager normally returns the Trash destination. If
-                    // it moved the file without returning one, there is no
-                    // safe URL from which to roll it back or later undo it.
+                    // Without a Trash URL the file can't be rolled back or
+                    // restored later.
                     destinationUnknown =
                         (try? writer.requirePlannedIdentity(
                             at: fileIndex,
@@ -352,8 +334,6 @@ enum CleanUpWorker {
         )
     }
 
-    /// Checks, read-only, that every physical member of each review item is
-    /// still the scanned file with unchanged contents.
     private static func staleScanPhotos(
         in photos: [CleanUpPhotoSnapshot]
     ) -> [StaleCleanUpPhoto] {
@@ -478,9 +458,6 @@ enum CleanUpWorker {
                             from: file.trash,
                             to: file.original
                         )
-                        // The Trash container is system-protected. Sync the
-                        // restored photo's ordinary destination directory, then
-                        // prove its exact identity before checkpointing.
                         try syncPhotoDirectory(containing: file.original)
                         try writer.requirePlannedIdentity(
                             at: fileIndex,
@@ -527,9 +504,7 @@ enum CleanUpWorker {
                             fileAt: fileIndex,
                             identityAt: file.original,
                             expectedIdentity: file.identity,
-                            // Restoring an inode changes ctime. All other
-                            // stable fields still have to match the exact
-                            // Trash entry captured for this undo.
+                            // The rename changed ctime.
                             includeStatusChange: false
                         )
                     } catch {
@@ -543,12 +518,10 @@ enum CleanUpWorker {
             if attempted < photo.files.count { reporter.advance(by: photo.files.count - attempted) }
 
             if failed {
-                // Never move a successfully restored original back into the
-                // privacy-protected Trash. Louppe cannot durably sync that
-                // destination directory, so a power loss after syncing only
-                // the removed source name could leave no durable name at all.
-                // Keep the restored member, retain the journal, and let the
-                // session rescan/report the partial undo without risking data.
+                // Never move a restored original back into the Trash: Louppe
+                // can't flush that folder, so a power loss could leave the photo
+                // without any durable name. Keep it and the journal, and let the
+                // session report a partial undo.
                 let partialRestore = !restoredFiles.isEmpty
                 lostPhotos += 1
                 if mutationAmbiguous || partialRestore {
@@ -589,21 +562,16 @@ enum CleanUpWorker {
     }
 
     private enum RestoreMoveReconciliation {
-        /// The exact trashed file is still at its pre-move path. An occupied
-        /// original path is therefore somebody else's file and is untouched.
+        /// Still in the Trash. A file at the original path is someone else's.
         case unchanged
-        /// The exact trashed file reached the original path. It must be part
-        /// of pair rollback even if another file raced into the Trash path.
+        /// Back at the original path.
         case moved
-        /// Neither known path contains the expected file. Keep the journal so
-        /// recovery can retry instead of guessing from pathnames alone.
+        /// At neither path, so the journal stays for recovery.
         case ambiguous
     }
 
-    /// An exclusive rename either moves the whole file or leaves it in place,
-    /// but an error can be observed after the filesystem result is visible.
-    /// Reconcile using the scan-time identity rather than path existence:
-    /// same-named replacements must never be mistaken for Louppe's file.
+    /// A rename can report an error after it took effect, so find the file by its
+    /// identity: a same-named replacement is not Louppe's file.
     private static func reconcileRestoreMove(
         _ file: TrashedFile,
         fileIndex: Int,
@@ -620,10 +588,7 @@ enum CleanUpWorker {
             return .moved
         }
 
-        // An unmoved Trash file has not crossed a directory boundary, so its
-        // status-change timestamp must still match as well as its inode and
-        // content metadata. A replacement at this path is ambiguous, not a
-        // safe no-op.
+        // An unmoved file still has its status date.
         let trashMatches = fileManager.fileExists(
             atPath: file.trash.path
         ) && (try? writer.requirePlannedIdentity(
@@ -663,11 +628,8 @@ enum CleanUpWorker {
         }
     }
 
-    /// macOS performs Trash moves through a protected system-managed
-    /// directory. Louppe may stat a returned Trash item to bind its exact
-    /// identity, but it must not require opening the Trash directory itself.
-    /// Every caller passes the ordinary photo path, whether that path is the
-    /// source being removed or the destination being restored.
+    /// macOS can refuse to open or flush a Trash folder even though the move
+    /// worked, so only the photo's own folder is flushed, in both directions.
     private static func syncPhotoDirectory(containing photoURL: URL) throws {
         try DurableFileIO.syncDirectory(
             photoURL.deletingLastPathComponent(),
@@ -675,8 +637,7 @@ enum CleanUpWorker {
         )
     }
 
-    /// Reconstruct the original ordering in one pass. Positions belonging to a
-    /// failed restore are omitted; every unaffected survivor retains its order.
+    /// The original order again, without the photos that could not be restored.
     static func mergeRestoredItems(
         survivors: [PhotoItem],
         allRemovedIndices: Set<Int>,
@@ -699,8 +660,7 @@ enum CleanUpWorker {
     }
 }
 
-/// Coalesces per-file progress callbacks (shared by CleanUpWorker and
-/// ExportWorker) so near-instant operations don't flood the main actor.
+/// Coalesces per-file progress so fast operations don't flood the main actor.
 struct ThrottledProgress {
     let total: Int
     let callback: CleanUpWorker.Progress

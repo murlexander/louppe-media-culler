@@ -6,10 +6,8 @@ import Foundation
 @_silgen_name("flock")
 private func louppeFlock(_ descriptor: Int32, _ operation: Int32) -> Int32
 
-/// Small POSIX durability boundary shared by session persistence and file
-/// transactions. Foundation's `.atomic` option protects readers from partial
-/// JSON, but it does not express the required file-sync -> rename ->
-/// directory-sync ordering for sudden power loss.
+/// Foundation's `.atomic` option protects readers from partial JSON, but not
+/// from a power loss: that takes file sync, rename, directory sync, in order.
 enum DurableFileIO {
     /// Stable destination selected by the user. Directory timestamps are not
     /// identity: ordinary file creation changes them during every export.
@@ -624,11 +622,9 @@ enum DurableFileIO {
         }
     }
 
-
-    /// Some removable filesystems implement atomic renames but reject fsync
-    /// on directory descriptors. Source Organization may opt into the weaker
-    /// boundary only after identifying that exact filesystem and warning the
-    /// photographer. Every other file operation remains strict by default.
+    /// Some removable filesystems reject fsync on directory descriptors. Only
+    /// Source Organization may accept that, after identifying the filesystem
+    /// and warning the photographer.
     enum DirectorySyncPolicy: Equatable, Sendable {
         case required
         case allowUnsupported
@@ -652,8 +648,7 @@ enum DurableFileIO {
     }
 
     /// Serializes a filesystem transaction across every Louppe process that
-    /// uses the same lock-file path. The descriptor stays open for the entire
-    /// body, so process exit also releases the advisory lock automatically.
+    /// uses the same lock-file path. A process that exits releases the lock.
     ///
     /// Keep the lock file outside the photographer's folder: a read-only card
     /// must still be able to serialize a fallback save in Application Support.
@@ -678,13 +673,9 @@ enum DurableFileIO {
             operation: "verify persistence lock"
         )
 
-        // This hook exists solely so the two-persistence-instance durability
-        // test can prove that its second writer reached the actual lock wait.
         beforeLock()
-        // Never let a stale or wedged second Louppe process freeze saving,
-        // folder changes, or Quit forever. The transaction remains exclusive,
-        // but a contended caller gets a normal retryable save failure after a
-        // short bounded wait.
+        // A wedged second Louppe process must not freeze saving or Quit: after
+        // a short wait the caller gets a retryable save failure.
         let boundedTimeout: TimeInterval
         if timeout.isFinite {
             boundedTimeout = min(max(0, timeout), 60)
@@ -789,15 +780,11 @@ enum DurableFileIO {
             }
         }
 
-        // Run compare-and-swap guards only after the potentially slow write
-        // and hardware flush. This narrows an external-edit race to the final
-        // validation/rename syscall boundary while still leaving the existing
-        // destination untouched when validation fails.
+        // Validate after the slow write and flush, so an external edit can only
+        // slip in between this check and the rename.
         try validateBeforeReplace()
         try replaceByRename(from: temporary, to: destination)
         shouldRemoveTemporary = false
-        // Deterministic tests use this boundary to model an error after rename
-        // committed but before the parent-directory sync returned.
         try afterReplaceForTesting()
         if awaitsFolderSync, let folder {
             if try issue(F_FULLFSYNC, folder, path: parent.path) { return }
@@ -918,9 +905,8 @@ enum DurableFileIO {
         try syncDirectory(parent, fullSync: fullSync)
     }
 
-    /// Capability probes are disposable and deliberately do not claim power-
-    /// loss durability. They exist only to prove the volume's rename behavior
-    /// before any photographer-owned file is touched.
+    /// Writes, without a flush, a disposable file that proves how the volume
+    /// renames before any photo is touched.
     static func writeCapabilityProbeFile(
         _ data: Data,
         to destination: URL
@@ -997,9 +983,8 @@ enum DurableFileIO {
         }
     }
 
-    /// Persists both directory-entry changes made by a successful rename.
-    /// Call this immediately after the rename syscall and before checkpointing
-    /// the new journal state.
+    /// Persists both directory-entry changes of a rename. Call it right after
+    /// the rename and before checkpointing the new journal state.
     @discardableResult
     static func syncRenameDirectories(
         from source: URL,
@@ -1066,9 +1051,8 @@ enum DurableFileIO {
     /// boundary: unlike `FileManager.moveItem`, it can never fall back to
     /// copy-then-delete. `RENAME_EXCL` also closes the collision-plan race: if
     /// anything appears at the target (including a rollback source), both
-    /// files stay intact. A changed mount fails with `EXDEV`. Directory syncing stays
-    /// separate so callers can record that the side effect happened even if a
-    /// later flush fails.
+    /// files stay intact. Directory syncing stays separate so callers can record
+    /// that the rename happened even if a later flush fails.
     static func atomicExclusiveRename(from source: URL, to destination: URL) throws {
         var failure: Int32 = 0
         let result: Int32 = source.withUnsafeFileSystemRepresentation {
@@ -1099,7 +1083,6 @@ enum DurableFileIO {
     }
 
     /// Moves one same-volume entry without replacing an existing destination.
-    /// APFS and other capable filesystems use the race-free POSIX primitive.
     /// ExFAT uses Foundation's documented no-overwrite move contract after a
     /// disposable probe has proved that it is an inode-preserving rename on
     /// the exact mounted volume.
@@ -1374,8 +1357,7 @@ enum DurableFileIO {
     }
 
 #if LOUPPE_TEST_SEAMS
-    /// Test-only flush log. Tests install it around one synchronous worker
-    /// call to prove flush order and count; production builds omit it.
+    /// Flush log that tests install around one synchronous worker call.
     struct SyncEventForTesting: Equatable, Sendable {
         let path: String
         let isDirectory: Bool
@@ -1488,8 +1470,7 @@ enum DurableFileIO {
             } while result != 0 && errno == EINTR
             if result == 0 { return }
             let code = errno
-            // Some filesystems and directory descriptors do not implement
-            // F_FULLFSYNC. `fsync` is still the strongest available contract.
+            // Without F_FULLFSYNC, `fsync` is the strongest contract there is.
             if !unsupportedSyncCodes.contains(code) {
                 throw IOError.system(
                     operation: "full sync",

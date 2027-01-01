@@ -466,8 +466,7 @@ enum FileRenamingPlanner {
         switch kind {
         case .captureDate:
             guard let date = item.captureDate else { return "Unknown-Date" }
-            // The shared style formatter also honors the Mac's custom date
-            // format. Only filename-unsafe separators need replacement.
+            // The Mac's custom date format can contain unsafe separators.
             return safeGeneratedPart(AppDateFormat.day(date))
         case .captureTime:
             guard let date = item.captureDate else { return "Unknown-Time" }

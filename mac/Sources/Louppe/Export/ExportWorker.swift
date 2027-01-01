@@ -2,18 +2,12 @@ import Darwin
 import CryptoKit
 import Foundation
 
-/// Filesystem-only Export implementation, CleanUpWorker's shape: it owns no
-/// UI state and creates a fresh FileManager inside each call. Copy duplicates
-/// files and never touches originals. Copy and Move both reserve one shared
-/// collision suffix per photo, so RAW+JPEG partners keep matching basenames.
-/// A partial pair failure is rolled back; the result reports if rollback
-/// itself also failed.
+/// The file work of Export, without UI state. Copy never touches originals.
+/// Copy and Move reserve one shared collision suffix per photo, so RAW+JPEG
+/// partners keep matching names. A photo that fails halfway is rolled back; the
+/// result reports if the rollback failed too.
 enum ExportWorker {
     typealias Progress = CleanUpWorker.Progress
-    /// Transfer progress is intentionally independent from the worker's
-    /// per-file progress callback. The latter remains available to the
-    /// file-operation safety tests and to callers that need physical-file
-    /// boundaries; the export UI should reflect the amount of data moved.
     typealias ByteProgress = @Sendable (_ completedBytes: Int64, _ totalBytes: Int64) -> Void
     typealias FileCopier = @Sendable (_ source: URL, _ destination: URL) throws -> Void
 
@@ -27,27 +21,20 @@ enum ExportWorker {
         /// The photographer stopped Copy. Photos completed before cancellation
         /// remain at the destination; the in-progress photo is rolled back.
         let cancelled: Bool
-        /// Why Copy stopped. A missing reason while `cancelled` is true is
-        /// retained explicitly so the UI and diagnostic log never mislabel an
-        /// unexplained interruption as an intentional photographer action.
         let cancellationReason: CopyCancellationReason?
-        /// The operation was stopped because its durable recovery checkpoint
-        /// could not be updated.
+        /// Stopped because a recovery checkpoint could not be written.
         let journalFailure: Bool
-        /// An active journal remains and must reconcile the interrupted
-        /// operation before another file operation starts. Verified staged or
-        /// completed copies are preserved; Move still restores its source state.
+        /// An active journal remains, and recovery has to reconcile it before
+        /// another file operation starts.
         let requiresRecovery: Bool
-        /// A concise, user-facing reason for the first failure in the batch.
+        /// Shown to the photographer: why the first file failed.
         let failureMessage: String?
         let xmpSummary: XMPResultSummary?
     }
 
     enum CopyCancellationReason: Equatable, Sendable {
-        /// The photographer confirmed the Stop Copying prompt.
         case userConfirmed
-        /// A caller stopped the worker without recording a reason. This is an
-        /// app defect worth surfacing, never an assumption about the card.
+        /// An app defect worth surfacing, never an assumption about the card.
         case unrecorded
 
         var userMessage: String {
@@ -73,8 +60,8 @@ enum ExportWorker {
         let requiresRecovery: Bool
         let failureMessage: String?
         let xmpSummary: XMPResultSummary?
-        /// Exact destination identities verified by this worker. Undo must
-        /// retain these receipts rather than adopt a later occupant by name.
+        /// What this worker verified at the destination. Undo needs it, so that
+        /// it never adopts a later occupant by name.
         var completedFileIdentities: [Data: FileOperationJournal.FileIdentity] = [:]
     }
 
@@ -141,9 +128,7 @@ enum ExportWorker {
         let source: URL
         let target: URL
         let scannedIdentity: FileOperationJournal.FileIdentity?
-        /// Scan-time size used when an older identity omitted its logical
-        /// size. It is display-only; filesystem identity remains the safety
-        /// authority for every operation.
+        /// Scan-time size, for progress only, when the identity has none.
         let expectedByteCount: Int64
         let role: FileOperationJournal.PlannedFileRole
         let expectedSourceDigest: Data?
@@ -170,9 +155,8 @@ enum ExportWorker {
             self.xmpCategory = xmpCategory
         }
 
-        /// Bytes that reach the photographer's chosen destination. The
-        /// retired source XMP packet is an internal Move safety step, not part
-        /// of the requested export, so it must not distort visible progress.
+        /// Bytes that reach the destination. Retiring a source packet is a
+        /// safety step of Move, so it must not distort the visible progress.
         var transferByteCount: Int64 {
             guard role != .retiredXMPSource else { return 0 }
             if let preparedContents {
@@ -206,8 +190,7 @@ enum ExportWorker {
         /// Sidecar families whose media is spread across more than one family
         /// — a RAW+JPEG pair matched across subfolders. One collision suffix
         /// cannot name a shared packet for two directories, so the media
-        /// exports without it. The result reports these as skipped instead of
-        /// quietly dropping packets the preflight already counted.
+        /// exports without it and the result reports the packet as skipped.
         let unplannedSidecarFamilyCount: Int
 
         init(items: [PlannedItem], unplannedSidecarFamilyCount: Int = 0,
@@ -238,9 +221,8 @@ enum ExportWorker {
         }
     }
 
-    /// A cross-thread cancellation signal owned by ExportManager. It is used
-    /// only for Copy: Move must finish or roll back before session state can
-    /// safely change.
+    /// Stops a Copy from another thread. Move has to finish or roll back before
+    /// session state can change.
     final class CancelFlag: @unchecked Sendable {
         private let lock = NSLock()
         private var storedReason: CopyCancellationReason?
@@ -257,8 +239,7 @@ enum ExportWorker {
             return storedReason
         }
 
-        /// The first request is the immutable cancellation authority. Keeping
-        /// it immutable lets the result identify exactly what stopped Copy.
+        /// The first request wins, so the result names what stopped Copy.
         @discardableResult
         func request(_ reason: CopyCancellationReason) -> Bool {
             lock.lock()
@@ -611,12 +592,10 @@ enum ExportWorker {
                 throw DurableFileIO.DestinationChanged()
             }
             try directory.binding.requireCurrentPath()
-            if let fileCopier { // Fault injection for the existing worker tests.
+            if let fileCopier {
                 try fileCopier(source, temporary)
                 try directory.binding.requireCurrentPath()
-                // Injected copiers write through pathnames, so flush their
-                // result and its name here. The production copier returns
-                // with both durable.
+                // An injected copier writes through pathnames, without flushes.
                 try DurableFileIO.syncFile(at: temporary, fullSync: true)
                 try DurableFileIO.syncDirectory(temporary.deletingLastPathComponent(), fullSync: true)
             } else {
@@ -845,11 +824,9 @@ enum ExportWorker {
                             job.files[position].location = .ambiguous
                         } else if case .none = job.files[position].location,
                            pathEntryExists(temporary) {
-                            // `copyItem` may leave a partial regular file when
-                            // it throws. Record that exact inode before doing
-                            // anything else so rollback can remove only the
-                            // operation-created artifact, never a late file
-                            // that merely appears at the same pathname.
+                            // A failed copy may leave a partial file. Record
+                            // its exact inode first, so that rollback removes
+                            // only that and never a late file of this name.
                             do {
                                 let partialIdentity = try FileOperationJournal
                                     .captureIdentity(at: temporary)
@@ -948,10 +925,9 @@ enum ExportWorker {
                 }
 
                 for position in step where job.isLive(position) {
-                    // The source was revalidated after copyItem and before
-                    // the durable staged checkpoint. Do not consult it again:
-                    // an HDD can be ejected after a valid copy has completed,
-                    // and that must not turn success into destructive rollback.
+                    // The source was checked before the staged checkpoint. Don't
+                    // ask it again: ejecting its drive after a valid copy must
+                    // not turn success into a rollback.
                     job.record(.completed, [position], check: { position in
                         guard let identity = job.files[position].identity else {
                             throw ExportWorkerError.missingTouchedIdentity
@@ -1026,9 +1002,7 @@ enum ExportWorker {
         byteProgress: @escaping ByteProgress = { _, _ in }
     ) -> MoveResult {
         var xmpSummary = xmpPlan.map(XMPResultSummary.init(plan:))
-        // Defense in depth: the dialog preflight explains this limitation,
-        // while the worker independently refuses any caller that would make
-        // FileManager perform an implicit, uncheckpointed copy/delete move.
+        // Across volumes a move would be an unchecked copy and delete.
         guard journalKind != .exportMove
                 || ExportDestinationValidator.moveCanUseAtomicRename(
                     items: items,
@@ -1121,9 +1095,7 @@ enum ExportWorker {
                 xmpSummary: xmpSummary
             )
         }
-        // Source Organization/Rename owns its separately probed ExFAT
-        // fallback. Ordinary Export Move needs the same exclusive publication
-        // contract as Copy and must refuse unsupported folders before journaling.
+        // Organize and Rename have their own, separately probed ExFAT fallback.
         if journalKind == .exportMove {
             do {
                 var checkedParents = Set<Data>()
@@ -1392,9 +1364,6 @@ enum ExportWorker {
                     let item = plan.items[job.files[position].item]
                     let folders: TouchedExportFile.MoveFolders
                     do {
-                        // The journal currently puts the temporary beside its
-                        // target. Bind all exact parents independently so no
-                        // plan-format change can redirect either rename.
                         folders = try (
                             directory(for: file.source),
                             directory(for: temporary),
@@ -1478,8 +1447,8 @@ enum ExportWorker {
                                     moved.insert(try XMPExactFileSystemPath(url: prior.file.source))
                                 }
                                 try item.xmpMembership?.validate(removing: moved)
-                                // Also protect hand-built/legacy plans lacking
-                                // a reviewed expectation. Any owner forbids retirement.
+                                // A plan without a reviewed membership: any owner
+                                // forbids retirement.
                                 if file.role == .retiredXMPSource, item.xmpMembership == nil,
                                    try XMPFamilyMembership.hasPossibleOwners(
                                     packet: XMPExactFileSystemPath(url: file.source)) {
@@ -1655,13 +1624,10 @@ enum ExportWorker {
                             temporary: writer.temporaryURL(at: touched.index)
                         )
                     }
-                // Every media file in this item already reached the
-                // destination with a durable completed checkpoint, and
-                // recovery preserves a completed Move. Report the photos as
-                // moved even when only the old source packet could not be
-                // retired: withholding their ids would leave the session
-                // holding items whose files are gone from the source folder.
-                // The stale packet is exactly what launch recovery re-runs.
+                // The photos have moved, durably, even if the old source packet
+                // could not be retired: without their ids the session would
+                // keep items whose files are gone. Launch recovery repeats the
+                // retirement.
                 movedItemIDs.append(contentsOf: plan.items[item].movedItemIDs)
                 movedFiles += moved.count(where: {
                     $0.file.role != .retiredXMPSource
@@ -1913,11 +1879,9 @@ enum ExportWorker {
         }
     }
 
-    /// Once every member in a Move family has a durable completed checkpoint,
-    /// retire the old canonical source packet. Its merged replacement is
-    /// already at the export destination. The journal's other reserved path
-    /// closes the unlink race, and launch recovery repeats this exact cleanup
-    /// if the process stops at any point.
+    /// Removes the old source packet once every file of its family has a durable
+    /// completed checkpoint and the merged packet is at the destination. Launch
+    /// recovery repeats this if the process stops on the way.
     private static func removeRetiredXMPSource(
         _ touched: TouchedExportFile,
         temporary: URL?
@@ -1986,10 +1950,9 @@ enum ExportWorker {
         )
     }
 
-    /// A Copy rollback first transfers the candidate between the two paths
-    /// already reserved by the immutable journal plan. Re-verifying after that
-    /// exclusive rename means a late replacement is preserved, while a crash
-    /// still leaves the copy at a pathname recovery already understands.
+    /// Moves the copy to the other path that the plan reserves, proves it again
+    /// there, and only then removes it. A late replacement is preserved, and after
+    /// a crash the copy is at a path that recovery knows.
     private static func removeVerifiedCopy(
         source: URL,
         artifact: URL,
@@ -2024,9 +1987,8 @@ enum ExportWorker {
                 artifact
             ) else { return false }
             afterComparison()
-            // Both halves of the safety proof may have changed during the
-            // potentially long byte comparison. The original must still be
-            // exact before its duplicate can be removed.
+            // Either may have changed during the long comparison. The original
+            // must still be exact before its duplicate can go.
             try requireIdentity(
                 sourceIdentity,
                 at: source,
@@ -2043,10 +2005,8 @@ enum ExportWorker {
                 to: quarantine,
                 fullSync: true
             )
-            // Rename changes ctime. Capture that new value, prove the
-            // remaining stable fields still identify the owned copy, then
-            // repeat the potentially long byte comparison. The exact fresh
-            // identities must still hold after that second comparison.
+            // The rename changed ctime, so that is left out here. Both files must
+            // still be the same after the second comparison.
             let quarantinedIdentity = try FileOperationJournal
                 .captureIdentity(at: quarantine)
             guard FileOperationJournal.identitiesMatch(
@@ -2076,10 +2036,9 @@ enum ExportWorker {
         }
     }
 
-    /// Removes a failed `copyItem` artifact only after the `.started`
-    /// checkpoint has captured its physical identity. The exclusive rename
-    /// closes the replacement race: if another entry appears at the reserved
-    /// path, both files are preserved and recovery remains retryable.
+    /// Removes an incomplete copy whose identity the journal recorded. If
+    /// something else appears at the reserved path, both files are preserved and
+    /// recovery can retry.
     private static func removeRecordedPartialCopy(
         artifact: URL,
         quarantine: URL,
@@ -2173,9 +2132,8 @@ enum ExportWorker {
         )
     }
 
-    /// A touched Move file disappearing from its expected path is
-    /// inconsistent, not a successful rollback. Retaining the journal is the
-    /// only safe response when a destination directory was renamed/swapped.
+    /// False if the moved file isn't where it was put: its folder may have been
+    /// renamed or swapped, so the journal has to stay.
     static func restoreMovedFile(
         from movedURL: URL,
         to source: URL,
@@ -2226,9 +2184,8 @@ enum ExportWorker {
         let identity: FileOperationJournal.FileIdentity?
     }
 
-    /// Determines where an inode-preserving rename landed after an error. An
-    /// unrelated file racing into the other path is preserved; only the path
-    /// that still carries the exact operation-owned identity is rolled back.
+    /// Where a rename left the file after an error. Only the path that still has
+    /// the exact file is rolled back; a stranger at the other path stays.
     private static func reconcileExportRename(
         expectedIdentity: FileOperationJournal.FileIdentity,
         source: URL,
@@ -2345,10 +2302,8 @@ enum ExportWorker {
         }
     }
 
-    /// The photographer confirmed these exact names. Replanning here would
-    /// execute a different operation than the one shown; beginning file work
-    /// would also create an avoidable rollback boundary. A later race remains
-    /// protected by every exclusive publish rename.
+    /// The photographer confirmed these exact names, so a taken name needs a new
+    /// plan and a new confirmation.
     private static func confirmedPlanTargetsRemainAvailable(
         _ plan: Plan
     ) -> Bool {
@@ -2357,11 +2312,9 @@ enum ExportWorker {
         }
     }
 
-    /// `FileManager.copyItem` can return as soon as a sleeping Mac wakes,
-    /// several seconds before an external source volume has mounted again.
-    /// Retry one untouched temporary copy after the exact scanned source
-    /// identity reappears. A partial temporary artifact is never guessed away:
-    /// it stays under the journal's conservative recovery rules.
+    /// A copy can fail as soon as a sleeping Mac wakes, several seconds before an
+    /// external drive has mounted again. Retries once the exact scanned source is
+    /// back, and only if the failed copy left no partial file.
     private static func copySourceWithReconnectRetry(
         writer: FileOperationJournal.Writer,
         fileIndex: Int,
@@ -2426,11 +2379,9 @@ enum ExportWorker {
                 return
             } catch {
                 lastError = error
-                // A file exists but does not match the scan identity. This is
-                // a replacement, not a slow removable-volume remount.
+                // Present but not the scanned file: a replacement.
                 if pathEntryExists(source) { throw error }
-                // Likewise, a missing individual path on an otherwise mounted
-                // volume is a real session change, not a reconnect window.
+                // Missing from a mounted volume: a real change as well.
                 if !plannedSourceVolumeIsUnavailable(
                     writer: writer,
                     fileIndex: fileIndex
@@ -2637,9 +2588,8 @@ enum ExportWorker {
     }
 }
 
-/// Coalesces transfer-byte progress for Export without changing the existing
-/// physical-file progress contract shared with Clean Up. A rollback reports
-/// immediately so the visible amount never claims a safely removed copy.
+/// Reports bytes at most ten times a second. A rollback reports at once, so the
+/// visible amount never claims a copy that was removed.
 /// In-flight bytes of the file being copied are shown separately and are
 /// retracted at once if that file does not reach its destination.
 private final class ThrottledByteProgress {

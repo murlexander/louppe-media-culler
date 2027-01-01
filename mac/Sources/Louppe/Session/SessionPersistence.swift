@@ -2,9 +2,7 @@ import CryptoKit
 import Darwin
 import Foundation
 
-/// Narrow persistence boundary used by `SessionStore`. Keeping the actor
-/// behind this protocol lets concurrency tests pause writes at exact points
-/// instead of relying on disk speed or scheduler timing.
+/// What `SessionStore` needs; tests replace it to pause writes at exact points.
 protocol SessionPersistenceClient: Sendable {
     func save(
         _ session: SessionFile,
@@ -52,11 +50,9 @@ extension SessionPersistenceClient {
     }
 }
 
-/// Serializes sidecar reads and writes away from the main actor.
-///
-/// Save requests carry a monotonically increasing sequence number. This makes
-/// fire-and-forget saves safe: if task scheduling delivers an older snapshot
-/// late, it cannot overwrite a newer snapshot for the same folder.
+/// Serializes sidecar reads and writes away from the main actor. Saves carry an
+/// increasing sequence number, so an older one that arrives late can't overwrite
+/// a newer one.
 actor SessionPersistence: SessionPersistenceClient {
     private static let defaultMaximumSnapshotBytes = 512 * 1_024 * 1_024
     struct SourceFolderIdentity: Hashable, Sendable {
@@ -65,9 +61,8 @@ actor SessionPersistence: SessionPersistenceClient {
         let systemNumber: UInt64
         let fileNumber: UInt64
         let birthTime: FileOperationJournal.FileIdentity.Timestamp
-        /// lstat identities for every exact path component that existed when
-        /// this access began. Equality/storage remain folder-identity based;
-        /// this chain only distinguishes an absent path from a replacement.
+        /// Every path component as it was when this access began. It only tells
+        /// an absent path from a replaced one; equality doesn't use it.
         private let pathEntries: [PathEntry]
 
         private struct PathEntry: Hashable, Sendable {
@@ -84,10 +79,9 @@ actor SessionPersistence: SessionPersistenceClient {
         }
 
         static func capture(at folder: URL) throws -> Self {
-            // The URL supplied by FolderScanner is the pathname authority.
-            // Converting it through `.path`, standardization, or symlink
-            // resolution can redirect an NFC spelling to its NFD sibling on a
-            // normalization-sensitive volume. Inspect that exact URL instead.
+            // Inspect the scanner's exact URL. `.path`, standardization and
+            // symlink resolution can lead from an NFC spelling to its NFD
+            // sibling on a normalization-sensitive volume.
             let values = try folder.resourceValues(forKeys: [
                 .isDirectoryKey,
                 .isSymbolicLinkKey,
@@ -191,11 +185,9 @@ actor SessionPersistence: SessionPersistenceClient {
                         return .changed
                     }
                 }
-                // A real removable volume can receive a new st_dev number on
-                // remount. When that volume has a UUID, its UUID is the volume
-                // authority and `sourceFolderState` verifies it immediately
-                // after this path walk. Keep strict device checks for every
-                // ancestor outside that UUID-owned source volume.
+                // A removable volume can get a new st_dev number on remount. If
+                // it has a UUID, `sourceFolderState` checks that, so allow it
+                // here. Folders outside that volume keep the strict check.
                 let sourceVolumeCanRemount =
                     allowSourceVolumeDeviceRemapping
                     && volumeUUIDString != nil
@@ -249,9 +241,7 @@ actor SessionPersistence: SessionPersistenceClient {
         }
 
 #if LOUPPE_TEST_SEAMS
-        /// Models macOS assigning the same UUID-owned card a different st_dev
-        /// after remount; ordinary temporary test folders cannot trigger that
-        /// kernel behavior deterministically.
+        /// Stands in for a card that got another st_dev after a remount.
         func remappingSourceSystemNumberForTesting(
             to replacement: UInt64
         ) -> Self {
@@ -310,10 +300,8 @@ actor SessionPersistence: SessionPersistenceClient {
         case unavailable
     }
 
-    /// One-use-in-practice acknowledgement for a legacy sidecar whose saved
-    /// folder path differs from the folder that currently contains it. The
-    /// exact content revision and recorded path bind an Open Anyway click to
-    /// the file the photographer was shown, rather than any later replacement.
+    /// The Open Anyway answer for a legacy sidecar saved under another folder
+    /// path. Revision and path bind it to the file the question was about.
     struct LegacySidecarRelocationAuthorization: Sendable, Equatable {
         fileprivate let revision: SidecarRevision
         fileprivate let recordedSourcePath: String
@@ -323,13 +311,10 @@ actor SessionPersistence: SessionPersistenceClient {
         let id: UUID
         let folderIdentity: SourceFolderIdentity
         let sidecarRevision: SidecarRevision
-        /// Exact raw-byte digest of the identity-keyed fallback observed by
-        /// `read`. It participates in the same locked lineage as the sidecar,
-        /// which prevents two writers from racing when the folder is read-only.
+        /// Compared like the sidecar's, so that two writers can't race when the
+        /// folder is read-only.
         let backupRevision: SidecarRevision
-        /// Highest durable generation observed when this exact folder access
-        /// began. The actor advances its private copy only after a sidecar or
-        /// backup save succeeds.
+        /// The highest saved generation when this access began.
         let initialSnapshotGeneration: UInt64
 
         init(
@@ -371,14 +356,11 @@ actor SessionPersistence: SessionPersistenceClient {
         case savedToSidecar
         case savedToBackup(sidecarFailure: FailureReason)
         case failed(SaveFailure)
-        /// The proposed snapshot violates the reader's own safety contract.
-        /// No existing sidecar or backup was touched.
+        /// `read` would refuse this snapshot. Nothing was touched.
         case rejectedInvalidSnapshot
-        /// The selected path now identifies another directory or volume.
-        /// Neither its sidecar nor either folder's backup was touched.
+        /// Another folder or volume is at the path now. Nothing was touched.
         case sourceFolderChanged
-        /// The sidecar changed after this session read it. Preserve both
-        /// versions until the photographer can reload/reconcile them.
+        /// Another writer changed a saved copy. Both versions stay.
         case sidecarChanged
         /// A newer sequence for this folder already reached stable storage.
         case superseded
@@ -409,14 +391,12 @@ actor SessionPersistence: SessionPersistenceClient {
         let origin: SnapshotLocation?
         let problems: [ReadProblem]
         let access: AccessContext?
-        /// Present only when the folder-owned sidecar is a structurally valid
-        /// schema 1–3 session whose recorded folder path differs. The UI can
-        /// offer Open Anyway, then pass this exact token into a fresh read.
+        /// Present for a valid schema 1–3 sidecar recorded under another folder
+        /// path. After Open Anyway, pass it into a fresh read.
         let legacySidecarRelocationAuthorization:
             LegacySidecarRelocationAuthorization?
-        /// True only for the obsolete path-keyed backup format. Schema-4
-        /// ratings from that unowned location must prove at least one exact
-        /// physical file in SessionStore before the snapshot is trusted.
+        /// For a backup under its old path-based name, which may belong to another
+        /// card: SessionStore must find at least one of its exact files.
         let requiresPhysicalIdentityProof: Bool
 
         init(
@@ -469,8 +449,6 @@ actor SessionPersistence: SessionPersistenceClient {
             return L10n.text("Louppe found session data for this folder but couldn't read it safely. The file was left untouched; fix its permissions or restore a valid backup, then try again.")
         }
 
-        /// Loading the backup is safe, but the photographer should know why
-        /// the folder's own sidecar was not authoritative.
         var recoveryMessage: String? {
             guard session != nil, origin == .backup else { return nil }
             return L10n.text("Louppe recovered the newest saved ratings from its backup. It will repair the folder's session file when it can.")
@@ -534,9 +512,8 @@ actor SessionPersistence: SessionPersistenceClient {
     private var revisionByAccessID: [UUID: SidecarRevision] = [:]
     private var backupRevisionByAccessID: [UUID: SidecarRevision] = [:]
     private var snapshotGenerationByAccessID: [UUID: UInt64] = [:]
-    /// Set only when this access may have renamed a sidecar immediately before
-    /// its source volume disappeared. It permits adopting that one exact
-    /// Louppe-owned revision after reconnect without weakening ordinary CAS.
+    /// A sidecar this access may have renamed into place just before its volume
+    /// disappeared. After a reconnect, only this exact revision may be adopted.
     private var possibleCommittedSidecarRevisionByAccessID:
         [UUID: SidecarRevision] = [:]
     /// The last snapshot checked and encoded, so the next save checks and
@@ -586,10 +563,8 @@ actor SessionPersistence: SessionPersistenceClient {
         self.afterBackupReplaceForTesting = afterBackupReplaceForTesting
         self.beforeDirectorySyncRetryForTesting =
             beforeDirectorySyncRetryForTesting
-        // Advisory locks only need to survive while processes are alive. The
-        // per-user temporary root is shared by those processes and remains
-        // writable even when Application Support or a custom backup location
-        // is unavailable; sidecar safety must not depend on backup permissions.
+        // Every process of this user shares the temporary folder, and it stays
+        // writable when the backup folder isn't.
         self.lockDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("Louppe/SessionLocks", isDirectory: true)
         self.backupDirectory = backupDirectory ?? Self.defaultBackupDirectory
@@ -615,8 +590,6 @@ actor SessionPersistence: SessionPersistenceClient {
             .appendingPathComponent("Sessions", isDirectory: true)
     }
 
-    /// One encoding policy for durable snapshots and direct CPU measurements.
-    /// Sorted keys retain deterministic bytes without indentation overhead.
     static func encodeSnapshot(_ session: SessionFile) throws -> Data {
         try snapshotEncoder().encode(session)
     }
@@ -729,9 +702,8 @@ actor SessionPersistence: SessionPersistenceClient {
             return .failed(SaveFailure(sidecar: .encoding, backup: .encoding))
         }
 
-        // Never publish bytes that this same persistence boundary cannot
-        // reopen. Reject before taking the transaction lock or touching either
-        // saved copy; sequence and generation remain available for Retry.
+        // `read` would refuse a larger file. Sequence and generation stay free
+        // for Retry.
         guard data.count <= maximumSnapshotBytes else {
             return .failed(SaveFailure(
                 sidecar: .snapshotTooLarge,
@@ -796,10 +768,8 @@ actor SessionPersistence: SessionPersistenceClient {
             && sidecarRevision(at: backupSessionURL(for: access.folderIdentity)) == opened.revision
     }
 
-    /// The cross-process lock covers this complete transaction: both exact
-    /// revisions are re-read, the sidecar CAS is replaced, and the fallback's
-    /// lineage is either advanced or deliberately left untouched before the
-    /// descriptor is unlocked.
+    /// The lock between processes covers all of this: reading both revisions
+    /// again, replacing the sidecar, and updating or keeping the backup.
     private func saveWhileHoldingLock(
         _ data: Data,
         sidecar: URL,
@@ -843,19 +813,17 @@ actor SessionPersistence: SessionPersistenceClient {
             if let possible = possibleCommittedSidecarRevisionByAccessID[
                 access.id
             ], possible != observedSidecarRevision {
-                // Seeing the expected old sidecar proves the uncertain rename
-                // did not occupy this live path. Retire the one-shot exception
-                // before any later backup-only fallback can preserve it.
+                // The old sidecar is still here, so the uncertain rename never
+                // happened. Drop the exception before a later save to the backup
+                // could keep it.
                 possibleCommittedSidecarRevisionByAccessID.removeValue(
                     forKey: access.id
                 )
             }
         } else {
-            // A previous save can rename the sidecar successfully, lose the
-            // volume before directory sync, then secure its newest snapshot
-            // in the tracked backup. Adopt only the exact possible sidecar
-            // commit recorded by this same access; an ordinary rollback to an
-            // older backup remains an external-change conflict.
+            // An earlier save may have renamed the sidecar and lost the volume
+            // before the folder flush. Adopt only that exact revision; anything
+            // else is another writer's change.
             guard observedSidecarRevision
                     == possibleCommittedSidecarRevisionByAccessID[access.id]
             else {
@@ -947,9 +915,8 @@ actor SessionPersistence: SessionPersistenceClient {
             case .matching:
                 break
             case .unavailable:
-                // The sidecar transition can no longer be inspected. Keep
-                // its last proven revision and secure the newest snapshot in
-                // the identity-owned backup instead.
+                // The sidecar can't be inspected any more, so keep its last
+                // proven revision and save to the backup.
                 return saveToBackupWhileSourceUnavailable(
                     data,
                     backup: backup,
@@ -967,9 +934,9 @@ actor SessionPersistence: SessionPersistenceClient {
             }
             let observedRevision = self.sidecarRevision(at: sidecar)
             if observedRevision == desiredRevision {
-                // Visible bytes advance our CAS/generation lineage, but do
-                // not prove durability. Retry the missing directory flush;
-                // otherwise require a fully synced backup before success.
+                // The new bytes are visible, which doesn't prove that they are
+                // durable. Retry the folder flush; if it fails, only a fully
+                // flushed backup counts as success.
                 effectiveSidecarRevision = desiredRevision
                 recordObservedSave(
                     accessID: access.id,
@@ -1134,11 +1101,9 @@ actor SessionPersistence: SessionPersistenceClient {
         }
     }
 
-    /// An ejected card cannot receive its sidecar, but its already-captured
-    /// stable identity still owns one exact Application Support fallback.
-    /// Save there under the same lineage lock without touching or recreating
-    /// the absent source path. A replacement that appears before commit turns
-    /// this back into a source-folder conflict instead of inheriting ratings.
+    /// Saves an ejected card's session to its backup, under the same lock and
+    /// without touching the absent path. If another folder appears there first,
+    /// this is a conflict, so that it can't inherit the ratings.
     private func saveToBackupWhileSourceUnavailable(
         _ data: Data,
         backup: URL,
@@ -1160,8 +1125,7 @@ actor SessionPersistence: SessionPersistenceClient {
         let desiredRevision = SidecarRevision.content(Self.digest(data))
         var validatedSidecarRevision = expectedSidecarRevision
         if sidecarMayContainDesiredRevision {
-            // Preserve a possible interrupted sidecar even if the backup also
-            // fails, so reconnect/Retry can adopt only our own exact bytes.
+            // Even if the backup fails too, a reconnect may adopt these bytes.
             possibleCommittedSidecarRevisionByAccessID[access.id] =
                 desiredRevision
             if let assignedGeneration {
@@ -1357,11 +1321,9 @@ actor SessionPersistence: SessionPersistenceClient {
         )
         var backupCandidate = backupRead.candidate
         var usesLegacyPathBackup = false
-        // The old backup name was derived only from the mount path, so it can
-        // belong to a card that previously occupied this path. Consider it
-        // solely when neither current authoritative location exists. Legacy
-        // schema 1–3 then requires explicit user confirmation; schema 4 must
-        // still prove physical identities in SessionStore.
+        // The old backup name came from the mount path alone, so it can belong to
+        // another card. Use it only when neither current copy exists; schema 1–3
+        // then needs a confirmation, and schema 4 a matching file.
         if case .absent = sidecarCandidate,
            case .absent = backupCandidate {
             let legacyCandidate = readCandidate(
@@ -1527,12 +1489,10 @@ actor SessionPersistence: SessionPersistenceClient {
                 revision: revision
             )
         }
-        // A schema-4 sidecar travels with a renamed/moved folder. Defer that
-        // one path mismatch to SessionStore, which has the fresh scan and can
-        // require at least one exact physical-file identity match. A legacy
-        // path-only sidecar receives an exception only after the photographer
-        // acknowledges this exact file revision with Open Anyway; backups do
-        // not receive that path exception.
+        // A schema-4 sidecar travels with a renamed or moved folder, and
+        // SessionStore then asks for a matching file. An older sidecar knows
+        // only paths, so it needs Open Anyway for this exact revision. Backups
+        // never get that exception.
         let isVerifiedRelocationCandidate =
             (location == .sidecar || allowsVerifiedRelocation)
             && session.version >= 4
@@ -1565,9 +1525,8 @@ actor SessionPersistence: SessionPersistenceClient {
         )
     }
 
-    /// Read-only decode for a sidecar owned by another folder (nested-session
-    /// merge): the same size ceiling, decoder, schema and entry rules as
-    /// `readCandidate`, without its path, backup or lineage checks.
+    /// For a sidecar owned by another folder (nested-session merge): the rules of
+    /// `readCandidate` without its folder checks.
     static let maximumForeignSnapshotBytes = defaultMaximumSnapshotBytes
 
     static func decodeForeignSnapshot(_ data: Data) -> SessionFile? {
@@ -1580,10 +1539,9 @@ actor SessionPersistence: SessionPersistenceClient {
         return normalizingExactFileIDs(in: session)
     }
 
-    /// A generated snapshot is always newer than a pre-generation snapshot.
-    /// When both copies predate generations, preserve the legacy timestamp
-    /// ordering. Equal generations represent the same logical checkpoint, so
-    /// the folder-owned sidecar wins without consulting a fallible clock.
+    /// A snapshot with a generation is newer than one without. Without any, the
+    /// scan date decides, as in older versions. Equal generations are the same
+    /// save, so the sidecar wins without asking a fallible clock.
     private static func snapshotIsOlder(
         _ lhs: (location: SnapshotLocation, session: SessionFile),
         _ rhs: (location: SnapshotLocation, session: SessionFile)
@@ -1600,7 +1558,6 @@ actor SessionPersistence: SessionPersistenceClient {
                 return lhs.session.scannedAt < rhs.session.scannedAt
             }
         }
-        // On an exact logical tie, prefer the folder-owned sidecar.
         return lhs.location == .backup && rhs.location == .sidecar
     }
 
@@ -1637,10 +1594,8 @@ actor SessionPersistence: SessionPersistenceClient {
     }
 
     private static func entriesAreValid(in session: SessionFile) -> Bool {
-        // Swift String equality folds canonical Unicode equivalents, but a
-        // normalization-sensitive filesystem can store both byte spellings.
-        // Physical-file uniqueness therefore follows persisted UTF-8 bytes,
-        // including hidden paired files rather than only primary entries.
+        // Compare UTF-8 bytes: Swift strings treat Unicode spellings as equal
+        // that a normalization-sensitive volume keeps as two files.
         let usesExactIDs =
             session.fileIDEncoding == .percentEncodedFileSystemPath
         var physicalFileIDs = Set<Data>()
@@ -1651,8 +1606,7 @@ actor SessionPersistence: SessionPersistenceClient {
                   record.resolvedFileID.map({ relativeFileIDKey(
                     $0, requiresCanonicalPercentEncoding: usesExactIDs
                   ) != nil }) ?? true else { return false }
-            // Validate each historical entry independently: several generations
-            // may legitimately share the same filename.
+            // One at a time, because several may share a filename.
             var historical = session
             historical.entries = [record.entry]
             historical.recoveryEntries = nil
@@ -1771,14 +1725,11 @@ actor SessionPersistence: SessionPersistenceClient {
         return !components.contains(".") && !components.contains("..") ? fileID : nil
     }
 
-    /// Rewrites each accepted alias of an exact ID to the scanner's spelling,
-    /// so restoration, recovery and nested merging find the scanned file by
-    /// its `file.id`. Today the only alias is a literal `;` (see
-    /// `canonicalExactFileID`); every other ID is returned unchanged. Run only
-    /// on snapshots that passed `entriesAreValid`.
+    /// Rewrites a literal `;` in an exact ID to the scanner's spelling (see
+    /// `canonicalExactFileID`), so the scanned file is found by its `file.id`.
+    /// Run only on snapshots that passed `entriesAreValid`.
     static func normalizingExactFileIDs(in session: SessionFile) -> SessionFile {
         guard session.fileIDEncoding == .percentEncodedFileSystemPath else { return session }
-        // Only a literal `;` is ever rewritten; skip the URL rebuild otherwise.
         func hasSemicolon(_ id: String) -> Bool { id.utf8.contains(0x3B) }
         func canonical(_ id: String) -> String {
             hasSemicolon(id) ? canonicalExactFileID(id) ?? id : id
@@ -1786,9 +1737,8 @@ actor SessionPersistence: SessionPersistenceClient {
         func needsRewrite(_ entry: SessionEntry) -> Bool {
             hasSemicolon(entry.filename) || entry.pairedFilename.map(hasSemicolon) == true
         }
-        // The common case: return the decoded value as is. Writing through
-        // `result.entries` would copy the whole entries array (tens of MB at
-        // 100,000 files) on every open even when nothing changes.
+        // Usually nothing changes. Writing through `result.entries` would copy the
+        // whole array on every open (tens of MB at 100,000 files).
         guard session.entries.contains(where: needsRewrite)
                 || session.recoveryEntries?.contains(where: {
                     needsRewrite($0.entry) || $0.resolvedFileID.map(hasSemicolon) == true
@@ -1810,12 +1760,10 @@ actor SessionPersistence: SessionPersistenceClient {
         return result
     }
 
-    /// Schema-3 IDs are the scanner's percent-encoded path
-    /// (`FolderScanner.scannerURL`), relative to the opened folder. Decode and
-    /// rebuild that filesystem representation so malformed escapes, direct
-    /// Unicode, encoded separators, and alternate spellings cannot identify
-    /// the same physical file under different keys. Returns that canonical
-    /// spelling, or nil when `fileID` is invalid.
+    /// The scanner's spelling of a schema-3 ID, which is the file's percent-encoded
+    /// path below the opened folder (`FolderScanner.scannerURL`), or nil when it is
+    /// invalid. Decoding and rebuilding keeps malformed escapes, direct Unicode and
+    /// other spellings from naming one file twice.
     ///
     /// Compatibility: 1.7–1.14 validated against Swift's
     /// `URL(fileURLWithFileSystemRepresentation:)`, which on current macOS
@@ -1826,9 +1774,8 @@ actor SessionPersistence: SessionPersistenceClient {
     static func canonicalExactFileID(_ fileID: String) -> String? {
         let encoded = Array(fileID.utf8)
         guard encoded.allSatisfy({ $0 < 0x80 }) else { return nil }
-        // Fast path: RFC 3986 unreserved bytes and `/` are never escaped, so
-        // such an ID is its own canonical spelling once its components pass
-        // the same checks below. Typical camera names never build a URL.
+        // Unreserved bytes and `/` are never escaped, so typical camera names
+        // need no URL.
         if encoded.allSatisfy(isUnreservedOrSeparator) {
             return componentsAreValid(encoded[...]) ? fileID : nil
         }
@@ -1902,9 +1849,7 @@ actor SessionPersistence: SessionPersistenceClient {
         }
     }
 
-    /// Keep the writer and reader on one contract. Rejecting an internally
-    /// inconsistent snapshot before encoding preserves both the folder
-    /// sidecar and its last-known-good backup.
+    /// The rules of `read`, so that a save never writes what it would refuse.
     private static func sessionIsValidForWrite(
         _ session: SessionFile,
         sourceFolder: URL
@@ -1939,8 +1884,8 @@ actor SessionPersistence: SessionPersistenceClient {
         latestSequenceByFolder[folderKey] = sequence
     }
 
-    /// An observed rename owns the next CAS revision and generation without
-    /// declaring the request durable or superseding an explicit Retry.
+    /// The next save starts from a rename that was seen. Without the sequence,
+    /// the request isn't done, so Retry still works.
     private func recordObservedSave(
         accessID: UUID,
         sidecarRevision: SidecarRevision,
@@ -1967,8 +1912,7 @@ actor SessionPersistence: SessionPersistenceClient {
         try validate()
     }
 
-    /// Adopt exact renamed bytes for Retry, then require the missing flush
-    /// before recording durable success.
+    /// True if the new bytes are at the backup path and the missing flush worked.
     private func recordCommittedBackupIfObserved(
         desiredRevision: SidecarRevision,
         backup: URL,
@@ -2019,16 +1963,14 @@ actor SessionPersistence: SessionPersistenceClient {
         return true
     }
 
-    /// Updating the fallback is best-effort after a durable sidecar commit.
-    /// Reconcile an error from exact bytes because `atomicWrite` can report a
-    /// trailing directory-sync failure after its rename already committed.
+    /// After a durable sidecar the backup may fail. `atomicWrite` can report a
+    /// failed folder flush after its rename worked, so the bytes decide.
     private func writeBackupBestEffort(
         _ data: Data,
         to backup: URL,
         expectedRevision: SidecarRevision
     ) -> SidecarRevision {
-        // An unreadable fallback cannot participate in exact CAS. Preserve it
-        // byte-for-byte; the authoritative sidecar may still save safely.
+        // An unreadable backup can't be compared, so it stays as it is.
         guard expectedRevision != .unavailable else { return .unavailable }
         let desiredRevision = SidecarRevision.content(Self.digest(data))
         do {
@@ -2043,8 +1985,8 @@ actor SessionPersistence: SessionPersistenceClient {
             if observed == desiredRevision || observed == expectedRevision {
                 return observed
             }
-            // An uncoordinated writer changed the fallback. Do not adopt that
-            // lineage silently; the next save must fail closed until a reread.
+            // Another writer changed the backup. The next save must fail until
+            // the folder is read again.
             return .unavailable
         }
     }
@@ -2082,19 +2024,16 @@ actor SessionPersistence: SessionPersistenceClient {
         )
     }
 
-    /// Distinguishes a genuinely absent/ejected path from a different folder
-    /// now occupying the same name. Only absence may use the identity-keyed
-    /// backup without a live identity check.
+    /// Tells an ejected folder from another folder at the same path. Only an
+    /// absent one may save to the backup without checking its identity.
     private static func sourceFolderState(
         expected: SourceFolderIdentity,
         at folder: URL
     ) -> SourceFolderState {
-        // Device-number remapping is safe only after the complete folder can
-        // be captured and its UUID/folder identity proves this is the same
-        // reconnected volume. If the leaf is absent or unreadable, repeat the
-        // path decision with strict devices so a different blank card cannot
-        // masquerade as an ejected original merely because both roots use a
-        // common inode such as 2.
+        // Another device number is fine only once the folder's identity proves
+        // that the same volume came back. Without the folder, check devices
+        // strictly: a blank card must not pass for the ejected one because both
+        // roots have the same inode, such as 2.
         if let current = try? SourceFolderIdentity.capture(at: folder) {
             guard current == expected else { return .changed }
             return expected.pathState(
@@ -2109,9 +2048,8 @@ actor SessionPersistence: SessionPersistenceClient {
         case .unavailable:
             return .unavailable
         case .changed, .matching:
-            // Every exact path entry either changed or still exists with its
-            // original strict identity. In both cases, inability to capture
-            // the final directory is ambiguity rather than proof of eject.
+            // The path still exists, so a folder that can't be captured is no
+            // proof of an eject.
             return .changed
         }
     }
@@ -2209,11 +2147,9 @@ actor SessionPersistence: SessionPersistenceClient {
         current: SidecarRevision
     ) -> Bool {
         if expected == .unavailable {
-            // The caller must not write the unknown fallback in this state.
-            // A locked reread may permit an exact sidecar commit only while
-            // that fallback remains unavailable. Becoming absent or readable
-            // proves the lineage changed; accepting it could let a stale
-            // generation tie and outrank a newer backup-only save.
+            // The sidecar may be saved only while the backup stays unreadable. If
+            // it is readable or gone now, it changed, and a stale generation
+            // could outrank a newer save that only the backup holds.
             return current == .unavailable
         }
         return revisionsMatch(expected: expected, current: current)

@@ -1,8 +1,6 @@
 import Foundation
 
-/// Sheet-local conditional default. A fresh value represents a newly opened
-/// Export sheet; once the photographer changes it, later scope probes no
-/// longer override that choice.
+/// The Export sheet's XMP switch: on when packets exist, until it is changed by hand.
 struct ExportXMPInclusionChoice: Equatable, Sendable {
     private(set) var isIncluded = false
     private(set) var wasManuallySet = false

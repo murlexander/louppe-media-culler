@@ -37,8 +37,6 @@ extension ExportManager.Outcome {
 
     /// The result's headline, shared by the Export sheet and the completion panel.
     var resultTitle: String {
-        // The result sheet opens on a recovered result only once recovery
-        // has finished (`SessionStore.presentPendingExportResult`).
         if recoveryRequired {
             if recoveryDisposition == .needsAttention { return L10n.text("Files need attention") }
             return mode == .copy ? L10n.text("Copy interrupted") : L10n.text("Move interrupted")
@@ -123,11 +121,9 @@ extension ExportManager.Outcome {
     }
 }
 
-/// A clean Copy or Move result, shown as a floating status panel over the
-/// session after the Export sheet closes. It carries its own text and folder
-/// because the sheet's ExportManager is gone by then. Problem results
-/// (stopped, failed, recovery, XMP) stay in the sheet, which has room to read
-/// them; so does an XMP export, whose sidecar counts don't fit a compact panel.
+/// A clean Copy or Move result, shown as a floating status panel after the
+/// Export sheet closes. Results with problems or XMP counts stay in the sheet,
+/// which has room for them.
 struct ExportCompletionNotice: Equatable, Identifiable {
     let id = UUID()
     let title: String
@@ -156,9 +152,8 @@ extension ExportManager.Outcome {
     }
 }
 
-/// A clean Rename, Organize or restore result, shown in the session's status
-/// panel after its sheet closes. It stays until closed: the session refresh
-/// and the Undo offer follow it.
+/// A clean Rename, Organize or restore result in the status panel. It stays
+/// until closed, because the session refresh and the Undo offer follow it.
 struct SourceOperationNotice: Equatable, Identifiable {
     let id = UUID()
     let kind: SourceFileChangeKind
@@ -190,9 +185,8 @@ struct SourceOperationNotice: Equatable, Identifiable {
     }
 }
 
-/// A clean count report (Metadata (XMP), Add to Album) in the status
-/// panel: its title and one count line. Problems, stops and failures keep
-/// their detailed sheet. It closes itself like Export's.
+/// A clean Metadata (XMP) or Add to Album result in the status panel: one count
+/// line. Problems keep their detailed sheet.
 struct CountReportNotice: Equatable, Identifiable {
     let id = UUID()
     let title: String
@@ -244,5 +238,4 @@ enum SessionStatusNotice: Equatable, Identifiable {
         if case .sourceOperation = self { return false }
         return true
     }
-
 }

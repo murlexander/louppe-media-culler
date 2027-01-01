@@ -2,13 +2,11 @@ import CryptoKit
 import Darwin
 import Foundation
 
-/// Persistent process-crash checkpoints for every filesystem operation that
-/// can leave a RAW+JPEG pair split if the process dies between members.
+/// Crash checkpoints for every operation that changes files.
 ///
-/// Each operation owns a directory containing one immutable plan and tiny
-/// per-file state files. Updating file 9,000 therefore rewrites one small JSON
-/// file, not a 9,000-entry journal. The directory becomes visible to recovery
-/// only after the complete plan is atomically renamed into place.
+/// Each operation owns a directory with one immutable plan and a tiny state
+/// file per photo file, so a checkpoint never rewrites a 9,000-entry journal.
+/// Recovery sees the directory only once the complete plan is renamed into place.
 enum FileOperationJournal {
     enum Kind: String, Codable, Sendable {
         case exportCopy
@@ -52,10 +50,8 @@ enum FileOperationJournal {
         let itemID: String
         let source: URL
         let destination: URL?
-        /// Identity captured when this physical file entered the session.
-        /// Low-level recovery fixtures may omit it, but app workers always
-        /// carry it so operation activation cannot silently adopt a later
-        /// same-path replacement.
+        /// Identity captured when this file entered the session, so that
+        /// starting an operation can't adopt a later same-path replacement.
         let expectedIdentity: FileIdentity?
         let role: PlannedFileRole
         /// Optional raw-byte CAS for XMP inputs prepared before activation.
@@ -134,12 +130,9 @@ enum FileOperationJournal {
         let temporaryPath: String?
         let identity: FileIdentity
 
-        /// Version-3 plans bind every pathname to the exact bytes passed to
-        /// the filesystem. `String`-backed file URLs can normalize canonically
-        /// equivalent Unicode spellings (and cannot represent arbitrary invalid
-        /// UTF-8), so the human-readable paths above are never recovery
-        /// authority for a new plan. These fields remain optional solely so
-        /// installed version-1/2 journals can still be decoded conservatively.
+        /// Recovery authority since version 3: the exact bytes passed to the
+        /// filesystem. The readable paths above can be normalized to another
+        /// Unicode spelling. Nil only in version-1 and version-2 journals.
         let sourcePathBytes: Data?
         let destinationPathBytes: Data?
         let temporaryPathBytes: Data?
@@ -188,11 +181,9 @@ enum FileOperationJournal {
         let state: StepState
         /// `trashItem` chooses this path only after moving the file.
         let resolvedDestinationPath: String?
-        /// Exact filesystem representation for a resolved destination written
-        /// by a version-3 writer. Legacy state records omit it.
         let resolvedDestinationPathBytes: Data?
-        /// Identity of the staged/completed file at the time this checkpoint
-        /// was written. Recovery refuses to touch a same-named replacement.
+        /// The staged or completed file at this checkpoint. Recovery refuses to
+        /// touch a same-named replacement.
         let resolvedIdentity: FileIdentity?
         let updatedAt: Date
 
@@ -259,9 +250,8 @@ enum FileOperationJournal {
             )
         }
 
-        /// Revalidates the source captured in the immutable plan immediately
-        /// before a Move rename. A same-named replacement or in-place rewrite
-        /// must never become the file Louppe moves.
+        /// Called right before a Move rename: a same-named replacement or an
+        /// in-place rewrite must never become the file Louppe moves.
         func requireUnchangedSource(at index: Int) throws {
             guard plan.files.indices.contains(index) else {
                 throw JournalError.invalidFileIndex
@@ -338,12 +328,10 @@ enum FileOperationJournal {
                 record(state, fileAt: index, resolvedDestination: resolvedDestination, identityAt: identityURL,
                        expectedIdentity: expectedIdentity, includeStatusChange: includeStatusChange),
                 to: stateURL(at: index),
-                // `started` authorizes the first filesystem mutation and
-                // `staged` authorizes a temporary-to-final rename. Fully flush
-                // those boundaries so a durable media move can never outrun
-                // the checkpoint needed to recover it after power loss. Final
-                // and rolled-back records are covered by the final commit's
-                // full flush and remain safely idempotent if lost mid-batch.
+                // `started` authorizes the first change and `staged` the rename
+                // to the final name, so neither may outrun its checkpoint. The
+                // final commit's flush covers the other records, and recovery
+                // can repeat them if they are lost.
                 fullSync: state == .started || state == .staged,
                 sharesFolderSync: true
             )
@@ -392,9 +380,8 @@ enum FileOperationJournal {
                     actual: current,
                     includeStatusChange: includeStatusChange
                    ) {
-                    // Do not let a pathname replacement become operation-owned
-                    // merely because it raced into place between a worker's
-                    // validation and this durable checkpoint.
+                    // A replacement that raced into place since the worker's
+                    // check must not become operation-owned.
                     throw JournalError.sourceChangedSinceScan(identityURL)
                 }
                 resolvedIdentity = current
@@ -418,11 +405,9 @@ enum FileOperationJournal {
             ))
         }
 
-        /// A committed marker means the worker completed and its coordinator
-        /// may safely keep the resulting filesystem state. If the process dies
-        /// before the journal directory is removed, launch recovery only
-        /// removes the stale journal instead of undoing a completed operation.
-        /// Retiring the operation, which comes next, makes the marker durable.
+        /// With this marker, launch recovery removes a stale journal instead of
+        /// undoing the completed operation. Retiring the operation, which comes
+        /// next, makes the marker durable.
         func markCommitted() throws {
             let record = CommitRecord(
                 version: 1,
@@ -646,10 +631,9 @@ enum FileOperationJournal {
             )
         } catch {
             if fm.fileExists(atPath: active.path) {
-                // The immutable plan became discoverable but its parent flush
-                // did not complete. Keep the journal and force recovery;
-                // reporting an ordinary preflight failure would allow a
-                // second operation to start over active evidence.
+                // The plan is visible but its folder flush failed. Force
+                // recovery: an ordinary failure would let a second operation
+                // start over active evidence.
                 throw JournalError.recoveryRequired
             }
             try? fm.removeItem(at: creating)
@@ -715,16 +699,13 @@ enum FileOperationJournal {
             try FileManager.default.removeItem(at: url)
             _ = try? DurableFileIO.syncRemoval(of: url, fullSync: false)
         } catch {
-            // The durable `.retired` rename is the correctness boundary.
-            // Cleanup is intentionally retryable and never makes an operation
-            // active again.
+            // Retried later. `.retired` already keeps recovery away from it.
         }
     }
 
-    /// Seals an operation whose filesystem state is consistent. A committed
-    /// marker makes a later stale journal harmless. If that marker cannot be
-    /// written, the active journal must remain retryable: removing it would
-    /// discard the only durable evidence needed to reconcile the operation.
+    /// Seals an operation whose files are consistent. If the committed marker
+    /// can't be written, the journal stays active: it is the only evidence left
+    /// to reconcile the operation.
     @discardableResult
     static func finalize(
         _ writer: Writer,
@@ -735,9 +716,8 @@ enum FileOperationJournal {
         do {
             try writer.markCommitted()
             do { try remove(writer.token) } catch {
-                // A committed journal is safe even if cleanup fails. Recovery
-                // preserves the operation's result and removes only the journal.
-                // But the flush that would have sealed the marker didn't happen.
+                // Recovery removes a committed journal and keeps its result, but
+                // the flush that would have sealed the marker didn't happen.
                 try DurableFileIO.syncDirectory(writer.token.directory, fullSync: true)
             }
             return true
@@ -799,8 +779,7 @@ enum FileOperationJournal {
                 fileManager: fm
             ).isEmpty
         } catch {
-            // This flag gates launch and new file operations. Uncertainty must
-            // start visible recovery, never silently mean "no journal."
+            // Uncertainty must start visible recovery, never mean “no journal”.
             return true
         }
     }
@@ -864,8 +843,7 @@ enum FileOperationJournal {
             return report
         }
 
-        // A .creating directory was never activated, so no corresponding file
-        // operation was allowed to start.
+        // A `.creating` operation never started.
         for url in contents where isOperationURL(url, pathExtension: "creating") {
             try? fm.removeItem(at: url)
         }
@@ -976,10 +954,8 @@ enum FileOperationJournal {
         return report
     }
 
-    /// Explicitly forgets active recovery metadata while leaving every media
-    /// path untouched. This is the photographer-controlled escape for a
-    /// permanently ambiguous or corrupt journal; it never decodes a plan and
-    /// never reads, moves, or removes a photo.
+    /// The photographer's way out of a permanently ambiguous or corrupt journal.
+    /// It never decodes a plan and never reads, moves or removes a photo.
     static func keepFilesAsTheyAreAndForgetPendingOperations(
         directory rootOverride: URL? = nil
     ) -> RecoveryReport {
@@ -1030,10 +1006,8 @@ enum FileOperationJournal {
                     to: forgotten,
                     fullSync: true
                 )
-                // Keep is intentionally deletion-free. Even a corrupt record
-                // could contain an unexpected entry that Louppe cannot prove
-                // is journal metadata. The ignored `.forgotten` directory is
-                // tiny in the normal case and can never become active again.
+                // Nothing is deleted: a corrupt record could hold an entry that
+                // Louppe can't prove to be journal metadata.
                 report.restoredOperations += 1
             } catch {
                 report.unresolvedOperations += 1
@@ -1113,13 +1087,9 @@ enum FileOperationJournal {
                     ?? .exclusivePOSIX
             )
         case .moveToTrash:
-            // Clean Up already had the photographer's explicit intent to move
-            // these files out of the source folder. Process recovery must not
-            // reverse that choice, search Trash for an inode, or guess whether
-            // the photographer later emptied Trash. Retiring the durable
-            // journal accepts the current filesystem state without touching a
-            // photo. `.restoreFromTrash` below remains the separate, explicit
-            // undo operation and keeps its identity-verified recovery.
+            // The photographer chose to trash these files. Recovery must not
+            // reverse that, search the Trash for an inode, or guess whether it
+            // was emptied since. Retiring the journal accepts the files as they are.
             return RecoveredFileCounts()
         case .restoreFromTrash:
             return try recoverTrashRestore(
@@ -1260,9 +1230,8 @@ enum FileOperationJournal {
 
         switch state?.state {
         case .started:
-            // Before the staged identity exists, only the operation-specific
-            // temporary may be adopted, and only because its bytes exactly
-            // match the digest sealed into the durable plan.
+            // Before the staged identity exists, only the operation's own
+            // temporary may be adopted, because its bytes match the plan's digest.
             guard exactPathsEqual(copy, temporary) else {
                 throw RecoveryError.unverifiedOwnedFile(copy)
             }
@@ -1394,8 +1363,7 @@ enum FileOperationJournal {
 
         let artifact = sourceExists ? destination : candidates.first
         guard let artifact else {
-            // The worker or an earlier recovery already retired the exact
-            // source after the durable completed checkpoint.
+            // The worker or an earlier recovery already retired it.
             return RecoveredFileCounts()
         }
         // Cleanup can crash after transferring the retired packet from its
@@ -1430,11 +1398,9 @@ enum FileOperationJournal {
         return result
     }
 
-    /// A single-file Trash action can be accepted in any crash state without
-    /// touching media. A RAW+JPEG item needs one extra guard: if durable step
-    /// records show that the process stopped between its files, keep the
-    /// journal as nonblocking attention so the photographer can inspect the
-    /// partial result or explicitly keep it.
+    /// A single trashed file can be accepted in any crash state. If Louppe
+    /// stopped between the files of a RAW+JPEG photo, the journal stays as
+    /// nonblocking attention, so the photographer can look or keep the files.
     private static func ambiguousTrashPairFileCount(
         plan: Plan,
         operationURL: URL
@@ -1542,11 +1508,9 @@ enum FileOperationJournal {
                     )
                 }
             } else {
-                // Legacy/current journals may have died after copyItem
-                // returned but before the staged identity was checkpointed.
-                // The operation-specific path alone is not ownership proof;
-                // the unchanged planned original plus two identity checks and
-                // a full byte comparison are.
+                // Louppe may have died between the copy and its staged
+                // checkpoint. The reserved path alone doesn't prove ownership;
+                // the unchanged original and a full byte comparison do.
                 guard exactPathsEqual(copy, temporary),
                       completedCopyMatchesSource(
                         plannedSourceIdentity: file.identity,
@@ -1558,12 +1522,9 @@ enum FileOperationJournal {
                 }
             }
         } else {
-            // A staged checkpoint is written only after copyItem returned, the
-            // duplicate was fully flushed, and the source still matched the
-            // scan. Copy never mutates the original, so losing or ejecting
-            // that source afterward is not a reason to destroy a successfully
-            // copied file. The resolved identity—not the temporary filename—
-            // is the proof used to finish an interrupted final rename.
+            // A staged copy was flushed and verified against its source, so it
+            // is kept even if that source is gone by now. The recorded identity,
+            // not the temporary name, proves that it is ours.
             guard state?.state == .staged || state?.state == .completed,
                   let identity = state?.resolvedIdentity,
                   identitiesMatch(
@@ -1582,10 +1543,8 @@ enum FileOperationJournal {
 
         let finalCopy: URL
         if exactPathsEqual(copy, temporary) {
-            // The staged file itself was already flushed before the checkpoint.
-            // Flush it again before publishing its final name so recovery stays
-            // correct even for a legacy journal whose previous recovery was
-            // interrupted while moving a completed copy back to temporary.
+            // Flushed before its checkpoint already, but an older version's
+            // recovery may have moved a completed copy back to this name.
             let lock = try setLock(0, onCopy: temporary, identity: currentCopyIdentity)
             try DurableFileIO.syncFile(at: temporary, fullSync: true)
             try DurableFileIO.atomicExclusiveRename(
@@ -1601,9 +1560,7 @@ enum FileOperationJournal {
             finalCopy = destination
         } else {
             if state?.state == .staged {
-                // The rename may have completed just before a directory flush
-                // or final checkpoint failed. Re-establish both durability
-                // boundaries without consulting the now-optional source drive.
+                // The rename may have outrun its folder flush or checkpoint.
                 try DurableFileIO.syncFile(at: destination, fullSync: true)
                 try DurableFileIO.syncDirectory(
                     destination.deletingLastPathComponent(),
@@ -1667,8 +1624,7 @@ enum FileOperationJournal {
                 includeStatusChange: true
             )
             guard contentsEqual(source, copy) else { return false }
-            // Repeat both identity checks after the potentially long read so
-            // neither a source nor temporary-path replacement can be accepted.
+            // Again after the long read, so no replacement can be accepted.
             try requireIdentity(
                 plannedSourceIdentity,
                 at: source,
@@ -1793,9 +1749,8 @@ enum FileOperationJournal {
 
         if preserveDestination {
             if sourceExists {
-                // A worker-side rollback may have completed after the final
-                // checkpoint. Keep that current source state, but never remove
-                // a second location while honoring forward Move intent.
+                // The worker may have rolled back after the final checkpoint.
+                // Accept that, but never remove a second location.
                 guard existingLocations.isEmpty else {
                     throw RecoveryError.bothLocationsExist(source)
                 }
@@ -1829,11 +1784,9 @@ enum FileOperationJournal {
         }
 
         if sourceExists {
-            // A same-named replacement is not proof that the move rolled back.
-            // Validate the planned original before deleting anything elsewhere.
-            // Ignore ctime here because a successful rollback changes it.
-            // Stable inode/birth/size/mtime still prove ownership; if a second
-            // location exists, a byte comparison below proves content too.
+            // A same-named replacement doesn't prove that the move rolled back:
+            // check the original before deleting anything elsewhere. A rollback
+            // changes its ctime, so that is left out.
             let restoredSourceIdentity = try fileIdentity(at: source)
             guard identitiesMatch(
                 expected: file.identity,
@@ -1972,14 +1925,13 @@ enum FileOperationJournal {
         at url: URL,
         isTemporary: Bool
     ) throws -> FileIdentity {
-        // Before the staged checkpoint, only an inode-preserving same-volume
-        // move to the reserved temporary path can be proven from the plan.
+        // Before the staged checkpoint, the plan can only prove a same-volume
+        // move to the reserved temporary path.
         if state?.state == .started, isTemporary {
             return file.identity
         }
-        // A cross-volume move creates a new file identity. Once checkpointed,
-        // that resolved identity—not the source inode—is the ownership proof at
-        // either the temporary or final location.
+        // A cross-volume move creates a new identity, and its checkpoint is the
+        // proof from then on.
         if state?.state == .staged || state?.state == .completed,
            let identity = state?.resolvedIdentity {
             return identity
@@ -2014,10 +1966,8 @@ enum FileOperationJournal {
                 throw RecoveryError.unverifiedOwnedFile(source)
             }
             try requireIdentity(file.identity, at: source)
-            // A previous recovery attempt may have completed the exclusive
-            // Trash-to-source rename and then failed its destination sync.
-            // Repeat the accessible photo-directory durability boundary before
-            // retiring the journal.
+            // An earlier attempt may have renamed it home and then failed the
+            // folder flush.
             try DurableFileIO.syncDirectory(
                 source.deletingLastPathComponent(),
                 fullSync: true
@@ -2094,12 +2044,10 @@ enum FileOperationJournal {
                 policy: directorySyncPolicy
             )
         } else {
-            // macOS protects Trash directories from ordinary directory opens
-            // on some volumes. The explicit undo's important durability edge
-            // is the restored name in the photographer's source folder. Sync
-            // that ordinary destination only; a crash before the protected
-            // Trash removal becomes durable can at worst leave a second name,
-            // which the still-active journal will preserve as an ambiguity.
+            // macOS can refuse to open a Trash folder, so only the photo's own
+            // folder is flushed. A crash before the removal from the Trash is
+            // durable leaves at worst a second name, which the still-active
+            // journal reports as an ambiguity.
             try DurableFileIO.syncDirectory(
                 to.deletingLastPathComponent(),
                 fullSync: true,
@@ -2332,9 +2280,7 @@ enum FileOperationJournal {
             guard let path else { return Int32(-1) }
             return Darwin.lstat(path, &info)
         }
-        // Scanner enumeration already prefetched both facts. Do not repeat
-        // the resource query on the common path; retain the fresh lookup for
-        // callers without complete prefetched evidence.
+        // The scanner already knows both facts.
         let resourceValues: URLResourceValues?
         if knownVolumeRoot != nil, knownVolumeUUIDString != nil {
             resourceValues = nil
@@ -2413,10 +2359,8 @@ enum FileOperationJournal {
         .max(by: { $0.path.count < $1.path.count })
     }
 
-    /// Exact, lexical filesystem bytes used as dictionary/set identity outside
-    /// this type as well. Returning nil is a fail-closed signal: callers must
-    /// not substitute `URL.path`, whose Unicode normalization can name a
-    /// different directory entry.
+    /// The exact bytes the filesystem gets for this path. On nil, never
+    /// substitute `URL.path`: its Unicode normalization can name another file.
     static func exactPathBytes(for url: URL) -> Data? {
         try? validatedPathBytes(for: url)
     }
@@ -2429,10 +2373,8 @@ enum FileOperationJournal {
         return lhsBytes == rhsBytes
     }
 
-    /// Resolves symlinks with POSIX `realpath` while retaining the exact
-    /// filesystem representation of every non-symlink path component.
-    /// Foundation's `resolvingSymlinksInPath().standardizedFileURL` can
-    /// canonically decompose a user-selected Unicode directory name.
+    /// POSIX `realpath`, because Foundation's `resolvingSymlinksInPath()` can
+    /// decompose a Unicode folder name.
     static func resolvingSymlinksExactly(_ url: URL) throws -> URL {
         try exactURL(
             fromFileSystemPathBytes: resolvedFileSystemPathBytes(
@@ -2607,9 +2549,8 @@ enum FileOperationJournal {
             && component != Data("..".utf8)
     }
 
-    /// Resolves every existing symlink component while retaining the raw bytes
-    /// of any nonexistent suffix. Unlike Foundation standardization, POSIX
-    /// `realpath` does not canonically decompose a distinct Unicode spelling.
+    /// Resolves every existing symlink component and keeps the raw bytes of a
+    /// suffix that doesn't exist.
     private static func resolvedFileSystemPathBytes(
         _ bytes: Data
     ) throws -> Data {
@@ -2910,9 +2851,8 @@ enum FileOperationJournal {
                 return false
             }
 
-            // Resolve existing symlink components as a second alias boundary.
-            // Version 3 does this through raw `realpath` bytes so merely asking
-            // for canonicalization cannot fold NFC and NFD siblings together.
+            // Two names can also alias through a symlink. Version 3 resolves raw
+            // bytes, so that NFC and NFD siblings stay apart.
             let resolvedBytes: Data
             let resolvedPath: String
             if plan.version >= 3 {
@@ -2949,10 +2889,8 @@ enum FileOperationJournal {
                 return false
             }
 
-            // Case aliases and hard links can still resolve to different
-            // strings. When multiple planned paths currently exist, reject a
-            // shared inode rather than letting recovery remove through either
-            // name.
+            // Case aliases and hard links still resolve to different strings, so
+            // reject a shared inode too: recovery could remove through either name.
             var info = Darwin.stat()
             var lstatError: Int32 = 0
             let status: Int32 = url.withUnsafeFileSystemRepresentation { pointer in
@@ -3111,10 +3049,8 @@ enum FileOperationJournal {
                 at: url,
                 maximumBytes: maximumCommitBytes
             )
-            // Version-1 journals from already installed builds used this exact
-            // marker. It is accepted only with the stricter semantic plan
-            // validation above; every newly created version-2-or-newer plan requires
-            // the operation-bound digest record.
+            // Version-1 journals used this exact marker. Later plans need the
+            // digest record.
             if plan.version == 1,
                data == legacyCommitMarker {
                 return
@@ -3169,9 +3105,7 @@ enum FileOperationJournal {
         )))
     }
 
-    // A 100,000-file operation with long Unicode paths can legitimately be
-    // well above 64 MiB. Keep the read finite without rejecting the scale the
-    // prepared-session index and export architecture are designed to handle.
+    // 100,000 files with long Unicode paths take well over 64 MiB.
     private static let maximumPlanBytes = 512 * 1024 * 1024
     private static let maximumXMPPacketBytes = 64 * 1024 * 1024
     private static let maximumStateBytes = 64 * 1024
@@ -3258,10 +3192,8 @@ enum FileOperationJournal {
         return decoder
     }()
 
-    /// One process may own the operation root at a time. The OS releases this
-    /// advisory lock automatically on crash, after which launch recovery can
-    /// safely inspect journals. The app-level single-instance declaration is
-    /// only a UX defense; this lock is the correctness boundary.
+    /// One process may own the operation root at a time. The system releases the
+    /// lock after a crash, so launch recovery can then inspect the journals.
     fileprivate final class OperationLock {
         // Only command workers may wait for this process's bounded cleanup.
         // Never wait on the main thread, another command, or another process.

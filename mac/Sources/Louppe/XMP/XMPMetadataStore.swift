@@ -274,8 +274,7 @@ actor XMPMetadataStore {
         )
     }
 
-    /// Advisory preflight only. The exact lstat/read/CAS boundary in `commit`
-    /// remains authoritative because permissions may change after review.
+    /// For the preview only; `commit` checks again.
     func requireWritable(_ prepared: XMPPreparedWrite) throws {
         let target = prepared.action == .create
             ? prepared.path.parent

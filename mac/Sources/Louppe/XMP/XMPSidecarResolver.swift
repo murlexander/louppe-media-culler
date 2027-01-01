@@ -52,12 +52,11 @@ struct XMPSidecarFamilyPlan: Equatable, Sendable {
 
     let members: [XMPStemFamilyMember]
     let canonicalSidecar: XMPExactFileSystemPath?
-    /// Application-owned packets such as IMG_0001.NEF.xmp. Louppe may copy
-    /// these byte-for-byte later but never merges its fields into them.
+    /// Another application's packets, such as IMG_0001.NEF.xmp. Louppe may copy
+    /// them but never writes its fields into them.
     let extensionQualifiedSidecars: [XMPExactFileSystemPath]
-    /// Lightroom Classic 15+ may create a separate heavy-edit packet beside
-    /// the original. Louppe never reads, edits, or transfers these files; the
-    /// resolver records exact companions only so preflight can warn clearly.
+    /// Lightroom Classic 15+ may keep heavy edits in a separate `.acr` file. Louppe
+    /// never reads, edits or transfers it, only warns about it.
     let excludedACRCompanions: [XMPExactFileSystemPath]
     let metadata: XMPPublicationMetadata?
     let disposition: Disposition
@@ -83,9 +82,9 @@ enum XMPSidecarResolver {
         }
     }
 
-    /// `transferTargets` is the complete selected media mapping. It permits
-    /// shared existing packets only when all possible owners travel together
-    /// with their exact filenames intact; publication ignores it.
+    /// `transferTargets` maps every selected media file. A shared packet may move
+    /// only if all its possible owners move with it under unchanged names;
+    /// publication ignores it.
     static func resolve(
         members: [XMPStemFamilyMember],
         purpose: Purpose = .publication,
@@ -108,9 +107,8 @@ enum XMPSidecarResolver {
             options: []
         )
         try checkCancellation(isCancelled)
-        // Foundation may expose /var as its /private/var alias while listing.
-        // Retain only each real entry's exact filename bytes and keep the
-        // caller's exact directory prefix as path authority.
+        // Foundation may list /var as /private/var, so take only the exact
+        // filenames and keep the caller's folder path.
         let entries: [XMPExactFileSystemPath] = try enumerated.enumerated().compactMap { index, url in
             if index.isMultiple(of: 32) { try checkCancellation(isCancelled) }
             guard hasUnicodeName(url) else { return nil }
@@ -136,8 +134,6 @@ enum XMPSidecarResolver {
         url.withUnsafeFileSystemRepresentation { $0.map { String(validatingCString: $0) != nil } ?? true }
     }
 
-    /// Pure seam used by case-sensitive/case-insensitive collision tests. The
-    /// entries still carry exact bytes captured from concrete filesystem URLs.
     static func resolve(
         members: [XMPStemFamilyMember],
         directoryEntries: [XMPExactFileSystemPath],
@@ -180,12 +176,8 @@ enum XMPSidecarResolver {
                 )
             )
         }
-        // One pass over the listing indexes every recognized packet by the
-        // same comparison key the candidate names use. Rescanning the whole
-        // directory once per family made a folder that already holds one
-        // packet per photo — the Capture One and Lightroom Classic case this
-        // feature exists for — quadratic in the photo count, with a Unicode
-        // normalization inside the inner loop.
+        // Index the listing once: looking through it per family is quadratic
+        // in a folder with a packet for every photo.
         var xmpEntriesByKey: [String: Set<XMPExactFileSystemPath>] = [:]
         var acrEntriesByKey: [String: Set<XMPExactFileSystemPath>] = [:]
         // A canonical stem can itself be another media file's full name:
@@ -214,9 +206,7 @@ enum XMPSidecarResolver {
             }
         }
 
-        /// Entries matching any candidate spelling, deduplicated because two
-        /// candidate spellings collapse to one key on a case-insensitive
-        /// volume, and ordered by exact bytes as the plan's fields promise.
+        /// Entries matching any candidate spelling, ordered by exact bytes.
         func matchedEntries(
             for candidateNames: Set<String>,
             in index: [String: Set<XMPExactFileSystemPath>]
@@ -234,9 +224,6 @@ enum XMPSidecarResolver {
             }
         }
 
-        // Transfer targets are planner authority, never inferred from the
-        // listing. A packet shared between a canonical and qualified name may
-        // travel only with every reviewed owner, preserving every filename.
         let reviewedPaths = Set(members.map(\.mediaPath))
         func sharedPacketCanTransfer(_ packet: XMPExactFileSystemPath) throws -> Bool {
             guard purpose == .transferExisting else { return false }
@@ -286,10 +273,7 @@ enum XMPSidecarResolver {
                 in: xmpEntriesByKey
             )
 
-            // Adobe documents ACR as a packet beside the original but does
-            // not promise one spelling for every media type. Recognize both
-            // the shared-stem and extension-qualified forms without adopting
-            // unrelated prefix matches.
+            // Adobe doesn't document one spelling for every media type.
             let acrNames = Set(group.flatMap {
                 [
                     "\($0.stem).acr", "\($0.stem).ACR",
@@ -318,10 +302,9 @@ enum XMPSidecarResolver {
             let safe = !requireLiveEntries || actualMedia.allSatisfy {
                 (try? XMPFamilyMembership.requireRegular($0)) != nil
             }
-            // Organize/Rename only transfer existing packets. An unreviewed
-            // same-stem file cannot lose a canonical packet that isn't there,
-            // and a nested stem doesn't own this family's canonical packet.
-            // Publication still requires the full, verified live family.
+            // Organize and Rename only move existing packets, so without a
+            // canonical packet nothing can be lost. Publication always needs
+            // the whole family, checked on disk.
             let canonicalOwnershipMatters = purpose == .publication || !uniqueCanonical.isEmpty
             let canonicalCollision = try canonicalOwnershipMatters
                 && (!complete || !safe || exactStemBytes.count > 1 || uniqueCanonical.count > 1
@@ -347,12 +330,9 @@ enum XMPSidecarResolver {
             }
             return XMPSidecarFamilyPlan(
                 members: media,
-                // Preserve a unique packet that already exists even when the
-                // family cannot be published. Copy/Move's conditional default
-                // still needs to report recognized source XMP accurately, but
-                // must not invent a writable target for a conflicted family.
-                // Transfer-only plans never adopt a packet that appears after
-                // this census: only publication may construct an absent target.
+                // Report a unique existing packet even if the family can't be
+                // published, because Export counts it. Only publication may
+                // name a packet that doesn't exist yet.
                 canonicalSidecar: purpose == .publication && disposition == .publish
                     ? canonical
                     : (uniqueCanonical.count == 1 ? uniqueCanonical[0] : nil),
@@ -422,8 +402,8 @@ enum XMPSidecarResolver {
     }
 }
 
-/// A fresh observation, not an atomic exclusion of external writers. Exact
-/// bytes own membership; normalized keys are used only to find possible owners.
+/// A fresh observation; it can't keep other programs from writing. Exact bytes
+/// decide membership, normalized names only find possible owners.
 struct XMPFamilyMembership: Equatable, Sendable {
     let parent: DurableFileIO.DirectoryBinding
     let paths: Set<XMPExactFileSystemPath>
@@ -455,8 +435,7 @@ struct XMPFamilyMembership: Equatable, Sendable {
         let sensitive = try Self.caseSensitivity(in: directory)
         let stems = try Set(paths.map { Self.key(Self.stem(try Self.name($0)), sensitive) })
         let applicationStems = try Set(applicationOwnerPaths.map { Self.key(try Self.name($0), sensitive) })
-        // Nested-stem media matter only when moving their shared application
-        // packet. They do not own this family's canonical packet.
+        // Media with a nested stem matter only for a shared application packet.
         let actual = try Self.census(directory: directory, binding: parent,
                                       keys: stems.union(applicationStems),
                                       isCancelled: isCancelled) { name in
@@ -473,16 +452,14 @@ struct XMPFamilyMembership: Equatable, Sendable {
         try parent.requireCurrentPath()
     }
 
-    /// Recovery has no reviewed membership to adopt. Any possible canonical or
-    /// extension-qualified owner requires preserving the original packet.
+    /// Recovery knows no reviewed family, so any possible owner keeps the packet.
     static func hasPossibleOwners(packet: XMPExactFileSystemPath) throws -> Bool {
         let binding: DurableFileIO.DirectoryBinding
         do {
             binding = try DurableFileIO.DirectoryBinding(url: packet.parent.url)
         } catch DurableFileIO.IOError.system(_, _, let code) where code == ENOENT {
-            // A completed retirement may outlive its now-empty source folder.
-            // Absence proves no owners here; permission and other I/O errors
-            // remain unresolved rather than authorizing packet cleanup.
+            // The emptied source folder may be gone, which proves there are no
+            // owners. Any other error proves nothing and is thrown.
             return false
         }
         try binding.requireCurrentPath()
@@ -495,8 +472,8 @@ struct XMPFamilyMembership: Equatable, Sendable {
         return !found.isEmpty
     }
 
-    /// Return true when a current owner requires the canonical packet. Never
-    /// adopt a foreign collision, or discard the only packet from an old plan.
+    /// True when a current owner needs the canonical packet. Never adopts someone
+    /// else's file, or discards the only packet of an old plan.
     static func retainPacketIfOwned(packet: XMPExactFileSystemPath,
                                     artifact: URL?,
                                     identity: FileOperationJournal.FileIdentity,
@@ -626,7 +603,7 @@ struct XMPFamilyMembership: Equatable, Sendable {
 }
 
 #if LOUPPE_TEST_SEAMS
-/// Opt-in whole-job accounting; one update per census, never per entry.
+/// Counts the entries every census of a job visits.
 final class XMPBoundaryMetrics: @unchecked Sendable {
     static let shared = XMPBoundaryMetrics()
     private let lock = NSLock()

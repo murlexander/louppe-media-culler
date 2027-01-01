@@ -2,16 +2,13 @@ import CryptoKit
 import Darwin
 import Foundation
 
-/// Value-semantic export snapshot captured before detached XMP preparation.
-/// Rating changes after this point cannot silently alter the confirmed plan.
+/// The export as confirmed; rating changes after this don't alter it.
 struct XMPExportPreparationInput: Sendable {
     let sessionGeneration: UInt64
     let selectedItemCount: Int
     let selectedPhysicalFileCount: Int
     let selectedMediaPaths: Set<XMPExactFileSystemPath>
-    /// Exact physical members for each selected Louppe item. Export keeps a
-    /// paired item atomic, so a pair spanning independent sidecar families
-    /// cannot safely publish both packets into one flat destination folder.
+    /// The files of each selected item. See `skippingCrossFolderPair`.
     let selectedItemMediaPaths: [Set<XMPExactFileSystemPath>]
     let members: [XMPStemFamilyMember]
 
@@ -182,13 +179,11 @@ enum XMPExportPlanner {
             allowExternalLabelReplacement: false,
             resolveDirectory: resolveDirectory
         ) {
-            // The Export sheet reruns this probe on every metadata-tile
-            // change, so an abandoned pass must stop instead of finishing a
-            // whole-session scan behind the newer one.
+            // The Export sheet runs this again on every change, so an abandoned
+            // pass must stop.
             try Task.checkCancellation()
             guard family.members.contains(where: { selectedPaths.contains($0.mediaPath) }) else { continue }
-            // Video and audio remain ordinary media exports, but the first
-            // XMP release deliberately neither creates nor transfers their sidecars.
+            // Sidecars of video and audio are neither created nor transferred.
             guard family.disposition != .unsupportedMedia else { continue }
             if family.canonicalSidecar?.entryExists == true {
                 recognizedPacketCount += 1
@@ -545,9 +540,7 @@ enum XMPExportPlanner {
             ?? UUID().uuidString
     }
 
-    /// One volume probe per directory. Both packet helpers below run once per
-    /// sidecar, so probing inside them cost a syscall for every packet in the
-    /// session.
+    /// Asks each directory's volume once.
     private struct VolumeCaseSensitivity {
         private var byDirectory: [XMPExactFileSystemPath: Bool] = [:]
 
@@ -555,8 +548,7 @@ enum XMPExportPlanner {
             in directory: XMPExactFileSystemPath
         ) throws -> Bool {
             if let cached = byDirectory[directory] { return cached }
-            // Same conservative default as XMPSidecarResolver: assuming
-            // case-sensitivity only ever narrows which packets Louppe adopts.
+            // Assuming case sensitivity only narrows which packets Louppe adopts.
             let resolved = try directory.url.resourceValues(
                 forKeys: [.volumeSupportsCaseSensitiveNamesKey]
             ).volumeSupportsCaseSensitiveNames ?? true
@@ -644,11 +636,9 @@ enum XMPExportPlanner {
 }
 
 private extension XMPExportPreparedFamily {
-    /// A paired item is one rollback unit, but two source directories produce
-    /// two independent same-stem packets that cannot both occupy the flat
-    /// export destination. Keep the source inspection facts for confirmation,
-    /// while removing every payload so the exact operation plan contains only
-    /// the paired media.
+    /// The two halves of a pair from two folders have two packets with the same
+    /// name, which can't both go into one destination. Keep the facts for the
+    /// confirmation and drop every packet, so that only the media are exported.
     func skippingCrossFolderPair() -> XMPExportPreparedFamily {
         XMPExportPreparedFamily(
             id: id,

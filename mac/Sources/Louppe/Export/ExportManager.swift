@@ -2,41 +2,29 @@ import Foundation
 import AppKit
 import OSLog
 
-/// Runs the Export dialog's file operation: prompts for a destination,
-/// receives one prepared metadata-selection snapshot and hands the file loop
-/// to ExportWorker off the main actor. Copy never touches originals; Move
-/// (owner-sanctioned 2026-07-21) transfers files and reports which photos
-/// fully left so SessionStore can drop them from the session.
+/// The state of the Export dialog: asks for a destination, checks it, prepares
+/// XMP or routes, and runs ExportWorker off the main actor.
 @MainActor
 final class ExportManager: ObservableObject {
     struct Outcome: Equatable {
         let mode: ExportMode
         /// Files that reached the destination.
         let files: Int
-        /// Photos whose pair-level copy or move was rolled back.
+        /// Photos whose copy or move was rolled back.
         let failedPhotos: Int
-        /// Photos whose rollback also failed (destination may retain a
-        /// partial copy, or a moved pair may be split).
+        /// Photos whose rollback also failed: a partial copy or a split pair.
         let inconsistentPhotos: Int
-        /// Copy only: the photographer stopped the operation. Completed photos
-        /// remain copied; the in-progress photo was rolled back.
         let cancelled: Bool
-        /// Copy only: the recorded origin of a stopped copy. This stays nil
-        /// for successful copies, file failures, and every Move operation.
+        /// Why a Copy was stopped.
         let cancellationReason: ExportWorker.CopyCancellationReason?
-        /// The operation could not establish or advance its durable
-        /// file-safety boundary.
+        /// A recovery checkpoint could not be written.
         let journalFailure: Bool
-        /// Louppe has started reconciling an interrupted operation. Copy keeps
-        /// verified completed files; Move preserves completed groups and
-        /// restores incomplete ones to their conservative source state.
+        /// Recovery of the interrupted operation has started.
         let recoveryRequired: Bool
-        /// Concrete worker failure retained for the export result and the
-        /// recovery alert. Nil only when no useful cause was available.
+        /// Why the first file failed, if the worker knows.
         let failureMessage: String?
         let destination: URL
-        /// A normal Export contains one destination. A routing Copy preserves
-        /// the separately confirmed folders here for its result screen.
+        /// Every confirmed folder of a routing Copy; one otherwise.
         let destinations: [URL]
         let xmpSummary: ExportWorker.XMPResultSummary?
         /// What recovery did, once it finished (`recoveryRequired` only).
@@ -57,8 +45,6 @@ final class ExportManager: ObservableObject {
 
     enum State: Equatable {
         case summary
-        /// Read-only destination preflight is running off the main actor.
-        /// No journal, temporary, or media change exists yet.
         case validatingDestination(ExportMode)
         case preparingXMP(ExportMode)
         case awaitingXMPConfirmation(XMPConfirmation)
@@ -75,16 +61,14 @@ final class ExportManager: ObservableObject {
 
     @Published var state: State = .summary {
         didSet {
-            // "Stop copying?" asks about a running Copy only; any other
-            // state (a finish, a reset) closes it.
+            // "Stop copying?" asks about a running Copy only.
             if case .working = state {} else if isCopyStopConfirmationPresented {
                 isCopyStopConfirmationPresented = false
             }
             onStateChange?(state)
         }
     }
-    /// Called after each state change, in the same turn (its flow owner
-    /// hands off and routes the result here).
+    /// Called after each state change, in the same turn.
     var onStateChange: ((State) -> Void)?
     @Published private(set) var photosOriginalProgress: Double = 0
     @Published private(set) var isCancellingCopy = false
@@ -107,7 +91,6 @@ final class ExportManager: ObservableObject {
     private var destinationFolderAccesses: [SecurityScopedFolderAccess] = []
     private var routingDestinationAccesses: [UUID: SecurityScopedFolderAccess] = [:]
 
-    /// Frozen inputs for one ordinary-export destination preflight.
     struct DestinationValidationRequest: Sendable {
         let sourceFolder: URL?
         let destination: URL
@@ -119,8 +102,7 @@ final class ExportManager: ObservableObject {
     private let prepareRoutingWork: @Sendable (MultiDestinationExportPlanner.PreparationInput) async throws -> MultiDestinationExportPlanner.PreparedWork
     private let chooseDestination: @MainActor (ExportMode) -> URL?
     private let validateDestination: @Sendable (DestinationValidationRequest) throws -> ExportDestinationValidator.ValidatedDestination
-    /// Nil uses the app's operation journal. Tests supply a disposable root so
-    /// they never contend with a running Louppe's journal lock.
+    /// Nil uses the app's own. Tests must not contend with a running Louppe.
     private let journalDirectory: URL?
 
     init(
@@ -213,10 +195,8 @@ final class ExportManager: ObservableObject {
         routingDestinationAccesses = [:]
     }
 
-    /// Builds every route's immutable, alias-resolved Copy plan off the main
-    /// actor. The confirmation screen is the only path that can start the
-    /// shared Copy worker, so unmatched media can never leak into a default
-    /// destination.
+    /// Plans every route off the main actor. Only the confirmation screen can
+    /// start the Copy, so unmatched media never reaches a default destination.
     func prepareMultiDestinationExport(
         routes: [MultiDestinationExportRoute],
         items: [PhotoItem],
@@ -464,11 +444,8 @@ final class ExportManager: ObservableObject {
         }
     }
 
-    /// Runs the read-only destination preflight on frozen inputs off the main
-    /// actor, so a slow or sleeping volume and Move's per-file volume checks
-    /// cannot stall the interface. The detached check holds its own lease;
-    /// only the newest result, while still current, may continue. Cancelled
-    /// or superseded checks never start file work.
+    /// Checks the destination off the main actor, because a sleeping volume can
+    /// take seconds to answer. Only the newest result may continue.
     private func validateDestinationOffMain(
         _ request: DestinationValidationRequest,
         onValidated: @escaping @MainActor (ExportDestinationValidator.ValidatedDestination) -> Void
@@ -640,9 +617,8 @@ final class ExportManager: ObservableObject {
         )
     }
 
-    /// Discards the old immutable XMP/media selection after a conflict
-    /// resolution, revalidates the retained destination, and performs the
-    /// complete planner pass again before confirmation can be offered.
+    /// After a conflict was resolved: checks the destination and plans again
+    /// before confirmation can be offered.
     func reprepareXMPExportAfterResolution(
         selected: [PhotoItem],
         familyContextItems: [PhotoItem],
@@ -876,9 +852,7 @@ final class ExportManager: ObservableObject {
         }
     }
 
-    /// First step of the explicit, two-step Copy stop flow. A normal click,
-    /// Return, Escape, or sheet event can never set the worker cancellation
-    /// flag directly.
+    /// Asks first: a click, Return or Escape never stops a Copy directly.
     func requestCopyStopConfirmation() {
         guard case .working(
             mode: .copy,
@@ -893,8 +867,7 @@ final class ExportManager: ObservableObject {
         )
     }
 
-    /// The only production path that can request cancellation of an active
-    /// Copy. Its immutable reason travels with the worker result.
+    /// The only way to stop an active Copy.
     func confirmCopyStop() {
         guard case .working(
             mode: .copy,
