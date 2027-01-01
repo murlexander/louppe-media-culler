@@ -5884,15 +5884,12 @@ final class SessionStore: ObservableObject {
     }
 
     private var hasUndoStep: Bool {
-        guard !isFileOperationRunning,
-              let step = undoStack.last else { return false }
-        if case .cleanUp = step {
-            return !recoveryNeedsAttention
+        switch undoStack.last {
+        case nil: false
+        case .metadata: !isFileOperationRunning
+        // Moves files, so it also waits for recovery and for Metadata (XMP).
+        case .cleanUp, .organization: !isNewFileOperationBlocked
         }
-        if case .organization = step {
-            return !recoveryNeedsAttention
-        }
-        return true
     }
 
     private func pushUndo(_ step: UndoStep) {
@@ -5917,13 +5914,7 @@ final class SessionStore: ObservableObject {
     }
 
     func undo() {
-        guard canUndo, let step = undoStack.last else { return }
-        // Inspect before popping: unresolved recovery blocks only a Clean Up
-        // restore. The step must remain available for a later retry, while a
-        // newer rating step above it can still be undone immediately.
-        if case .cleanUp = step, recoveryNeedsAttention { return }
-        if case .organization = step, recoveryNeedsAttention { return }
-        _ = undoStack.popLast()
+        guard canUndo, let step = undoStack.popLast() else { return }
         // Undo moves the session back in time; a live selection would no
         // longer mean what the user built it for.
         setSelectionIndices([])
