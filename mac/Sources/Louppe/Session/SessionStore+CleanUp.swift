@@ -87,8 +87,9 @@ extension SessionStore {
         _ = reviewStateRevision
         if viewMode == .map, takesSelection(mode), !mapHasTarget { return false }
         if mode == .selection { return !effectiveSelection.isEmpty }
-        return cleanUpAvailability.contains(mode, in: cleanUpScope)
-            && (cleanUpScope != .selected || !effectiveSelection.isEmpty)
+        // The selection first: a menu that never read it isn't told of another one.
+        return (cleanUpScope != .selected || !effectiveSelection.isEmpty)
+            && cleanUpAvailability.contains(mode, in: cleanUpScope)
     }
 
     private func takesSelection(_ mode: CleanUpMode) -> Bool { mode == .selection || cleanUpScope == .selected }
