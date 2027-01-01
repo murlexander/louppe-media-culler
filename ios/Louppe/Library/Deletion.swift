@@ -153,7 +153,7 @@ extension Removal {
         return covers > 0 ? "This is the cover of a burst. iOS would delete the whole burst with it." : "Photos lets no app delete this one."
     }
 
-    /// Under the name in the menu. An album could be taken for the only place the photos go from.
+    /// Under the name in the filter panel. An album could be taken for the only place the photos go from.
     func detail(inAlbum: Bool) -> String {
         if isWaiting { return "Still reading pictures" }
         if ids.isEmpty { return "iOS would delete the whole burst" }

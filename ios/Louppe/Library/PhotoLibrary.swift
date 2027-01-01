@@ -66,7 +66,6 @@ enum PhotoLibrary {
     /// More are no quicker, and `enumerateObjects` lets only one in.
     private static func photos(_ result: PHFetchResult<PHAsset>, _ range: Range<Int>) -> [Photo] {
         let size = 500, blocks = (range.count + size - 1) / size
-        nonisolated(unsafe) let result = result
         let found = OSAllocatedUnfairLock(initialState: (next: 0, blocks: [[Photo]](repeating: [], count: blocks)))
         DispatchQueue.concurrentPerform(iterations: min(3, blocks)) { _ in
             while true {
@@ -344,7 +343,7 @@ enum PhotoLibrary {
         var present: Int
         /// No longer in the library.
         var missing: Int
-        /// Whether the picks follow each other in the album as they do in the post.
+        /// Whether the picks follow each other in the album in the order they were added in.
         var isInOrder: Bool
     }
 

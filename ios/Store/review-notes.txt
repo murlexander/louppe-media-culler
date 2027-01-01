@@ -4,13 +4,13 @@ NO CAMERA NEEDED
 1. Tap Continue and allow access to all photos.
 2. Home lists dates, trips and albums. Trips come from the dates and places of the photos, worked out on the device. If the test library has no trip, tap the calendar under Dates or open an album.
 3. In the grid, tap a photo. Slide sideways to go through the photos, then up for Yes or down for No in the same touch, or press Yes and No. Undo takes a mark back. A video has a Play button and plays in place.
-4. Tap the row of Yes photos at the bottom (on a wide iPad they stand beside the grid), then Add to Album. Share opens the iOS share sheet.
+4. In the grid, tap the check mark with a number in the bar at the bottom to see the photos marked Yes, then Add to Album. Share opens the iOS share sheet.
 5. To try the import: put some photos in a folder in the Files app, tap Choose Folder on Home and choose it. It behaves like a card. Mark photos, then tap Import.
 6. If trips have places, the Trips heading opens a map of them.
 On iPad a trackpad, a mouse, a keyboard and the menu bar work too.
 
 DELETING
-The bin in the viewer deletes the photo in view. Hold it to collect several and be asked once when the viewer closes. "Delete" with a number under the grid deletes the photos marked No. The menu at the top right can also delete the unmarked ones, after a question of its own. Every deletion goes through PhotoKit, so iOS always asks first, and the photos stay in Recently Deleted for 30 days. Nothing on a card or camera is ever written or deleted.
+The bin in the viewer deletes the photo in view. Hold it to collect several and be asked once when the viewer closes. In the grid, tap the cross with a number in the bar to see the photos marked No, then "Delete" with a number deletes them. The filter panel, behind the button at the left end of the bar, can also delete the unmarked ones, after a question of its own. Every deletion goes through PhotoKit, so iOS always asks first, and the photos stay in Recently Deleted for 30 days. Nothing on a card or camera is ever written or deleted.
 
 PERMISSIONS
 Photos, full access: the app finds trips across the library, shows albums, adds to albums and deletes what the user chooses. The system picker cannot do this. With selected photos only, the app works, but iOS does not let it make albums.

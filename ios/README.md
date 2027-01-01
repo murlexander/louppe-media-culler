@@ -231,7 +231,7 @@ Tools/seed.sh <pictures folder> <udid> # optional: 648 test pictures, 512 of the
 
 ## Run it on your iPhone
 
-The project sets no team, so choose one to run it on a phone. An earlier version (187eaa1, 24 December 2026) runs on an iPhone 17 Pro Max and opens a card with 215 RAF + JPEG pairs in a USB reader through Choose Folder.
+The project sets no team, so choose one to run it on a phone.
 
 1. Connect the iPhone by cable and tap Trust. In Settings, Privacy & Security, turn on Developer Mode and restart when asked.
 2. Open `Louppe.xcodeproj`. In Xcode’s Settings, Accounts, sign in with your Apple Account if it is not there.
@@ -280,6 +280,6 @@ The weak spot is a quick turn to another subject in the same place. Tested with 
 - **Downloads on request.** Louppe on the Mac asks before it downloads an original, and this should too.
 - **Live Photos.** They show as stills, without their motion.
 - **Sharing to Instagram.** The app stops at the album.
-- **Sync with Louppe on the Mac**, translations, and a credit for GeoNames in the app.
+- **Sync with Louppe on the Mac**, and translations.
 
 Place names: [GeoNames](https://www.geonames.org), CC BY 4.0.

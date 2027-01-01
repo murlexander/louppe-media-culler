@@ -135,7 +135,7 @@ struct ImportSheet: View {
         }
     }
 
-    /// Counted as the menu of the grid counts them. The photos in the library lose their Yes as well.
+    /// Counted as the grid counts them. The photos in the library lose their Yes as well.
     /// Without marks there is nothing left to say here, so the sheet closes.
     private func clear(_ marks: [String]) -> some View {
         let count = Decisions.names(marks, in: Set(session.photos.map(\.id))).count
