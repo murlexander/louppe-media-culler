@@ -223,7 +223,6 @@
 "Copy" = "复制";
 "Copy stopped" = "复制已停止";
 "Copy stopped without a recorded reason. Send Alex the diagnostic log with this report." = "复制已停止，但原因未记录。请随此报告向 Alex 发送诊断日志。";
-"Copy unchanged application packet" = "原样复制应用程序数据包";
 "Copy with XMP" = "复制并包含 XMP";
 "Copy, move, or write Metadata (XMP)" = "复制、移动或写入元数据（XMP）";
 "Copying media" = "正在复制媒体";

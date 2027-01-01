@@ -371,7 +371,7 @@ enum FileOperationJournal {
             let resolvedIdentity: FileIdentity?
             if let identityURL {
                 try FileOperationJournal.requireRegularEntry(at: identityURL)
-                let current = try FileOperationJournal.fileIdentity(
+                let current = try FileOperationJournal.captureIdentity(
                     at: identityURL
                 )
                 if let expectedIdentity,
@@ -551,7 +551,7 @@ enum FileOperationJournal {
                     temporary = nil
                 }
                 try requireRegularEntry(at: seed.identityURL)
-                let currentIdentity = try fileIdentity(at: seed.identityURL)
+                let currentIdentity = try captureIdentity(at: seed.identityURL)
                 if kind != .exportCopy,
                    seed.role != .preparedXMP,
                    try linkCount(at: seed.identityURL) != 1 {
@@ -621,8 +621,7 @@ enum FileOperationJournal {
             try fm.moveItem(at: creating, to: active)
             try DurableFileIO.syncRenameDirectories(
                 from: creating,
-                to: active,
-                fullSync: true
+                to: active
             )
             return Writer(
                 token: Token(operationID: operationID, directory: active),
@@ -652,15 +651,11 @@ enum FileOperationJournal {
         if let failure = result.failure { throw failure }
     }
 
-    static func remove(_ token: Token) throws {
-        try retireActiveOperation(token)
-    }
-
     /// Removes an operation from the active recovery namespace in one rename.
     /// Recursive deletion happens only after the parent directory has durably
     /// recorded the `.retired` name, so a crash can never leave an active
     /// journal with its plan or commit marker partially dismantled.
-    private static func retireActiveOperation(_ token: Token) throws {
+    static func remove(_ token: Token) throws {
         let active = token.directory.standardizedFileURL
         guard UUID(uuidString: token.operationID) != nil,
               token.operationID == token.operationID.lowercased(),
@@ -678,8 +673,7 @@ enum FileOperationJournal {
         )
         try DurableFileIO.syncRenameDirectories(
             from: active,
-            to: retired,
-            fullSync: true
+            to: retired
         )
         cleanupRetiredOperation(at: retired)
     }
@@ -861,7 +855,7 @@ enum FileOperationJournal {
                     .appendingPathComponent("committed")
                 if fm.fileExists(atPath: committedURL.path) {
                     try validateCommit(at: committedURL, for: plan)
-                    try retireActiveOperation(Token(
+                    try remove(Token(
                         operationID: plan.operationID,
                         directory: operationURL
                     ))
@@ -936,7 +930,7 @@ enum FileOperationJournal {
                 }
 
                 if operationUnresolved == 0 {
-                    try retireActiveOperation(Token(
+                    try remove(Token(
                         operationID: plan.operationID,
                         directory: operationURL
                     ))
@@ -1003,8 +997,7 @@ enum FileOperationJournal {
                 )
                 try DurableFileIO.syncRenameDirectories(
                     from: operation,
-                    to: forgotten,
-                    fullSync: true
+                    to: forgotten
                 )
                 // Nothing is deleted: a corrupt record could hold an entry that
                 // Louppe can't prove to be journal metadata.
@@ -1139,7 +1132,7 @@ enum FileOperationJournal {
         guard let copy = candidates.first else {
             return RecoveredFileCounts()
         }
-        let current = try fileIdentity(at: copy)
+        let current = try captureIdentity(at: copy)
         guard let recorded = state?.resolvedIdentity,
               state?.state == .started || state?.state == .staged
                 || state?.state == .completed,
@@ -1208,7 +1201,7 @@ enum FileOperationJournal {
         guard let copy = candidates.first else {
             return RecoveredFileCounts()
         }
-        let identity = try fileIdentity(at: copy)
+        let identity = try captureIdentity(at: copy)
         let digestMatches = try contentDigest(at: copy) == expectedDigest
         if !digestMatches {
             guard state?.state == .started,
@@ -1260,15 +1253,14 @@ enum FileOperationJournal {
         try requireIdentity(identity, at: copy, includeStatusChange: false)
         let final: URL
         if exactPathsEqual(copy, temporary) {
-            try DurableFileIO.syncFile(at: temporary, fullSync: true)
+            try DurableFileIO.syncFile(at: temporary)
             try DurableFileIO.atomicExclusiveRename(
                 from: temporary,
                 to: destination
             )
             try DurableFileIO.syncRenameDirectories(
                 from: temporary,
-                to: destination,
-                fullSync: true
+                to: destination
             )
             final = destination
         } else {
@@ -1356,8 +1348,7 @@ enum FileOperationJournal {
             )
             try DurableFileIO.syncRenameDirectories(
                 from: source,
-                to: destination,
-                fullSync: true
+                to: destination
             )
         }
 
@@ -1368,7 +1359,7 @@ enum FileOperationJournal {
         }
         // Cleanup can crash after transferring the retired packet from its
         // target to the other journal-owned path. Both names are recoverable.
-        let current = try fileIdentity(at: artifact)
+        let current = try captureIdentity(at: artifact)
         let expected = state?.resolvedIdentity ?? file.identity
         guard identitiesMatch(
             expected: expected,
@@ -1480,7 +1471,7 @@ enum FileOperationJournal {
         guard let copy = existingCopies.first else {
             return RecoveredFileCounts()
         }
-        let currentCopyIdentity = try fileIdentity(at: copy)
+        let currentCopyIdentity = try captureIdentity(at: copy)
         if state?.state == .started {
             if let recordedIdentity = state?.resolvedIdentity {
                 guard identitiesMatch(
@@ -1546,22 +1537,21 @@ enum FileOperationJournal {
             // Flushed before its checkpoint already, but an older version's
             // recovery may have moved a completed copy back to this name.
             let lock = try setLock(0, onCopy: temporary, identity: currentCopyIdentity)
-            try DurableFileIO.syncFile(at: temporary, fullSync: true)
+            try DurableFileIO.syncFile(at: temporary)
             try DurableFileIO.atomicExclusiveRename(
                 from: temporary,
                 to: destination
             )
             try DurableFileIO.syncRenameDirectories(
                 from: temporary,
-                to: destination,
-                fullSync: true
+                to: destination
             )
             if lock != 0 { _ = try? setLock(lock, onCopy: destination, identity: currentCopyIdentity) }
             finalCopy = destination
         } else {
             if state?.state == .staged {
                 // The rename may have outrun its folder flush or checkpoint.
-                try DurableFileIO.syncFile(at: destination, fullSync: true)
+                try DurableFileIO.syncFile(at: destination)
                 try DurableFileIO.syncDirectory(
                     destination.deletingLastPathComponent(),
                     fullSync: true
@@ -1570,7 +1560,7 @@ enum FileOperationJournal {
             finalCopy = destination
         }
 
-        let finalIdentity = try fileIdentity(at: finalCopy)
+        let finalIdentity = try captureIdentity(at: finalCopy)
         guard identitiesMatch(
             expected: currentCopyIdentity,
             actual: finalIdentity,
@@ -1667,10 +1657,9 @@ enum FileOperationJournal {
         )
         try DurableFileIO.syncRenameDirectories(
             from: copy,
-            to: quarantine,
-            fullSync: true
+            to: quarantine
         )
-        let quarantinedIdentity = try fileIdentity(at: quarantine)
+        let quarantinedIdentity = try captureIdentity(at: quarantine)
         guard identitiesMatch(
             expected: identity,
             actual: quarantinedIdentity,
@@ -1787,7 +1776,7 @@ enum FileOperationJournal {
             // A same-named replacement doesn't prove that the move rolled back:
             // check the original before deleting anything elsewhere. A rollback
             // changes its ctime, so that is left out.
-            let restoredSourceIdentity = try fileIdentity(at: source)
+            let restoredSourceIdentity = try captureIdentity(at: source)
             guard identitiesMatch(
                 expected: file.identity,
                 actual: restoredSourceIdentity,
@@ -1802,7 +1791,7 @@ enum FileOperationJournal {
                     at: location.url,
                     isTemporary: location.isTemporary
                 )
-                let currentArtifactIdentity = try fileIdentity(
+                let currentArtifactIdentity = try captureIdentity(
                     at: location.url
                 )
                 guard identitiesMatch(
@@ -1842,10 +1831,9 @@ enum FileOperationJournal {
                 try DurableFileIO.syncRenameDirectories(
                     from: location.url,
                     to: quarantine,
-                    fullSync: true,
                     policy: directorySyncPolicy
                 )
-                let quarantinedIdentity = try fileIdentity(at: quarantine)
+                let quarantinedIdentity = try captureIdentity(at: quarantine)
                 guard identitiesMatch(
                     expected: currentArtifactIdentity,
                     actual: quarantinedIdentity,
@@ -2040,7 +2028,6 @@ enum FileOperationJournal {
             try DurableFileIO.syncRenameDirectories(
                 from: from,
                 to: to,
-                fullSync: true,
                 policy: directorySyncPolicy
             )
         } else {
@@ -2086,7 +2073,7 @@ enum FileOperationJournal {
         at url: URL,
         includeStatusChange: Bool = false
     ) throws {
-        let actual = try fileIdentity(at: url)
+        let actual = try captureIdentity(at: url)
         guard identitiesMatch(
             expected: expected,
             actual: actual,
@@ -2174,10 +2161,32 @@ enum FileOperationJournal {
         volumeRoot: URL? = nil,
         volumeUUIDString: String? = nil
     ) throws -> FileIdentity {
-        try fileIdentity(
-            at: url,
-            knownVolumeRoot: volumeRoot,
-            knownVolumeUUIDString: volumeUUIDString
+        var info = Darwin.stat()
+        let status: Int32 = url.withUnsafeFileSystemRepresentation { path in
+            guard let path else { return Int32(-1) }
+            return Darwin.lstat(path, &info)
+        }
+        // The scanner already knows both facts.
+        let resourceValues: URLResourceValues?
+        if volumeRoot != nil, volumeUUIDString != nil {
+            resourceValues = nil
+        } else {
+            resourceValues = try? url.resourceValues(forKeys: [
+                .volumeURLKey,
+                .volumeUUIDStringKey,
+            ])
+        }
+        // The mounted-volume scan needs a FileManager only as a last resort.
+        guard status == 0,
+              let volume = volumeRoot
+                ?? resourceValues?.volume
+                ?? Self.volumeRoot(containing: url, fileManager: FileManager()) else {
+            throw JournalError.missingFileIdentity(url)
+        }
+        return identity(
+            from: info,
+            volumeRootPath: volume.standardizedFileURL.path,
+            volumeUUIDString: volumeUUIDString ?? resourceValues?.volumeUUIDString
         )
     }
 
@@ -2192,7 +2201,7 @@ enum FileOperationJournal {
         }
         guard status == 0 else { throw JournalError.missingFileIdentity(url) }
         guard let volume = volumes.volume(device: info.st_dev, containing: url) else {
-            return try fileIdentity(at: url)
+            return try captureIdentity(at: url)
         }
         return identity(from: info, volumeRootPath: volume.rootPath, volumeUUIDString: volume.uuid)
     }
@@ -2268,40 +2277,6 @@ enum FileOperationJournal {
                   let root = values.volume else { return nil }
             return (root, values.volumeUUIDString)
         }
-    }
-
-    private static func fileIdentity(
-        at url: URL,
-        knownVolumeRoot: URL? = nil,
-        knownVolumeUUIDString: String? = nil
-    ) throws -> FileIdentity {
-        var info = Darwin.stat()
-        let status: Int32 = url.withUnsafeFileSystemRepresentation { path in
-            guard let path else { return Int32(-1) }
-            return Darwin.lstat(path, &info)
-        }
-        // The scanner already knows both facts.
-        let resourceValues: URLResourceValues?
-        if knownVolumeRoot != nil, knownVolumeUUIDString != nil {
-            resourceValues = nil
-        } else {
-            resourceValues = try? url.resourceValues(forKeys: [
-                .volumeURLKey,
-                .volumeUUIDStringKey,
-            ])
-        }
-        // The mounted-volume scan needs a FileManager only as a last resort.
-        guard status == 0,
-              let volume = knownVolumeRoot
-                ?? resourceValues?.volume
-                ?? volumeRoot(containing: url, fileManager: FileManager()) else {
-            throw JournalError.missingFileIdentity(url)
-        }
-        return identity(
-            from: info,
-            volumeRootPath: volume.standardizedFileURL.path,
-            volumeUUIDString: knownVolumeUUIDString ?? resourceValues?.volumeUUIDString
-        )
     }
 
     private static func requireRegularEntry(at url: URL) throws {
@@ -2680,24 +2655,16 @@ enum FileOperationJournal {
         _ url: URL
     ) -> (descriptor: Int32, info: Darwin.stat)? {
         var descriptor: Int32 = -1
-        var openFailure: Int32 = 0
         url.withUnsafeFileSystemRepresentation { pointer in
-            guard let pointer else {
-                openFailure = EINVAL
-                return
-            }
+            guard let pointer else { return }
             repeat {
                 descriptor = Darwin.open(
                     pointer,
                     O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK
                 )
             } while descriptor < 0 && errno == EINTR
-            if descriptor < 0 { openFailure = errno }
         }
-        guard descriptor >= 0 else {
-            _ = openFailure
-            return nil
-        }
+        guard descriptor >= 0 else { return nil }
         var info = Darwin.stat()
         var status: Int32
         repeat {

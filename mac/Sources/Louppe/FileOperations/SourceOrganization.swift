@@ -533,8 +533,7 @@ enum SourceOrganizationPlanner {
                 ))
                 return false
             }
-            if targetExact.entryExists,
-               !pathsReferToSameFile(source, target) {
+            if targetExact.entryExists {
                 collisions.append(SourceOrganizationCollision(
                     id: "existing:\(key)",
                     destination: target,
@@ -806,8 +805,7 @@ enum SourceOrganizationPlanner {
                 }
                 for acr in family.excludedACRCompanions {
                     excludedACR.insert(acr)
-                    if configuration.fileNaming != .unchanged,
-                       !selectedMembers.isEmpty {
+                    if configuration.fileNaming != .unchanged {
                         collisions.append(SourceOrganizationCollision(
                             id: "acr-rename:\(acr.bytes.base64EncodedString())",
                             destination: acr.url,
@@ -843,13 +841,7 @@ enum SourceOrganizationPlanner {
                         ))
                         continue
                     }
-                    let itemIndices = selectedMembers.compactMap {
-                        selectedItemIndexByMediaPath[$0.mediaPath]
-                    }
-                    if let first = itemIndices.first {
-                        for index in itemIndices.dropFirst() {
-                            disjointSet.union(first, index)
-                        }
+                    if let first = connectedItemIndices.first {
                         let targetComponent = configuration.fileNaming
                             == .unchanged
                             ? canonical.lastComponentBytes

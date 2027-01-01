@@ -576,12 +576,12 @@ final class ExportWorkerSafetyTests: XCTestCase {
             fileSize: 0
         )
 
-        let validated = try ExportDestinationValidator.validate(
+        let validated = try ExportDestinationValidator.validateBound(
             sourceFolder: sourceFolder,
             destination: alias,
             items: [item],
             mode: .copy
-        )
+        ).url
         let resolvedDestinationA = try FileOperationJournal
             .resolvingSymlinksExactly(destinationA)
         XCTAssertTrue(
@@ -651,12 +651,12 @@ final class ExportWorkerSafetyTests: XCTestCase {
                 fileSize: 0
             )
 
-            let validated = try ExportDestinationValidator.validate(
+            let validated = try ExportDestinationValidator.validateBound(
                 sourceFolder: sourceFolder,
                 destination: destination,
                 items: [item],
                 mode: mode
-            )
+            ).url
             XCTAssertEqual(
                 FileOperationJournal.exactPathBytes(for: validated),
                 FileOperationJournal.exactPathBytes(for: destination),

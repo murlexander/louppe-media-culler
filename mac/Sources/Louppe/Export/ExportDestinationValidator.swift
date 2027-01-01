@@ -1,14 +1,6 @@
 import Darwin
 import Foundation
 
-// Darwin imports `struct statfs` under the same Swift name as statfs(2), so
-// spell the C function explicitly while retaining exact filesystem paths.
-@_silgen_name("statfs")
-private func louppeStatFS(
-    _ path: UnsafePointer<CChar>,
-    _ information: UnsafeMutablePointer<Darwin.statfs>
-) -> Int32
-
 /// Read-only check of an export destination. Inside the reviewed folder, copied
 /// or moved media would reappear in the session.
 enum ExportDestinationValidator {
@@ -53,7 +45,6 @@ enum ExportDestinationValidator {
 
     /// One route of a multi-destination Copy.
     struct MultiDestinationRequest: Sendable {
-        let routeID: UUID
         let destination: URL
         let items: [PhotoItem]
     }
@@ -61,14 +52,6 @@ enum ExportDestinationValidator {
     struct ValidatedDestination: Sendable {
         let url: URL
         let binding: DurableFileIO.DirectoryBinding
-    }
-
-    @discardableResult
-    static func validate(
-        sourceFolder: URL?, destination: URL, items: [PhotoItem], mode: ExportMode
-    ) throws -> URL {
-        try validateBound(sourceFolder: sourceFolder, destination: destination,
-            items: items, mode: mode).url
     }
 
     @discardableResult
@@ -302,12 +285,7 @@ enum ExportDestinationValidator {
     }
 
     private static func fileSystemAvailableCapacity(at url: URL) -> Int64? {
-        var information = Darwin.statfs()
-        let result = url.withUnsafeFileSystemRepresentation { path in
-            guard let path else { return Int32(-1) }
-            return louppeStatFS(path, &information)
-        }
-        guard result == 0 else { return nil }
+        guard let information = DurableFileIO.fileSystemInfo(at: url) else { return nil }
         let (bytes, overflowed) = UInt64(information.f_bavail)
             .multipliedReportingOverflow(by: UInt64(information.f_bsize))
         return overflowed ? Int64.max : Int64(clamping: bytes)

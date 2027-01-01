@@ -5,7 +5,6 @@ enum XMPPublicationCategory: String, CaseIterable, Sendable {
     case create
     case update
     case alreadyCurrent
-    case copyUnchangedApplicationPacket
     case unsupportedMedia
     case crossFolderPair
     case sameStemMetadataConflict
@@ -20,8 +19,6 @@ enum XMPPublicationCategory: String, CaseIterable, Sendable {
         case .create: return L10n.text("Create")
         case .update: return L10n.text("Update")
         case .alreadyCurrent: return L10n.text("Already current")
-        case .copyUnchangedApplicationPacket:
-            return L10n.text("Copy unchanged application packet")
         case .unsupportedMedia: return L10n.text("Unsupported media")
         case .crossFolderPair: return L10n.text("Cross-folder pair sidecars skipped")
         case .sameStemMetadataConflict: return L10n.text("Same-stem metadata conflict")
@@ -310,8 +307,6 @@ struct XMPPublicationPlanEntry: Equatable, Sendable, Identifiable {
 struct XMPPublicationPlan: Equatable, Sendable {
     let id: UUID
     let profile: XMPApplicationProfile
-    let visibleDecisionKeywords: Bool
-    let allowExternalLabelReplacement: Bool
     let selectedItemCount: Int
     let physicalFileCount: Int
     let entries: [XMPPublicationPlanEntry]
@@ -378,8 +373,6 @@ struct XMPPublicationInput: Sendable {
     let selectedMediaPaths: Set<XMPExactFileSystemPath>
     let members: [XMPStemFamilyMember]
     let profile: XMPApplicationProfile
-    let visibleDecisionKeywords: Bool
-    let allowExternalLabelReplacement: Bool
 
     init(
         items: [PhotoItem],
@@ -406,8 +399,6 @@ struct XMPPublicationInput: Sendable {
             try XMPExactFileSystemPath(url: $0.url)
         })
         self.profile = profile
-        self.visibleDecisionKeywords = visibleDecisionKeywords
-        self.allowExternalLabelReplacement = allowExternalLabelReplacement
         // A sidecar describes every file with its stem, so take the whole
         // session; planning keeps the families that touch the selection.
         let context = familyContextItems ?? items
@@ -545,8 +536,6 @@ enum XMPPublicationPlanner {
         return XMPPublicationPlan(
             id: UUID(),
             profile: input.profile,
-            visibleDecisionKeywords: input.visibleDecisionKeywords,
-            allowExternalLabelReplacement: input.allowExternalLabelReplacement,
             selectedItemCount: input.selectedItemCount,
             physicalFileCount: input.selectedPhysicalFileCount,
             entries: preparedEntries.sorted { $0.0 < $1.0 }.map(\.1)
@@ -845,19 +834,11 @@ enum XMPPublicationWorker {
                                 throw XMPMetadataStore.StoreError.fileChanged
                             }
                             if cancelFlag.isSet { break }
-                            let result = try await store.commit(
+                            switch try await store.commit(
                                 prepared,
                                 sourceValidation: validation,
-                                testHooks: XMPMetadataStoreTestHooks(
-                                    beforeFinalValidation: {
-                                        if cancelFlag.isSet {
-                                            throw CancellationError()
-                                        }
-                                    }
-                                ),
                                 isCancelled: { cancelFlag.isSet }
-                            )
-                            switch result.action {
+                            ) {
                             case .create: partial.created += 1
                             case .update: partial.updated += 1
                             case .alreadyCurrent: partial.alreadyCurrent += 1

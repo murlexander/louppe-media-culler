@@ -245,7 +245,7 @@ final class FileVolumeAcceptanceTests: XCTestCase {
             from: raw, to: renamedRAW, strategy: fixture.safety.noOverwriteRenameStrategy
         )
         try DurableFileIO.syncRenameDirectories(
-            from: raw, to: renamedRAW, fullSync: true,
+            from: raw, to: renamedRAW,
             policy: fixture.safety.directorySyncPolicy
         )
         let identity = try FileOperationJournal.captureIdentity(at: renamedRAW)
@@ -276,7 +276,7 @@ final class FileVolumeAcceptanceTests: XCTestCase {
             from: source, to: target, strategy: fixture.safety.noOverwriteRenameStrategy
         )
         try DurableFileIO.syncRenameDirectories(
-            from: source, to: target, fullSync: true,
+            from: source, to: target,
             policy: fixture.safety.directorySyncPolicy
         )
         let identity = try FileOperationJournal.captureIdentity(at: target)

@@ -839,10 +839,15 @@ enum DurableFileIO {
 
     /// The APFS volume that holds this file or folder; nil anywhere else.
     static func apfsVolume(of url: URL) -> UInt64? {
-        var status = statfs()
-        guard url.withUnsafeFileSystemRepresentation({ $0.map { statfs($0, &status) } ?? -1 }) == 0,
-              withUnsafeBytes(of: status.f_fstypename, { $0.starts(with: "apfs\0".utf8) }) else { return nil }
-        return withUnsafeBytes(of: status.f_fsid) { $0.loadUnaligned(as: UInt64.self) }
+        guard let info = fileSystemInfo(at: url),
+              withUnsafeBytes(of: info.f_fstypename, { $0.starts(with: "apfs\0".utf8) }) else { return nil }
+        return withUnsafeBytes(of: info.f_fsid) { $0.loadUnaligned(as: UInt64.self) }
+    }
+
+    static func fileSystemInfo(at url: URL) -> Darwin.statfs? {
+        var info = Darwin.statfs()
+        let result = url.withUnsafeFileSystemRepresentation { $0.map { statfs($0, &info) } ?? -1 }
+        return result == 0 ? info : nil
     }
 
     /// Whether this volume is on a drive that can't be pulled out or ejected.
@@ -855,56 +860,7 @@ enum DurableFileIO {
         return volume?.volumeIsInternal == true && volume?.volumeIsRemovable == false && volume?.volumeIsEjectable == false
     }
 
-    /// Publishes a brand-new file without ever replacing an entry that appears
-    /// after preflight. XMP sidecar creation uses this instead of
-    /// `atomicWrite`, because a concurrent application may create the packet
-    /// between planning and the final rename.
-    static func atomicCreate(
-        _ data: Data,
-        at destination: URL,
-        fullSync: Bool,
-        validateBeforePublish: () throws -> Void = {}
-    ) throws {
-        let parent = destination.deletingLastPathComponent()
-        let temporary = parent.appendingPathComponent(
-            ".louppe-write-\(UUID().uuidString.lowercased()).tmp"
-        )
-        var shouldRemoveTemporary = false
-        defer {
-            if shouldRemoveTemporary {
-                try? unlinkRegularFile(at: temporary)
-            }
-        }
-
-        let descriptor = try openFileForCreation(temporary)
-        shouldRemoveTemporary = true
-        var closeNeeded = true
-        defer {
-            if closeNeeded { Darwin.close(descriptor) }
-        }
-        try writeAll(data, descriptor: descriptor, path: temporary.path)
-        try syncDescriptor(
-            descriptor,
-            path: temporary.path,
-            fullSync: fullSync
-        )
-        let closeResult = Darwin.close(descriptor)
-        let closeFailure = errno
-        closeNeeded = false
-        guard closeResult == 0 else {
-            throw IOError.system(
-                operation: "close",
-                path: temporary.path,
-                code: closeFailure
-            )
-        }
-
-        try validateBeforePublish()
-        try atomicExclusiveRename(from: temporary, to: destination)
-        shouldRemoveTemporary = false
-        try syncDirectory(parent, fullSync: fullSync)
-    }
-
+    /// Writes, without a flush, a disposable file that proves how the volume
     /// Writes, without a flush, a disposable file that proves how the volume
     /// renames before any photo is touched.
     static func writeCapabilityProbeFile(
@@ -929,7 +885,7 @@ enum DurableFileIO {
         }
     }
 
-    static func syncFile(at url: URL, fullSync: Bool) throws {
+    static func syncFile(at url: URL) throws {
         let descriptor = try openDescriptor(
             url,
             flags: O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK,
@@ -945,7 +901,7 @@ enum DurableFileIO {
         try syncDescriptor(
             descriptor,
             path: url.path,
-            fullSync: fullSync
+            fullSync: true
         )
     }
 
@@ -961,12 +917,6 @@ enum DurableFileIO {
             operation: "open directory for sync"
         )
         defer { Darwin.close(descriptor) }
-        try requireDescriptorType(
-            descriptor,
-            type: mode_t(S_IFDIR),
-            path: url.path,
-            operation: "verify directory"
-        )
         do {
             try syncDescriptor(
                 descriptor,
@@ -989,7 +939,6 @@ enum DurableFileIO {
     static func syncRenameDirectories(
         from source: URL,
         to destination: URL,
-        fullSync: Bool = false,
         policy: DirectorySyncPolicy = .required
     ) throws -> Bool {
         let sourceParent = source.deletingLastPathComponent()
@@ -998,7 +947,7 @@ enum DurableFileIO {
             == sourceParent.path(percentEncoded: true) {
             return try syncDirectory(
                 destinationParent,
-                fullSync: fullSync,
+                fullSync: true,
                 policy: policy
             )
         } else {
@@ -1008,12 +957,12 @@ enum DurableFileIO {
             // original photograph.
             let destinationSynced = try syncDirectory(
                 destinationParent,
-                fullSync: fullSync,
+                fullSync: true,
                 policy: policy
             )
             let sourceSynced = try syncDirectory(
                 sourceParent,
-                fullSync: fullSync,
+                fullSync: true,
                 policy: policy
             )
             return destinationSynced && sourceSynced

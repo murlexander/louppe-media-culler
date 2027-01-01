@@ -223,7 +223,6 @@
 "Copy" = "Copy";
 "Copy stopped" = "Copy stopped";
 "Copy stopped without a recorded reason. Send Alex the diagnostic log with this report." = "Copy stopped without a recorded reason. Send Alex the diagnostic log with this report.";
-"Copy unchanged application packet" = "Copy unchanged application packet";
 "Copy with XMP" = "Copy with XMP";
 "Copy, move, or write Metadata (XMP)" = "Copy, move, or write Metadata (XMP)";
 "Copying media" = "Copying media";

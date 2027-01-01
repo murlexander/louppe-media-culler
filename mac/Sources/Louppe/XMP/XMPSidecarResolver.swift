@@ -24,22 +24,6 @@ struct XMPStemFamilyMember: Equatable, Sendable {
         self.sessionMetadata = sessionMetadata
         self.scannedIdentity = scannedIdentity
     }
-
-    init(
-        mediaPath: XMPExactFileSystemPath,
-        mediaKind: MediaKind = .photo,
-        metadata: XMPPublicationMetadata,
-        sessionFileID: String? = nil,
-        sessionMetadata: PhotoFileMetadataSnapshot? = nil,
-        scannedIdentity: FileOperationJournal.FileIdentity? = nil
-    ) {
-        self.mediaPath = mediaPath
-        self.mediaKind = mediaKind
-        self.metadata = metadata
-        self.sessionFileID = sessionFileID
-        self.sessionMetadata = sessionMetadata
-        self.scannedIdentity = scannedIdentity
-    }
 }
 
 struct XMPSidecarFamilyPlan: Equatable, Sendable {
@@ -93,12 +77,6 @@ enum XMPSidecarResolver {
     ) throws -> [XMPSidecarFamilyPlan] {
         try checkCancellation(isCancelled)
         guard let directory = members.first?.mediaPath.parent else { return [] }
-        for (index, member) in members.enumerated() {
-            if index.isMultiple(of: 32) { try checkCancellation(isCancelled) }
-            guard member.mediaPath.parent == directory else {
-                throw ResolverError.mediaFromDifferentDirectories
-            }
-        }
         let caseSensitive = try XMPFamilyMembership.caseSensitivity(in: directory)
         try checkCancellation(isCancelled)
         let enumerated = try FileManager.default.contentsOfDirectory(

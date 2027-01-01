@@ -46,7 +46,6 @@ enum PhotoEditorKind: Int, CaseIterable, Sendable {
 struct PhotoEditorApplication: Identifiable, Equatable, Sendable {
     let kind: PhotoEditorKind
     let url: URL
-    let bundleIdentifier: String
     let title: String
     var id: String { url.standardizedFileURL.path }
 }
@@ -197,7 +196,7 @@ final class PhotoEditorCatalog: ObservableObject {
     /// duplicate display names disambiguated by version.
     nonisolated static func resolve(using workspace: any OpenWithWorkspace) -> [PhotoEditorApplication] {
         var seen = Set<String>()
-        var found: [(PhotoEditorKind, URL, String)] = []
+        var found: [(PhotoEditorKind, URL)] = []
         for kind in PhotoEditorKind.allCases {
             var candidates = kind.bundleIdentifiers.flatMap(workspace.applicationURLs(bundleIdentifier:))
             if kind.discoversHandlers {
@@ -209,7 +208,7 @@ final class PhotoEditorCatalog: ObservableObject {
                       let identifier = workspace.bundleIdentifier(ofApplicationAt: url),
                       kind.matches(bundleIdentifier: identifier) else { continue }
                 seen.insert(key)
-                found.append((kind, url, identifier))
+                found.append((kind, url))
             }
         }
         let names = found.map { workspace.displayName(ofApplicationAt: $0.1) }
@@ -219,7 +218,7 @@ final class PhotoEditorCatalog: ObservableObject {
                let version = workspace.version(ofApplicationAt: entry.1) {
                 title = "\(title) (\(version))"
             }
-            return PhotoEditorApplication(kind: entry.0, url: entry.1, bundleIdentifier: entry.2, title: title)
+            return PhotoEditorApplication(kind: entry.0, url: entry.1, title: title)
         }
     }
 }

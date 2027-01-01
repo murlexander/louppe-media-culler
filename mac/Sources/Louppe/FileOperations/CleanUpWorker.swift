@@ -589,9 +589,7 @@ enum CleanUpWorker {
         }
 
         // An unmoved file still has its status date.
-        let trashMatches = fileManager.fileExists(
-            atPath: file.trash.path
-        ) && (try? writer.requirePlannedIdentity(
+        let trashMatches = (try? writer.requirePlannedIdentity(
             at: fileIndex,
             fileURL: file.trash,
             includeStatusChange: true
@@ -604,7 +602,6 @@ enum CleanUpWorker {
         fileManager: FileManager
     ) -> Bool {
         guard let identity = file.identity,
-              fileManager.fileExists(atPath: file.trash.path),
               !fileManager.fileExists(atPath: file.original.path),
               (try? FileOperationJournal.requireIdentity(
                 identity,

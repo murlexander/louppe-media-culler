@@ -1,5 +1,4 @@
 import CryptoKit
-import Darwin
 import Foundation
 
 /// The export as confirmed; rating changes after this don't alter it.
@@ -135,10 +134,7 @@ struct XMPExportPreparedPlan: Equatable, Sendable {
     }
 
     func count(_ category: XMPPublicationCategory) -> Int {
-        if category == .copyUnchangedApplicationPacket {
-            return applicationPacketCount
-        }
-        return families.count(where: { $0.category == category })
+        families.count(where: { $0.category == category })
     }
 }
 

@@ -209,11 +209,6 @@ enum SourceOrganizationWorker {
         var current = rootDirectory
         for rawComponent in components {
             let component = Data(rawComponent)
-            guard !component.isEmpty,
-                  component != Data(".".utf8),
-                  component != Data("..".utf8) else {
-                throw WorkerError.unsafeDestination(directory.url)
-            }
             guard SourceOrganizationPlanner.isScannerVisibleFolderName(
                 String(decoding: component, as: UTF8.self)
             ) else {
@@ -312,7 +307,6 @@ enum SourceOrganizationWorker {
             try DurableFileIO.syncRenameDirectories(
                 from: source,
                 to: occupied,
-                fullSync: true,
                 policy: policy
             )
             let movedIdentity = try FileOperationJournal.captureIdentity(
@@ -359,16 +353,6 @@ enum SourceOrganizationWorker {
         return cocoa.domain == NSPOSIXErrorDomain && cocoa.code == Int(EEXIST)
             || cocoa.domain == NSCocoaErrorDomain
                 && cocoa.code == NSFileWriteFileExistsError
-    }
-
-    private static func lstat(
-        _ path: XMPExactFileSystemPath
-    ) -> Darwin.stat? {
-        var value = Darwin.stat()
-        let result = path.withFileSystemRepresentation {
-            Darwin.lstat($0, &value)
-        }
-        return result == 0 ? value : nil
     }
 
     private static func componentCount(_ path: Data) -> Int {

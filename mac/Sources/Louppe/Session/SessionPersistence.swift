@@ -1222,40 +1222,6 @@ actor SessionPersistence: SessionPersistenceClient {
         }
     }
 
-    /// Convenience boundary for tests and one-shot callers. Production
-    /// sessions carry the context returned by `read` through every save.
-    func save(
-        _ session: SessionFile,
-        for folder: URL,
-        sequence: UInt64
-    ) async -> SaveResult {
-        guard let identity = try? SourceFolderIdentity.capture(at: folder) else {
-            return .sourceFolderChanged
-        }
-        let sidecar = Self.sidecarURL(for: folder)
-        let backup = backupSessionURL(for: identity)
-        let access = AccessContext(
-            id: UUID(),
-            folderIdentity: identity,
-            sidecarRevision: self.sidecarRevision(at: sidecar),
-            backupRevision: self.sidecarRevision(at: backup),
-            initialSnapshotGeneration: maximumPersistedGeneration(
-                for: identity,
-                folder: folder
-            )
-        )
-        revisionByAccessID[access.id] = access.sidecarRevision
-        backupRevisionByAccessID[access.id] = access.backupRevision
-        snapshotGenerationByAccessID[access.id] =
-            access.initialSnapshotGeneration
-        return await save(
-            session,
-            for: folder,
-            sequence: sequence,
-            access: access
-        )
-    }
-
     nonisolated func prepareRead(for folder: URL) async -> PreparedRead? {
         guard let data = try? DurableFileIO.readRegularFile(
                 at: Self.sidecarURL(for: folder), maximumBytes: maximumSnapshotBytes),
@@ -1406,21 +1372,6 @@ actor SessionPersistence: SessionPersistenceClient {
         )
     }
 
-    func read(for folder: URL) async -> ReadResult {
-        guard let identity = try? SourceFolderIdentity.capture(at: folder) else {
-            return ReadResult(
-                session: nil,
-                origin: nil,
-                problems: [.sourceFolderChanged]
-            )
-        }
-        return await read(
-            for: folder,
-            folderIdentity: identity,
-            legacySidecarRelocationAuthorization: nil
-        )
-    }
-
     private func readCandidate(
         at url: URL,
         location: SnapshotLocation,
@@ -1559,38 +1510,6 @@ actor SessionPersistence: SessionPersistenceClient {
             }
         }
         return lhs.location == .backup && rhs.location == .sidecar
-    }
-
-    private func maximumPersistedGeneration(
-        for folderIdentity: SourceFolderIdentity,
-        folder: URL
-    ) -> UInt64 {
-        let sourceFolder = folder
-        let sidecar = Self.sidecarURL(for: sourceFolder)
-        let backup = backupSessionURL(for: folderIdentity)
-        let sidecarCandidate = readCandidate(
-            at: sidecar,
-            location: .sidecar,
-            sourceFolder: sourceFolder
-        ).candidate
-        var backupCandidate = readCandidate(
-            at: backup,
-            location: .backup,
-            sourceFolder: sourceFolder,
-            allowsVerifiedRelocation: true
-        ).candidate
-        if case .absent = sidecarCandidate,
-           case .absent = backupCandidate {
-            backupCandidate = readCandidate(
-                at: legacyBackupSessionURL(for: sourceFolder),
-                location: .backup,
-                sourceFolder: sourceFolder
-            ).candidate
-        }
-        return [sidecarCandidate, backupCandidate].compactMap { candidate in
-            guard case .valid(let session) = candidate else { return nil }
-            return session.snapshotGeneration
-        }.max() ?? 0
     }
 
     private static func entriesAreValid(in session: SessionFile) -> Bool {

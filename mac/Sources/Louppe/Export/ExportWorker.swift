@@ -212,13 +212,6 @@ enum ExportWorker {
                 }
             }
         }
-
-        func photoCount(from itemOffset: Int) -> Int {
-            guard itemOffset < items.count else { return 0 }
-            return items[itemOffset...].reduce(0) {
-                $0 + $1.movedItemIDs.count
-            }
-        }
     }
 
     /// Stops a Copy from another thread. Move has to finish or roll back before
@@ -498,7 +491,6 @@ enum ExportWorker {
         progress: @escaping Progress,
         byteProgress: @escaping ByteProgress = { _, _ in }
     ) -> CopyResult {
-        let fm = FileManager()
         var xmpSummary = xmpPlan.map(XMPResultSummary.init(plan:))
         let plan: Plan
         do {
@@ -596,7 +588,7 @@ enum ExportWorker {
                 try fileCopier(source, temporary)
                 try directory.binding.requireCurrentPath()
                 // An injected copier writes through pathnames, without flushes.
-                try DurableFileIO.syncFile(at: temporary, fullSync: true)
+                try DurableFileIO.syncFile(at: temporary)
                 try DurableFileIO.syncDirectory(temporary.deletingLastPathComponent(), fullSync: true)
             } else {
                 // Report bytes within a large file and honor a confirmed
@@ -653,7 +645,7 @@ enum ExportWorker {
             plan: plan, writer: writer, xmpSummary: xmpSummary,
             reporter: ThrottledProgress(total: plan.totalFiles, callback: progress),
             byteReporter: byteReporter,
-            undoFile: { rollbackCopy($0, temporary: writer.temporaryURL(at: $0.index), fileManager: fm) }
+            undoFile: { rollbackCopy($0, temporary: writer.temporaryURL(at: $0.index)) }
         )
         var copied = 0
         var cancelled = false
@@ -708,8 +700,7 @@ enum ExportWorker {
                     expectedIdentity: identity,
                     source: temporary,
                     destination: file.target,
-                    sourceLocation: .temporary(temporary),
-                    destinationLocation: .destination
+                    sourceLocation: .temporary(temporary)
                 )
                 job.files[position].location = reconciled.location
                 job.files[position].identity = reconciled.identity
@@ -860,7 +851,7 @@ enum ExportWorker {
                     guard let identity = job.files[position].identity, let temporary = temporaries[position] else {
                         throw ExportWorkerError.missingTouchedIdentity
                     }
-                    try requireIdentity(
+                    try FileOperationJournal.requireIdentity(
                         identity,
                         at: temporary,
                         includeStatusChange: false
@@ -898,7 +889,7 @@ enum ExportWorker {
                         guard let identity = job.files[position].identity else {
                             throw ExportWorkerError.missingTouchedIdentity
                         }
-                        try requireIdentity(
+                        try FileOperationJournal.requireIdentity(
                             identity,
                             at: temporary,
                             includeStatusChange: false
@@ -933,7 +924,7 @@ enum ExportWorker {
                             throw ExportWorkerError.missingTouchedIdentity
                         }
                         let target = job.files[position].file.target
-                        try requireIdentity(
+                        try FileOperationJournal.requireIdentity(
                             identity,
                             at: target,
                             includeStatusChange: false
@@ -1019,7 +1010,6 @@ enum ExportWorker {
                 xmpSummary: xmpSummary
             )
         }
-        let fm = FileManager()
         let sourceFiles = items.flatMap(\.individualFiles)
         let sourcePathPairs = sourceFiles.compactMap { file in
             FileOperationJournal.exactPathBytes(for: file.url).map {
@@ -1215,7 +1205,7 @@ enum ExportWorker {
             // held open since the rename still reach the original.
             undoFile: { touched in
                 guard touched.file.role != .preparedXMP else {
-                    return rollbackCopy(touched, temporary: writer.temporaryURL(at: touched.index), fileManager: fm)
+                    return rollbackCopy(touched, temporary: writer.temporaryURL(at: touched.index))
                 }
                 func refreshSource() -> Bool {
                     guard touched.needsSourceIdentityRefresh else { return true }
@@ -1225,7 +1215,6 @@ enum ExportWorker {
                 }
                 if rollbackMove(
                     touched,
-                    fileManager: fm,
                     directorySyncPolicy: directorySyncPolicy,
                     renameStrategy: renameStrategy
                 ), refreshSource() { return true }
@@ -1443,7 +1432,7 @@ enum ExportWorker {
                                           let identity = prior.identity else {
                                         throw XMPFamilyMembership.Changed()
                                     }
-                                    try requireIdentity(identity, at: prior.file.target, includeStatusChange: true)
+                                    try FileOperationJournal.requireIdentity(identity, at: prior.file.target, includeStatusChange: true)
                                     moved.insert(try XMPExactFileSystemPath(url: prior.file.source))
                                 }
                                 try item.xmpMembership?.validate(removing: moved)
@@ -1497,7 +1486,7 @@ enum ExportWorker {
                         throw ExportWorkerError.missingTouchedIdentity
                     }
                     let isPrepared = job.files[position].file.role == .preparedXMP
-                    try requireIdentity(
+                    try FileOperationJournal.requireIdentity(
                         identity,
                         at: temporary,
                         includeStatusChange: !isPrepared
@@ -1535,8 +1524,7 @@ enum ExportWorker {
                             expectedIdentity: identity,
                             source: temporary,
                             destination: job.files[position].file.target,
-                            sourceLocation: .temporary(temporary),
-                            destinationLocation: .destination
+                            sourceLocation: .temporary(temporary)
                         )
                         job.files[position].location = reconciled.location
                         job.files[position].identity = reconciled.identity
@@ -1552,7 +1540,7 @@ enum ExportWorker {
                         guard let identity = job.files[position].identity else {
                             throw ExportWorkerError.missingTouchedIdentity
                         }
-                        try requireIdentity(
+                        try FileOperationJournal.requireIdentity(
                             identity,
                             at: temporary,
                             includeStatusChange: job.files[position].file.role != .preparedXMP
@@ -1598,7 +1586,7 @@ enum ExportWorker {
                             throw ExportWorkerError.missingTouchedIdentity
                         }
                         let file = job.files[position].file
-                        try requireIdentity(
+                        try FileOperationJournal.requireIdentity(
                             identity,
                             at: file.target,
                             includeStatusChange: file.role != .preparedXMP
@@ -1907,8 +1895,7 @@ enum ExportWorker {
 
     private static func rollbackCopy(
         _ touched: TouchedExportFile,
-        temporary: URL?,
-        fileManager: FileManager
+        temporary: URL?
     ) -> Bool {
         let artifact: URL?
         let quarantine: URL?
@@ -1945,8 +1932,7 @@ enum ExportWorker {
             artifact: artifact,
             quarantine: quarantine,
             sourceIdentity: sourceIdentity,
-            artifactIdentity: artifactIdentity,
-            fileManager: fileManager
+            artifactIdentity: artifactIdentity
         )
     }
 
@@ -1959,7 +1945,6 @@ enum ExportWorker {
         quarantine: URL,
         sourceIdentity: FileOperationJournal.FileIdentity,
         artifactIdentity: FileOperationJournal.FileIdentity,
-        fileManager: FileManager,
         afterComparison: () -> Void = {}
     ) -> Bool {
         guard !FileOperationJournal.exactPathsEqual(
@@ -1972,12 +1957,12 @@ enum ExportWorker {
             return false
         }
         do {
-            try requireIdentity(
+            try FileOperationJournal.requireIdentity(
                 sourceIdentity,
                 at: source,
                 includeStatusChange: true
             )
-            try requireIdentity(
+            try FileOperationJournal.requireIdentity(
                 artifactIdentity,
                 at: artifact,
                 includeStatusChange: false
@@ -1989,12 +1974,12 @@ enum ExportWorker {
             afterComparison()
             // Either may have changed during the long comparison. The original
             // must still be exact before its duplicate can go.
-            try requireIdentity(
+            try FileOperationJournal.requireIdentity(
                 sourceIdentity,
                 at: source,
                 includeStatusChange: true
             )
-            try requireIdentity(
+            try FileOperationJournal.requireIdentity(
                 artifactIdentity,
                 at: artifact,
                 includeStatusChange: false
@@ -2002,8 +1987,7 @@ enum ExportWorker {
             try DurableFileIO.atomicExclusiveRename(from: artifact, to: quarantine)
             try DurableFileIO.syncRenameDirectories(
                 from: artifact,
-                to: quarantine,
-                fullSync: true
+                to: quarantine
             )
             // The rename changed ctime, so that is left out here. Both files must
             // still be the same after the second comparison.
@@ -2018,12 +2002,12 @@ enum ExportWorker {
                 source,
                 quarantine
             ) else { return false }
-            try requireIdentity(
+            try FileOperationJournal.requireIdentity(
                 sourceIdentity,
                 at: source,
                 includeStatusChange: true
             )
-            try requireIdentity(
+            try FileOperationJournal.requireIdentity(
                 quarantinedIdentity,
                 at: quarantine,
                 includeStatusChange: false
@@ -2050,7 +2034,7 @@ enum ExportWorker {
             return false
         }
         do {
-            try requireIdentity(
+            try FileOperationJournal.requireIdentity(
                 artifactIdentity,
                 at: artifact,
                 includeStatusChange: false
@@ -2058,8 +2042,7 @@ enum ExportWorker {
             try DurableFileIO.atomicExclusiveRename(from: artifact, to: quarantine)
             try DurableFileIO.syncRenameDirectories(
                 from: artifact,
-                to: quarantine,
-                fullSync: true
+                to: quarantine
             )
             let quarantinedIdentity = try FileOperationJournal
                 .captureIdentity(at: quarantine)
@@ -2068,7 +2051,7 @@ enum ExportWorker {
                 actual: quarantinedIdentity,
                 includeStatusChange: false
             ) else { return false }
-            try requireIdentity(
+            try FileOperationJournal.requireIdentity(
                 quarantinedIdentity,
                 at: quarantine,
                 includeStatusChange: false
@@ -2096,7 +2079,6 @@ enum ExportWorker {
             quarantine: quarantine,
             sourceIdentity: sourceIdentity,
             artifactIdentity: artifactIdentity,
-            fileManager: .default,
             afterComparison: afterComparison
         )
     }
@@ -2104,7 +2086,6 @@ enum ExportWorker {
 
     private static func rollbackMove(
         _ touched: TouchedExportFile,
-        fileManager: FileManager,
         directorySyncPolicy: DurableFileIO.DirectorySyncPolicy = .required,
         renameStrategy: DurableFileIO.NoOverwriteRenameStrategy =
             .exclusivePOSIX
@@ -2126,7 +2107,6 @@ enum ExportWorker {
             from: movedURL,
             to: touched.file.source,
             expectedIdentity: identity,
-            fileManager: fileManager,
             directorySyncPolicy: directorySyncPolicy,
             renameStrategy: renameStrategy
         )
@@ -2138,7 +2118,6 @@ enum ExportWorker {
         from movedURL: URL,
         to source: URL,
         expectedIdentity: FileOperationJournal.FileIdentity? = nil,
-        fileManager: FileManager = .default,
         directorySyncPolicy: DurableFileIO.DirectorySyncPolicy = .required,
         renameStrategy: DurableFileIO.NoOverwriteRenameStrategy =
             .exclusivePOSIX
@@ -2149,7 +2128,7 @@ enum ExportWorker {
         }
         do {
             if let expectedIdentity {
-                try requireIdentity(
+                try FileOperationJournal.requireIdentity(
                     expectedIdentity,
                     at: movedURL,
                     includeStatusChange: true
@@ -2163,11 +2142,10 @@ enum ExportWorker {
             try DurableFileIO.syncRenameDirectories(
                 from: movedURL,
                 to: source,
-                fullSync: true,
                 policy: directorySyncPolicy
             )
             if let expectedIdentity {
-                try requireIdentity(
+                try FileOperationJournal.requireIdentity(
                     expectedIdentity,
                     at: source,
                     includeStatusChange: false
@@ -2190,8 +2168,7 @@ enum ExportWorker {
         expectedIdentity: FileOperationJournal.FileIdentity,
         source: URL,
         destination: URL,
-        sourceLocation: ExportFileLocation,
-        destinationLocation: ExportFileLocation
+        sourceLocation: ExportFileLocation
     ) -> ReconciledLocation {
         let sourceIdentity = matchingIdentity(
             expectedIdentity,
@@ -2211,7 +2188,7 @@ enum ExportWorker {
             )
         case (.none, .some(let identity)):
             return ReconciledLocation(
-                location: destinationLocation,
+                location: .destination,
                 identity: identity
             )
         default:
@@ -2280,18 +2257,6 @@ enum ExportWorker {
             return nil
         }
         return actual
-    }
-
-    private static func requireIdentity(
-        _ expected: FileOperationJournal.FileIdentity,
-        at url: URL,
-        includeStatusChange: Bool
-    ) throws {
-        try FileOperationJournal.requireIdentity(
-            expected,
-            at: url,
-            includeStatusChange: includeStatusChange
-        )
     }
 
     private static func pathEntryExists(_ url: URL) -> Bool {

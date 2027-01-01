@@ -223,7 +223,6 @@
 "Copy" = "कॉपी करें";
 "Copy stopped" = "कॉपी रुक गई";
 "Copy stopped without a recorded reason. Send Alex the diagnostic log with this report." = "कॉपी रुक गई, पर कारण दर्ज नहीं है। इस रिपोर्ट के साथ Alex को निदान लॉग भेजें।";
-"Copy unchanged application packet" = "ऐप का पैकेट बिना बदले कॉपी करें";
 "Copy with XMP" = "XMP के साथ कॉपी करें";
 "Copy, move, or write Metadata (XMP)" = "कॉपी, स्थानांतरण या मेटाडेटा (XMP) लिखें";
 "Copying media" = "मीडिया कॉपी हो रहा है";

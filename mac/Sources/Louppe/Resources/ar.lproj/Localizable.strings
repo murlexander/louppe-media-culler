@@ -223,7 +223,6 @@
 "Copy" = "نسخ";
 "Copy stopped" = "توقف النسخ";
 "Copy stopped without a recorded reason. Send Alex the diagnostic log with this report." = "توقف النسخ دون سبب مسجل. أرسل سجل التشخيص إلى Alex مع هذا التقرير.";
-"Copy unchanged application packet" = "نسخ حزمة التطبيق دون تغيير";
 "Copy with XMP" = "نسخ مع XMP";
 "Copy, move, or write Metadata (XMP)" = "نسخ أو نقل أو كتابة البيانات الوصفية (XMP)";
 "Copying media" = "نسخ الوسائط";

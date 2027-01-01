@@ -277,8 +277,8 @@ enum SecurityScopedFolderBookmarks {
         }
     }
 
-    static func clearRecoveryDestinations(from defaults: UserDefaults = .standard) {
-        defaults.removeObject(forKey: recoveryDestinationsKey)
+    static func clearRecoveryDestinations() {
+        UserDefaults.standard.removeObject(forKey: recoveryDestinationsKey)
     }
 
     /// Refreshes and inspects under one temporary access, which ends here.

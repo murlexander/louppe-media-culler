@@ -100,20 +100,10 @@ extension PhotoItemColorLabelState {
 }
 
 struct MultiDestinationExportRoute: Identifiable, Equatable, Sendable {
-    let id: UUID
+    let id = UUID()
     var predicate: MultiDestinationRoutePredicate
     /// Nil until the photographer chooses one; there is no default folder.
     var destination: URL?
-
-    init(
-        id: UUID = UUID(),
-        predicate: MultiDestinationRoutePredicate,
-        destination: URL? = nil
-    ) {
-        self.id = id
-        self.predicate = predicate
-        self.destination = destination
-    }
 }
 
 /// Each item goes to one route, is shown as unmatched, or matches several
@@ -167,7 +157,6 @@ struct MultiDestinationExportPlan: Equatable, Sendable {
     struct RoutePreview: Identifiable, Equatable, Sendable {
         struct FilePreview: Identifiable, Equatable, Sendable {
             let id: String
-            let sourceName: String
             let sourcePath: String
             let destinationPath: String
             let role: FileOperationJournal.PlannedFileRole
@@ -234,7 +223,8 @@ enum MultiDestinationExportPlanner {
 
     static func prepare(_ input: PreparationInput) async throws -> PreparedWork {
         guard !input.routes.isEmpty else { throw PlannerError.noRoutes }
-        guard input.routes.allSatisfy({ $0.destination != nil }) else {
+        let destinations = input.routes.compactMap(\.destination)
+        guard destinations.count == input.routes.count else {
             throw PlannerError.missingDestination
         }
 
@@ -253,23 +243,14 @@ enum MultiDestinationExportPlanner {
             route, match in
             (route: route, items: match.itemIndices.map { input.items[$0] })
         }
-        let requests = selections.compactMap { selection -> ExportDestinationValidator.MultiDestinationRequest? in
-            guard let destination = selection.route.destination else { return nil }
-            return ExportDestinationValidator.MultiDestinationRequest(
-                routeID: selection.route.id,
-                destination: destination,
-                items: selection.items
-            )
-        }
         let validatedDestinations = try ExportDestinationValidator.validateMultiple(
             sourceFolder: input.sourceFolder,
-            requests: requests
-        )
-        guard validatedDestinations.count == selections.count else {
-            throw PlannerError.missingDestination
-        }
-        let destinationByRouteID = Dictionary(
-            uniqueKeysWithValues: zip(requests.map(\.routeID), validatedDestinations)
+            requests: zip(destinations, selections).map { destination, selection in
+                ExportDestinationValidator.MultiDestinationRequest(
+                    destination: destination,
+                    items: selection.items
+                )
+            }
         )
 
         var preparedXMPByRoute: [UUID: XMPExportPreparedPlan] = [:]
@@ -301,11 +282,8 @@ enum MultiDestinationExportPlanner {
         var combinedItems: [ExportWorker.PlannedItem] = []
         var unplannedSidecarFamilyCount = 0
         var previews: [MultiDestinationExportPlan.RoutePreview] = []
-        for selection in selections {
+        for (selection, destination) in zip(selections, validatedDestinations) {
             try Task.checkCancellation()
-            guard let destination = destinationByRouteID[selection.route.id] else {
-                throw PlannerError.missingDestination
-            }
             let routePlan = try ExportWorker.makePlan(
                 for: selection.items,
                 in: destination.url,
@@ -318,7 +296,6 @@ enum MultiDestinationExportPlanner {
             let files = routePlan.items.flatMap(\.files).map { file in
                 MultiDestinationExportPlan.RoutePreview.FilePreview(
                     id: file.target.path,
-                    sourceName: file.source.lastPathComponent,
                     sourcePath: file.source.path,
                     destinationPath: file.target.path,
                     role: file.role

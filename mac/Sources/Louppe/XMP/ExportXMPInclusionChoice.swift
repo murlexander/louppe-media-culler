@@ -1,5 +1,3 @@
-import Foundation
-
 /// The Export sheet's XMP switch: on when packets exist, until it is changed by hand.
 struct ExportXMPInclusionChoice: Equatable, Sendable {
     private(set) var isIncluded = false
