@@ -146,7 +146,7 @@ struct HistogramSection: View {
 
     private func help(for action: ReviewShortcutAction) -> String {
         let context = ReviewShortcutContext(viewMode: store.viewMode, mediaKind: store.currentItem?.mediaKind,
-                                            isPlayable: store.currentItem?.isPlayableMedia == true)
+                                            isPlayable: store.currentItemPlaysInView)
         let hint = ReviewShortcutPreferences.decode(shortcutSettings).hint(for: action, context: context)
         if action == .focusPeaking {
             return hint.isEmpty ? L10n.text("Show or hide focus peaking")

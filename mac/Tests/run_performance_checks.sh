@@ -86,7 +86,7 @@ swiftc "${optimization[@]}" \
     Sources/Louppe/PhotosReviewDecisions.swift \
     Sources/Louppe/PhotosLibrary.swift \
     Sources/Louppe/PhotosMedia.swift \
-    Sources/Louppe/PhotosNetworkPreferences.swift \
+    Sources/Louppe/PhotosDownloadPermission.swift \
     Sources/Louppe/PhotosLibraryBrowser.swift \
     Sources/Louppe/PhotosLibraryOrganization.swift \
     Sources/Louppe/PhotosLibraryDeletion.swift \

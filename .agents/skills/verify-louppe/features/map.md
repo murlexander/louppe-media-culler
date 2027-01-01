@@ -4,7 +4,7 @@ A user sees the open folder's photos and videos where they were taken, selects a
 
 ## Sub-features
 
-- `map-consent` says what Apple can see and offers Show Map the first time, and loads nothing before. Settings withdraws it.
+- `map-consent` says what Apple can see and offers Show Map the first time, and loads nothing before. Settings → Permissions withdraws it.
 - `map-groups` gathers close photos into a group with a count that comes apart on zoom.
 - `map-progress` draws a group's Yes, No and unmarked shares around it.
 - `map-select` makes a clicked photo current, or selects a clicked group.

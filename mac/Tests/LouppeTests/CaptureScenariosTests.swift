@@ -139,6 +139,36 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "session-photos-portrait", description: "Exact rotated Photos original through production acquisition and Gallery playback.") { fixture in
             try await fixture.photosPortrait()
         },
+        Scenario(name: "session-photos-item-fit", description: "Apple Photos photo at Fit, like a file.") { fixture in
+            try await fixture.photosItem(.fit)
+        },
+        Scenario(name: "session-photos-item-zoom-loading", description: "Apple Photos photo at 100% while its file downloads: the picture stands in.") { fixture in
+            try await fixture.photosItem(.zoomLoading)
+        },
+        Scenario(name: "session-photos-item-zoom", description: "Apple Photos photo at 100% with its file loaded.") { fixture in
+            try await fixture.photosItem(.zoom)
+        },
+        Scenario(name: "session-photos-item-icloud", description: "Apple Photos photo at 100%, in iCloud without the permission.") { fixture in
+            try await fixture.photosItem(.zoomInICloud)
+        },
+        Scenario(name: "session-photos-item-icloud-narrow", description: "The same notice in the smallest window.") { fixture in
+            try await fixture.photosItem(.zoomInICloud, size: CGSize(width: 900, height: 640))
+        },
+        Scenario(name: "session-photos-item-offline-narrow", description: "The longest notice: iCloud can't be reached, in the smallest window.") { fixture in
+            try await fixture.photosItem(.offline, size: CGSize(width: 900, height: 640))
+        },
+        Scenario(name: "session-photos-item-icloud-missing", description: "Apple Photos photo that has no picture on this Mac, without the permission.") { fixture in
+            try await fixture.photosItem(.missing)
+        },
+        Scenario(name: "session-photos-item-icloud-grid", description: "Grid tiles of Apple Photos items, every second one in iCloud without the permission.") { fixture in
+            try await fixture.photosItem(.grid)
+        },
+        Scenario(name: "session-photos-item-video", description: "Apple Photos video: its still and Play.") { fixture in
+            try await fixture.photosItem(.video)
+        },
+        Scenario(name: "session-photos-item-video-loading", description: "The same video while its file downloads.") { fixture in
+            try await fixture.photosItem(.videoLoading)
+        },
         Scenario(name: "session-gallery-video", description: "Landscape video in Gallery, paused at 0.5 s on a white frame: corner buttons and transport over a bright frame.") { fixture in
             try fixture.brightVideo()
         },
@@ -334,6 +364,14 @@ final class CaptureScenariosTests: XCTestCase {
         },
         Scenario(name: "settings-shortcuts", description: "Native Settings window on its Keyboard shortcuts page.") { fixture in
             Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 1)
+        },
+        Scenario(name: "settings-permissions", description: "Native Settings window on its Permissions page.") { fixture in
+            fixture.store.allowPhotosDownloads()
+            return Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 2)
+        },
+        Scenario(name: "settings-permissions-not-allowed", description: "Permissions without access to Photos and with iCloud downloads off.") { fixture in
+            await fixture.denyPhotos()
+            return Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 2)
         },
         Scenario(name: "settings-shortcuts-free-key", description: "Keyboard shortcuts with a free key chosen: its row offers Assign.") { _ in
             Surface(view: AnyView(LouppeSettingsForm { ReviewShortcutsSettingsView(selectedKey: 16) }),
@@ -627,6 +665,10 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "sheet-photos-chooser-dates", description: "Apple Photos chooser with a start and an end date.") { fixture in
             await fixture.photosChooser(dated: true)
         },
+        Scenario(name: "sheet-photos-chooser-downloads-off", description: "Apple Photos chooser after Download from iCloud was turned off.") { fixture in
+            fixture.store.setPhotosDownloads(allowed: false)
+            return await fixture.photosChooser()
+        },
         Scenario(name: "sheet-photos-chooser-denied", description: "Apple Photos chooser without permission to read the library.") { fixture in
             await fixture.photosChooser(denied: true)
         },
@@ -836,6 +878,41 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "dialog-photos-delete-left-out", description: "The same for Trash No, with shared items and a burst shot left out.") { fixture in
             try await fixture.photosDeletion(.trashNo, locked: ["asset-4", "asset-5"], bursts: ["asset-6": ["unseen"]])
         },
+        Scenario(name: "session-photos-info", description: "Info for one photo of an Apple Photos review.") { fixture in
+            let store = try await fixture.photosReview()
+            return Surface(view: AnyView(SessionView(store: store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        },
+        Scenario(name: "session-photos-info-selection", description: "Info for several selected items of an Apple Photos review.") { fixture in
+            let store = try await fixture.photosReview()
+            store.setSelection([0, 1, 2, 3])
+            return Surface(view: AnyView(SessionView(store: store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        },
+        Scenario(name: "popover-filter-photos", description: "Filter in an Apple Photos review.") { fixture in
+            let store = try await fixture.photosReview()
+            return Surface(view: AnyView(FilterView(store: store)), size: CGSize(width: 340, height: 560))
+        },
+        Scenario(name: "popover-sort-photos", description: "Sort in an Apple Photos review.") { fixture in
+            let store = try await fixture.photosReview()
+            return Surface(view: AnyView(SortView(store: store)), size: CGSize(width: 340, height: 480))
+        },
+        Scenario(name: "sheet-export-photos", description: "Export in an Apple Photos review, which can only copy.") { fixture in
+            let store = try await fixture.photosReview()
+            return fixture.sheet(ExportView(store: store))
+        },
+        Scenario(name: "sheet-export-photos-downloads-off", description: "Export in an Apple Photos review while Download from iCloud is off.") { fixture in
+            let store = try await fixture.photosReview(downloads: false)
+            return fixture.sheet(ExportView(store: store))
+        },
+        Scenario(name: "panel-photos-copy-progress", description: "Copy from Apple Photos in the progress panel.") { fixture in
+            let store = try await fixture.photosReview()
+            store.announce = { _ in }
+            store.progressPanelMountDelay = .zero
+            let exporter = ExportManager()
+            store.presentExportForTesting(exporter: exporter)
+            _ = store.exportWillStart(mode: .copy)
+            exporter.state = .working(mode: .copy, completedBytes: 9, totalBytes: 24)
+            return Surface(view: AnyView(RootView(store: store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        },
         Scenario(name: "dialog-clear-stars-labels", description: "Clear Stars and Labels confirmation for more than 15 items (live capture shows the alert).") { fixture in
             _ = try fixture.sortedCollection(mode: .grid, direction: .leftToRight)
             fixture.store.selectAllVisible()
@@ -1020,8 +1097,10 @@ final class CaptureScenariosTests: XCTestCase {
                 } else {
                     try await OffscreenCapture.capture(controller, size: surface.size, title: scenario.name,
                         appearance: appearance, to: output.appendingPathComponent(file), requiresToolbar: surface.requiresToolbar,
-                        usesWindowServer: scenario.name.hasPrefix("session-map-")) { controller in
+                        usesWindowServer: scenario.name.hasPrefix("session-map-") || scenario.name.hasPrefix("session-photos-item-")) { controller in
                         try prepare(controller)
+                        // A download shows its progress only when it is slow.
+                        if scenario.name.hasPrefix("session-photos-item-") { try await Task.sleep(for: .seconds(1)) }
                         if scenario.name.hasPrefix("session-map-") {
                             try await MapCapture.compose(fixture.store, scenario: scenario.name)
                         }
@@ -1031,6 +1110,7 @@ final class CaptureScenariosTests: XCTestCase {
                     await fixture.closePortrait()
                 }
                 if scenario.name.hasPrefix("session-gallery-video") { fixture.store.videoPlayback.stop() }
+                await fixture.photosItemSession?.stop()
 
                 entries.append((file, scenario.name, scenario.description, appearance.rawValue))
             }
@@ -1073,12 +1153,12 @@ final class CaptureScenariosTests: XCTestCase {
         let root = controller.view.window?.contentView?.superview ?? controller.view
         let views = OffscreenCapture.descendants(of: root)
         if let tabs = views.compactMap({ $0 as? NSTabView }).first {
-            XCTAssertEqual(tabs.tabViewItems.count, 2)
+            XCTAssertEqual(tabs.tabViewItems.count, 3)
             tabs.selectTabViewItem(at: tab)
         } else {
             // Newer macOS hosts TabView pages in a native title-bar segmented control.
             let selector = try XCTUnwrap(views.compactMap { $0 as? NSSegmentedControl }
-                .first { $0.segmentCount == 2 })
+                .first { $0.segmentCount == 3 })
             selector.selectedSegment = tab
             XCTAssertTrue(selector.sendAction(selector.action, to: selector.target),
                           "Settings tab selection action did not reach SwiftUI")
@@ -1188,6 +1268,7 @@ final class CaptureScenariosTests: XCTestCase {
         var drives: ConnectedDrivesStore?
         var portraitFixture: PhotosVideoFixture?
         private var photosFixture: LazyPhotosFixture?
+        var photosItemSession: PhotosMediaSession?
         var portraitLease: PhotosOriginalLease?
         private var measuringHosts: [NSView] = []
         #if !APP_STORE
@@ -1277,6 +1358,22 @@ final class CaptureScenariosTests: XCTestCase {
             return Surface(view: AnyView(view), size: NSHostingView(rootView: view).fittingSize)
         }
 
+        /// An opened review of a made-up library: 20 photos, 4 videos, some with a place.
+        func photosReview(downloads: Bool = true) async throws -> SessionStore {
+            let fixture = try LazyPhotosFixture(inventory: CapturePhotosInventory())
+            photosFixture = fixture
+            let store = fixture.store()
+            store.setPhotosDownloads(allowed: downloads)
+            await store.photosBrowser.load()
+            store.openPhotosSelection()
+            try await settle { store.items.count == 24 && !store.isFileOperationRunning }
+            for index in 0..<8 { store.rate(index % 3 == 1 ? .no : .yes, at: index) }
+            store.setIndex(0)
+            store.viewMode = .grid
+            store.showMetadataPanel = true
+            return store
+        }
+
         private func settle(_ done: () -> Bool) async throws {
             for _ in 0..<500 where !done() { try await Task.sleep(for: .milliseconds(10)) }
             XCTAssertTrue(done())
@@ -1295,6 +1392,36 @@ final class CaptureScenariosTests: XCTestCase {
             ready(mode: .gallery)
             return Surface(view: AnyView(SessionView(store: store)),
                 size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        }
+
+        enum PhotosItemState { case fit, zoomLoading, zoom, zoomInICloud, offline, missing, grid, video, videoLoading }
+
+        /// Made-up Apple Photos items from a provider that never asks Photos.
+        func photosItem(_ state: PhotosItemState, size: CGSize = CGSize(width: 1280, height: 800)) async throws -> Surface {
+            let allowed = ![.zoomInICloud, .missing, .grid].contains(state)
+            let provider = CapturePhotosMedia(missing: state == .missing ? [0] : state == .grid ? [1, 3, 5, 7] : [],
+                                              holdsOriginals: state == .zoomLoading || state == .videoLoading,
+                                              isOffline: state == .offline)
+            let session = PhotosMediaSession(provider: provider, folder: root.appendingPathComponent("Photos"))
+            photosItemSession = session
+            await session.setNetwork(allowed)
+            store.setPhotosDownloads(allowed: allowed)
+            let isVideo = state == .video || state == .videoLoading
+            items = (0..<9).map { index in
+                let name = isVideo && index == 0 ? "IMG_0001.MOV" : String(format: "IMG_%04d.JPG", index + 1)
+                return PhotoItem(primaryFile: PhotoFile(id: "asset-\(index)", url: media.appendingPathComponent(name),
+                    captureDate: Date(timeIntervalSince1970: 1_792_440_000 + Double(index) * 60),
+                    cameraModel: nil, lensModel: nil, mediaKind: isVideo && index == 0 ? .video : .photo, fileSize: 0,
+                    photosMedia: PhotosMediaReference(assetID: "asset-\(index)", session: session)))
+            }
+            ready(mode: state == .grid ? .grid : .gallery)
+            store.setIndex(0)
+            switch state {
+            case .zoomLoading, .zoom, .zoomInICloud, .offline: store.zoomToActual(at: NormalizedImagePosition(x: 0.4, y: 0.6))
+            case .videoLoading: store.photosVideoToPlay = store.currentItem?.contentRevision
+            default: break
+            }
+            return Surface(view: AnyView(SessionView(store: store)), size: size, requiresToolbar: true)
         }
 
         /// A white 640 × 360 movie selected in Gallery, before the fixture photos.
@@ -1696,6 +1823,8 @@ final class CaptureScenariosTests: XCTestCase {
                            size: CGSize(width: 760, height: 600))
         }
 
+        func denyPhotos() async { await photosLibrary.setAuthorizationDenied(true) }
+
         func settings() -> AnyView {
             #if APP_STORE
             AnyView(LouppeSettingsView(store: store))
@@ -1779,10 +1908,65 @@ final class CaptureScenariosTests: XCTestCase {
     }
 }
 
+/// Painted 4,500 × 3,000 photos: small pictures at once, files on request.
+private actor CapturePhotosMedia: PhotosMediaProvider {
+    private let missing: Set<Int>
+    private let holdsOriginals: Bool
+    private let isOffline: Bool
+    init(missing: Set<Int>, holdsOriginals: Bool, isOffline: Bool) {
+        (self.missing, self.holdsOriginals, self.isOffline) = (missing, holdsOriginals, isOffline)
+    }
+
+    func pixelSize(assetID: String) -> CGSize? { CGSize(width: 4_500, height: 3_000) }
+    func image(assetID: String, pixels: Int, network: Bool,
+               progress: @escaping @Sendable (Double) -> Void) throws -> PhotosReviewImage {
+        let index = Int(assetID.dropFirst(6)) ?? 0
+        guard network || !missing.contains(index) else { throw PhotosRepresentationError.cloud }
+        let image = try Self.paint(index, width: pixels)
+        return PhotosReviewImage(image: NSImage(cgImage: image, size: .zero), pixels: CGSize(width: image.width, height: image.height))
+    }
+    func original(assetID: String, destination: URL, maximumBytes: Int64, network: Bool,
+                  progress: @escaping @Sendable (Double) -> Void) async throws -> Int64 {
+        guard network, !isOffline else { throw PhotosLibraryError.iCloudDownloadRequired }
+        if holdsOriginals {
+            progress(0.4)
+            try await Task.sleep(for: .seconds(60))
+        }
+        let image = try Self.paint(Int(assetID.dropFirst(6)) ?? 0, width: 4_500)
+        let output = try XCTUnwrap(CGImageDestinationCreateWithURL(destination as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(output, image, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(output))
+        return Int64(try destination.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+    }
+    func preheat(assetIDs: [String]) {}
+    func stop() {}
+
+    /// Hills under a sky, with reeds thin enough to blur in a small picture.
+    private static func paint(_ index: Int, width: Int) throws -> CGImage {
+        let scale = CGFloat(width) / 4_500, hue = CGFloat(index) * 0.03
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: width * 2 / 3, bitsPerComponent: 8, bytesPerRow: 0,
+            space: XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.scaleBy(x: scale, y: scale)
+        context.setFillColor(NSColor(colorSpace: .sRGB, hue: 0.52 + hue, saturation: 0.3, brightness: 0.85, alpha: 1).cgColor)
+        context.fill(CGRect(x: 0, y: 0, width: 4_500, height: 3_000))
+        context.setFillColor(NSColor(colorSpace: .sRGB, hue: 0.25 + hue, saturation: 0.4, brightness: 0.45, alpha: 1).cgColor)
+        context.addLines(between: [CGPoint(x: 0, y: 0), CGPoint(x: 0, y: 1_500), CGPoint(x: 1_500, y: 2_200),
+                                   CGPoint(x: 2_900, y: 900), CGPoint(x: 3_700, y: 1_700), CGPoint(x: 4_500, y: 0)])
+        context.fillPath()
+        context.setFillColor(NSColor(colorSpace: .sRGB, hue: 0.13, saturation: 0.35, brightness: 0.9, alpha: 1).cgColor)
+        for reed in 0..<220 {
+            let x = CGFloat(reed) * 20 + CGFloat(reed * 7 % 11)
+            context.fill(CGRect(x: x, y: 300, width: 3, height: 700 + CGFloat(reed * 37 % 300)))
+        }
+        return try XCTUnwrap(context.makeImage())
+    }
+}
+
 /// A made-up library: captures never ask for or read the real one.
 private actor CapturePhotosLibrary: PhotosLibraryClient {
     private var authorizationDenied = false
     func setAuthorizationDenied(_ denied: Bool) { authorizationDenied = denied }
+    func access() async -> PhotosLibraryAccess { authorizationDenied ? .notAllowed : .allPhotos }
     func authorize() async throws {
         if authorizationDenied { throw PhotosLibraryError.permissionDenied }
     }
@@ -1952,5 +2136,17 @@ extension CaptureScenariosTests {
         scroll.reflectScrolledClipView(clip)
         scroll.layoutSubtreeIfNeeded()
         if showsKnobLabel { scroll.knobLabel?.presentForCapture() }
+    }
+}
+
+/// What Photos knows of each item before a file loads.
+private struct CapturePhotosInventory: PhotosReviewInventory {
+    let count = 24
+    func reviewAsset(at index: Int) -> PhotosReviewAsset {
+        let isVideo = index % 6 == 5
+        return PhotosReviewAsset(id: "asset-\(index)", filename: "\(isVideo ? "Video" : "Photo") \(index + 1)",
+            captureDate: Date(timeIntervalSince1970: 1_792_440_000 - Double(index) * 7_200),
+            mediaKind: isVideo ? .video : .photo, duration: isVideo ? 12 : nil,
+            location: index % 2 == 0 ? PhotoGPSCoordinate(latitude: 55.6761, latitudeRef: nil, longitude: 12.5683, longitudeRef: nil) : nil)
     }
 }

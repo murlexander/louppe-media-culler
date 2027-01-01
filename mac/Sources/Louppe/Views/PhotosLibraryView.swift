@@ -1,18 +1,26 @@
 import SwiftUI
 
 struct PhotosLibraryView: View {
+    private enum Dates: Hashable {
+        case all
+        case recent(PhotosRecentDateRange)
+        case custom
+    }
+
     @ObservedObject var store: SessionStore
     @ObservedObject var browser: PhotosLibraryBrowser
     @Environment(\.dismiss) private var dismiss
-    @State private var useDates = false
+    @State private var dates = Dates.all
     @State private var from = Calendar.current.date(byAdding: .year, value: -1, to: Date()) ?? Date()
     @State private var through = Date()
+    /// Open stores it; Cancel doesn't.
+    @State private var downloads = true
 
     var body: some View {
         // Setup only: opening the selection shows in the progress panel, and
         // Cancel or a failure brings the chooser back.
         chooser
-            .operationSheetFrame(width: 540, height: 560)
+            .operationSheetFrame(width: 540, height: 460)
             .task {
                 if browser.keepsChooserStateOnce {
                     browser.keepsChooserStateOnce = false
@@ -21,42 +29,58 @@ struct PhotosLibraryView: View {
                 }
             }
             .onAppear {
-                useDates = browser.query.startDate != nil
-                from = browser.query.startDate ?? from
-                if let end = browser.query.endDate { through = end.addingTimeInterval(-1) }
+                showDates(of: browser.query)
+                downloads = store.photosDownloadPermission != .off
             }
+            // An answer given in Settings meanwhile is the newer one.
+            .onChange(of: store.photosDownloadPermission) { _, permission in downloads = permission != .off }
             .onChange(of: browser.query) { _, _ in
                 guard !browser.isOpening, browser.snapshot?.query != browser.query else { return }
                 browser.page = 0
                 Task { await browser.load() }
             }
+            // Back from System Settings, where access may have been given.
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                Task { await browser.retryAfterMissingAccess() }
+            }
     }
+
+    private var isMissingAccess: Bool { browser.failure?.isMissingAccess == true }
 
     private var chooser: some View {
         SheetForm(title: L10n.text("Apple Photos"), layout: .grouped) {
-            if let failure = browser.failure {
+            if isMissingAccess {
                 Section {
-                    Text(failure.message).font(.callout).foregroundStyle(.orange).textSelection(.enabled)
-                    if failure.isSelectionFailure {
-                        Button(L10n.text("Retry")) { Task { await browser.load() } }
-                    }
-                    if failure.requiresDownload {
-                        SettingsLink { Text(L10n.text("Open Settings…")) }
+                    Text(L10n.text("Louppe needs access to Photos to show your library."))
+                        .fixedSize(horizontal: false, vertical: true)
+                    SystemSettingsButton(page: .photos)
+                }
+            } else {
+                if let failure = browser.failure {
+                    Section {
+                        Text(failure.message).font(.callout).foregroundStyle(.orange).textSelection(.enabled)
+                        if failure.isSelectionFailure {
+                            Button(L10n.text("Retry")) { Task { await browser.load() } }
+                        }
                     }
                 }
+                selection
             }
-            selection
         } actions: {
             SheetActions {
                 // The check before opening, inline beside the actions like
-                // Export's and Add to Album's.
+                // Export's and Add to Album's, then what it found.
                 if browser.isLoading {
                     ProgressView().controlSize(.small)
                     Text(L10n.text("Reading Photos selection…")).font(.caption).foregroundStyle(.secondary)
+                } else if let snapshot = browser.snapshot {
+                    Text(L10n.plural("%lld items match this selection.", snapshot.count))
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             } trailing: {
                 SheetCancelButton { dismiss() }
                 SheetPrimaryButton(L10n.text("Open"), runsOnReturn: true) {
+                    store.setPhotosDownloads(allowed: downloads)
                     store.openPhotosSelection()
                 }
                     .disabled(browser.isLoading || browser.snapshot?.count == nil || browser.snapshot?.count == 0
@@ -77,16 +101,15 @@ struct PhotosLibraryView: View {
                     Text(L10n.text("Newest first")).tag(true)
                     Text(L10n.text("Oldest first")).tag(false)
                 }
-            }
-            Section {
-                Toggle(L10n.text("Date range"), isOn: $useDates)
-                    .onChange(of: useDates) { _, _ in updateDates() }
-                Menu(L10n.text("Recent Dates")) {
+                Picker(L10n.text("Dates"), selection: $dates) {
+                    Text(L10n.text("All dates")).tag(Dates.all)
                     ForEach(PhotosRecentDateRange.allCases, id: \.self) { range in
-                        Button(range.title) { applyRecentDates(range) }
+                        Text(range.title).tag(Dates.recent(range))
                     }
+                    Text(L10n.text("Chosen dates")).tag(Dates.custom)
                 }
-                if useDates {
+                .onChange(of: dates) { _, _ in updateDates() }
+                if dates == .custom {
                     DatePicker(L10n.text("From"), selection: $from, in: ...through, displayedComponents: .date)
                         .onChange(of: from) { _, _ in updateDates() }
                     DatePicker(L10n.text("Through"), selection: $through, in: from..., displayedComponents: .date)
@@ -94,31 +117,41 @@ struct PhotosLibraryView: View {
                 }
             }
             Section {
-                if !browser.isLoading, let snapshot = browser.snapshot {
-                    Text(L10n.plural("%lld items match this selection.", snapshot.count))
-                }
+                Toggle(L10n.text("Download from iCloud"), isOn: $downloads)
             } footer: {
-                Text(L10n.text("Review images load as you browse. Photos may download source data for previews. Original detail and Copy request originals separately. Decisions stay in Louppe. Add to Album requires confirmation. Live Photos use their still image."))
-                    .fixedSize(horizontal: false, vertical: true)
+                PhotosDownloadsDescription()
             }
         }
     }
 
-    private func updateDates() {
-        guard !browser.isOpening else { return }
-        var query = browser.query
-        query.startDate = useDates ? Calendar.current.startOfDay(for: from) : nil
-        query.endDate = useDates
-            ? Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: through))
-            : nil
-        browser.query = query
+    private func showDates(of query: PhotosLibraryQuery) {
+        guard let start = query.startDate, let end = query.endDate else { return dates = .all }
+        from = start
+        through = end.addingTimeInterval(-1)
+        dates = PhotosRecentDateRange.allCases
+            .first { $0.interval() == DateInterval(start: start, end: max(start, end)) }
+            .map(Dates.recent) ?? .custom
     }
 
-    private func applyRecentDates(_ range: PhotosRecentDateRange) {
-        guard let interval = range.interval() else { return }
-        from = interval.start
-        through = interval.end.addingTimeInterval(-1)
-        useDates = true
-        updateDates()
+    private func updateDates() {
+        guard !browser.isOpening else { return }
+        let calendar = Calendar.current
+        var query = browser.query
+        switch dates {
+        case .all:
+            query.startDate = nil
+            query.endDate = nil
+        case .recent(let range):
+            guard let interval = range.interval() else { return }
+            query.startDate = interval.start
+            query.endDate = interval.end
+            // “Chosen dates” then starts from this range.
+            from = interval.start
+            through = interval.end.addingTimeInterval(-1)
+        case .custom:
+            query.startDate = calendar.startOfDay(for: from)
+            query.endDate = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: through))
+        }
+        browser.query = query
     }
 }

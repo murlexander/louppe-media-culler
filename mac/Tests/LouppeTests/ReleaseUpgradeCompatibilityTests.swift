@@ -84,7 +84,7 @@ final class ReleaseUpgradeCompatibilityTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: sidecar), bytes)
     }
 
-    func test114PreferenceKeysKeepReviewChoicesAndIndependentPhotosConsent() throws {
+    func test114PreferenceKeysKeepReviewChoicesAndAskAgainAfterOneOfTwoPhotosSwitches() throws {
         let domain = "LouppeUpgrade-\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
         defer { defaults.removePersistentDomain(forName: domain) }
@@ -97,8 +97,24 @@ final class ReleaseUpgradeCompatibilityTests: XCTestCase {
         defaults.setPersistentDomain(prior, forName: domain)
         XCTAssertEqual(ReviewPreferences.load(from: defaults), .init(advancesAfterDecision: false,
             defaultSort: .init(key: .name, ascending: false), isGroupingEnabled: false, defaultView: .grid))
-        XCTAssertEqual(PhotosNetworkPreferences.load(from: defaults), .init(reviewImages: true, originals: false))
+        XCTAssertEqual(PhotosDownloadPermission.load(from: defaults), .notAsked, "Yes to one switch wasn't yes to both")
         XCTAssertTrue(NSDictionary(dictionary: try XCTUnwrap(defaults.persistentDomain(forName: domain))).isEqual(to: prior))
+
+        let images = "photosReview.allowNetworkImages", originals = "photosReview.allowNetworkOriginals"
+        let earlier: [([String: Any], PhotosDownloadPermission)] = [
+            ([:], .notAsked), ([images: true], .notAsked), ([originals: true], .notAsked),
+            ([images: false, originals: true], .notAsked), ([images: false], .off),
+            ([images: false, originals: false], .off), ([images: true, originals: true], .allowed)
+        ]
+        for (stored, expected) in earlier {
+            defaults.setPersistentDomain(stored, forName: domain)
+            XCTAssertEqual(PhotosDownloadPermission.load(from: defaults), expected, "\(stored)")
+        }
+        // The earlier switches still say yes here: a later no must win, in an older Louppe too.
+        PhotosDownloadPermission.save(false, to: defaults)
+        XCTAssertEqual(PhotosDownloadPermission.load(from: defaults), .off)
+        XCTAssertNil(defaults.object(forKey: images))
+        XCTAssertNil(defaults.object(forKey: originals))
     }
 
     func testTaggedRAWJPEGAndEditedXMPStillCopyFromOriginalAndCopiedCardLayouts() async throws {

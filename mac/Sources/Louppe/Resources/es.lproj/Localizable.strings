@@ -1259,6 +1259,8 @@
 "“{0}” is no longer available. Reconnect it and try again." = "«{0}» ya no está disponible. Reconecta y reintenta.";
 "{0} dBFS" = "{0} dBFS";
 
+"Copy photos and videos to a folder ({0})" = "Copiar fotos y vídeos a una carpeta ({0})";
+"Copy photos and videos to a folder" = "Copiar fotos y vídeos a una carpeta";
 /* Quality cues, capture bursts, and date evidence. */
 " ({0} of {1} shown)" = " (se muestran {0} de {1})";
 "% or above" = "% o más";
@@ -1514,7 +1516,9 @@
 
 "All Photos and Videos" = "Todas las fotos y vídeos";
 
-"Date range" = "Intervalo de fechas";
+"Dates" = "Fechas";
+"All dates" = "Todas las fechas";
+"Chosen dates" = "Fechas elegidas";
 
 "Through" = "Hasta";
 
@@ -1526,47 +1530,38 @@
 
 "Close Photos review" = "Cerrar revisión de Fotos";
 
-"Recent Dates" = "Fechas recientes";
-
 "Last Week" = "Semana pasada";
 
 "Last 7 Days" = "Últimos 7 días";
 
-"Copy selected Photos originals to another folder ({0})" = "Copiar los originales seleccionados de Fotos a otra carpeta ({0})";
 
 /* Progressive Photos review */
-"Photos originals use one-destination Copy. Choose Copy and a destination folder." = "Los originales de Fotos se copian a una sola carpeta. Elige Copiar y una carpeta de destino.";
-"Photos review supports Copy of exact originals without XMP." = "La revisión de Fotos permite copiar originales exactos sin XMP.";
-"Original EXIF, size and quality checks unavailable during preview review." = "EXIF, tamaño y controles de calidad del original no disponibles al revisar vistas previas.";
-"This original needs iCloud access. Allow original downloads, then retry this item." = "Este original necesita acceso a iCloud. Permite descargar originales y vuelve a intentarlo.";
-"Original staging exceeds the 5 GB limit. Close original detail or choose a smaller item, then retry." = "Los originales temporales superan el límite de 5 GB. Cierra el detalle original o elige un elemento menor e inténtalo de nuevo.";
-"Review image is in iCloud. Allow review downloads or retry when online." = "La imagen de revisión está en iCloud. Permite su descarga o reintenta cuando tengas conexión.";
-"Photos couldn't provide this review image. Check access or retry." = "Fotos no pudo proporcionar esta imagen de revisión. Comprueba el acceso o reintenta.";
-"Photos is busy. Retry this item." = "Fotos está ocupado. Vuelve a intentar este elemento.";
-"Capture grouping uses Photos dates. Exact and similar-file analysis require local originals." = "La agrupación usa las fechas de Fotos. El análisis de archivos idénticos y similares requiere originales locales.";
-"Original quality checks are unavailable during Photos preview review." = "Los controles de calidad del original no están disponibles al revisar vistas previas de Fotos.";
-"Allow iCloud Originals" = "Permitir originales de iCloud";
-"Copy downloads exact primary originals one at a time. Review previews are never exported. Total bytes are unknown until originals load; destination space is checked for each file." = "Copiar descarga los originales principales exactos de uno en uno. Las vistas previas no se exportan. El tamaño total se conoce al cargar los originales; el espacio se comprueba por archivo.";
-"Downloading and copying originals…" = "Descargando y copiando originales…";
-"Progress counts original files. iCloud downloads may take longer." = "El progreso cuenta archivos originales. Las descargas de iCloud pueden tardar más.";
-"Unavailable until originals load" = "No disponible hasta cargar los originales";
-"Allow iCloud Review Images" = "Permitir imágenes de revisión de iCloud";
-"Opening the selection does not download its originals." = "Abrir la selección no descarga sus originales.";
-"Preview review · decisions saved in Louppe" = "Revisión de vistas previas · decisiones guardadas en Louppe";
-"iCloud Access" = "Acceso a iCloud";
-"Loading review image" = "Cargando imagen de revisión";
-"Original file" = "Archivo original";
-"Use Review Preview" = "Usar vista previa de revisión";
-"Load Original Video" = "Cargar vídeo original";
-"Open Original Detail" = "Abrir detalle original";
-"Loading original detail…" = "Cargando detalle original…";
-"Original detail unavailable" = "Detalle original no disponible";
-"Downloading review image: {0}%" = "Descargando imagen de revisión: {0}%";
-"Review image unavailable" = "Imagen de revisión no disponible";
-"Retry Original" = "Reintentar original";
-"Original detail requested · review preview hidden" = "Detalle original solicitado · vista previa oculta";
-"Unadjusted review preview · {0} × {1} pixels · not original detail" = "Vista previa sin ajustes · {0} × {1} píxeles · sin detalle original";
-"Unadjusted review preview · not original detail" = "Vista previa sin ajustes · sin detalle original";
+"Photos in Apple Photos can only be copied, to one folder and without XMP files." = "Las fotos de Fotos de Apple solo se pueden copiar, a una sola carpeta y sin archivos XMP.";
+"This item is in iCloud. Turn on Download from iCloud in Settings → Permissions, then try again." = "Este elemento está en iCloud. Activa Descargar de iCloud en Ajustes → Permisos y vuelve a intentarlo.";
+"This file is too large. Louppe can copy files of up to 5 GB from Apple Photos." = "Este archivo es demasiado grande. Louppe puede copiar archivos de hasta 5 GB desde Fotos de Apple.";
+"Not possible with photos in Apple Photos. Copy your picks to a folder first." = "No es posible con fotos de Fotos de Apple. Copia antes las que hayas elegido a una carpeta.";
+"Download from iCloud" = "Descargar de iCloud";
+"Photos and videos that aren’t on this Mac download when you view, play or copy them." = "Las fotos y los vídeos que no están en este Mac se descargan cuando los ves, reproduces o copias.";
+"Copies full-size files, without edits made in Photos. Their total size isn’t known in advance, so Louppe checks for free space before each one." = "Copia los archivos a tamaño completo, sin las ediciones hechas en Fotos. El tamaño total no se conoce de antemano, así que Louppe comprueba el espacio libre antes de cada uno.";
+"Photos and videos in iCloud download first." = "Las fotos y los vídeos que están en iCloud se descargan primero.";
+"Louppe needs access to Photos to show your library." = "Louppe necesita acceso a Fotos para mostrar tu fototeca.";
+"Open System Settings…" = "Abrir Ajustes del Sistema…";
+"Permissions" = "Permisos";
+"Library access" = "Acceso a la fototeca";
+"All photos" = "Todas las fotos";
+"Selected photos" = "Fotos seleccionadas";
+"Not allowed" = "No permitido";
+"Not asked yet" = "Aún sin solicitar";
+"Folders, drives and cameras" = "Carpetas, unidades y cámaras";
+"Files & Folders" = "Archivos y carpetas";
+"macOS asks the first time Louppe opens a camera, card or external drive. You can change your answer in System Settings." = "macOS pregunta la primera vez que Louppe abre una cámara, una tarjeta o una unidad externa. Puedes cambiar la respuesta en Ajustes del Sistema.";
+"This photo is in iCloud." = "Esta foto está en iCloud.";
+"This video is in iCloud." = "Este vídeo está en iCloud.";
+"Downloading from iCloud" = "Descargando de iCloud";
+"Louppe can’t reach iCloud. Check your internet connection." = "Louppe no puede conectar con iCloud. Comprueba tu conexión a internet.";
+"This photo couldn’t be loaded." = "No se pudo cargar esta foto.";
+"This video couldn’t be loaded." = "No se pudo cargar este vídeo.";
+"This file is too large to open here. The limit is 5 GB." = "Este archivo es demasiado grande para abrirlo aquí. El límite es 5 GB.";
 "Availability" = "Disponibilidad";
 /* Settings pages. */
 "General" = "General";
@@ -1605,13 +1600,11 @@
 "This Photos selection is closed. Open it again." = "Esta selección de Fotos está cerrada. Ábrela de nuevo.";
 
 /* Persistent iCloud settings. */
-"Open Settings…" = "Abrir Ajustes…";
-"Review images load as you browse. Photos may fetch source data to render a preview. Originals stream only when you request original detail, playback, or Copy. Each choice is remembered independently." = "Las imágenes de revisión se cargan mientras navegas. Fotos puede descargar datos de origen para crear una vista previa. Los originales solo se descargan cuando solicitas detalles del original, reproducción o Copiar. Cada opción se recuerda por separado.";
 
 /* Photos album organization. */
 "Reading Photos albums and folders…" = "Leyendo álbumes y carpetas de Fotos…";
 "Add to Album" = "Añadir al álbum";
-"Review Album Addition" = "Revisar adición al álbum";
+"Add to this album?" = "¿Añadir a este álbum?";
 "Existing album" = "Álbum existente";
 "New album" = "Nuevo álbum";
 "Choose an album…" = "Elige un álbum…";
@@ -1620,36 +1613,33 @@
 "Parent folder" = "Carpeta principal";
 "Photos Library" = "Fototeca";
 "Choose a folder…" = "Elige una carpeta…";
-"Photos folders contain albums. Additions keep existing album memberships and leave originals in your library." = "Las carpetas de Fotos contienen álbumes. Al añadir elementos, se conservan sus álbumes actuales y los originales permanecen en la fototeca.";
 "Reload albums and folders" = "Recargar álbumes y carpetas";
 "No items in this scope." = "No hay elementos en este ámbito.";
 "Items" = "Elementos";
 "A new album will be created at this location." = "Se creará un álbum nuevo en esta ubicación.";
-"Add these items to this album? Existing album memberships and originals stay unchanged." = "¿Añadir estos elementos a este álbum? Sus álbumes actuales y los originales no cambiarán.";
+"These items stay in your library and in their other albums." = "Estos elementos permanecen en tu fototeca y en sus otros álbumes.";
 "The scope or destination changed. Go back and review again." = "El ámbito o el destino ha cambiado. Vuelve atrás y revísalo de nuevo.";
 "Album update progress" = "Progreso de actualización del álbum";
 "Finishing and checking the current update…" = "Finalizando y comprobando la actualización actual…";
-"Cancel finishes and checks the current update. Completed additions remain in Photos." = "Cancelar finaliza y comprueba la actualización actual. Los elementos ya añadidos permanecen en Fotos.";
-"Requested destination: {0}" = "Destino solicitado: {0}";
-"Requested" = "Solicitados";
-"Verified in album" = "Verificados en el álbum";
+"If you cancel, items already added stay in the album." = "Si cancelas, los elementos ya añadidos permanecen en el álbum.";
+"Album: {0}" = "Álbum: {0}";
+"In the album" = "En el álbum";
 "Already in album (included above)" = "Ya estaban en el álbum (incluidos arriba)";
-"Unavailable items" = "Elementos no disponibles";
-"Uncertain memberships" = "Pertenencias sin confirmar";
-"Not processed" = "Sin procesar";
+"Not found in Photos" = "No encontrados en Fotos";
+"Not confirmed by Photos" = "No confirmados por Fotos";
+"Not added" = "No añadidos";
 "Some additions could not be verified. Check the album in Photos before trying again." = "No se pudieron verificar algunas adiciones. Comprueba el álbum en Fotos antes de volver a intentarlo.";
-"Verified memberships include items already in the album. Completed additions remain in Photos." = "Los elementos verificados incluyen los que ya estaban en el álbum. Los elementos ya añadidos permanecen en Fotos.";
 "Cancelling…" = "Cancelando…";
 "{0} (ID: {1})" = "{0} (identificador: {1})";
-"Album addition incomplete" = "Adición al álbum incompleta";
-"Album addition complete" = "Adición al álbum completada";
-"Album addition cancelled" = "Adición al álbum cancelada";
-"Album addition failed" = "Error al añadir al álbum";
+"Some items may not be in the album" = "Puede que falten elementos en el álbum";
+"Added to the album" = "Añadidos al álbum";
+"Stopped adding to the album" = "Se dejó de añadir al álbum";
+"Couldn’t add to the album" = "No se pudo añadir al álbum";
 "A new album may have been created. Its location could not be verified. Check Photos before trying again." = "Es posible que se haya creado un álbum nuevo. No se pudo verificar su ubicación. Comprueba Fotos antes de volver a intentarlo.";
 "The destination album or its location could not be verified." = "No se pudo verificar el álbum de destino o su ubicación.";
 "Checking Photos items and destination…" = "Comprobando elementos de Fotos y destino…";
-"Updating album membership…" = "Actualizando pertenencia al álbum…";
-"Checking album membership…" = "Comprobando pertenencia al álbum…";
+"Adding to the album…" = "Añadiendo al álbum…";
+"Checking the album…" = "Comprobando el álbum…";
 "Finishing album update…" = "Finalizando actualización del álbum…";
 "Choose photos to add to an album." = "Elige fotos para añadir a un álbum.";
 "The Photos selection could not be validated." = "No se pudo validar la selección de Fotos.";
@@ -1669,13 +1659,11 @@
 "Photos albums are still being updated" = "Los álbumes de Fotos aún se están actualizando";
 "Cancel the album update or wait for verification to finish, then quit." = "Cancela la actualización del álbum o espera a que termine la verificación y después sal.";
 
-"Review images load as you browse. Photos may download source data for previews. Original detail and Copy request originals separately. Decisions stay in Louppe. Add to Album requires confirmation. Live Photos use their still image." = "Las imágenes de revisión se cargan al navegar. Fotos puede descargar datos de origen para las vistas previas. El detalle original y Copiar solicitan los originales por separado. Las decisiones quedan en Louppe. Añadir al álbum requiere confirmación. Live Photos usa la imagen fija.";
-
 // User guide and Help
 "User guide (English)" = "Guía de usuario (en inglés)";
-"File → Open Apple Photos… opens your System Photo Library or an album, with an optional date range. Review images load as you browse and exclude Photos edits." = "Archivo → Abrir Fotos de Apple… abre la fototeca del sistema o un álbum, con un intervalo de fechas opcional. Las imágenes se cargan al explorar y no incluyen las ediciones de Fotos.";
-"Settings → General → iCloud Access has separate choices for review images and originals. Photos may download source data for a review image. Open Original Detail, video playback, and Copy request originals separately." = "Ajustes → General → Acceso a iCloud tiene opciones separadas para las imágenes de revisión y los originales. Fotos puede descargar datos de origen para una imagen de revisión. Abrir detalle original, reproducir vídeo y Copiar solicitan los originales por separado.";
-"Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Clean Up asks first, then moves items to Recently Deleted in Photos; Louppe can’t undo that. Copy exports primary originals; Move, Rename, Organize, and XMP are unavailable for Photos." = "Las valoraciones se guardan localmente. Archivo → Añadir al álbum… añade elementos solo tras la confirmación y conserva los álbumes existentes. Limpiar pregunta antes y lleva los elementos a Eliminados en Fotos; Louppe no puede deshacerlo. Copiar exporta los originales principales; Mover, Renombrar, Organizar y XMP no están disponibles para Fotos.";
+"File → Open Apple Photos… opens your System Photo Library or an album. You can narrow it by date. Edits made in Photos aren’t shown." = "Archivo → Abrir Fotos de Apple… abre la fototeca del sistema o un álbum. Puedes limitarla por fecha. Las ediciones hechas en Fotos no se muestran.";
+"Zoom in, play or copy, and Louppe loads the full-size file by itself. Photos and videos that aren’t on this Mac also need Download from iCloud: turn it on when you choose photos or in Settings → Permissions." = "Al ampliar, reproducir o copiar, Louppe carga por sí solo el archivo a tamaño completo. Las fotos y los vídeos que no están en este Mac necesitan Descargar de iCloud, al elegir las fotos o en Ajustes → Permisos.";
+"Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Clean Up asks first, then moves items to Recently Deleted in Photos; Louppe can’t undo that. Copy saves full-size files without edits made in Photos. Move, Rename, Organize, and XMP are unavailable for Photos." = "Las valoraciones se guardan localmente. Archivo → Añadir al álbum… añade elementos solo tras la confirmación y conserva los álbumes existentes. Limpiar pregunta antes y lleva los elementos a Eliminados en Fotos; Louppe no puede deshacerlo. Copiar guarda los archivos a tamaño completo, sin las ediciones hechas en Fotos. Mover, Renombrar, Organizar y XMP no están disponibles para Fotos.";
 "File safety and saved decisions" = "Seguridad de archivos y decisiones guardadas";
 "Export copies by default. Move transfers originals and cannot be undone. Rename and Organize change file names or locations only after confirmation." = "Exportar copia de forma predeterminada. Mover transfiere los originales y no se puede deshacer. Renombrar y Organizar cambian nombres o ubicaciones solo tras la confirmación.";
 "Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog, but asks first for a camera or Apple Photos. ⌘Z restores trashed files during the open session while they remain in Trash." = "Limpiar pide confirmación antes de mover archivos a la Papelera. ⌘⌫ envía la selección a la Papelera sin diálogo, pero pregunta antes si es de una cámara o de Apple Photos. ⌘Z restaura los archivos durante la sesión abierta mientras sigan en la Papelera.";

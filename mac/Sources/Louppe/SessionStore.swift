@@ -393,7 +393,7 @@ final class SessionStore: ObservableObject {
 
     private var windowFrame: WindowFrame {
         let item = visibleItem(at: followed.unfollowedIndex), counts = archiveReviewCounts
-        return WindowFrame(mediaKind: item?.mediaKind, isPlayable: item?.isPlayableMedia == true,
+        return WindowFrame(mediaKind: item?.mediaKind, isPlayable: playsInView(item),
                            canUndo: hasUndoStep, hasDecisions: counts.yes + counts.no + counts.mixed > 0)
     }
 
@@ -977,33 +977,29 @@ final class SessionStore: ObservableObject {
     @Announced private(set) var photosBatch: PhotosReviewBatch?
     /// Only these files of `sourceFolder` are open; nil reviews the folder.
     @Announced private(set) var fileSelection: FileSelection?
-    @Announced var photosReviewNetwork = false {
-        didSet {
-            guard photosReviewNetwork != oldValue else { return }
-            reviewDefaults.set(photosReviewNetwork, forKey: PhotosNetworkPreferences.Keys.reviewImages)
-            updatePhotosNetworkSettings()
-        }
-    }
-    @Announced var photosOriginalNetwork = false {
-        didSet {
-            guard photosOriginalNetwork != oldValue else { return }
-            reviewDefaults.set(photosOriginalNetwork, forKey: PhotosNetworkPreferences.Keys.originals)
-            updatePhotosNetworkSettings()
-        }
-    }
+    @Announced private(set) var photosDownloadPermission = PhotosDownloadPermission.notAsked
+    var photosDownloadsFromICloud: Bool { photosDownloadPermission == .allowed }
     @Announced private(set) var photosReviewGeneration: UInt64 = 0
     private var photosNetworkSettingsRevision: UInt64 = 0
     private var photosNetworkSettingsTask: Task<Void, Never>?
 
-    private var photosNetworkSettings: PhotosNetworkPreferences {
-        PhotosNetworkPreferences(reviewImages: photosReviewNetwork, originals: photosOriginalNetwork)
+    /// Turns iCloud downloads on for good and for the open review.
+    func allowPhotosDownloads() { setPhotosDownloads(allowed: true) }
+
+    /// Remembers the answer and applies it to the open review.
+    func setPhotosDownloads(allowed: Bool) {
+        let permission: PhotosDownloadPermission = allowed ? .allowed : .off
+        guard photosDownloadPermission != permission else { return }
+        photosDownloadPermission = permission
+        PhotosDownloadPermission.save(allowed, to: reviewDefaults)
+        updatePhotosNetworkSettings()
     }
 
     private func updatePhotosNetworkSettings() {
         photosNetworkSettingsRevision &+= 1
         guard let session = photosBatch?.mediaSession else { return }
         let revision = photosNetworkSettingsRevision
-        let settings = photosNetworkSettings
+        let allowed = photosDownloadsFromICloud
         let previous = photosNetworkSettingsTask
         // Serialize actor hops and capture both the value and destination. A
         // late toggle cannot borrow a newer batch or overtake its replacement.
@@ -1011,8 +1007,7 @@ final class SessionStore: ObservableObject {
             await previous?.value
             guard let self, self.photosNetworkSettingsRevision == revision,
                   self.photosBatch?.mediaSession === session else { return }
-            await session.setImageNetwork(settings.reviewImages)
-            await session.setOriginalNetwork(settings.originals)
+            await session.setNetwork(allowed)
             guard self.photosNetworkSettingsRevision == revision,
                   self.photosBatch?.mediaSession === session else { return }
             self.photosReviewGeneration &+= 1
@@ -1252,6 +1247,7 @@ final class SessionStore: ObservableObject {
     /// Why Rename and Organize are off for a reason the photographer can change.
     var wholeFolderToolsUnavailableReason: String? {
         if camera != nil { return CameraSession.unavailable }
+        if reviewsApplePhotos { return PhotosReviewBatch.unavailable }
         return fileSelection == nil ? nil : L10n.text("Needs the whole folder: choose File → Open Whole Folder")
     }
     var canAddToPhotosAlbum: Bool {
@@ -1260,8 +1256,12 @@ final class SessionStore: ObservableObject {
             && !isNewFileOperationBlocked && !isLegacySessionMigrationConfirmationPresented
     }
     var canRenameSource: Bool { canOrganizeSource }
+    /// Photos gives dates, places and kinds. The rest is in files that may still be in iCloud.
+    var reviewsApplePhotos: Bool { photosBatch?.mediaSession != nil }
+    /// Duplicates and similar photos are found by reading the files.
+    var canCompareFiles: Bool { !reviewsApplePhotos }
     /// It reads every byte of every file, which a cable is too slow for.
-    var canFindExactDuplicates: Bool { camera == nil }
+    var canFindExactDuplicates: Bool { camera == nil && canCompareFiles }
 
     /// Retained for the complete filesystem transaction. This prevents idle
     /// system sleep while Copy, Move, Trash, restore, or recovery is active.
@@ -1722,9 +1722,7 @@ final class SessionStore: ObservableObject {
         recents = SecurityScopedFolderBookmarks.Recents(from: reviewDefaults)
         self.usageCounts = UsageCounts(defaults: reviewDefaults, sender: usageCountsSender)
         self.supportAsks = SupportAsks(defaults: reviewDefaults)
-        let photosNetworkSettings = PhotosNetworkPreferences.load(from: reviewDefaults)
-        photosReviewNetwork = photosNetworkSettings.reviewImages
-        photosOriginalNetwork = photosNetworkSettings.originals
+        photosDownloadPermission = PhotosDownloadPermission.load(from: reviewDefaults)
         if let saved = reviewDefaults.object(forKey: Self.burstGroupingIntervalKey) as? Double,
            saved.isFinite {
             burstGroupingInterval = min(max(saved, CaptureBurstIntervalInput.range.lowerBound), CaptureBurstIntervalInput.range.upperBound)
@@ -2255,9 +2253,6 @@ final class SessionStore: ObservableObject {
     }
 
     var duplicateBurstAnalysisSummary: String {
-        if photosBatch?.mediaSession != nil {
-            return L10n.text("Capture grouping uses Photos dates. Exact and similar-file analysis require local originals.")
-        }
         guard let result = duplicateBurstAnalysisResult else {
             return L10n.text("Analyze this folder locally to find exact duplicates, likely similar photos, and capture bursts.")
         }
@@ -2372,9 +2367,6 @@ final class SessionStore: ObservableObject {
     }
 
     var qualityCueCoverageSummary: String {
-        if photosBatch?.mediaSession != nil {
-            return L10n.text("Original quality checks are unavailable during Photos preview review.")
-        }
         return L10n.plural("Image checks: %@ of %lld photos. Some cues may be unavailable.", qualityCuePhotoCount, arguments: [L10n.number(qualityCueMeasuredCount)])
     }
 
@@ -3277,7 +3269,7 @@ final class SessionStore: ObservableObject {
     ) {
         // Exact/similarity analysis needs original bytes. Capture grouping uses
         // known Photos dates and remains available without a download sweep.
-        guard photosBatch?.mediaSession == nil || requestedMode == .captureBursts else { return }
+        guard canCompareFiles || requestedMode == .captureBursts else { return }
         duplicateBurstAnalysisTask?.cancel()
         duplicateBurstAnalysisGeneration &+= 1
         let generation = duplicateBurstAnalysisGeneration
@@ -3652,7 +3644,7 @@ final class SessionStore: ObservableObject {
         videoFrameRateRange = facets.videoFrameRateRange
         if let activeID = videoPlayback.itemID,
            let activeItem = items.first(where: { $0.id == activeID }) {
-            if !videoPlayback.represents(activeItem) {
+            if !videoPlayback.represents(activeItem), photosVideoFile.map(videoPlayback.represents) != true {
                 videoPlayback.stop()
             }
         } else if videoPlayback.itemID != nil {
@@ -4050,7 +4042,7 @@ final class SessionStore: ObservableObject {
                     snapshot = try await self.photosLibrary.select(snapshot.query)
                     self.photosBrowser.stageOpening(snapshot: snapshot, selection: selection)
                 }
-                let allowNetwork = self.photosReviewNetwork
+                let allowNetwork = self.photosDownloadsFromICloud
                 let batch: PhotosReviewBatch
                 switch selection {
                 case .entireSelection:
@@ -4087,8 +4079,8 @@ final class SessionStore: ObservableObject {
                 }
             } catch is CancellationError {
                 if self.photosOpeningGeneration == generation { self.photosBrowser.failure = nil }
-            } catch PhotosLibraryError.iCloudDownloadRequired {
-                if self.photosOpeningGeneration == generation { self.photosBrowser.failure = .iCloudDownloadRequired }
+            } catch PhotosLibraryError.permissionDenied {
+                if self.photosOpeningGeneration == generation { self.photosBrowser.failure = .noAccess }
             } catch {
                 if self.photosOpeningGeneration == generation, !Task.isCancelled {
                     self.photosBrowser.failure = .preparation(error.localizedDescription)
@@ -4101,9 +4093,7 @@ final class SessionStore: ObservableObject {
         if let session = batch.mediaSession {
             while true {
                 let revision = photosNetworkSettingsRevision
-                let settings = photosNetworkSettings
-                await session.setImageNetwork(settings.reviewImages)
-                await session.setOriginalNetwork(settings.originals)
+                await session.setNetwork(photosDownloadsFromICloud)
                 try Task.checkCancellation()
                 guard photosOpeningGeneration == openingGeneration else { throw CancellationError() }
                 if photosNetworkSettingsRevision == revision { break }
@@ -8244,21 +8234,42 @@ final class SessionStore: ObservableObject {
         !isFileOperationRunning
             && viewMode == .gallery
             && currentItem?.isVideo == true
-            && currentItem?.videoIsPlayable == true
+            && currentPlayerItem != nil
     }
 
     func seekCurrentVideo(by offset: TimeInterval) {
-        guard canSeekCurrentVideo, let item = currentItem else { return }
+        guard canSeekCurrentVideo, let item = currentPlayerItem else { return }
         videoPlayback.seek(item, by: offset)
     }
 
+    /// The Apple Photos video someone asked to play. Gallery loads its file.
+    @Announced var photosVideoToPlay: PhotoContentRevision?
+    /// That file, for as long as Gallery holds it.
+    @Announced var photosVideoFile: PhotoItem?
+
+    /// What the player takes for the current item.
+    private var currentPlayerItem: PhotoItem? {
+        guard let item = currentItem else { return nil }
+        if item.isPlayableMedia { return item }
+        guard let file = photosVideoFile, file.id == item.id, file.isPlayableMedia else { return nil }
+        return file
+    }
+
+    /// An Apple Photos video plays in Gallery only. Grid tiles show its still.
+    private func playsInView(_ item: PhotoItem?) -> Bool {
+        guard let item else { return false }
+        return item.isPlayableMedia || (item.isPhotosVideo && viewMode == .gallery)
+    }
+    var currentItemPlaysInView: Bool { playsInView(currentItem) }
+
     var canToggleCurrentPlayableMedia: Bool {
-        !isFileOperationRunning && currentItem?.isPlayableMedia == true
+        guard !isFileOperationRunning, let item = currentItem else { return false }
+        return currentPlayerItem != nil || (item.isPhotosVideo && viewMode != .grid && photosVideoFile == nil)
     }
 
     var canSetCurrentPlayableMediaPlaybackRate: Bool {
         !isFileOperationRunning
-            && currentItem?.isPlayableMedia == true
+            && currentPlayerItem != nil
     }
 
     func setCurrentPlayableMediaPlaybackRate(_ rate: Double) {
@@ -8277,7 +8288,12 @@ final class SessionStore: ObservableObject {
         guard canToggleCurrentPlayableMedia, let item = currentItem else {
             return false
         }
-        videoPlayback.toggle(item)
+        if let player = currentPlayerItem {
+            videoPlayback.toggle(player)
+        } else {
+            // A second press stops the download.
+            photosVideoToPlay = photosVideoToPlay == item.contentRevision ? nil : item.contentRevision
+        }
         return true
     }
 

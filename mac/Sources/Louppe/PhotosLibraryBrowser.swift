@@ -3,16 +3,16 @@ import SwiftUI
 enum PhotosLibraryFailure {
     case selection(String)
     case preparation(String)
-    case iCloudDownloadRequired
+    case noAccess
 
     var message: String {
         switch self {
         case .selection(let message), .preparation(let message): return message
-        case .iCloudDownloadRequired: return PhotosLibraryError.iCloudDownloadRequired.localizedDescription
+        case .noAccess: return PhotosLibraryError.permissionDenied.localizedDescription
         }
     }
-    var requiresDownload: Bool {
-        if case .iCloudDownloadRequired = self { return true }
+    var isMissingAccess: Bool {
+        if case .noAccess = self { return true }
         return false
     }
     var isSelectionFailure: Bool {
@@ -26,11 +26,10 @@ final class PhotosLibraryBrowser: ObservableObject {
     @Published var query: PhotosLibraryQuery
     @Published var batchSize: Int
     @Published var page: Int
-    /// Read-only compatibility for callers that inspect the chooser's consent.
-    /// Settings owns changes; a query must never carry its own permission.
-    var allowNetwork: Bool { PhotosNetworkPreferences.load(from: defaults).reviewImages }
     @Published private(set) var albums: [PhotosLibraryAlbum] = []
     @Published private(set) var snapshot: PhotosLibrarySnapshot?
+    /// nil until `refreshAccess` has read it.
+    @Published private(set) var access: PhotosLibraryAccess?
     @Published private(set) var isLoading = false
     @Published var isOpening = false
     @Published var progress: PhotosBatchProgress?
@@ -81,6 +80,16 @@ final class PhotosLibraryBrowser: ObservableObject {
     func stageOpening(snapshot: PhotosLibrarySnapshot, page: Int, size: Int) {
         stageOpening(snapshot: snapshot, selection: .batch(page: page, size: size))
     }
+    /// Reads what macOS allows and never asks for it.
+    func refreshAccess() async { access = await service.access() }
+
+    /// Loads once access that was missing has been given in System Settings.
+    func retryAfterMissingAccess() async {
+        guard failure?.isMissingAccess == true, !isLoading, !isOpening else { return }
+        await refreshAccess()
+        if access == .allPhotos || access == .selectedPhotos { await load() }
+    }
+
     func load() async {
         let token = UUID()
         generation = token
@@ -102,6 +111,8 @@ final class PhotosLibraryBrowser: ObservableObject {
             remember()
         } catch is CancellationError {
             if generation == token { isLoading = false }
+        } catch PhotosLibraryError.permissionDenied {
+            if generation == token, !Task.isCancelled { failure = .noAccess }
         } catch {
             guard generation == token else { return }
             if !Task.isCancelled { self.failure = .selection(error.localizedDescription) }

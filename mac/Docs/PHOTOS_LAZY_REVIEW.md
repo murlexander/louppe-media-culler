@@ -8,11 +8,11 @@ Acceptance list for the lazy Photos workflow (23 October 2026):
 2. Request unadjusted aspect-fit PhotoKit representations for realized tiles and
    the Gallery viewport. Bound admitted requests, pending requests, pixel memory,
    and a small local-only preheat window. Cancel departing views and batches.
-3. Keep representation consent separate from original consent. Local-first
+3. Download nothing from iCloud without the one permission (two until 1.16). Local-first
    requests work offline when Photos has a representation; cloud and failures
    remain per-item, retryable states. Never label a review preview as 100% detail.
-4. Stream an original only for explicit original detail, RAW inspection, video
-   playback or Copy. Retain the 5 GB staging ceiling and serialize originals;
+4. Stream an original only when a photo is zoomed, a video is played or Copy
+   runs (since 1 January 2027 a zoom loads it without a separate command). Retain the 5 GB staging ceiling and serialize originals;
    Copy stages/copies/releases one asset at a time through the journaled worker.
    Export the exact primary original, never the preview or Photos' edited image.
 5. Do not infer missing EXIF, byte size or quality cues. Filters use known

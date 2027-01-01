@@ -9,7 +9,7 @@ final class PhotosNetworkSettingsTests: XCTestCase {
         defer { fixture.remove() }
         let batch = try await fixture.batch(size: 10)
         let session = try XCTUnwrap(batch.mediaSession)
-        await session.setImageNetwork(true)
+        await session.setNetwork(true)
         await fixture.provider.holdImageRequests()
         var tasks = [Task<PhotosReviewImage, Error>]()
         do {
@@ -19,7 +19,7 @@ final class PhotosNetworkSettingsTests: XCTestCase {
             try await wait { await fixture.provider.requests.images.count == 4 }
             tasks.append(Task { try await session.image(assetID: "asset-8", pixels: 384) })
             try await wait { await session.inFlightRequestCountForTesting == 5 }
-            await session.setImageNetwork(false)
+            await session.setNetwork(false)
             await fixture.provider.releaseImageRequests()
             for task in tasks { _ = try await task.value }
             let requests = await fixture.provider.requests
@@ -43,7 +43,7 @@ final class PhotosNetworkSettingsTests: XCTestCase {
         let batch = try await fixture.batch(size: 10)
         let session = try XCTUnwrap(batch.mediaSession)
         let items = try XCTUnwrap(batch.reviewItems)
-        await session.setOriginalNetwork(true)
+        await session.setNetwork(true)
         await fixture.provider.holdNextOriginalFilename()
         var tasks = [Task<PhotosOriginalLease, Error>]()
         do {
@@ -51,7 +51,7 @@ final class PhotosNetworkSettingsTests: XCTestCase {
             try await wait { await fixture.provider.originalFilenameIsHeld }
             tasks.append(Task { try await session.original(for: items[2]) })
             try await wait { await session.inFlightRequestCountForTesting == 2 }
-            await session.setOriginalNetwork(false)
+            await session.setNetwork(false)
             await fixture.provider.releaseOriginalFilename()
             for task in tasks { let lease = try await task.value; await lease.close() }
             let requests = await fixture.provider.requests
@@ -66,62 +66,20 @@ final class PhotosNetworkSettingsTests: XCTestCase {
         await session.stop()
     }
 
-    func testFreshPreferencesAndFirstReviewRequireSeparateConsent() async throws {
+    func testFirstReviewDownloadsNothingWithoutAnAnswer() async throws {
         let fixture = try LazyPhotosFixture()
         defer { fixture.remove() }
         let store = fixture.store()
-        XCTAssertFalse(store.photosReviewNetwork)
-        XCTAssertFalse(store.photosOriginalNetwork)
-        XCTAssertFalse(store.photosBrowser.allowNetwork)
+        XCTAssertEqual(store.photosDownloadPermission, .notAsked)
         try await openSelection(store)
-        let session = try XCTUnwrap(store.photosBatch?.mediaSession)
         let before = await fixture.provider.requests
         XCTAssertTrue(before.images.isEmpty)
         XCTAssertTrue(before.originals.isEmpty)
-        try await assertCloudImageBlocked(session, assetID: "asset-1")
-        try await assertCloudOriginalBlocked(session, item: store.items[1])
+        try await assertCloudBlocked(XCTUnwrap(store.photosBatch?.mediaSession), item: store.items[1])
+        XCTAssertEqual(fixture.store().photosDownloadPermission, .notAsked, "Opening a review isn't an answer")
     }
 
-    func testSettingsPersistIndependentlyAcrossRelaunchWithoutOpeningASource() throws {
-        let fixture = try LazyPhotosFixture()
-        defer { fixture.remove() }
-        let suite = "Louppe.PhotosNetworkRelaunch.\(UUID())"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        func relaunched() throws -> SessionStore {
-            SessionStore(photosDecisions: fixture.decisions, photosLibrary: fixture.library,
-                operationJournalDirectory: fixture.journals,
-                reviewDefaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
-        }
-        let initial = try relaunched()
-        initial.photosReviewNetwork = true
-        let reviewOnly = try relaunched()
-        XCTAssertTrue(reviewOnly.photosReviewNetwork)
-        XCTAssertTrue(reviewOnly.photosBrowser.allowNetwork)
-        XCTAssertFalse(reviewOnly.photosOriginalNetwork)
-
-        reviewOnly.photosOriginalNetwork = true
-        let both = try relaunched()
-        XCTAssertTrue(both.photosReviewNetwork)
-        XCTAssertTrue(both.photosOriginalNetwork)
-
-        both.photosReviewNetwork = false
-        let originalsOnly = try relaunched()
-        XCTAssertFalse(originalsOnly.photosReviewNetwork)
-        XCTAssertFalse(originalsOnly.photosBrowser.allowNetwork)
-        XCTAssertTrue(originalsOnly.photosOriginalNetwork)
-
-        originalsOnly.photosOriginalNetwork = false
-        let neither = try relaunched()
-        XCTAssertFalse(neither.photosReviewNetwork)
-        XCTAssertFalse(neither.photosOriginalNetwork)
-        XCTAssertNil(neither.photosBatch)
-        XCTAssertNil(neither.sourceFolder)
-        XCTAssertEqual(defaults.object(forKey: "photosReview.allowNetworkImages") as? Bool, false)
-        XCTAssertEqual(defaults.object(forKey: "photosReview.allowNetworkOriginals") as? Bool, false)
-    }
-
-    func testActiveSettingsKeepSourceAndDecisionsAndDoNotRequestOriginals() async throws {
+    func testChangingThePermissionKeepsTheReviewAndStartsNoOriginal() async throws {
         let fixture = try LazyPhotosFixture()
         defer { fixture.remove() }
         let store = fixture.store()
@@ -135,35 +93,22 @@ final class PhotosNetworkSettingsTests: XCTestCase {
         store.selectRange(to: 3)
         let currentIndex = store.currentIndex
         let selection = store.selectedIndices
-        let originalRequests = await fixture.provider.requests.originals.count
+        let generation = store.photosReviewGeneration
 
-        store.photosReviewNetwork = true
+        store.allowPhotosDownloads()
         await store.waitForPhotosNetworkSettingsForTesting()
+        XCTAssertNotEqual(store.photosReviewGeneration, generation, "Views load what was missing by this change")
+        let originals = await fixture.provider.requests.originals
+        XCTAssertTrue(originals.isEmpty, "The permission alone must not start a full-size download")
         _ = try await session.image(assetID: "asset-1", pixels: 384)
-        let afterReviewSetting = await fixture.provider.requests
-        XCTAssertEqual(afterReviewSetting.originals.count, originalRequests,
-                       "Review permission must never initiate an original request")
-        try await assertCloudOriginalBlocked(session, item: store.items[1])
-
-        let afterBlockedOriginal = await fixture.provider.requests.originals.count
-        store.photosOriginalNetwork = true
-        await store.waitForPhotosNetworkSettingsForTesting()
-        let afterOriginalSetting = await fixture.provider.requests
-        XCTAssertEqual(afterOriginalSetting.originals.count, afterBlockedOriginal,
-                       "Original permission alone must not retry or start a download")
         let lease = try await session.original(for: store.items[1])
         XCTAssertEqual(try Data(contentsOf: lease.item.primaryURL), MockPhotosMedia.originalBytes("asset-1"))
         await lease.close()
 
-        store.photosReviewNetwork = false
+        store.setPhotosDownloads(allowed: false)
         await store.waitForPhotosNetworkSettingsForTesting()
         // A fresh asset misses the representation cache after revocation.
-        try await assertCloudImageBlocked(session, assetID: "asset-3")
-        let originalStillAllowed = try await session.original(for: store.items[3])
-        await originalStillAllowed.close()
-        store.photosOriginalNetwork = false
-        await store.waitForPhotosNetworkSettingsForTesting()
-        try await assertCloudOriginalBlocked(session, item: store.items[5])
+        try await assertCloudBlocked(session, item: store.items[3])
 
         XCTAssertEqual(store.sourceFolder, folder)
         XCTAssertEqual(store.photosBatch?.snapshot.id, snapshotID)
@@ -176,100 +121,70 @@ final class PhotosNetworkSettingsTests: XCTestCase {
         XCTAssertEqual(preparations, 1, "Changing Settings must not reopen the source")
     }
 
-    func testRememberedPermissionsApplyToFutureReviewsAndKeepOriginalConsentSeparate() async throws {
+    func testRememberedPermissionAppliesToFutureReviews() async throws {
         let fixture = try LazyPhotosFixture()
         defer { fixture.remove() }
-        let settings = fixture.store()
-        settings.photosReviewNetwork = true
-        let reopened = fixture.store()
-        try await openSelection(reopened)
-        let reviewSession = try XCTUnwrap(reopened.photosBatch?.mediaSession)
-        _ = try await reviewSession.image(assetID: "asset-1", pixels: 384)
-        try await assertCloudOriginalBlocked(reviewSession, item: reopened.items[1])
+        fixture.store().allowPhotosDownloads()
+        let allowed = fixture.store()
+        try await openSelection(allowed)
+        _ = try await XCTUnwrap(allowed.photosBatch?.mediaSession).image(assetID: "asset-1", pixels: 384)
 
-        reopened.photosOriginalNetwork = true
-        reopened.photosReviewNetwork = false
-        await reopened.waitForPhotosNetworkSettingsForTesting()
-        let originalFolder = reopened.sourceFolder
-        reopened.openPhotosSelection()
-        try await wait { ready(reopened) && reopened.sourceFolder != originalFolder }
-        let nextSession = try XCTUnwrap(reopened.photosBatch?.mediaSession)
-        try await assertCloudImageBlocked(nextSession, assetID: "asset-1")
-        let lease = try await nextSession.original(for: reopened.items[1])
-        await lease.close()
-
-        let relaunched = fixture.store()
-        try await openSelection(relaunched)
-        let restoredSession = try XCTUnwrap(relaunched.photosBatch?.mediaSession)
-        try await assertCloudImageBlocked(restoredSession, assetID: "asset-1")
-        let restoredLease = try await restoredSession.original(for: relaunched.items[1])
-        await restoredLease.close()
-        XCTAssertFalse(relaunched.photosReviewNetwork)
-        XCTAssertTrue(relaunched.photosOriginalNetwork)
+        allowed.setPhotosDownloads(allowed: false)
+        let refused = fixture.store()
+        XCTAssertEqual(refused.photosDownloadPermission, .off)
+        try await openSelection(refused)
+        try await assertCloudBlocked(XCTUnwrap(refused.photosBatch?.mediaSession), item: refused.items[1])
     }
 
     func testRapidTogglesWhilePreparingAndReplacingSessionsUseLatestConsent() async throws {
         let fixture = try LazyPhotosFixture()
         defer { fixture.remove() }
         let store = fixture.store()
-        store.photosReviewNetwork = true
-        store.photosOriginalNetwork = true
+        store.allowPhotosDownloads()
         try await openSelection(store)
         let firstFolder = store.sourceFolder
 
         await fixture.library.holdNextSelection()
         store.openPhotosSelection()
         try await wait { await fixture.library.selectionIsHeld }
-        // The held batch has already captured review=true. Settings now change
+        // The held batch has already captured a yes. Settings now change
         // repeatedly while the outgoing session remains available.
         for _ in 0..<12 {
-            store.photosReviewNetwork = false
-            store.photosOriginalNetwork = false
-            store.photosReviewNetwork = true
-            store.photosOriginalNetwork = true
+            store.setPhotosDownloads(allowed: false)
+            store.allowPhotosDownloads()
         }
-        store.photosReviewNetwork = false
+        store.setPhotosDownloads(allowed: false)
         XCTAssertEqual(store.sourceFolder, firstFolder)
         await fixture.library.releaseSelection()
         try await wait { ready(store) && store.sourceFolder != firstFolder }
         await store.waitForPhotosNetworkSettingsForTesting()
-        let secondSession = try XCTUnwrap(store.photosBatch?.mediaSession)
-        try await assertCloudImageBlocked(secondSession, assetID: "asset-1")
-        let lease = try await secondSession.original(for: store.items[1])
-        await lease.close()
+        try await assertCloudBlocked(XCTUnwrap(store.photosBatch?.mediaSession), item: store.items[1])
 
         // Queue another permission update and immediately replace the session.
         // Late updates bound to the outgoing actor cannot change the new one.
         let secondFolder = store.sourceFolder
-        store.photosOriginalNetwork = false
-        store.photosReviewNetwork = true
-        store.photosReviewNetwork = false
+        store.allowPhotosDownloads()
+        store.setPhotosDownloads(allowed: false)
         store.openPhotosSelection()
         try await wait { ready(store) && store.sourceFolder != secondFolder }
         await store.waitForPhotosNetworkSettingsForTesting()
-        let thirdSession = try XCTUnwrap(store.photosBatch?.mediaSession)
-        try await assertCloudImageBlocked(thirdSession, assetID: "asset-1")
-        try await assertCloudOriginalBlocked(thirdSession, item: store.items[1])
+        try await assertCloudBlocked(XCTUnwrap(store.photosBatch?.mediaSession), item: store.items[1])
         let beforeLateTasks = store.photosReviewGeneration
         await Task.yield()
         XCTAssertEqual(store.photosReviewGeneration, beforeLateTasks,
                        "A retired session's completion must not refresh the current review")
-        XCTAssertFalse(fixture.store().photosReviewNetwork)
-        XCTAssertFalse(fixture.store().photosOriginalNetwork)
+        XCTAssertEqual(fixture.store().photosDownloadPermission, .off)
     }
 
-    private func assertCloudImageBlocked(_ session: PhotosMediaSession, assetID: String) async throws {
+    private func assertCloudBlocked(_ session: PhotosMediaSession, item: PhotoItem) async throws {
         do {
-            _ = try await session.image(assetID: assetID, pixels: 384)
-            XCTFail("Cloud review images require their own permission")
+            _ = try await session.image(assetID: XCTUnwrap(item.primaryFile.photosMedia?.assetID), pixels: 384)
+            XCTFail("iCloud pictures require the permission")
         } catch PhotosRepresentationError.cloud {}
-    }
-
-    private func assertCloudOriginalBlocked(_ session: PhotosMediaSession, item: PhotoItem) async throws {
         do {
             let lease = try await session.original(for: item)
             await lease.close()
-            XCTFail("Cloud originals require their own permission")
+            XCTFail("iCloud originals require the permission")
         } catch PhotosLibraryError.iCloudDownloadRequired {}
     }
 

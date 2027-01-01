@@ -99,7 +99,7 @@ struct GalleryView: View {
                    item.supportsPhotoInspection {
                     PhotoZoomControl(store: store)
                         .padding(.horizontal, 12)
-                        .padding(.bottom, 16)
+                        .padding(.bottom, PhotoZoomControl.bottomMargin)
                 }
             }
             .clipped()

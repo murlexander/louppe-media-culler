@@ -6,10 +6,12 @@ A user reviews items one at a time in Gallery, with the Browser strip and the In
 
 - `view-gallery` shows the current item large, with Browser and Info.
 - `view-stand-in` shows a blurred picture in the photo's exact place until the sharp one arrives: the thumbnail, or for a JPEG XL photo without one the small preview in its header. That one also shows while an arrow key is held; thumbnails and sharp photos wait for a rest of 40 ms.
+- `view-photos-item` shows an Apple Photos item like a file: zooming loads the full file in place, Play loads a video, and an item in iCloud without the permission gets one line with **Download from iCloud**. Tiles show an iCloud symbol.
 - `view-grid` shows thumbnails with decision, star and label badges.
 - `view-switch` switches views with G, the toolbar control or View, Gallery or Grid.
 - `view-navigate` moves with arrows and J and L. Up and down move by row in Grid.
 - `view-panels` shows or hides Browser with Q, Folders with T and Info with W.
+- `view-photos-info` shows in an Apple Photos review only what Photos knows without a download: file name, date, size in pixels, type and place. Filter and Sort leave out what needs the files.
 - `view-scroll` scrolls Browser and Grid vertically only.
 
 ## How to get to it (user POV)
@@ -32,7 +34,9 @@ Tier B:
 
 - **Grid and scrolling.** Run `Scripts/test.sh --gates`, which includes `BrowserScrollTests`, `GridScrollTests` and `PersistentVerticalScrollerTests`. All pass.
 - **Rendered views.** Run `Scripts/capture_ui.sh --topic verify --pair session-gallery-ready session-grid-ready`. The pair shows the same session in both views, light and dark.
+- **Apple Photos review.** Run `Scripts/capture_ui.sh --topic verify 'session-photos-info*' popover-filter-photos popover-sort-photos`. No row or section says that something is unavailable.
 - **JPEG XL stand-in.** Run `Scripts/test.sh --filter JPEGXLHeaderPreviewTests`. It mounts Gallery offscreen and checks place, shape, colors and replacement. The launch fixtures hold no JPEG XL photos.
+- **Apple Photos items.** Run `Scripts/capture_ui.sh --topic verify 'session-photos-item-*'` and `Scripts/test.sh --filter PhotosPreviewInspectionTests`. The captures use painted photos and a made-up library; never open a real one.
 
 Tier C (handover):
 

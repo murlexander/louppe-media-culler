@@ -236,7 +236,7 @@ final class ExportManager: ObservableObject {
         ) -> Void
     ) {
         guard !items.contains(where: { $0.primaryFile.photosMedia != nil }) else {
-            state = .failed(L10n.text("Photos originals use one-destination Copy. Choose Copy and a destination folder."))
+            state = .failed(L10n.text("Photos in Apple Photos can only be copied, to one folder and without XMP files."))
             return
         }
         multiDestinationPreparationTask?.cancel()
@@ -412,7 +412,7 @@ final class ExportManager: ObservableObject {
         ) -> Void
     ) {
         guard !selected.contains(where: { $0.primaryFile.photosMedia != nil }) || (mode == .copy && !includeXMP) else {
-            state = .failed(L10n.text("Photos review supports Copy of exact originals without XMP."))
+            state = .failed(L10n.text("Photos in Apple Photos can only be copied, to one folder and without XMP files."))
             return
         }
         guard mode != .metadataXMP else {

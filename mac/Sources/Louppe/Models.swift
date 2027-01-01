@@ -533,7 +533,7 @@ struct PhotoFile: Identifiable, Equatable, Sendable {
         return String(folder)
     }
 
-    private static func makeFileTypeLabel(url: URL, mediaKind: MediaKind) -> String {
+    static func makeFileTypeLabel(url: URL, mediaKind: MediaKind) -> String {
         let ext = url.pathExtension.lowercased()
         if mediaKind != .photo {
             return ext.isEmpty ? mediaKind.label.uppercased() : ext.uppercased()
@@ -1060,6 +1060,9 @@ struct PhotoItem: Identifiable, Equatable, Sendable {
         case .audio: return audioIsPlayable
         }
     }
+
+    /// A video in the Photos library plays from a file that Gallery loads first.
+    var isPhotosVideo: Bool { isVideo && primaryFile.photosMedia != nil }
 
     var hasVisualPreview: Bool {
         switch mediaKind {

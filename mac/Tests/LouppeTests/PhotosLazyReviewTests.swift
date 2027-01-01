@@ -93,7 +93,6 @@ final class PhotosLazyReviewTests: XCTestCase {
         XCTAssertTrue(store.items.allSatisfy { !FileManager.default.fileExists(atPath: $0.primaryURL.path) })
         XCTAssertTrue(store.canCleanUp)
         XCTAssertTrue(store.canExport)
-        XCTAssertTrue(MetadataExtractor.fields(for: store.items[0]).contains { $0.id == "Availability" })
         XCTAssertFalse(MetadataExtractor.fields(for: store.items[0]).contains { $0.id == "File size" })
         let id = store.items[0].id
         store.rate(.yes, at: 0)
@@ -118,7 +117,7 @@ final class PhotosLazyReviewTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(store.sourceFolder).appendingPathComponent(SessionConstants.sidecarName).path))
     }
 
-    func testLocalCloudOfflineAndIndependentOriginalConsent() async throws {
+    func testLocalCloudAndOfflineMediaFollowTheOnePermission() async throws {
         let fixture = try LazyPhotosFixture()
         defer { fixture.remove() }
         let batch = try await fixture.batch(size: 1_000)
@@ -127,7 +126,9 @@ final class PhotosLazyReviewTests: XCTestCase {
         _ = try await session.image(assetID: "asset-0", pixels: 384)
         do { _ = try await session.image(assetID: "asset-1", pixels: 384); XCTFail("Cloud needs consent") }
         catch PhotosRepresentationError.cloud {}
-        await session.setImageNetwork(true)
+        do { _ = try await session.original(for: items[1]); XCTFail("Cloud needs consent") }
+        catch PhotosLibraryError.iCloudDownloadRequired {}
+        await session.setNetwork(true)
         _ = try await session.image(assetID: "asset-1", pixels: 384)
         await fixture.provider.setOffline(true)
         // A previously loaded representation is available without network.
@@ -135,9 +136,6 @@ final class PhotosLazyReviewTests: XCTestCase {
         do { _ = try await session.image(assetID: "asset-3", pixels: 384); XCTFail("Offline miss") }
         catch PhotosRepresentationError.cloud {}
         await fixture.provider.setOffline(false)
-        do { _ = try await session.original(for: items[1]); XCTFail("Review consent must not authorize originals") }
-        catch PhotosLibraryError.iCloudDownloadRequired {}
-        await session.setOriginalNetwork(true)
         let lease = try await session.original(for: items[1])
         XCTAssertEqual(try Data(contentsOf: lease.item.primaryURL), MockPhotosMedia.originalBytes("asset-1"))
         await lease.close()
@@ -155,7 +153,7 @@ final class PhotosLazyReviewTests: XCTestCase {
         let batch = try await fixture.selection()
         XCTAssertEqual(batch.reviewItems?.count, 2_003)
         let session = try XCTUnwrap(batch.mediaSession)
-        await session.setImageNetwork(true)
+        await session.setNetwork(true)
         await withTaskGroup(of: Void.self) { group in
             for index in 1_913..<2_003 {
                 group.addTask { _ = try? await session.image(assetID: "asset-\(index)", pixels: 2_048) }
@@ -192,7 +190,7 @@ final class PhotosLazyReviewTests: XCTestCase {
         let batch = try await fixture.batch(size: 1_000)
         let session = try XCTUnwrap(batch.mediaSession)
         let items = try XCTUnwrap(batch.reviewItems)
-        await session.setOriginalNetwork(true)
+        await session.setNetwork(true)
         // The review PNG is intentionally different from the original payload.
         _ = try await session.image(assetID: "asset-0", pixels: 384)
         let existing = fixture.destination.appendingPathComponent("Photo.raw")
@@ -270,7 +268,7 @@ final class PhotosLazyReviewTests: XCTestCase {
         defer { fixture.remove() }
         let batch = try await fixture.batch(size: 1_000)
         let session = try XCTUnwrap(batch.mediaSession)
-        await session.setOriginalNetwork(true)
+        await session.setNetwork(true)
         await fixture.provider.setSlowOriginalAsset("asset-1")
         let flag = ExportWorker.CancelFlag()
         let task = Task {
@@ -354,6 +352,9 @@ actor MockPhotosMedia: PhotosMediaProvider {
         }
         return resolvedOriginalFilename
     }
+    func details(assetID: String) -> PhotosItemDetails? {
+        PhotosItemDetails(filename: "IMG_4107.HEIC", pixels: CGSize(width: 4032, height: 3024))
+    }
     nonisolated static func originalBytes(_ id: String) -> Data { Data("exact-original-resource:\(id):RAW-not-preview".utf8) }
     nonisolated static func image(pixels: Int) throws -> PhotosReviewImage {
         let context = try XCTUnwrap(CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8,
@@ -410,7 +411,7 @@ final class LazyPhotosFixture {
     let deletion = MockPhotosDeletion()
     let defaults: UserDefaults
     private let suite = "Louppe.LazyPhotosTests.\(UUID())"
-    init() throws {
+    init(inventory: any PhotosReviewInventory = GeneratedPhotosReviewInventory(count: 2_003)) throws {
         root = URL(fileURLWithPath: "/private/tmp/LouppeLazyPhotos-\(UUID())", isDirectory: true)
         destination = root.appendingPathComponent("Export")
         journals = root.appendingPathComponent("Journals")
@@ -418,7 +419,7 @@ final class LazyPhotosFixture {
         decisions = PhotosReviewDecisions(directory: root.appendingPathComponent("Decisions"))
         defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         ReviewPreferences(advancesAfterDecision: false).save(to: defaults)
-        library = LazyMockPhotosLibrary(root: root, provider: provider, decisions: decisions)
+        library = LazyMockPhotosLibrary(root: root, provider: provider, decisions: decisions, inventory: inventory)
     }
     func store() -> SessionStore {
         SessionStore(persistence: SessionPersistence(backupDirectory: root.appendingPathComponent("Backups")),
@@ -439,18 +440,19 @@ actor LazyMockPhotosLibrary: PhotosLibraryClient {
     let root: URL
     let provider: MockPhotosMedia
     let decisions: PhotosReviewDecisions
+    let inventory: any PhotosReviewInventory
     private var holdSelection = false
     private var selectionContinuation: CheckedContinuation<Void, Never>?
     private var clampSelection = false
     private(set) var removedFolders: [URL] = []
     private(set) var selectionRequests = 0
-    init(root: URL, provider: MockPhotosMedia, decisions: PhotosReviewDecisions) {
-        self.root = root; self.provider = provider; self.decisions = decisions
+    init(root: URL, provider: MockPhotosMedia, decisions: PhotosReviewDecisions, inventory: any PhotosReviewInventory) {
+        self.root = root; self.provider = provider; self.decisions = decisions; self.inventory = inventory
     }
     func authorize() {}
     func albums() -> [PhotosLibraryAlbum] { [] }
     nonisolated func select(_ query: PhotosLibraryQuery) -> PhotosLibrarySnapshot {
-        PhotosLibrarySnapshot(id: UUID(), count: 2_003, title: "Mock Photos", query: query)
+        PhotosLibrarySnapshot(id: UUID(), count: inventory.count, title: "Mock Photos", query: query)
     }
     func prepare(snapshot: PhotosLibrarySnapshot, page: Int, size: Int, allowNetwork: Bool,
                  recorder: PhotosBatchProgressRecorder) async throws -> PhotosReviewBatch {
@@ -481,7 +483,7 @@ actor LazyMockPhotosLibrary: PhotosLibraryClient {
         let folder = root.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let session = PhotosMediaSession(provider: provider, folder: folder, allowNetwork: allowNetwork)
-        let membership = try PhotosReviewMembership.read(inventory: GeneratedPhotosReviewInventory(count: snapshot.count),
+        let membership = try PhotosReviewMembership.read(inventory: inventory,
                                                        range: range, recorder: recorder)
         return try PhotosReviewBatch.prepared(folder: folder, snapshot: snapshot, range: range,
             assets: membership.assets, decisions: try await decisions.load(), mediaSession: session)

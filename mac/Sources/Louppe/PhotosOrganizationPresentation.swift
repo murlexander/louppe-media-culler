@@ -124,8 +124,8 @@ enum PhotosOrganizationPresentation {
     static func progressMessage(_ phase: PhotosOrganizationProgress.Phase) -> String {
         switch phase {
         case .preparing: return L10n.text("Checking Photos items and destination…")
-        case .committing: return L10n.text("Updating album membership…")
-        case .verifying: return L10n.text("Checking album membership…")
+        case .committing: return L10n.text("Adding to the album…")
+        case .verifying: return L10n.text("Checking the album…")
         case .finished: return L10n.text("Finishing album update…")
         }
     }

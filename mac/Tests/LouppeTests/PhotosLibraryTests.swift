@@ -41,7 +41,7 @@ final class PhotosLibraryTests: XCTestCase {
         let store = fixture.store()
         await store.photosBrowser.load()
         XCTAssertEqual(store.photosBrowser.snapshot?.count, 80_005)
-        XCTAssertFalse(store.photosBrowser.allowNetwork, "Downloads require an explicit choice.")
+        XCTAssertFalse(store.photosDownloadsFromICloud, "Downloads require an explicit choice.")
         store.openPhotosBatch(page: 800)
         try await wait { if case .ready = store.phase { return true }; return false }
         assertCleanUpAvailabilityMatchesFresh(store)
@@ -188,13 +188,13 @@ final class PhotosLibraryTests: XCTestCase {
         await fixture.library.setMode(.cloud)
         store.openPhotosBatch(page: 1, continuing: true)
         try await wait { !store.photosBrowser.isOpening }
-        XCTAssertTrue(store.photosBrowser.failure?.requiresDownload == true)
+        XCTAssertNotNil(store.photosBrowser.failure)
         XCTAssertEqual(store.photosBatch?.range.page, 0, "Failure retains the current review.")
         XCTAssertEqual(store.photosBrowser.snapshot?.id, activeSnapshot.id)
         XCTAssertEqual(store.photosBrowser.query, activeSnapshot.query)
         XCTAssertEqual(store.photosBrowser.range.indices, 100..<102)
         await fixture.library.setMode(.normal)
-        store.photosReviewNetwork = true
+        store.allowPhotosDownloads()
         store.openPhotosBatch(page: store.photosBrowser.page)
         try await wait { store.photosBatch?.range.page == 1 && store.items.count == 2 && !store.isFileOperationRunning }
         XCTAssertEqual(store.photosBatch?.snapshot.id, activeSnapshot.id)

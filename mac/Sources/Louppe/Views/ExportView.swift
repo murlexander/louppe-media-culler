@@ -42,6 +42,8 @@ struct ExportView: View {
     @State private var allowExternalLabelReplacement = false
     @State private var showXMPDetails = false
     @State private var showEditingAppOptions = false
+    /// Download from iCloud was off when the sheet opened, so Copy can't get every file. The switch stays once it is on.
+    @State private var offersPhotosDownloads: Bool
     @State private var conflictResolver: XMPConflictResolverPresentation?
     @State private var conflictResolutionNotice: String?
     @State private var shareAnchor = ShareAnchor()
@@ -68,6 +70,7 @@ struct ExportView: View {
         _selectedStars = State(initialValue: selection.predicate.starStates)
         _selectedColors = State(initialValue: selection.predicate.colorStates)
         _scope = State(initialValue: selection.scope)
+        _offersPhotosDownloads = State(initialValue: store.reviewsApplePhotos && !store.photosDownloadsFromICloud)
     }
 
     #if LOUPPE_TEST_SEAMS
@@ -313,22 +316,25 @@ struct ExportView: View {
         } else {
             SheetForm(title: L10n.text("Export"), layout: .grouped) {
                 Group {
-                Section {
-                    exportModePicker
-                    if store.camera != nil {
-                        Text(L10n.text("Photos on a camera can only be copied."))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                // Apple Photos can only be copied, to one folder: nothing to choose.
+                if !store.reviewsApplePhotos {
+                    Section {
+                        exportModePicker
+                        if store.camera != nil {
+                            Text(L10n.text("Photos on a camera can only be copied."))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
 
-                    if mode == .copy && store.photosBatch?.mediaSession == nil {
-                        Toggle(L10n.text("Route copies to multiple folders"), isOn: $isRoutingCopies)
-                            .toggleStyle(LouppeToggleStyle(.switchControl))
-                            .accessibilityHint(L10n.text("Create Copy routes, each with its own chosen folder"))
-                    }
+                        if mode == .copy {
+                            Toggle(L10n.text("Route copies to multiple folders"), isOn: $isRoutingCopies)
+                                .toggleStyle(LouppeToggleStyle(.switchControl))
+                                .accessibilityHint(L10n.text("Create Copy routes, each with its own chosen folder"))
+                        }
 
-                    if mode == .move {
-                        warningText(L10n.text("Move works on the same drive only; use Copy for another drive or card. Moved items leave this session and cannot be undone in Louppe."))
+                        if mode == .move {
+                            warningText(L10n.text("Move works on the same drive only; use Copy for another drive or card. Moved items leave this session and cannot be undone in Louppe."))
+                        }
                     }
                 }
 
@@ -426,10 +432,17 @@ struct ExportView: View {
                             .foregroundStyle(.secondary)
                         editingAppOptions
                     }
-                } else if store.photosBatch?.mediaSession != nil {
+                } else if store.reviewsApplePhotos {
                     Section {
-                        SettingsLink { Text(L10n.text("Open Settings…")) }
-                        Text(L10n.text("Copy downloads exact primary originals one at a time. Review previews are never exported. Total bytes are unknown until originals load; destination space is checked for each file."))
+                        if offersPhotosDownloads {
+                            Toggle(L10n.text("Download from iCloud"), isOn: Binding(
+                                get: { store.photosDownloadsFromICloud },
+                                set: { store.setPhotosDownloads(allowed: $0) }))
+                                .toggleStyle(LouppeToggleStyle(.switchControl))
+                            PhotosDownloadsDescription()
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Text(L10n.text("Copies full-size files, without edits made in Photos. Their total size isn’t known in advance, so Louppe checks for free space before each one."))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 } else {

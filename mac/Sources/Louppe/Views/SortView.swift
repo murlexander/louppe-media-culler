@@ -18,12 +18,12 @@ struct SortView: View {
                     sortOption(.starRating)
                     sortOption(.colorLabel)
                     sortOption(.subfolder, disabled: store.availableSubfolders.count <= 1)
-                    sortOption(.folderHierarchy)
+                    sortOption(.folderHierarchy, disabled: store.reviewsApplePhotos)
                         .help(L10n.text("Review folders before their subfolders; files stay chronological."))
-                    sortOption(.fileType)
+                    sortOption(.fileType, disabled: store.reviewsApplePhotos)
                     sortOption(.mediaKind, disabled: store.availableMediaKinds.count <= 1)
-                    sortOption(.camera)
-                    sortOption(.lens)
+                    sortOption(.camera, disabled: store.reviewsApplePhotos)
+                    sortOption(.lens, disabled: store.reviewsApplePhotos)
                     sortOption(.aperture, disabled: store.apertureRange == nil)
                     sortOption(.shutterSpeed, disabled: store.shutterRange == nil)
                     sortOption(.iso, disabled: store.isoRange == nil)
@@ -48,59 +48,61 @@ struct SortView: View {
                     .disabled(store.sort.key == .name)
             }
 
-            Divider()
+            if store.canCompareFiles {
+                Divider()
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text(L10n.text("Review groups"))
-                    .font(.subheadline.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                // Entering a group may first run asynchronous analysis, so
-                // these are explicit commands rather than an optimistic selection.
-                reviewModeButton(.exactDuplicates)
-                reviewModeButton(.likelySimilarPhotos)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(L10n.text("Review groups"))
+                        .font(.subheadline.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    // Entering a group may first run asynchronous analysis, so
+                    // these are explicit commands rather than an optimistic selection.
+                    reviewModeButton(.exactDuplicates)
+                    reviewModeButton(.likelySimilarPhotos)
 
-                if store.isGroupedReviewActive {
-                    Button(L10n.text("Return to Normal Review")) {
-                        store.exitGroupedReview()
-                    }
-                    .buttonStyle(.borderless)
-                    .tint(Color.primary)
-                }
-                if store.groupedReviewMode == .likelySimilarPhotos {
-                    similarityControl
-                }
-                caption(L10n.text("Grouping never changes ratings, originals, Clean Up, or Export."))
-            }
-
-            Divider()
-
-            VStack(alignment: .leading, spacing: 6) {
-                if store.isDuplicateBurstAnalysisRunning {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text(L10n.text("Analyzing locally…"))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button(L10n.text("Cancel")) {
-                            store.cancelDuplicateBurstAnalysis()
+                    if store.isGroupedReviewActive {
+                        Button(L10n.text("Return to Normal Review")) {
+                            store.exitGroupedReview()
                         }
                         .buttonStyle(.borderless)
                         .tint(Color.primary)
                     }
-                } else {
-                    Button(
-                        store.duplicateBurstAnalysisState == .ready
-                            ? L10n.text("Refresh Local Analysis")
-                            : L10n.text("Analyze Folder Locally")
-                    ) {
-                        store.analyzeDuplicateAndBurstGroups()
+                    if store.groupedReviewMode == .likelySimilarPhotos {
+                        similarityControl
                     }
-                    .buttonStyle(.borderless)
-                    .tint(Color.primary)
-                    .disabled(store.items.isEmpty || store.isFileOperationRunning || store.photosBatch?.mediaSession != nil)
+                    caption(L10n.text("Grouping never changes ratings, originals, Clean Up, or Export."))
                 }
-                caption(store.duplicateBurstAnalysisSummary)
+
+                Divider()
+
+                VStack(alignment: .leading, spacing: 6) {
+                    if store.isDuplicateBurstAnalysisRunning {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text(L10n.text("Analyzing locally…"))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button(L10n.text("Cancel")) {
+                                store.cancelDuplicateBurstAnalysis()
+                            }
+                            .buttonStyle(.borderless)
+                            .tint(Color.primary)
+                        }
+                    } else {
+                        Button(
+                            store.duplicateBurstAnalysisState == .ready
+                                ? L10n.text("Refresh Local Analysis")
+                                : L10n.text("Analyze Folder Locally")
+                        ) {
+                            store.analyzeDuplicateAndBurstGroups()
+                        }
+                        .buttonStyle(.borderless)
+                        .tint(Color.primary)
+                        .disabled(store.items.isEmpty || store.isFileOperationRunning)
+                    }
+                    caption(store.duplicateBurstAnalysisSummary)
+                }
             }
         }
     }
@@ -147,7 +149,7 @@ struct SortView: View {
         }
         .buttonStyle(.borderless)
         .tint(Color.primary)
-        .disabled(store.items.isEmpty || store.isFileOperationRunning || store.photosBatch?.mediaSession != nil
+        .disabled(store.items.isEmpty || store.isFileOperationRunning
             || (mode == .exactDuplicates && !store.canFindExactDuplicates))
         .help(mode == .exactDuplicates && !store.canFindExactDuplicates ? CameraSession.unavailable : mode.shortDescription)
         .accessibilityAddTraits(store.groupedReviewMode == mode ? .isSelected : [])

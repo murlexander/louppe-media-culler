@@ -731,7 +731,7 @@ struct SessionView: View {
         ToolbarButtonLook(isEnabled: toolbarAvailability.export, symbol: "square.and.arrow.up", title: L10n.text("Export"),
                           help: store.photosBatch == nil
                               ? L10n.text("Copy or move selected media, or write Metadata (XMP) sidecars (\(toolbarShortcutHint(for: .export, command: .export)))")
-                              : L10n.text("Copy selected Photos originals to another folder (\(toolbarShortcutHint(for: .export, command: .export)))"))
+                              : L10n.text("Copy photos and videos to a folder (\(toolbarShortcutHint(for: .export, command: .export)))"))
     }
 
     var leadingPaneLook: ToolbarButtonLook {
@@ -1114,8 +1114,13 @@ struct SessionView: View {
         // The map has no rows: ↑ and ↓ follow the same order as ← and →.
         case .previousRow: store.viewMode == .map ? store.goPrevious() : store.goVertical(-1); return true
         case .nextRow: store.viewMode == .map ? store.goNext() : store.goVertical(1); return true
-        case .seekBackward: store.seekCurrentVideo(by: -0.5); return true
-        case .seekForward: store.seekCurrentVideo(by: 0.5); return true
+        // Until an Apple Photos video is loaded there is nothing to seek in.
+        case .seekBackward:
+            if store.canSeekCurrentVideo { store.seekCurrentVideo(by: -0.5) } else { store.goPrevious() }
+            return true
+        case .seekForward:
+            if store.canSeekCurrentVideo { store.seekCurrentVideo(by: 0.5) } else { store.goNext() }
+            return true
         case .playPause:
             // Nothing plays inside a pin.
             if store.viewMode == .map, store.canToggleCurrentPlayableMedia { store.openInGalleryFromMap() }

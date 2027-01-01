@@ -83,7 +83,7 @@ struct PhotosOrganizationView: View {
         switch model.phase {
         case .loading: return L10n.text("Add to Album")
         case .choosing, .working:
-            return review == nil ? L10n.text("Add to Album") : L10n.text("Review Album Addition")
+            return review == nil ? L10n.text("Add to Album") : L10n.text("Add to this album?")
         case .finished(let report): return resultTitle(report)
         }
     }
@@ -136,8 +136,6 @@ struct PhotosOrganizationView: View {
                         }
                     }
                 }
-            } footer: {
-                Text(L10n.text("Photos folders contain albums. Additions keep existing album memberships and leave originals in your library."))
             }
             Section {
                 if let error = model.hierarchyError {
@@ -169,7 +167,7 @@ struct PhotosOrganizationView: View {
                 Text(L10n.text("A new album will be created at this location."))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text(L10n.text("Add these items to this album? Existing album memberships and originals stay unchanged."))
+            Text(L10n.text("These items stay in your library and in their other albums."))
                 .fixedSize(horizontal: false, vertical: true)
             if currentReview != review {
                 Text(L10n.text("The scope or destination changed. Go back and review again."))
@@ -182,19 +180,19 @@ struct PhotosOrganizationView: View {
     func result(_ report: PhotosOrganizationReport) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if let path = report.destinationPath {
-                Text(L10n.text("Requested destination: \(path)"))
+                Text(L10n.text("Album: \(path)"))
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }
             // VoiceOver lands on the problem, or else on the counts; the
             // heading reads the title.
             VStack(spacing: 6) {
-                SheetCountRow(L10n.text("Requested"), report.requested)
-                SheetCountRow(L10n.text("Verified in album"), report.verified)
-                SheetCountRow(L10n.text("Already in album (included above)"), report.alreadyPresent)
-                SheetCountRow(L10n.text("Unavailable items"), report.missing)
-                SheetCountRow(L10n.text("Uncertain memberships"), report.uncertain)
-                SheetCountRow(L10n.text("Not processed"), report.unprocessed)
+                if report.verified != report.requested { SheetCountRow(L10n.text("Items"), report.requested) }
+                SheetCountRow(L10n.text("In the album"), report.verified)
+                if report.alreadyPresent > 0 { SheetCountRow(L10n.text("Already in album (included above)"), report.alreadyPresent) }
+                if report.missing > 0 { SheetCountRow(L10n.text("Not found in Photos"), report.missing) }
+                if report.uncertain > 0 { SheetCountRow(L10n.text("Not confirmed by Photos"), report.uncertain) }
+                if report.unprocessed > 0 { SheetCountRow(L10n.text("Not added"), report.unprocessed) }
             }
             .accessibilityElement(children: .combine)
             .voiceOverFocusOnAppear(report.message == nil)
@@ -208,9 +206,6 @@ struct PhotosOrganizationView: View {
                 Text(L10n.text("Some additions could not be verified. Check the album in Photos before trying again."))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text(L10n.text("Verified memberships include items already in the album. Completed additions remain in Photos."))
-                .font(.callout).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -292,12 +287,12 @@ struct PhotosOrganizationView: View {
         case .completed:
             guard report.requested > 0, report.verified == report.requested,
                   report.missing == 0, report.uncertain == 0, report.unprocessed == 0 else {
-                return L10n.text("Album addition incomplete")
+                return L10n.text("Some items may not be in the album")
             }
-            return L10n.text("Album addition complete")
-        case .partial: return L10n.text("Album addition incomplete")
-        case .cancelled: return L10n.text("Album addition cancelled")
-        case .failed: return L10n.text("Album addition failed")
+            return L10n.text("Added to the album")
+        case .partial: return L10n.text("Some items may not be in the album")
+        case .cancelled: return L10n.text("Stopped adding to the album")
+        case .failed: return L10n.text("Couldn’t add to the album")
         }
     }
 }

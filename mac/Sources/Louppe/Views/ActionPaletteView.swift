@@ -11,7 +11,7 @@ struct ActionPaletteView: View {
 
     private func shortcut(_ action: ReviewShortcutAction) -> String {
         let context = ReviewShortcutContext(viewMode: store.viewMode, mediaKind: store.currentItem?.mediaKind,
-                                            isPlayable: store.currentItem?.isPlayableMedia == true)
+                                            isPlayable: store.currentItemPlaysInView)
         return ReviewShortcutPreferences.decode(shortcutSettings)
             .compactHints(for: action, context: context)
             .joined(separator: " / ")
@@ -195,6 +195,15 @@ struct ActionPaletteView: View {
             default: break
             }
         }
+        if store.reviewsApplePhotos {
+            switch action.id {
+            case "share-originals", "open-with-default-app", "analyze-duplicate-burst-groups", "review-exact-duplicates",
+                 "review-likely-similar-photos":
+                return PhotosReviewBatch.unavailable
+            case _ where action.id.hasPrefix("open-with-"): return PhotosReviewBatch.unavailable
+            default: break
+            }
+        }
         switch action.id {
         case "toggle-raw-jpeg-pairing":
             if store.isXMPPublicationRunning {
@@ -257,7 +266,8 @@ struct ActionPaletteView: View {
                 id: "export",
                 category: L10n.text("Files & folders"),
                 title: L10n.text("Export…"),
-                detail: L10n.text("Copy, move, or write Metadata (XMP)"),
+                detail: store.reviewsApplePhotos ? L10n.text("Copy photos and videos to a folder")
+                    : L10n.text("Copy, move, or write Metadata (XMP)"),
                 symbol: "square.and.arrow.up",
                 shortcut: shortcut(.export, command: .export),
                 keywords: ["copy", "move", "xmp", "metadata", "sidecar", L10n.text("export media")],
@@ -465,6 +475,7 @@ struct ActionPaletteView: View {
                 symbol: "rectangle.3.group",
                 keywords: [L10n.text("analyze groups"), L10n.text("find duplicates"), L10n.text("find similar photos"), L10n.text("find bursts"), L10n.text("local analysis")],
                 isEnabled: !store.items.isEmpty
+                    && store.canCompareFiles
                     && !store.isFileOperationRunning
                     && !store.isXMPPublicationRunning,
                 perform: { store.analyzeDuplicateAndBurstGroups() }
@@ -490,6 +501,7 @@ struct ActionPaletteView: View {
                 symbol: "photo.on.rectangle.angled",
                 keywords: [L10n.text("review similar"), L10n.text("near duplicates"), L10n.text("similarity groups")],
                 isEnabled: !store.items.isEmpty
+                    && store.canCompareFiles
                     && !store.isFileOperationRunning
                     && !store.isXMPPublicationRunning,
                 perform: { store.enterGroupedReview(.likelySimilarPhotos) }

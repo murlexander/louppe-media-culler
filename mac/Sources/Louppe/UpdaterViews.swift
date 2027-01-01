@@ -107,6 +107,9 @@ struct LouppeSettingsView: View {
                 Tab(L10n.text("Keyboard shortcuts"), systemImage: "keyboard", value: SettingsPage.shortcuts) {
                     shortcutSettings
                 }
+                Tab(L10n.text("Permissions"), systemImage: "hand.raised", value: SettingsPage.permissions) {
+                    PermissionsSettingsView(store: store)
+                }
             }
         } else {
             TabView(selection: $selectedPage) {
@@ -116,6 +119,9 @@ struct LouppeSettingsView: View {
                 shortcutSettings
                     .tabItem { Label(L10n.text("Keyboard shortcuts"), systemImage: "keyboard") }
                     .tag(SettingsPage.shortcuts)
+                PermissionsSettingsView(store: store)
+                    .tabItem { Label(L10n.text("Permissions"), systemImage: "hand.raised") }
+                    .tag(SettingsPage.permissions)
             }
         }
     }
@@ -134,17 +140,6 @@ struct LouppeSettingsView: View {
             AppearanceSettingsView()
 
             // Settings that change the open session wait for a running job.
-            Section {
-                Toggle(L10n.text("Allow iCloud Review Images"), isOn: $store.photosReviewNetwork)
-                Toggle(L10n.text("Allow iCloud Originals"), isOn: $store.photosOriginalNetwork)
-            } header: {
-                Text(L10n.text("iCloud Access"))
-            } footer: {
-                Text(L10n.text("Review images load as you browse. Photos may fetch source data to render a preview. Originals stream only when you request original detail, playback, or Copy. Each choice is remembered independently."))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .disabled(store.isProgressFlowLocking)
-
             CameraQualityWarningsSettingsView()
                 .disabled(store.isProgressFlowLocking)
 
@@ -192,10 +187,6 @@ struct LouppeSettingsView: View {
                 openWindow(id: id)
             }
 
-            UsageCountsSettingsSection(usageCounts: store.usageCounts)
-
-            MapSettingsSection(state: store.mapReview)
-
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     #if APP_STORE
@@ -234,12 +225,13 @@ struct LouppeSettingsView: View {
 }
 
 private enum SettingsPage: Hashable {
-    case general, shortcuts
+    case general, shortcuts, permissions
 
     var title: String {
         switch self {
         case .general: L10n.text("General")
         case .shortcuts: L10n.text("Keyboard shortcuts")
+        case .permissions: L10n.text("Permissions")
         }
     }
 }

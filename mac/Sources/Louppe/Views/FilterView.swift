@@ -98,17 +98,13 @@ struct FilterView: View {
                               done: { store.isFilterPresented = false },
                               reset: resetFilter, canReset: canResetFilter) {
             if let batch = store.photosBatch {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(L10n.plural("Apple Photos · %lld items", batch.range.isEntireSelection ? store.items.count : batch.range.total))
-                            .font(.callout)
-                        Spacer(minLength: 6)
-                        Button(L10n.text("Choose Photos…")) { store.requestPhotosLibraryFromFilter() }
-                            .disabled(store.isFileOperationRunning)
-                            .fixedSize()
-                    }
-                    Text(L10n.text("Preview review · decisions saved in Louppe"))
-                        .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Text(L10n.plural("Apple Photos · %lld items", batch.range.isEntireSelection ? store.items.count : batch.range.total))
+                        .font(.callout)
+                    Spacer(minLength: 6)
+                    Button(L10n.text("Choose Photos…")) { store.requestPhotosLibraryFromFilter() }
+                        .disabled(store.isFileOperationRunning)
+                        .fixedSize()
                 }
                 Divider()
             }
@@ -153,8 +149,11 @@ struct FilterView: View {
                     starsSection
                     Divider()
                     colorSection
-                    Divider()
-                    qualitySection
+                    // Quality, codecs and file types are in the files, which Apple Photos may keep in iCloud.
+                    if !store.reviewsApplePhotos {
+                        Divider()
+                        qualitySection
+                    }
                     Divider()
                     captureBurstsSection
                     Divider()
@@ -173,15 +172,18 @@ struct FilterView: View {
                         durationSection
                     }
 
-                    if !store.availableVideoResolutions.isEmpty
+                    if !store.reviewsApplePhotos,
+                       !store.availableVideoResolutions.isEmpty
                         || !store.availableVideoCodecs.isEmpty
                         || store.videoFrameRateRange != nil {
                         Divider()
                         videoDetailsSection
                     }
 
-                    Divider()
-                    fileTypesSection
+                    if !store.reviewsApplePhotos {
+                        Divider()
+                        fileTypesSection
+                    }
 
                     if store.availableSubfolders.count > 1 {
                         Divider()
@@ -434,7 +436,9 @@ struct FilterView: View {
     private var searchField: some View {
         NativeSearchField(
             text: $store.filter.searchText,
-            placeholder: L10n.text("Search name, type, camera, lens…"),
+            placeholder: store.reviewsApplePhotos
+                ? L10n.text("Search media")
+                : L10n.text("Search name, type, camera, lens…"),
             accessibilityLabel: L10n.text("Search media"),
             accessibilityIdentifier: "louppe.filterSearch",
             clearAccessibilityLabel: L10n.text("Clear Search"),

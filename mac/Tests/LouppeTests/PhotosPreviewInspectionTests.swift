@@ -3,8 +3,8 @@ import SwiftUI
 import XCTest
 @testable import Louppe
 
-/// X and P on an Apple Photos review preview: drawn from the displayed
-/// pixels without an original download, under the single-selection gate.
+/// An Apple Photos item in Gallery. X and P draw on the displayed pixels
+/// without a download, and only a zoom asks for the photo's file.
 @MainActor
 final class PhotosPreviewInspectionTests: XCTestCase {
     func testReviewPreviewDrawsClippingAndPeakingUnderTheSingleSelectionGate() async throws {
@@ -81,8 +81,83 @@ final class PhotosPreviewInspectionTests: XCTestCase {
         }
     }
 
-    private func mount(store: SessionStore, provider: PreviewOnlyProvider, fixture: SelectionInteractionFixture,
-                       onOverlayWork: (@MainActor (PhotosPreviewOverlay) -> Void)? = nil) throws -> (NSView, NSWindow) {
+    /// Gallery's current Photos item, as it follows the review.
+    private struct CurrentPhoto: View {
+        @ObservedObject var store: SessionStore
+        var body: some View {
+            if let item = store.currentItem, let reference = item.primaryFile.photosMedia {
+                PhotosGalleryView(store: store, item: item, reference: reference)
+            }
+        }
+    }
+
+    private func openReview(_ fixture: LazyPhotosFixture, at index: Int) async throws -> (SessionStore, NSView, NSWindow) {
+        let store = fixture.store()
+        await store.photosBrowser.load()
+        store.openPhotosSelection()
+        let size = CGSize(width: 480, height: 420)
+        let host = NSHostingView(rootView: CurrentPhoto(store: store).frame(width: size.width, height: size.height))
+        try await waitUntil(host) { store.items.count == 2_003 && !store.isFileOperationRunning }
+        store.viewMode = .gallery
+        store.setIndex(index)
+        return (store, host, SelectionInteractionFixture.mount(host, size: size))
+    }
+
+    func testZoomingInAsksICloudOnlyAfterThePermission() async throws {
+        let fixture = try LazyPhotosFixture()
+        defer { fixture.remove() }
+        // Every second item of this library is only in iCloud.
+        let (store, host, window) = try await openReview(fixture, at: 1)
+        defer { window.close() }
+        store.zoomToActual(at: .center)
+        try await waitFor { await fixture.provider.requests.originals == ["asset-1"] }
+        try await Task.sleep(for: .milliseconds(300))
+        host.layoutSubtreeIfNeeded()
+        var requests = await fixture.provider.requests
+        XCTAssertEqual(requests.originalNetwork, [false], "No retry, and no download, without the permission")
+        XCTAssertFalse(requests.imageNetwork.contains(true))
+
+        store.allowPhotosDownloads()
+        try await waitFor { await fixture.provider.requests.originals.count == 2 }
+        requests = await fixture.provider.requests
+        XCTAssertEqual(requests.originals, ["asset-1", "asset-1"])
+        XCTAssertEqual(requests.originalNetwork.last, true)
+        await store.photosBatch?.mediaSession?.stop()
+    }
+
+    func testMovingOnWhileZoomedCancelsTheDownloadAndKeepsNoFile() async throws {
+        let fixture = try LazyPhotosFixture()
+        defer { fixture.remove() }
+        await fixture.provider.setSlowOriginals(true)
+        let (store, _, window) = try await openReview(fixture, at: 0)
+        defer { window.close() }
+        store.zoomToActual(at: .center)
+        try await waitFor { await fixture.provider.requests.originals == ["asset-0"] }
+        // A held arrow key passes photos without asking for their files.
+        for index in [2, 4, 6, 8] { store.setIndex(index); try await Task.sleep(for: .milliseconds(5)) }
+        try await waitFor { await fixture.provider.requests.originals.last == "asset-8" }
+        let requests = await fixture.provider.requests
+        XCTAssertEqual(requests.maximumConcurrentOriginals, 1)
+        XCTAssertLessThan(requests.originals.count, 5)
+
+        store.zoomToFit()
+        let batch = try XCTUnwrap(store.photosBatch), session = try XCTUnwrap(batch.mediaSession)
+        try await waitFor { await session.inFlightRequestCountForTesting == 0 }
+        let originals = batch.folder.appendingPathComponent("Originals")
+        let left = (try? FileManager.default.contentsOfDirectory(atPath: originals.path)) ?? []
+        XCTAssertEqual(left, [], "A cancelled download leaves no file")
+        await session.stop()
+    }
+
+    private func waitFor(_ condition: () async -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
+        for _ in 0..<400 {
+            if await condition() { return }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTFail("Timed out", file: file, line: line)
+    }
+
+    private func mount(store: SessionStore, provider: PreviewOnlyProvider, fixture: SelectionInteractionFixture) throws -> (NSView, NSWindow) {
         let session = PhotosMediaSession(provider: provider, folder: fixture.root)
         let reference = PhotosMediaReference(assetID: "preview", session: session)
         let item = PhotoItem(primaryFile: PhotoFile(id: reference.assetID,
@@ -90,7 +165,6 @@ final class PhotosPreviewInspectionTests: XCTestCase {
             cameraModel: nil, lensModel: nil, fileSize: 0, photosMedia: reference))
         let size = CGSize(width: 480, height: 420)
         let host = NSHostingView(rootView: PhotosGalleryView(store: store, item: item, reference: reference)
-            .environment(\.photosPreviewOverlayWorkStarted, onOverlayWork)
             .frame(width: size.width, height: size.height)
             .background(Color.appBackground))
         return (host, SelectionInteractionFixture.mount(host, size: size))
@@ -160,13 +234,9 @@ final class PhotosPreviewInspectionTests: XCTestCase {
 
 private actor PreviewOnlyProvider: PhotosMediaProvider {
     private let preview: CGImage
-    private let holdsOriginal: Bool
     private(set) var originalRequests = 0
 
-    init(image: CGImage, holdsOriginal: Bool = false) {
-        preview = image
-        self.holdsOriginal = holdsOriginal
-    }
+    init(image: CGImage) { preview = image }
 
     func image(assetID: String, pixels: Int, network: Bool,
                progress: @escaping @Sendable (Double) -> Void) -> PhotosReviewImage {
@@ -177,8 +247,6 @@ private actor PreviewOnlyProvider: PhotosMediaProvider {
     func original(assetID: String, destination: URL, maximumBytes: Int64, network: Bool,
                   progress: @escaping @Sendable (Double) -> Void) async throws -> Int64 {
         originalRequests += 1
-        // Holding keeps Original Detail's placeholder up until cancelled.
-        if holdsOriginal { try await Task.sleep(for: .seconds(30)) }
         throw PhotosLibraryError.iCloudDownloadRequired
     }
 

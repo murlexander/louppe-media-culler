@@ -8,6 +8,8 @@ struct GalleryVideoPlayerView: View {
     @Environment(\.mediaReadAccess) private var sourceAccess
     let item: PhotoItem
     @ObservedObject var playback: VideoPlaybackController
+    /// Shown under the player until its first frame is drawn.
+    var poster: NSImage? = nil
     @StateObject private var presentation = GalleryVideoPresentationController()
     @State private var isScrubbing = false
     @State private var scrubPosition = 0.0
@@ -28,6 +30,9 @@ struct GalleryVideoPlayerView: View {
             } else {
                 ZStack {
                     Color.appBackground
+                    if let poster {
+                        Image(nsImage: poster).resizable().aspectRatio(contentMode: .fit).accessibilityHidden(true)
+                    }
                     GalleryVideoSurface(
                         player: playback.player,
                         presentationSize: videoPresentationSize,

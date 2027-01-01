@@ -105,6 +105,7 @@ retains the fetch result plus asset-ID/index bindings, resolving one PHAsset on
 demand. It does not retain every PHAsset or inspect every original resource.
 Initial Photo/Video labels leave original filenames/codecs unavailable until
 explicit original access. Albums and inclusive calendar dates narrow the query;
+the chooser’s one Dates menu holds all dates, the recent ranges and chosen dates.
 Last Week and Last 7 Days use the Mac’s calendar/time zone, including DST boundaries.
 Normal UI opens the complete selection; bounded batch APIs remain for compatibility.
 
@@ -124,23 +125,46 @@ rendered size, capped at 1,024 pixels (384 for small tiles). A replaceable neigh
 Requests use `.unadjusted`/`.aspectFit`, exact target sizing and asynchronous
 cancellation, including callbacks before request-ID assignment. A local
 high-quality attempt precedes authorized network access; a smaller local fast
-representation can still work offline. Gallery labels its actual dimensions
-and hides preview pixels while original detail is requested. No review preview
-is presented as 100% original detail. The image cache and all view state belong
+representation can still work offline; it is marked `isFallback` and asked for
+again once downloads are allowed. The image cache and all view state belong
 to this batch/revision, not an asset ID alone.
 
-Review-image and original iCloud consent live in General Settings and persist
-independently through injected UserDefaults, initially off. Active-media updates
+`PhotosGalleryView` shows a photo through `FullImageView`, as for a file, with
+no bar of its own. Until the file is there, a `PhotoStandIn` gives the picture
+and the photo's pixel size from PhotoKit, so Fit, the slider and 100% use the
+real scale, and the picture already lies where the sharp tiles will. Zooming in
+asks for the file by itself after the same 40 ms rest as a local photo; zooming
+out or moving on cancels it. A loaded file stays until the person moves on, and
+its lease then deletes the temporary copy. The stand-in is reported as a
+preview, never as 100% detail. A Photos video shows its still with Play:
+`SessionStore.photosVideoToPlay` is the request, which a second press cancels,
+and `photosVideoFile` is the loaded file that the player, seek and speed commands
+use. Loading shows in the toolbar's spinner; a download that takes longer than
+0.6 s adds its progress above the zoom control or around Play.
+
+`PhotosLoadProblem` turns a failure into one line with **Try Again**, or into just a
+**Download from iCloud** button when the permission is missing. It sits above the
+zoom control and keeps the picture. A small local stand-in always shows one of
+them, so it can't pass for a blurry photo. Grid and Browser tiles have
+a symbol with no button. They retry while on screen, every 15 seconds while iCloud
+can't be reached, and at once when the permission is given.
+
+One iCloud permission, `PhotosDownloadPermission`, covers pictures and originals. It
+persists through injected UserDefaults as allowed, off or never asked, and never asked
+counts as off. Yes to only one of the two switches from before 1.16 asks again.
+Settings → Permissions also shows it, with Louppe's library access, read through
+`PhotosLibraryClient.access()`, which never prompts. Active-media updates
 serialize captured actor/value/revision snapshots; adoption applies latest consent
-before publication. Changing consent cannot automatically retry an original.
+before publication. Giving the permission loads what had failed for lack of it
+in the open Gallery item and the visible tiles, and nothing else.
 Queued requests read current consent when provider work starts, after lane and
-filename waits; changing consent does not change requests already underway.
-The chooser, review bar and Copy sheet link to Settings instead of owning consent.
-Choosing
-review downloads does not authorize resource streaming. PhotoKit may itself
+filename waits. Taking the permission back stops what Gallery and the tiles are
+downloading; a file that Export is already copying finishes.
+The chooser’s **Open** stores its switch, on for a person who was never asked; Cancel
+stores nothing. Every review starts there: Rescan continues an open one.
+`allowPhotosDownloads()` gives the same yes from a review. PhotoKit may itself
 fetch source bytes to make an uncached representation: target size bounds
-requested pixels, not network-transfer bytes. Per-item loading, cloud/error,
-retry and original progress remain visible. Failed/cancelled preparation keeps
+requested pixels, not network-transfer bytes. Failed/cancelled preparation keeps
 the outgoing review; closed batches cancel admitted media work.
 Opening a selection is a `.photosOpen` progress flow: the chooser closes at
 once and the decision save and item preparation both report in the panel
@@ -149,8 +173,7 @@ failure sets `isPhotosChooserReturnPending`; RootView reopens the chooser once
 the window has no sheet, and `keepsChooserStateOnce` stops its first `load()`
 from clearing the failure and the snapshot.
 
-Original detail/RAW rendering and original video playback acquire a private
-file lease. Video originals reuse `VideoMetadataExtractor` on a detached worker
+Zooming into a photo and playing a video acquire a private file lease. Video originals reuse `VideoMetadataExtractor` on a detached worker
 in the serial original lane, propagating oriented dimensions, codec, frame rate,
 duration and playability to Gallery. Failed metadata extraction leaves playback
 preparation available; a successful scan can still report an unplayable video.
@@ -161,13 +184,18 @@ original or AVAsset. Batch retirement awaits original-request completion before
 unpinning or deleting staging; standalone Stop remains responsive.
 `PhotosResourceTransfer` streams the primary `.photo`/`.video`
 resource, one request at a time, within the unchanged 5 GB aggregate staging
-ceiling. Resource requests have separate network consent and real cancellation.
+ceiling. Resource requests follow the same permission and have real cancellation.
 Leases retain files through rendering/Copy and remove them on release. Live
 Photos use their still resource; RAW+JPEG assets use Photos' primary original.
 Preview review is unadjusted; no edited rendition silently replaces it. Hidden
-assets retain PhotoKit's exclusion default. Original-only EXIF/size/quality
-checks report unavailable, and exact/similarity analysis cannot sweep the chunk.
-Capture grouping can use Photos dates without original I/O.
+assets retain PhotoKit's exclusion default. Info shows
+what Photos records without a download: date, place, duration and, read for one
+item at a time through `PhotosMediaProvider.details`, the file's own name, type
+and pixel size from its `PHAssetResource`. Exif, file size and quality cues are
+in the file, so their rows, Filter sections and Sort choices are absent or off,
+never shown as unavailable. `SessionStore.canCompareFiles` turns off exact and
+similar groups in Sort, the menu and the palette. Capture grouping uses Photos
+dates without original I/O.
 
 `PhotosReviewDecisions` persists Yes/No, stars, colors, and their timestamps in
 Application Support, keyed by Photos local identifiers. Saves share the existing
@@ -184,7 +212,8 @@ it before the next asset. Existing names are collision-suffixed, completed
 copies survive later failure/cancellation, and progress counts originals with
 per-item download progress. Total bytes are unknown upfront; capacity is checked
 again for each staged original. Photos routing Copy and XMP generation are
-unavailable; representation pixels can never enter an export plan.
+unavailable, so Export has no mode to choose and shows the Download from iCloud
+switch only if it was off; representation pixels can never enter an export plan.
 The central capabilities and execution gates
 refuse the Finder Trash, Move, Rename, Organize, and XMP publication for Photos batches.
 Review, ratings, and Copy do not issue Photos library change requests.
@@ -1181,10 +1210,11 @@ precedence over the remembered position; it keeps the opening's verified folder.
   and later. Native search focus rings use the
   system keyboard-focus indicator color. AppKit exposes it read-only and offers
   ring type/mask controls, not a per-field color setter; preserve the native ring.
-  Both pages share a 620 × 600-point content area and each owns one
+  All three pages share a 620 × 600-point content area and each owns one
   grouped scrolling form. General contains Review, new-folder defaults, RAW
-  display, Accessibility, Appearance, iCloud Access, Quality Cues, Capture bursts, Updates, Louppe Help, and Louppe info in
-  that order. Keyboard shortcuts contains the virtual keyboard and shortcut editor.
+  display, Accessibility, Appearance, Quality Cues, Capture bursts, Updates, Louppe Help, and Louppe info in
+  that order. Permissions contains Apple Photos, folders and cameras, Apple's map and
+  anonymous stats. Keyboard shortcuts contains the virtual keyboard and shortcut editor.
   RAW display and decoder preferences appear only in Settings; the Gallery zoom
   bar contains Fit, magnification and its loading indicator. All sections share
   margins and regular native control sizing. Never embed separate forms or scroll
@@ -1642,7 +1672,7 @@ precedence over the remembered position; it keeps the opening's verified folder.
     or when nothing shown has a location. Fitting the map tells Apple the area that holds the
     photos, so Apple can see roughly where they were taken. The first-use text, Settings and the guide
     say so. **Show Map** is not the default button, so Return alone never contacts Apple.
-    **Settings → Apple’s map** withdraws the choice and removes the canvas at once.
+    **Settings → Permissions → Apple’s map** withdraws the choice and removes the canvas at once.
   - `MapClusterLevel` groups points in Web Mercator space once per zoom step (half a
     power of two), for the whole world, off the main thread. Panning only picks pins from
     a finished level. MapKit's own clustering is unused: it regroups on the main thread while panning.
