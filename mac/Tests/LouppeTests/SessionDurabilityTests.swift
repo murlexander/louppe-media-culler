@@ -1300,6 +1300,82 @@ final class SessionDurabilityTests: XCTestCase {
         XCTAssertEqual(replaced, .sourceFolderChanged)
     }
 
+    /// The backup's name holds the folder's exact creation date, so iCloud's
+    /// rounding changes it. Ratings that only reached the backup must come back.
+    func testBackupIsFoundAfterICloudRoundsFolderCreationDate() async throws {
+        let fixture = try makeFixture(named: "ICloudBackupName")
+        let setMode = { (mode: Int) in
+            try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: fixture.photos.path)
+        }
+        defer {
+            try? setMode(0o755)
+            try? FileManager.default.removeItem(at: fixture.root)
+        }
+        func session(_ rating: Rating) -> SessionFile {
+            currentSession(folder: fixture.photos, file: fixture.photos.appendingPathComponent("A.png"), rating: rating)
+        }
+        func reopened(_ backup: URL) async -> SessionPersistence.ReadResult {
+            await SessionPersistence(backupDirectory: backup).read(for: fixture.photos)
+        }
+        func backups() throws -> [String] {
+            try FileManager.default.contentsOfDirectory(atPath: fixture.backup.path).sorted()
+        }
+        let onlyBackup = SessionPersistence.SaveResult.savedToBackup(sidecarFailure: .permissionDenied)
+        try setMode(0o555)
+
+        let lockHeld = DispatchSemaphore(value: 0), releaseLock = DispatchSemaphore(value: 0)
+        defer { releaseLock.signal() }
+        let beforeRounding = SessionPersistence(backupDirectory: fixture.backup, afterSaveLockAcquiredForTesting: {
+            lockHeld.signal()
+            _ = releaseLock.wait(timeout: .now() + 20)
+        })
+        let openedBefore = await beforeRounding.read(for: fixture.photos)
+        let accessBefore = try XCTUnwrap(openedBefore.access)
+        try shiftCreationDate(of: fixture.photos, byNanoseconds: -80)
+
+        // Two copies of Louppe that opened the folder before and after the
+        // rounding still exclude each other, even before any backup exists.
+        let yes = session(.yes), photos = fixture.photos
+        let saving = Task { await beforeRounding.save(yes, for: photos, sequence: 1, access: accessBefore) }
+        let held = await waitForSemaphore(lockHeld)
+        XCTAssertEqual(held, .success)
+        let contended = await SessionPersistence(backupDirectory: fixture.backup)
+            .save(session(.no), for: fixture.photos, sequence: 1)
+        XCTAssertEqual(contended, .failed(.init(sidecar: .busy, backup: .busy)))
+        releaseLock.signal()
+        let first = await saving.value
+        XCTAssertEqual(first, onlyBackup)
+        let originalName = try XCTUnwrap(backups().first)
+
+        // Found under the earlier name, and the next save stays in that file.
+        let found = await reopened(fixture.backup)
+        XCTAssertEqual(found.session?.entries.first?.rating, Rating.yes.rawValue)
+        let second = await SessionPersistence(backupDirectory: fixture.backup)
+            .save(session(.no), for: fixture.photos, sequence: 1)
+        XCTAssertEqual(second, onlyBackup)
+        XCTAssertEqual(try backups(), [originalName])
+
+        // Versions without this lookup started a new backup at generation 1.
+        // It holds the later decisions, so it wins over the earlier file.
+        let separate = fixture.root.appendingPathComponent("Separate")
+        let third = await SessionPersistence(backupDirectory: separate)
+            .save(session(.yes), for: fixture.photos, sequence: 1)
+        XCTAssertEqual(third, onlyBackup)
+        let newName = try XCTUnwrap(FileManager.default.contentsOfDirectory(atPath: separate.path).first)
+        XCTAssertNotEqual(newName, originalName)
+        try FileManager.default.moveItem(at: separate.appendingPathComponent(newName),
+                                         to: fixture.backup.appendingPathComponent(newName))
+        let both = await reopened(fixture.backup)
+        XCTAssertEqual(both.session?.entries.first?.rating, Rating.yes.rawValue)
+        XCTAssertEqual(try backups(), [originalName, newName].sorted())
+
+        // A date further away is another folder on a reused inode.
+        try shiftCreationDate(of: fixture.photos, byNanoseconds: 1_000_000)
+        let other = await reopened(fixture.backup)
+        XCTAssertNil(other.session)
+        XCTAssertEqual(other.access?.backupRevision, .absent)
+    }
+
     private func shiftCreationDate(of url: URL, byNanoseconds delta: Int) throws {
         var info = stat()
         XCTAssertEqual(lstat(url.path, &info), 0)
