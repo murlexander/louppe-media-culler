@@ -301,22 +301,6 @@ final class ImagePipeline: @unchecked Sendable {
     private static let maintenanceLogger = Logger(subsystem: "com.alexandermarkin.louppe",
                                                   category: "ThumbnailCacheMaintenance")
 
-    private final class GeneratedImageBox: @unchecked Sendable {
-        private let lock = NSLock()
-        private var image: CGImage?
-
-        func store(_ image: CGImage?) {
-            lock.lock()
-            self.image = image
-            lock.unlock()
-        }
-
-        func load() -> CGImage? {
-            lock.lock()
-            defer { lock.unlock() }
-            return image
-        }
-    }
     private let inFlightLock = NSLock()
     private var inFlight: [DecodeRequest: PendingDecode] = [:]
     /// How often a closing folder freed its previews. Guarded by inFlightLock.
@@ -1381,17 +1365,17 @@ final class ImagePipeline: @unchecked Sendable {
         generator.maximumSize = CGSize(width: maxPixel, height: maxPixel)
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
-        let box = GeneratedImageBox()
+        let generated = OSAllocatedUnfairLock<CGImage?>(uncheckedState: nil)
         let semaphore = DispatchSemaphore(value: 0)
         generator.generateCGImageAsynchronously(for: .zero) { image, _, _ in
-            box.store(image)
+            generated.withLockUnchecked { $0 = image }
             semaphore.signal()
         }
         guard semaphore.wait(timeout: .now() + 15) == .success else {
             generator.cancelAllCGImageGeneration()
             return nil
         }
-        return box.load()
+        return generated.withLockUnchecked { $0 }
     }
 
     /// ImageIO decode. For RAW files this pulls the embedded preview rather than

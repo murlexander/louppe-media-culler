@@ -2,6 +2,7 @@ import AudioToolbox
 import AVFoundation
 import CoreMedia
 import Foundation
+import os
 
 /// One min/max envelope column, normalized to full-scale PCM. Keeping the
 /// signed bounds preserves phase and makes a left/right imbalance visible
@@ -183,23 +184,6 @@ private struct AudioLevelAccumulator {
     }
 }
 
-private final class AudioLevelDecodeResultBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: AudioLevelAnalysis?
-
-    func store(_ value: AudioLevelAnalysis?) {
-        lock.lock()
-        self.value = value
-        lock.unlock()
-    }
-
-    func load() -> AudioLevelAnalysis? {
-        lock.lock()
-        defer { lock.unlock() }
-        return value
-    }
-}
-
 /// Bounded, coalesced whole-clip audio analysis. It retains only a small
 /// numeric LRU keyed by scan-time content identity; no decoded audio or file
 /// metadata is written to disk or to the original media.
@@ -316,10 +300,11 @@ final class AudioLevelPipeline: @unchecked Sendable {
         duration: TimeInterval?,
         isCancelled: () -> Bool
     ) -> AudioLevelAnalysis? {
-        let result = AudioLevelDecodeResultBox()
+        let result = OSAllocatedUnfairLock<AudioLevelAnalysis?>(initialState: nil)
         let completed = DispatchSemaphore(value: 0)
         let task = Task.detached(priority: .utility) {
-            result.store(await decodeAsync(url: url, duration: duration))
+            let analysis = await decodeAsync(url: url, duration: duration)
+            result.withLock { $0 = analysis }
             completed.signal()
         }
         while completed.wait(timeout: .now() + 0.05) == .timedOut {
@@ -329,7 +314,7 @@ final class AudioLevelPipeline: @unchecked Sendable {
                 // releasing it here can overlap two whole-clip decodes.
             }
         }
-        return isCancelled() ? nil : result.load()
+        return isCancelled() ? nil : result.withLock { $0 }
     }
 
     private static func languageKey(of track: AVAssetTrack) async -> String? {
