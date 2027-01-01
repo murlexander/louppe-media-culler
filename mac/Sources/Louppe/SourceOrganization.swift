@@ -336,6 +336,8 @@ enum SourceOrganizationPlanner {
             )
         }
         let effectivePairedFiles = Array(Set(pairedFiles + projectedPairs))
+        var configuration = configuration
+        configuration.containerName = configuration.containerName.trimmingCharacters(in: .whitespacesAndNewlines)
         switch configuration.destinationMode {
         case .organizedFolders:
             guard isValidContainerName(configuration.containerName),
@@ -1235,14 +1237,13 @@ enum SourceOrganizationPlanner {
     }
 
     private static func isValidContainerName(_ value: String) -> Bool {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !trimmed.isEmpty
-            && trimmed != "."
-            && trimmed != ".."
-            && trimmed.utf8.count <= 180
-            && !trimmed.contains("/")
-            && !trimmed.contains(":")
-            && !trimmed.contains("\0")
+        !value.isEmpty
+            && value != "."
+            && value != ".."
+            && value.utf8.count <= 180
+            && !value.contains("/")
+            && !value.contains(":")
+            && !value.contains("\0")
             && isScannerVisibleFolderName(value)
     }
 
