@@ -89,7 +89,7 @@ final class JPEGXLHeaderPreviewTests: XCTestCase {
         let gate = Gate(), reads = Gate()
         defer { gate.open(); reads.open() }
         let pipeline = pipeline(gate)
-        pipeline.beforeHeaderPreviewForTesting = { _ in reads.wait() }
+        pipeline.headerPreviews.beforeReadForTesting = { _ in reads.wait() }
         // The same relative name in two folders, as after opening another one.
         let old = try item(Synthetic(width: 6000, height: 4000, solid: .red), "photo.jxl", folder: "old")
         let new = try item(Synthetic(width: 6000, height: 4000, solid: .green), "photo.jxl", folder: "new")

@@ -36,13 +36,7 @@ final class ImagePipeline: @unchecked Sendable {
         queue.qualityOfService = .userInitiated
         return queue
     }()
-    /// Header reads for the JPEG XL stand-in: tiny, serial, never on a decode lane.
-    private let headerPreviewQueue = DispatchQueue(label: "louppe.header-preview", qos: .userInitiated)
-    // Guarded by inFlightLock. Pictures are kept for the window only, and nil
-    // for a header that has none, so each is read once.
-    private var headerPreviewsInFlight: [String: HeaderPreviewRequest] = [:]
-    private var headerPreviewWindow: Set<String> = []
-    private var headerPreviews: [String: NSImage?] = [:]
+    let headerPreviews: HeaderPreviewPipeline
     /// JPEG XL has no preview fit for a tile: each thumbnail decodes the whole image
     /// on many threads. On the shared lane four at once help a cold Grid, but in
     /// Gallery they made the visible photo's Fit decode about five times
@@ -142,8 +136,6 @@ final class ImagePipeline: @unchecked Sendable {
     // full-decode lane, so the current photo always has the other.
     private var prefetchLane = PrefetchLane<DecodeRequest>()
     #if LOUPPE_TEST_SEAMS
-    /// Runs before each JPEG XL header read, so a test can hold one.
-    var beforeHeaderPreviewForTesting: (@Sendable (URL) -> Void)?
     // Guarded by inFlightLock. Source files decoded after every cache missed.
     private var thumbnailSourceDecodes = 0
     private var fullSourceDecodes = 0
@@ -181,6 +173,7 @@ final class ImagePipeline: @unchecked Sendable {
         diskCache = ThumbnailDiskCache(root: diskCacheRoot, schedulesMaintenance: schedulesMaintenance,
                                        byteLimit: diskCacheByteLimit, liveMaintenanceWriteInterval: liveMaintenanceWriteInterval,
                                        foregroundWork: foregroundWork, remover: diskCacheRemover)
+        headerPreviews = HeaderPreviewPipeline(diskCache: diskCache)
         testingDecoder = decoder
         fullCache = FitPreviewCache(countLimit: 8, costLimit: fullCacheByteLimit)
         thumbCache.countLimit = 1200
@@ -242,39 +235,10 @@ final class ImagePipeline: @unchecked Sendable {
         }
     }
 
-    /// The camera's own small preview from the header of a JPEG XL photo or a
-    /// JPEG on a camera, shown until the thumbnail or the full preview arrives.
-    /// It never decodes the photo.
-    /// Nil when the disk has a thumbnail, which is sharper.
+    /// The camera's own small preview from the header, shown until the thumbnail
+    /// or the full preview arrives.
     func headerPreview(for item: PhotoItem, sourceAccess: MediaReadAccess? = nil) async -> NSImage? {
-        guard Self.hasHeaderPreview(item), !Task.isCancelled else { return nil }
-        let key = Self.cacheKey(for: item)
-        if let known = inFlightLock.withLock({ headerPreviews[key] }) { return known }
-        // Before the queue, which a sleeping drive can hold.
-        guard !FileManager.default.fileExists(atPath: diskCache.url(for: key).path)
-        else { return nil }
-        let revision = MediaSourceRevision(item)
-        let waiter = UUID()
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                inFlightLock.lock()
-                guard !Task.isCancelled else {
-                    inFlightLock.unlock()
-                    return continuation.resume(returning: nil)
-                }
-                if let pending = headerPreviewsInFlight[key] {
-                    pending.readAccess.retainIfNeeded(sourceAccess)
-                    pending.waiters[waiter] = continuation
-                    return inFlightLock.unlock()
-                }
-                let request = HeaderPreviewRequest(readAccess: MediaOperationReadAccess(sourceAccess), waiters: [waiter: continuation])
-                headerPreviewsInFlight[key] = request
-                inFlightLock.unlock()
-                headerPreviewQueue.async { [self] in read(request, key: key, revision: revision) }
-            }
-        } onCancel: {
-            cancelHeaderPreview(waiter, key: key)
-        }
+        await headerPreviews.preview(for: item, sourceAccess: sourceAccess)
     }
 
     /// The photo on screen, then the next ones, so a step shows its stand-in in
@@ -282,69 +246,14 @@ final class ImagePipeline: @unchecked Sendable {
     /// waits. Only these photos' previews are kept.
     func prefetchHeaderPreviews(for items: [PhotoItem], mode: RawDisplayMode = .fast, decoder: AppleRawDecoder = .appleDefault,
                                 sourceAccess: MediaReadAccess? = nil) -> Task<Void, Never>? {
-        let photos = items.filter {
+        headerPreviews.prefetch(items.filter {
             Self.hasHeaderPreview($0) && cachedThumbnail(for: $0) == nil && cachedFullImage(for: $0, mode: mode, decoder: decoder) == nil
-        }
-        let keys = Set(photos.map(Self.cacheKey))
-        inFlightLock.withLock {
-            headerPreviewWindow = keys
-            headerPreviews = headerPreviews.filter { keys.contains($0.key) }
-        }
-        guard !photos.isEmpty else { return nil }
-        return Task.detached(priority: .userInitiated) { [self] in
-            for photo in photos where !Task.isCancelled { _ = await headerPreview(for: photo, sourceAccess: sourceAccess) }
-        }
+        }, sourceAccess: sourceAccess)
     }
 
     /// Synchronous lookup for the frame of a step.
     func cachedHeaderPreview(for item: PhotoItem) -> NSImage? {
-        guard Self.hasHeaderPreview(item) else { return nil }
-        return inFlightLock.withLock { headerPreviews[Self.cacheKey(for: item)] ?? nil }
-    }
-
-    /// Guarded by inFlightLock.
-    private final class HeaderPreviewRequest: @unchecked Sendable {
-        let readAccess: MediaOperationReadAccess
-        var waiters: [UUID: CheckedContinuation<NSImage?, Never>]
-        var isReading = false
-
-        init(readAccess: MediaOperationReadAccess, waiters: [UUID: CheckedContinuation<NSImage?, Never>]) {
-            self.readAccess = readAccess
-            self.waiters = waiters
-        }
-    }
-
-    private func read(_ request: HeaderPreviewRequest, key: String, revision: MediaSourceRevision) {
-        let isWanted = inFlightLock.withLock {
-            request.isReading = headerPreviewsInFlight[key] === request
-            return request.isReading
-        }
-        guard isWanted else { return }
-        #if LOUPPE_TEST_SEAMS
-        beforeHeaderPreviewForTesting?(revision.url)
-        #endif
-        let image = autoreleasepool { revision.read { JPEGXLHeaderPreview.image(url: revision.url) } }
-        let waiters = inFlightLock.withLock {
-            headerPreviewsInFlight[key] = nil
-            if headerPreviewWindow.contains(key) { headerPreviews[key] = .some(image) }
-            return request.waiters
-        }
-        request.readAccess.finish()
-        waiters.values.forEach { $0.resume(returning: image) }
-    }
-
-    /// Holding an arrow key on a sleeping drive leaves many requests behind one
-    /// read. One nobody waits for any more gives its folder access back at once;
-    /// the executing read keeps its own until it exits.
-    private func cancelHeaderPreview(_ waiter: UUID, key: String) {
-        let (continuation, retired) = inFlightLock.withLock { () -> (CheckedContinuation<NSImage?, Never>?, HeaderPreviewRequest?) in
-            guard let request = headerPreviewsInFlight[key], let continuation = request.waiters.removeValue(forKey: waiter) else { return (nil, nil) }
-            guard request.waiters.isEmpty, !request.isReading else { return (continuation, nil) }
-            headerPreviewsInFlight[key] = nil
-            return (continuation, request)
-        }
-        retired?.readAccess.finish()
-        continuation?.resume(returning: nil)
+        headerPreviews.cached(for: item)
     }
 
     func fullImage(for item: PhotoItem, mode: RawDisplayMode = .fast, decoder: AppleRawDecoder = .appleDefault, sizing: FitDecodeSizing? = nil, sourceAccess: MediaReadAccess? = nil) async -> NSImage? {
