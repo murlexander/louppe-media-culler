@@ -208,16 +208,15 @@ extension SessionPersistence {
             throw SaveGuardError.sidecarChanged
         }
 
-        let checked = save
         do {
             try DurableFileIO.atomicWrite(
-                checked.data,
-                to: checked.sidecar,
+                save.data,
+                to: save.sidecar,
                 fullSync: true,
                 sharesFolderSync: true,
                 validateBeforeReplace: {
-                    try requireFolder(of: checked)
-                    try requireReplaceableCopies(checked)
+                    try requireFolder(of: save)
+                    try requireReplaceableCopies(save)
                 },
                 afterReplaceForTesting: { [afterSidecarReplaceForTesting] in
                     try afterSidecarReplaceForTesting?()
@@ -253,17 +252,16 @@ extension SessionPersistence {
             save.sidecarRevision = save.newRevision
             recordObservedSave(save, sidecar: save.newRevision, backup: save.backupRevision)
             possibleCommittedSidecarRevisionByAccessID[save.access.id] = nil
-            let visible = save
             do {
-                try retryDirectorySync(at: visible.sidecar) {
-                    try requireFolder(of: visible)
-                    guard sidecarRevision(at: visible.sidecar) == visible.newRevision else {
+                try retryDirectorySync(at: save.sidecar) {
+                    try requireFolder(of: save)
+                    guard sidecarRevision(at: save.sidecar) == save.newRevision else {
                         throw SaveGuardError.sidecarChanged
                     }
                 }
-                return finishSidecarSave(visible)
+                return finishSidecarSave(save)
             } catch let error where !(error is SaveGuardError) {
-                try requireFolder(of: visible)
+                try requireFolder(of: save)
                 sidecarFailure = Self.failureReason(for: error)
             }
         }
