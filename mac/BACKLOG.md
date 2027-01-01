@@ -11,8 +11,7 @@ work only.
 [Decisions already made](#decisions-already-made) ·
 [Release procedure](#release-procedure)
 
-[App guide](Docs/DEVELOPMENT.md) · [Website backlog](https://github.com/murlexander/louppe-website/blob/main/BACKLOG.md) ·
-[release and audit records](Docs/Archive/)
+[App guide](Docs/DEVELOPMENT.md) · [Website backlog](https://github.com/murlexander/louppe-website/blob/main/BACKLOG.md)
 
 Keep audit IDs (AUD-…) stable and each task in one list. Delete an item when it
 is done. Check current code and reproduce suspected bugs before changing
@@ -44,7 +43,7 @@ On hold (Alex, 29 December 2026): he will say when. Follow the
 - [ ] **A copy that inherits “deny delete” blocks later file jobs.** When a photo or the destination folder has that access rule, Copy can neither publish nor remove its hidden `.partial`, and recovery stops with “Permission denied” until **Keep Files As They Are**. No original is at risk. Locked photos had the same fault, fixed in 1.16 (`setLock`).
 - [ ] **Say that a photo is locked.** Move, Rename and Organize leave a Finder-locked photo in place, which is right, but the message only says the storage stopped allowing changes.
 - [ ] **Small pictures first for Fujifilm RAW on a cable.** Grid waits for each RAF's full preview, about 0.17 s a photo on USB 2, though the small one in its header is already read. Needs the X-T50.
-- [ ] **Remembered-folder opening, checks.** On the real exFAT archive (read-only) and live in light and dark; VoiceOver on its disabled "All Media › folder" row (the chevron is hidden; the row isn't checked), on the Folders pane's path (read as one value), and on the toolbar status (both lines once, no announcements while the count changes). Design: [folder-first brief](Docs/Archive/2026-12-15/ARCHIVE_FOLDER_FIRST_2026-12-15.md).
+- [ ] **Remembered-folder opening, checks.** On the real exFAT archive (read-only) and live in light and dark; VoiceOver on its disabled "All Media › folder" row (the chevron is hidden; the row isn't checked), on the Folders pane's path (read as one value), and on the toolbar status (both lines once, no announcements while the count changes). Design: until the whole scan is checked, the folder is for looking only; then scope, selection and scroll position carry over by exact identity. Without a folder whose identity matches, the usual opening view shows. Cover empty and replaced folders, pairs split across two folders, and canceling.
 - [ ] **Warm-open stall at Ready.** A warm, pinned open of 16,848 JPEGs on FSKit exFAT blocks the main thread 250–257 ms at Ready. Of that, 216–218 ms (`readyViewSwap`) is SwiftUI building and laying out Ready's tree: about 105 ms for Grid (27 new cells), 90 ms for the Folders pane, 40 ms for Info, 54 ms for the toolbar and the rest. No single view costs enough for a small fix, and reusing the opening grid's cell hosts made it 60 ms slower.
 - [ ] **XMP job cost, later.** Census visits grow with families × folder size (4k flat-folder Move ≈ 6.4 min, as in 1.14.0). Whole-job runner: `Tests/run_xmp_job_cost.sh`. Candidate design: one census per directory per batch with a kqueue change proof on the verified descriptor and a full re-census on any event; local APFS/HFS only. Ship only with a confirmed ≥20% 4k flat-folder gain, keeping fresh descriptor-bound checks and the between-family regression.
 - [ ] **Verify** stereo/APAC fallback analysis with a real iPhone spatial recording; sandboxed Copy from a granted external-drive subfolder; XMP planning on a volume with unknown case sensitivity.
@@ -293,8 +292,7 @@ These are deferred ideas. None starts without Alex's yes.
 ## Release procedure
 
 Reuse these steps for each
-version (see [UPDATES.md](Docs/UPDATES.md), [APP_STORE.md](Docs/APP_STORE.md) and
-the [1.13.1 record](Docs/Archive/2026-11-04/RELEASE_1.13.1_PREPARATION_2026-11-04.md)). A new Store
+version (see [UPDATES.md](Docs/UPDATES.md) and [APP_STORE.md](Docs/APP_STORE.md)). A new Store
 submission replaces one still in review, so coordinate with the App Store session.
 
 1. Bump `VERSION` once, finalize `## <version> (<build>) — <date>`, push
@@ -334,4 +332,4 @@ submission replaces one still in review, so coordinate with the App Store sessio
    --installer-identity '3rd Party Mac Developer Installer: SAMO DANNI EOOD (P6F95J4ZPA)'`.
    Hand the pkg path, SHA-256, size and commit to the App Store session; Alex
    clicks Deliver in Transporter.
-8. Write `Docs/Archive/<date>/RELEASE_<version>_PREPARATION_<date>.md` and update this backlog.
+8. Update this backlog. The GitHub release and the tag message are the record.

@@ -2,8 +2,7 @@
 
 Files here:
 - `AppIcon.icon` — native Icon Composer source for macOS 26 appearances
-- `AppIcon-1024.png` — 1024×1024 master
-- `AppIcon.iconset/` and `AppIcon.icns` — previous legacy bitmap sources
+- `AppIcon.iconset/` — three small pictures the tests use as sample photos; the build doesn't read them
 
 ## Build the app icon
 

@@ -112,27 +112,17 @@ not isolate NSCache from view-owned images. Main-actor gaps measure scheduling
 delay of a periodic task, not a frame-rate trace. Preserve raw samples and source
 hashes when comparing candidates, including untracked production Swift files.
 
-The first investigation and implementation acceptance list are in
-[the performance review](Archive/2026-10-12/PERFORMANCE_REVIEW_2026-10-12.md). This suite does
-not replace the file-safety suites in `Tests/LouppeTests` or native UI,
+This suite does not replace the file-safety suites in `Tests/LouppeTests` or native UI,
 volume/provider, cancellation, and memory-budget acceptance tests.
 
 Check a change to decoding, Exif, thumbnails, quality warnings or video against photos
 and videos from many makers and in many formats, damaged ones included, and report the
 result per format. One camera's files hide most faults.
 
-The [implemented results](Archive/2026-10-12/PERFORMANCE_IMPLEMENTATION_2026-10-12.md) retain actual
-production comparisons, final acceptance and remaining limits.
-
 Quality-resource measurements inject immediate evidence and disable rest to isolate
 scheduler/bookkeeping cost; they include task admission and the awaiting harness.
 They exclude decode, fixture setup, UI rendering and the production duty cycle.
-The separate [resource review](Archive/2026-10-12/QUALITY_CUE_RESOURCES_2026-10-12.md) documents
-adaptive-rest tests, rejected pixel shortcuts and retained CPU experiments.
-
-The [14 October cue-filter follow-up](Archive/2026-10-14/QUALITY_CUE_FILTER_PERFORMANCE_2026-10-14.md)
-retains repeated switch, first-use and controlled arrival results. Clipping arrival
-rows include 1 ms polling and the next-admission barrier; they exclude decode/rest.
+Clipping arrival rows include 1 ms polling and the next-admission barrier; they exclude decode/rest.
 
 ## Feel tests
 
