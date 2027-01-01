@@ -171,3 +171,34 @@ enum FilterNumericRange: CaseIterable {
         return seconds
     }
 }
+
+/// Only explicitly edited endpoints are parsed from their rounded display.
+/// Untouched endpoints keep the exact filter value; opening/closing is a no-op.
+enum NumericFilterRangeDraft {
+    static func resolve(
+        available: ClosedRange<Double>,
+        currentFrom: Double, currentTo: Double, isEnabled: Bool,
+        fromText: String, toText: String,
+        editedFrom: Bool, editedTo: Bool,
+        parse: (String) -> Double?,
+        snap: (Double, Double) -> Double
+    ) -> (from: Double, to: Double)? {
+        guard editedFrom || editedTo else { return nil }
+        let from: Double
+        let to: Double
+        if editedFrom {
+            guard let parsed = parse(fromText) else { return nil }
+            from = snap(parsed, available.lowerBound)
+        } else {
+            from = isEnabled ? currentFrom : available.lowerBound
+        }
+        if editedTo {
+            guard let parsed = parse(toText) else { return nil }
+            to = snap(parsed, available.upperBound)
+        } else {
+            to = isEnabled ? currentTo : available.upperBound
+        }
+        guard from.isFinite, to.isFinite, from <= to else { return nil }
+        return (from, to)
+    }
+}

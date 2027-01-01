@@ -9,7 +9,7 @@ struct MetadataPanel: View {
     @ObservedObject var store: SessionStore
     let item: PhotoItem
 
-    @State private var fields: [MetadataField] = []
+    @State var fields: [MetadataField] = []
     @State private var fieldsRevision: PhotoContentRevision?
     @State private var histogram: HistogramAnalysis?
     @State private var histogramLoadFailed = false
@@ -20,15 +20,15 @@ struct MetadataPanel: View {
     @State private var audioLevels: AudioLevelAnalysis?
     @State private var audioLevelsLoadFailed = false
     @State private var audioLevelsRevision: PhotoContentRevision?
-    @State private var isEditingFilename = false
-    @State private var filenameDraft = ""
-    @State private var filenamePlan: SourceOrganizationPlan?
-    @State private var filenamePlanningError: String?
-    @State private var isPlanningFilename = false
-    @State private var filenameSubmissionPending = false
-    @State private var filenamePlanningTask: Task<Void, Never>?
-    @State private var filenamePlanningCancelFlag: CancelFlag?
-    @FocusState private var filenameIsFocused: Bool
+    @State var isEditingFilename = false
+    @State var filenameDraft = ""
+    @State var filenamePlan: SourceOrganizationPlan?
+    @State var filenamePlanningError: String?
+    @State var isPlanningFilename = false
+    @State var filenameSubmissionPending = false
+    @State var filenamePlanningTask: Task<Void, Never>?
+    @State var filenamePlanningCancelFlag: CancelFlag?
+    @FocusState var filenameIsFocused: Bool
 
     /// What restarts a load: another photo, or whether the panel shows it.
     private struct LoadID: Hashable {
@@ -73,7 +73,7 @@ struct MetadataPanel: View {
             && item.isPlayableMedia
     }
 
-    private var filenameExtension: String {
+    var filenameExtension: String {
         let ext = item.primaryURL.pathExtension
         return ext.isEmpty ? "" : ".\(ext)"
     }
@@ -94,40 +94,15 @@ struct MetadataPanel: View {
             && audioLevelsLoadFailed
     }
 
-    private var cameraName: String? {
-        fields.first { $0.label == "Camera" }?.value
-    }
-
-    private var lensName: String? {
-        fields.first { $0.label == "Lens" }?.value
-    }
-
-    private var primaryShootingFields: [MetadataField] {
+    var primaryShootingFields: [MetadataField] {
         fields(for: shootingLabels)
     }
 
-    private var secondaryShootingFields: [MetadataField] {
+    var secondaryShootingFields: [MetadataField] {
         fields(for: secondaryShootingLabels)
     }
 
-    private var hasCameraLensInfo: Bool {
-        cameraName != nil || lensName != nil
-    }
-
-    private var hasShootingInfo: Bool {
-        !primaryShootingFields.isEmpty || !secondaryShootingFields.isEmpty
-    }
-
-    private var cameraLensText: String? {
-        switch (cameraName, lensName) {
-        case let (camera?, lens?): return "\(camera) + \(lens)"
-        case let (camera?, nil): return camera
-        case let (nil, lens?): return lens
-        case (nil, nil): return nil
-        }
-    }
-
-    private func fields(for labels: [String]) -> [MetadataField] {
+    func fields(for labels: [String]) -> [MetadataField] {
         labels.compactMap { label in
             fields.first { $0.label == label }
         }
@@ -403,200 +378,6 @@ struct MetadataPanel: View {
         #endif
     }
 
-    private var filenameControl: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if isEditingFilename {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    TextField(L10n.text("Filename"), text: $filenameDraft)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.title3.weight(.semibold))
-                        .focused($filenameIsFocused)
-                        .onSubmit { submitFilenameRename() }
-                        .onExitCommand { cancelFilenameEditing() }
-                        .accessibilityLabel(L10n.text("Filename without extension"))
-                        .accessibilityHint(
-                            L10n.text("Edit the name without its extension. Matching RAW, JPEG, and XMP files are renamed together.")
-                        )
-                    Text(filenameExtension)
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-
-                    Button {
-                        cancelFilenameEditing()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .frame(width: 36, height: 36)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel(L10n.text("Cancel filename editing"))
-                    .help(L10n.text("Cancel filename editing"))
-                }
-
-                if isPlanningFilename {
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.small)
-                        Text(L10n.text("Checking filename…"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                } else if let filenamePlanningError {
-                    filenameWarning(filenamePlanningError)
-                } else if let filenamePlan,
-                          !filenamePlan.collisions.isEmpty {
-                    filenameWarning(filenamePlan.collisions[0].message)
-                }
-            } else if store.isRenamingSource {
-                HStack(spacing: 7) {
-                    Text(item.displayName)
-                        .font(.title3.weight(.semibold))
-                        .lineLimit(2)
-                        .truncationMode(.middle)
-                    ProgressView()
-                        .controlSize(.small)
-                }
-                .foregroundStyle(.secondary)
-                .accessibilityLabel(L10n.text("Renaming \(item.displayName)"))
-            } else {
-                Button {
-                    beginFilenameEditing()
-                } label: {
-                    Text(item.displayName)
-                        .font(.title3.weight(.semibold))
-                        .lineLimit(2)
-                        .truncationMode(.middle)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(.plain)
-                .disabled(!store.canRenameSource)
-                // Lead with the full name: the heading truncates in the middle.
-                .help("\(item.displayName)\n\(store.wholeFolderToolsUnavailableReason ?? L10n.text("Click to edit filename"))")
-                .accessibilityLabel(item.displayName)
-                .accessibilityHint(store.wholeFolderToolsUnavailableReason ?? L10n.text("Click to edit the filename in place."))
-            }
-
-            if let operationError = store.organizationError,
-               !isEditingFilename,
-               !store.isRenamingSource {
-                filenameWarning(operationError)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func filenameWarning(_ message: String) -> some View {
-        Label(message, systemImage: "exclamationmark.triangle")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func beginFilenameEditing() {
-        guard store.canRenameSource else { return }
-        filenamePlanningTask?.cancel()
-        filenameDraft = (item.displayName as NSString).deletingPathExtension
-        filenamePlan = nil
-        filenamePlanningError = nil
-        isEditingFilename = true
-        DispatchQueue.main.async {
-            filenameIsFocused = true
-        }
-        refreshFilenamePlan()
-    }
-
-    private func cancelFilenameEditing() {
-        filenamePlanningCancelFlag?.set()
-        filenamePlanningTask?.cancel()
-        filenamePlanningCancelFlag = nil
-        filenamePlanningTask = nil
-        isPlanningFilename = false
-        filenameSubmissionPending = false
-        isEditingFilename = false
-        filenameIsFocused = false
-        filenamePlan = nil
-        filenamePlanningError = nil
-    }
-
-    private func refreshFilenamePlan() {
-        filenameSubmissionPending = false
-        filenamePlanningCancelFlag?.set()
-        filenamePlanningTask?.cancel()
-        filenamePlanningTask = nil
-        filenamePlanningCancelFlag = nil
-        filenamePlan = nil
-        filenamePlanningError = nil
-        guard isEditingFilename else {
-            isPlanningFilename = false
-            return
-        }
-        let requestedItemID = item.id
-        let configuration = FileRenamingPlanner.sourceConfiguration(
-            customBaseName: filenameDraft
-        )
-        let cancelFlag = CancelFlag()
-        filenamePlanningCancelFlag = cancelFlag
-        isPlanningFilename = true
-        filenamePlanningTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(80))
-            guard !Task.isCancelled else { return }
-            guard let snapshot = store.sourceFileRenamingPlanningSnapshot(
-                itemID: requestedItemID
-            ) else {
-                isPlanningFilename = false
-                filenamePlanningError = L10n.text("This filename can no longer be edited.")
-                return
-            }
-            let result = await Task.detached(priority: .userInitiated) {
-                Result {
-                    try SourceOrganizationPlanner.makePlan(
-                        sourceFolder: snapshot.sourceFolder,
-                        selectedItems: snapshot.selectedItems,
-                        familyContextItems: snapshot.familyContextItems,
-                        configuration: configuration,
-                        knownOriginFolderPathBytesByFileID:
-                            snapshot.knownOriginFolderPathBytesByFileID,
-                        pairedFiles: snapshot.pairedFiles,
-                        isCancelled: { cancelFlag.isSet }
-                    )
-                }
-            }.value
-            guard !Task.isCancelled, isEditingFilename else { return }
-            filenamePlanningCancelFlag = nil
-            isPlanningFilename = false
-            switch result {
-            case .success(let prepared):
-                filenamePlan = prepared
-            case .failure(let error):
-                filenamePlanningError = error.localizedDescription
-            }
-            if filenameSubmissionPending {
-                filenameSubmissionPending = false
-                submitFilenameRename()
-            }
-        }
-    }
-
-    private func submitFilenameRename() {
-        // Return may arrive while the debounced preflight is still running.
-        // Apply that exact draft when it is ready; editing or cancelling clears
-        // the request so a stale result can never rename a different draft.
-        if isPlanningFilename {
-            filenameSubmissionPending = true
-            return
-        }
-        guard let filenamePlan, filenamePlan.canExecute else {
-            filenameIsFocused = true
-            return
-        }
-        filenamePlanningCancelFlag?.set()
-        filenamePlanningTask?.cancel()
-        filenameIsFocused = false
-        isEditingFilename = false
-        store.startSourceRename(filenamePlan, presentsSheet: false)
-    }
-
     // MARK: - Multiple photos
 
     @ViewBuilder
@@ -690,135 +471,5 @@ struct MetadataPanel: View {
                 }
             }
         }
-    }
-
-    private func metadataFieldsLine(
-        _ rowFields: [MetadataField],
-        showLabels: Bool,
-        emphasized: Bool
-    ) -> some View {
-        HStack(alignment: .top, spacing: 4) {
-            ForEach(rowFields) { field in
-                VStack(spacing: 2) {
-                    if showLabels {
-                        Text(displayLabel(for: field))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                    if emphasized {
-                        settingValue(for: field)
-                            .fixedSize()
-                    } else {
-                        Text(field.value)
-                            .font(.callout.weight(.medium))
-                            .foregroundStyle(.primary)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                // One element per setting, named in full: the visible label is
-                // abbreviated (Exp. comp., WB) or hidden in the hero row.
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(Text(verbatim: "\(L10n.label(field.label)) \(field.value)"))
-            }
-        }
-    }
-
-    private static let heroValueSize: CGFloat = 18
-    private static let heroUnitSize: CGFloat = 12
-
-    private func settingValue(for field: MetadataField) -> some View {
-        let largeFont = Font.system(size: Self.heroValueSize, weight: .semibold)
-        let smallFont = Font.system(size: Self.heroUnitSize, weight: .semibold)
-        let value = field.value
-        let text: Text
-        switch field.label {
-        case "Aperture" where value.hasPrefix("f/"):
-            text = Text("f/\(Text(String(value.dropFirst(2))).font(largeFont))").font(smallFont)
-        case "Shutter" where value.hasPrefix("1/"):
-            let remainder = String(value.dropFirst(2))
-            let suffix = remainder.hasSuffix("s") ? "s" : ""
-            let number = suffix.isEmpty ? remainder : String(remainder.dropLast())
-            text = Text("1/\(Text(number).font(largeFont))\(suffix)").font(smallFont)
-        case "ISO":
-            text = Text("ISO\u{2009}\(Text(value).font(largeFont))").font(smallFont)
-        default:
-            text = Text(value).font(largeFont)
-        }
-        return text
-            .foregroundStyle(.primary)
-            .lineLimit(1)
-            .textSelection(.enabled)
-    }
-
-    private func displayLabel(for field: MetadataField) -> String {
-        switch field.label {
-        case "Exposure comp.": return L10n.text("Exp. comp.")
-        case "White balance": return L10n.text("WB")
-        default: return L10n.label(field.label)
-        }
-    }
-
-    private func cameraLensLine(_ text: String) -> some View {
-        ViewThatFits(in: .horizontal) {
-            Text(text)
-                .font(.subheadline)
-                .lineLimit(1)
-                .fixedSize()
-                .frame(maxWidth: .infinity)
-                .textSelection(.enabled)
-            VStack(spacing: 2) {
-                if let cameraName { metadataValue(cameraName) }
-                if let lensName { metadataValue(lensName) }
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func metadataValue(_ value: String) -> some View {
-        Text(value)
-            .font(.subheadline)
-            .foregroundStyle(Color.primary)
-            .frame(maxWidth: .infinity)
-            .lineLimit(2)
-            .multilineTextAlignment(.center)
-            .textSelection(.enabled)
-    }
-}
-
-private struct MediaPlaybackSpeedControl: View {
-    @ObservedObject var playback: VideoPlaybackController
-    let isEnabled: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(L10n.text("Playback speed"))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .accessibilityAddTraits(.isHeader)
-            Picker(
-                L10n.text("Media playback speed"),
-                selection: Binding(
-                    get: { playback.playbackRate },
-                    set: { playback.setPlaybackRate($0) }
-                )
-            ) {
-                ForEach(VideoPlaybackController.availablePlaybackRates, id: \.self) {
-                    rate in
-                    Text(speedLabel(rate)).tag(rate)
-                }
-            }
-            .pickerStyle(.segmented)
-            .tint(Color.louppeFilledAccent)
-            .labelsHidden()
-            .disabled(!isEnabled)
-            .accessibilityHint(L10n.text("Applies to video and audio playback."))
-        }
-    }
-
-    private func speedLabel(_ rate: Double) -> String {
-        rate.rounded() == rate ? "\(Int(rate))×" : "\(rate)×"
     }
 }
