@@ -1,20 +1,22 @@
 # Settings
 
-A user opens Settings with ⌘, and gets two pages. General holds review defaults, RAW display, the accent color, iCloud access, quality cues, capture bursts, updates and help; Keyboard shortcuts holds the key map and editor. Every choice applies at once and is remembered. The accent color changes selection, switches, main buttons and stars everywhere; Yes and No stay green and red.
+A user opens Settings with ⌘, and gets three pages. General holds review defaults, RAW display, the accent color, quality cues, capture bursts, updates and help; Keyboard shortcuts holds the key map and editor; Permissions shows what Louppe may use and takes it back: Apple Photos, Download from iCloud, Apple’s map, the anonymous counts, and folders, drives and cameras. Every choice applies at once and is remembered. The accent color changes selection, switches, main buttons and stars everywhere; Yes and No stay green and red.
 
 ## Sub-features
 
-- `settings-pages` shows General and Keyboard shortcuts as native tabs, each one scrolling form.
+- `settings-pages` shows General, Keyboard shortcuts and Permissions as native tabs, each one scrolling form.
 - `settings-accent` picks an accent color in Appearance from five swatches or the color well; the interface repaints without a relaunch.
 - `settings-accent-reset` returns to Louppe purple with the first swatch.
 - `settings-accent-readable` adjusts a custom color's brightness per appearance, so white text on main buttons stays readable.
 - `settings-shortcuts` reassigns a key and refreshes the keyboard map in place.
+- `settings-permissions` shows Louppe’s access to Photos without asking for it, the Download from iCloud switch (also in the Apple Photos chooser), and buttons to the matching pages of System Settings.
 
 ## How to get to it (user POV)
 
 - Louppe, then Settings…, or ⌘,.
 - General, scrolled to Appearance, for the accent color: click a swatch, or the color well for the macOS color panel.
 - The Keyboard shortcuts tab for key assignments.
+- The Permissions tab for everything Louppe may use.
 
 ## Driving it with verify.sh
 
@@ -30,6 +32,9 @@ Tier B:
 
 - **Default row.** Run `Scripts/capture_ui.sh --topic verify settings-general-appearance`. Appearance shows `Accent color`, five swatches with a white dot on the purple one, and a purple well.
 - **Custom color.** Run `Scripts/capture_ui.sh --topic verify --accent 1F8A8A settings-general-appearance settings-shortcuts-used-key session-grid-selection`. The well is teal, the dot sits on the teal swatch, the chosen key and the active Sort button are teal. Repeat with `--accent E0B000`: mustard on light, the picked yellow on dark.
+
+- **Permissions.** Run `Scripts/capture_ui.sh --topic verify settings-permissions settings-permissions-not-allowed 'sheet-photos-chooser*'`. The fixture library is made up, so no permission prompt appears.
+- **Consent.** Run `Scripts/test.sh --filter 'PhotosNetworkSettingsTests|ReleaseUpgradeCompatibilityTests'`. Nothing downloads without a yes, and earlier answers carry over.
 
 Tier C (handover):
 

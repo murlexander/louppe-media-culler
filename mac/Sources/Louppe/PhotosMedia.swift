@@ -24,7 +24,7 @@ enum PhotosRepresentationError: LocalizedError {
     case cloud, unavailable, busy, retired
     var errorDescription: String? {
         switch self {
-        case .cloud: return L10n.text("Review image is in iCloud. Allow review downloads or retry when online.")
+        case .cloud: return L10n.text("This item is in iCloud. Turn on Download from iCloud in Settings → Permissions, then try again.")
         case .unavailable: return L10n.text("Photos couldn't provide this review image. Check access or retry.")
         case .busy: return L10n.text("Photos is busy. Retry this item.")
         case .retired: return L10n.text("This Photos selection is closed. Open it again.")
@@ -116,8 +116,7 @@ actor PhotosMediaSession {
     private let imageGate = PhotosRequestGate(limit: 4, pendingLimit: 64)
     private let originalGate = PhotosRequestGate(limit: 1, pendingLimit: 8)
     private var stopped = false
-    private var imageNetwork: Bool
-    private var originalNetwork = false
+    private var network: Bool
     private var cancellation: [UUID: @Sendable () -> Void] = [:]
     private var originalRequestCount = 0
     private var originalDrainWaiters: [CheckedContinuation<Void, Never>] = []
@@ -133,7 +132,7 @@ actor PhotosMediaSession {
              // that worker's cancellation and stops the native read early.
              VideoMetadataExtractor.scanInfo(for: $0, isCancelled: { Task.isCancelled })
          }) {
-        self.provider = provider; self.folder = folder; self.imageNetwork = allowNetwork
+        self.provider = provider; self.folder = folder; self.network = allowNetwork
         self.scanVideo = scanVideo
     }
 #if LOUPPE_TEST_SEAMS
@@ -141,8 +140,8 @@ actor PhotosMediaSession {
     var inFlightRequestCountForTesting: Int { cancellation.count }
 #endif
 
-    func setImageNetwork(_ allowed: Bool) async {
-        if allowed && !imageNetwork {
+    func setNetwork(_ allowed: Bool) async {
+        if allowed && !network {
             // A local low-quality fallback must not mask a newly authorized
             // request for a larger representation.
             let keys = cache.compactMap { key, value in
@@ -150,11 +149,7 @@ actor PhotosMediaSession {
             }
             for key in keys { if let value = cache.removeValue(forKey: key) { cachedBytes -= value.0.cost } }
         }
-        imageNetwork = allowed
-        await access.changed()
-    }
-    func setOriginalNetwork(_ allowed: Bool) async {
-        originalNetwork = allowed
+        network = allowed
         await access.changed()
     }
 
@@ -174,7 +169,7 @@ actor PhotosMediaSession {
         let task = Task { [provider, imageGate] in
             try await imageGate.acquire()
             do {
-                let value = try await provider.image(assetID: assetID, pixels: size, network: self.imageNetwork, progress: progress)
+                let value = try await provider.image(assetID: assetID, pixels: size, network: self.network, progress: progress)
                 try Task.checkCancellation()
                 await imageGate.release()
                 return value
@@ -253,7 +248,7 @@ actor PhotosMediaSession {
             let url = directory.appendingPathComponent(filename)
             let bytes = try await provider.original(assetID: assetID, destination: url,
                 maximumBytes: PhotosLibraryService.maximumBatchBytes - originalBytes,
-                network: originalNetwork, progress: progress)
+                network: network, progress: progress)
             try Task.checkCancellation()
             guard !stopped else { throw PhotosRepresentationError.retired }
             let identity = try FileOperationJournal.captureIdentity(at: url)

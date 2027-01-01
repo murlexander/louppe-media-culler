@@ -135,14 +135,21 @@ enum PhotosLibraryError: LocalizedError {
         case .noResource(let name):
             return L10n.text("Photos couldn't provide a file for “\(name)”. Check it in Photos, then retry.")
         case .iCloudDownloadRequired:
-            return L10n.text("This original needs iCloud access. Allow original downloads, then retry this item.")
+            return L10n.text("This item is in iCloud. Turn on Download from iCloud in Settings → Permissions, then try again.")
         case .batchTooLarge:
             return L10n.text("Original staging exceeds the 5 GB limit. Close original detail or choose a smaller item, then retry.")
         }
     }
 }
 
+/// What macOS lets Louppe see of the Photos library.
+enum PhotosLibraryAccess: Equatable, Sendable {
+    case allPhotos, selectedPhotos, notAllowed, notAsked
+}
+
 protocol PhotosLibraryClient: Sendable {
+    /// Reads the current access and never asks for it.
+    func access() async -> PhotosLibraryAccess
     func authorize() async throws
     func albums() async throws -> [PhotosLibraryAlbum]
     func select(_ query: PhotosLibraryQuery) async throws -> PhotosLibrarySnapshot
@@ -154,6 +161,9 @@ protocol PhotosLibraryClient: Sendable {
 }
 
 extension PhotosLibraryClient {
+    /// Fixtures that don't cover access.
+    func access() async -> PhotosLibraryAccess { .notAsked }
+
     /// Older staged fixtures cannot safely implement full membership by passing
     /// an oversized batch size: that API intentionally clamps to 50–1,000.
     func prepareSelection(snapshot: PhotosLibrarySnapshot, allowNetwork: Bool,
@@ -185,6 +195,15 @@ actor PhotosLibraryService: PhotosLibraryClient {
         self.cacheRoot = cacheRoot
         self.decisionsStore = decisionsStore
         self.operationJournalDirectory = operationJournalDirectory
+    }
+
+    nonisolated func access() async -> PhotosLibraryAccess {
+        switch PHPhotoLibrary.authorizationStatus(for: .readWrite) {
+        case .authorized: return .allPhotos
+        case .limited: return .selectedPhotos
+        case .notDetermined: return .notAsked
+        default: return .notAllowed
+        }
     }
 
     func authorize() async throws {

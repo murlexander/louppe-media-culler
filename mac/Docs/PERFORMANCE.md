@@ -504,10 +504,9 @@ its original lane and staged file until the worker exits. The media actor stays
 available for stop/consent; cancellation rejects late metadata and cleans staging
 after worker exit. Retirement awaits all original requests before unpinning or
 deleting a batch; standalone Stop does not wait for their workers.
-Opening membership performs no AVAsset reads. Separate original
-consent prevents representation access authorizing full-resource transfers.
-Both permissions persist in General Settings; updates target the captured active
-media actor and latest revision. A permission change never retries an original.
+Opening membership performs no AVAsset reads. One iCloud permission covers
+pictures and originals (Settings → Permissions); updates target the captured active
+media actor and latest revision. The actor never retries an original on a change.
 Queued images and originals read current permission at provider admission,
 including after original-filename lookup; admitted work keeps its snapshot.
 Original download progress coalesces into a slot sampled every 100 ms. Images

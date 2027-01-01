@@ -70,7 +70,7 @@ final class PhotosFullSelectionTests: XCTestCase {
         XCTAssertEqual(store.visibleIndices.count, 2_003)
         XCTAssertEqual(batch.assetIDsByPath.count, 2_003)
         XCTAssertEqual(store.photosBrowser.openingSelection, .entireSelection)
-        XCTAssertFalse(store.photosBrowser.allowNetwork)
+        XCTAssertFalse(store.photosDownloadsFromICloud)
         let requests = await fixture.provider.requests
         XCTAssertTrue(requests.images.isEmpty)
         XCTAssertTrue(requests.originals.isEmpty)

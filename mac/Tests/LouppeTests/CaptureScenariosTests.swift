@@ -335,6 +335,14 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "settings-shortcuts", description: "Native Settings window on its Keyboard shortcuts page.") { fixture in
             Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 1)
         },
+        Scenario(name: "settings-permissions", description: "Native Settings window on its Permissions page.") { fixture in
+            fixture.store.allowPhotosDownloads()
+            return Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 2)
+        },
+        Scenario(name: "settings-permissions-not-allowed", description: "Permissions without access to Photos and with iCloud downloads off.") { fixture in
+            await fixture.denyPhotos()
+            return Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 2)
+        },
         Scenario(name: "settings-shortcuts-free-key", description: "Keyboard shortcuts with a free key chosen: its row offers Assign.") { _ in
             Surface(view: AnyView(LouppeSettingsForm { ReviewShortcutsSettingsView(selectedKey: 16) }),
                     size: CGSize(width: 620, height: 600))
@@ -626,6 +634,10 @@ final class CaptureScenariosTests: XCTestCase {
         },
         Scenario(name: "sheet-photos-chooser-dates", description: "Apple Photos chooser with a start and an end date.") { fixture in
             await fixture.photosChooser(dated: true)
+        },
+        Scenario(name: "sheet-photos-chooser-downloads-off", description: "Apple Photos chooser after Download from iCloud was turned off.") { fixture in
+            fixture.store.setPhotosDownloads(allowed: false)
+            return await fixture.photosChooser()
         },
         Scenario(name: "sheet-photos-chooser-denied", description: "Apple Photos chooser without permission to read the library.") { fixture in
             await fixture.photosChooser(denied: true)
@@ -1073,12 +1085,12 @@ final class CaptureScenariosTests: XCTestCase {
         let root = controller.view.window?.contentView?.superview ?? controller.view
         let views = OffscreenCapture.descendants(of: root)
         if let tabs = views.compactMap({ $0 as? NSTabView }).first {
-            XCTAssertEqual(tabs.tabViewItems.count, 2)
+            XCTAssertEqual(tabs.tabViewItems.count, 3)
             tabs.selectTabViewItem(at: tab)
         } else {
             // Newer macOS hosts TabView pages in a native title-bar segmented control.
             let selector = try XCTUnwrap(views.compactMap { $0 as? NSSegmentedControl }
-                .first { $0.segmentCount == 2 })
+                .first { $0.segmentCount == 3 })
             selector.selectedSegment = tab
             XCTAssertTrue(selector.sendAction(selector.action, to: selector.target),
                           "Settings tab selection action did not reach SwiftUI")
@@ -1696,6 +1708,8 @@ final class CaptureScenariosTests: XCTestCase {
                            size: CGSize(width: 760, height: 600))
         }
 
+        func denyPhotos() async { await photosLibrary.setAuthorizationDenied(true) }
+
         func settings() -> AnyView {
             #if APP_STORE
             AnyView(LouppeSettingsView(store: store))
@@ -1783,6 +1797,7 @@ final class CaptureScenariosTests: XCTestCase {
 private actor CapturePhotosLibrary: PhotosLibraryClient {
     private var authorizationDenied = false
     func setAuthorizationDenied(_ denied: Bool) { authorizationDenied = denied }
+    func access() async -> PhotosLibraryAccess { authorizationDenied ? .notAllowed : .allPhotos }
     func authorize() async throws {
         if authorizationDenied { throw PhotosLibraryError.permissionDenied }
     }

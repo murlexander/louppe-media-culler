@@ -1514,7 +1514,9 @@
 
 "All Photos and Videos" = "All Photos and Videos";
 
-"Date range" = "Date range";
+"Dates" = "Dates";
+"All dates" = "All dates";
+"Chosen dates" = "Chosen dates";
 
 "Through" = "Through";
 
@@ -1526,8 +1528,6 @@
 
 "Close Photos review" = "Close Photos review";
 
-"Recent Dates" = "Recent Dates";
-
 "Last Week" = "Last Week";
 
 "Last 7 Days" = "Last 7 Days";
@@ -1538,22 +1538,30 @@
 "Photos originals use one-destination Copy. Choose Copy and a destination folder." = "Photos originals use one-destination Copy. Choose Copy and a destination folder.";
 "Photos review supports Copy of exact originals without XMP." = "Photos review supports Copy of exact originals without XMP.";
 "Original EXIF, size and quality checks unavailable during preview review." = "Original EXIF, size and quality checks unavailable during preview review.";
-"This original needs iCloud access. Allow original downloads, then retry this item." = "This original needs iCloud access. Allow original downloads, then retry this item.";
+"This item is in iCloud. Turn on Download from iCloud in Settings → Permissions, then try again." = "This item is in iCloud. Turn on Download from iCloud in Settings → Permissions, then try again.";
 "Original staging exceeds the 5 GB limit. Close original detail or choose a smaller item, then retry." = "Original staging exceeds the 5 GB limit. Close original detail or choose a smaller item, then retry.";
-"Review image is in iCloud. Allow review downloads or retry when online." = "Review image is in iCloud. Allow review downloads or retry when online.";
 "Photos couldn't provide this review image. Check access or retry." = "Photos couldn't provide this review image. Check access or retry.";
 "Photos is busy. Retry this item." = "Photos is busy. Retry this item.";
 "Capture grouping uses Photos dates. Exact and similar-file analysis require local originals." = "Capture grouping uses Photos dates. Exact and similar-file analysis require local originals.";
 "Original quality checks are unavailable during Photos preview review." = "Original quality checks are unavailable during Photos preview review.";
-"Allow iCloud Originals" = "Allow iCloud Originals";
+"Download from iCloud" = "Download from iCloud";
+"Photos and videos that aren’t on this Mac download when you view, play or copy them." = "Photos and videos that aren’t on this Mac download when you view, play or copy them.";
 "Copy downloads exact primary originals one at a time. Review previews are never exported. Total bytes are unknown until originals load; destination space is checked for each file." = "Copy downloads exact primary originals one at a time. Review previews are never exported. Total bytes are unknown until originals load; destination space is checked for each file.";
 "Downloading and copying originals…" = "Downloading and copying originals…";
 "Progress counts original files. iCloud downloads may take longer." = "Progress counts original files. iCloud downloads may take longer.";
 "Unavailable until originals load" = "Unavailable until originals load";
-"Allow iCloud Review Images" = "Allow iCloud Review Images";
+"Louppe needs access to Photos to show your library." = "Louppe needs access to Photos to show your library.";
+"Open System Settings…" = "Open System Settings…";
 "Opening the selection does not download its originals." = "Opening the selection does not download its originals.";
 "Preview review · decisions saved in Louppe" = "Preview review · decisions saved in Louppe";
-"iCloud Access" = "iCloud Access";
+"Permissions" = "Permissions";
+"Library access" = "Library access";
+"All photos" = "All photos";
+"Selected photos" = "Selected photos";
+"Not allowed" = "Not allowed";
+"Not asked yet" = "Not asked yet";
+"Folders, drives and cameras" = "Folders, drives and cameras";
+"macOS asks the first time Louppe opens a camera, card or external drive. You can change your answer in System Settings." = "macOS asks the first time Louppe opens a camera, card or external drive. You can change your answer in System Settings.";
 "Loading review image" = "Loading review image";
 "Original file" = "Original file";
 "Use Review Preview" = "Use Review Preview";
@@ -1606,7 +1614,6 @@
 
 /* Persistent iCloud settings. */
 "Open Settings…" = "Open Settings…";
-"Review images load as you browse. Photos may fetch source data to render a preview. Originals stream only when you request original detail, playback, or Copy. Each choice is remembered independently." = "Review images load as you browse. Photos may fetch source data to render a preview. Originals stream only when you request original detail, playback, or Copy. Each choice is remembered independently.";
 
 /* Photos album organization. */
 "Reading Photos albums and folders…" = "Reading Photos albums and folders…";
@@ -1669,13 +1676,11 @@
 "Photos albums are still being updated" = "Photos albums are still being updated";
 "Cancel the album update or wait for verification to finish, then quit." = "Cancel the album update or wait for verification to finish, then quit.";
 
-"Review images load as you browse. Photos may download source data for previews. Original detail and Copy request originals separately. Decisions stay in Louppe. Add to Album requires confirmation. Live Photos use their still image." = "Review images load as you browse. Photos may download source data for previews. Original detail and Copy request originals separately. Decisions stay in Louppe. Add to Album requires confirmation. Live Photos use their still image.";
-
 // User guide and Help
 "User guide (English)" = "User guide (English)";
-"File → Open Apple Photos… opens your System Photo Library or an album, with an optional date range. Review images load as you browse and exclude Photos edits." = "File → Open Apple Photos… opens your System Photo Library or an album, with an optional date range. Review images load as you browse and exclude Photos edits.";
-"Settings → General → iCloud Access has separate choices for review images and originals. Photos may download source data for a review image. Open Original Detail, video playback, and Copy request originals separately." = "Settings → General → iCloud Access has separate choices for review images and originals. Photos may download source data for a review image. Open Original Detail, video playback, and Copy request originals separately.";
-"Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Clean Up asks first, then moves items to Recently Deleted in Photos; Louppe can’t undo that. Copy exports primary originals; Move, Rename, Organize, and XMP are unavailable for Photos." = "Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Clean Up asks first, then moves items to Recently Deleted in Photos; Louppe can’t undo that. Copy exports primary originals; Move, Rename, Organize, and XMP are unavailable for Photos.";
+"File → Open Apple Photos… opens your System Photo Library or an album. You can narrow it by date. Edits made in Photos aren’t shown." = "File → Open Apple Photos… opens your System Photo Library or an album. You can narrow it by date. Edits made in Photos aren’t shown.";
+"Zoom in, play or copy, and Louppe loads the full-size file by itself. Photos and videos that aren’t on this Mac also need Download from iCloud: turn it on when you choose photos or in Settings → Permissions." = "Zoom in, play or copy, and Louppe loads the full-size file by itself. Photos and videos that aren’t on this Mac also need Download from iCloud: turn it on when you choose photos or in Settings → Permissions.";
+"Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Clean Up asks first, then moves items to Recently Deleted in Photos; Louppe can’t undo that. Copy saves full-size files without edits made in Photos. Move, Rename, Organize, and XMP are unavailable for Photos." = "Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Clean Up asks first, then moves items to Recently Deleted in Photos; Louppe can’t undo that. Copy saves full-size files without edits made in Photos. Move, Rename, Organize, and XMP are unavailable for Photos.";
 "File safety and saved decisions" = "File safety and saved decisions";
 "Export copies by default. Move transfers originals and cannot be undone. Rename and Organize change file names or locations only after confirmation." = "Export copies by default. Move transfers originals and cannot be undone. Rename and Organize change file names or locations only after confirmation.";
 "Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog, but asks first for a camera or Apple Photos. ⌘Z restores trashed files during the open session while they remain in Trash." = "Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog, but asks first for a camera or Apple Photos. ⌘Z restores trashed files during the open session while they remain in Trash.";

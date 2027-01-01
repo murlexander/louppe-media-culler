@@ -162,7 +162,7 @@ means asking everyone again. The iPhone and iPad app sends the same counts, exce
 `{"event", "channel": "store"|"direct", "cohort": "<UTC ISO week>"|"existing"}`
 and nothing else: no version, device, locale, folder, file or count. Nothing is
 sent until the person chooses **Share** on the start screen or turns on
-**Settings → General → Share anonymous stats**; **Don’t Share** and turning the
+**Settings → Permissions → Share anonymous stats**; **Don’t Share** and turning the
 switch off stop sending. Milestones are kept locally either way and go once
 sharing is on. Debug and review builds, tests, captures and background launch
 checks never send, and a background launch records nothing. Installs that were used before this version report the
@@ -175,13 +175,13 @@ Review-notes paragraph (paste into App Store Connect):
 > counts: that the person chose Share, their first Yes or No decision, a
 > decision on a later day, their first finished job, and their first use of a
 > camera or card and of Apple Photos. Both buttons are equal and the app works fully
-> either way; Settings → General → Share anonymous stats changes the choice.
+> either way; Settings → Permissions → Share anonymous stats changes the choice.
 > Each count is one HTTPS request to louppe-counts.alex-markin.com with only
 > the event name, the distribution channel and the week (or “existing” for
 > installs older than the counts); no identifier,
 > version, file or photo data. The com.apple.security.network.client
 > entitlement is also used by the map view, which shows Apple's map through MapKit
-> after the person chooses Show Map. The map opens on the area where the photos were taken; Louppe sends no photos or file names. The choice can be withdrawn in Settings. The rating request uses
+> after the person chooses Show Map. The map opens on the area where the photos were taken; Louppe sends no photos or file names. The choice can be withdrawn in Settings → Permissions. The rating request uses
 > Apple's standard prompt with no pre-prompt.
 
 ## Build checks

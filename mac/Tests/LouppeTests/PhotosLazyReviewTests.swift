@@ -118,7 +118,7 @@ final class PhotosLazyReviewTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(store.sourceFolder).appendingPathComponent(SessionConstants.sidecarName).path))
     }
 
-    func testLocalCloudOfflineAndIndependentOriginalConsent() async throws {
+    func testLocalCloudAndOfflineMediaFollowTheOnePermission() async throws {
         let fixture = try LazyPhotosFixture()
         defer { fixture.remove() }
         let batch = try await fixture.batch(size: 1_000)
@@ -127,7 +127,9 @@ final class PhotosLazyReviewTests: XCTestCase {
         _ = try await session.image(assetID: "asset-0", pixels: 384)
         do { _ = try await session.image(assetID: "asset-1", pixels: 384); XCTFail("Cloud needs consent") }
         catch PhotosRepresentationError.cloud {}
-        await session.setImageNetwork(true)
+        do { _ = try await session.original(for: items[1]); XCTFail("Cloud needs consent") }
+        catch PhotosLibraryError.iCloudDownloadRequired {}
+        await session.setNetwork(true)
         _ = try await session.image(assetID: "asset-1", pixels: 384)
         await fixture.provider.setOffline(true)
         // A previously loaded representation is available without network.
@@ -135,9 +137,6 @@ final class PhotosLazyReviewTests: XCTestCase {
         do { _ = try await session.image(assetID: "asset-3", pixels: 384); XCTFail("Offline miss") }
         catch PhotosRepresentationError.cloud {}
         await fixture.provider.setOffline(false)
-        do { _ = try await session.original(for: items[1]); XCTFail("Review consent must not authorize originals") }
-        catch PhotosLibraryError.iCloudDownloadRequired {}
-        await session.setOriginalNetwork(true)
         let lease = try await session.original(for: items[1])
         XCTAssertEqual(try Data(contentsOf: lease.item.primaryURL), MockPhotosMedia.originalBytes("asset-1"))
         await lease.close()
@@ -155,7 +154,7 @@ final class PhotosLazyReviewTests: XCTestCase {
         let batch = try await fixture.selection()
         XCTAssertEqual(batch.reviewItems?.count, 2_003)
         let session = try XCTUnwrap(batch.mediaSession)
-        await session.setImageNetwork(true)
+        await session.setNetwork(true)
         await withTaskGroup(of: Void.self) { group in
             for index in 1_913..<2_003 {
                 group.addTask { _ = try? await session.image(assetID: "asset-\(index)", pixels: 2_048) }
@@ -192,7 +191,7 @@ final class PhotosLazyReviewTests: XCTestCase {
         let batch = try await fixture.batch(size: 1_000)
         let session = try XCTUnwrap(batch.mediaSession)
         let items = try XCTUnwrap(batch.reviewItems)
-        await session.setOriginalNetwork(true)
+        await session.setNetwork(true)
         // The review PNG is intentionally different from the original payload.
         _ = try await session.image(assetID: "asset-0", pixels: 384)
         let existing = fixture.destination.appendingPathComponent("Photo.raw")
@@ -270,7 +269,7 @@ final class PhotosLazyReviewTests: XCTestCase {
         defer { fixture.remove() }
         let batch = try await fixture.batch(size: 1_000)
         let session = try XCTUnwrap(batch.mediaSession)
-        await session.setOriginalNetwork(true)
+        await session.setNetwork(true)
         await fixture.provider.setSlowOriginalAsset("asset-1")
         let flag = ExportWorker.CancelFlag()
         let task = Task {

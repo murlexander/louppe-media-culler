@@ -105,6 +105,7 @@ retains the fetch result plus asset-ID/index bindings, resolving one PHAsset on
 demand. It does not retain every PHAsset or inspect every original resource.
 Initial Photo/Video labels leave original filenames/codecs unavailable until
 explicit original access. Albums and inclusive calendar dates narrow the query;
+the chooser’s one Dates menu holds all dates, the recent ranges and chosen dates.
 Last Week and Last 7 Days use the Mac’s calendar/time zone, including DST boundaries.
 Normal UI opens the complete selection; bounded batch APIs remain for compatibility.
 
@@ -129,15 +130,19 @@ and hides preview pixels while original detail is requested. No review preview
 is presented as 100% original detail. The image cache and all view state belong
 to this batch/revision, not an asset ID alone.
 
-Review-image and original iCloud consent live in General Settings and persist
-independently through injected UserDefaults, initially off. Active-media updates
+One iCloud permission, `PhotosDownloadPermission`, covers pictures and originals. It
+persists through injected UserDefaults as allowed, off or never asked, and never asked
+counts as off. Yes to only one of the two switches from before 1.16 asks again.
+Settings → Permissions also shows it, with Louppe's library access, read through
+`PhotosLibraryClient.access()`, which never prompts. Active-media updates
 serialize captured actor/value/revision snapshots; adoption applies latest consent
-before publication. Changing consent cannot automatically retry an original.
+before publication. The media actor never retries an original when consent changes;
+views reload what they show.
 Queued requests read current consent when provider work starts, after lane and
 filename waits; changing consent does not change requests already underway.
-The chooser, review bar and Copy sheet link to Settings instead of owning consent.
-Choosing
-review downloads does not authorize resource streaming. PhotoKit may itself
+The chooser’s **Open** stores its switch, on for a person who was never asked; Cancel
+stores nothing. Every review starts there: Rescan continues an open one.
+`allowPhotosDownloads()` gives the same yes from a review. PhotoKit may itself
 fetch source bytes to make an uncached representation: target size bounds
 requested pixels, not network-transfer bytes. Per-item loading, cloud/error,
 retry and original progress remain visible. Failed/cancelled preparation keeps
@@ -161,7 +166,7 @@ original or AVAsset. Batch retirement awaits original-request completion before
 unpinning or deleting staging; standalone Stop remains responsive.
 `PhotosResourceTransfer` streams the primary `.photo`/`.video`
 resource, one request at a time, within the unchanged 5 GB aggregate staging
-ceiling. Resource requests have separate network consent and real cancellation.
+ceiling. Resource requests follow the same permission and have real cancellation.
 Leases retain files through rendering/Copy and remove them on release. Live
 Photos use their still resource; RAW+JPEG assets use Photos' primary original.
 Preview review is unadjusted; no edited rendition silently replaces it. Hidden
@@ -1642,7 +1647,7 @@ precedence over the remembered position; it keeps the opening's verified folder.
     or when nothing shown has a location. Fitting the map tells Apple the area that holds the
     photos, so Apple can see roughly where they were taken. The first-use text, Settings and the guide
     say so. **Show Map** is not the default button, so Return alone never contacts Apple.
-    **Settings → Apple’s map** withdraws the choice and removes the canvas at once.
+    **Settings → Permissions → Apple’s map** withdraws the choice and removes the canvas at once.
   - `MapClusterLevel` groups points in Web Mercator space once per zoom step (half a
     power of two), for the whole world, off the main thread. Panning only picks pins from
     a finished level. MapKit's own clustering is unused: it regroups on the main thread while panning.

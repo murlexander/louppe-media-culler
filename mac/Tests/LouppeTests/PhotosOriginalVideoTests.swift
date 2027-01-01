@@ -95,7 +95,7 @@ final class PhotosOriginalVideoTests: XCTestCase {
         }
         // These actor calls must complete while the native metadata worker is
         // still held. Cancellation must not release its lane or delete its file.
-        await fixture.session.setOriginalNetwork(true)
+        await fixture.session.setNetwork(true)
         first.cancel()
         let requested = await fixture.provider.originalRequests
         XCTAssertEqual(requested, 1)

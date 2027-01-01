@@ -8,7 +8,7 @@ Acceptance list for the lazy Photos workflow (23 October 2026):
 2. Request unadjusted aspect-fit PhotoKit representations for realized tiles and
    the Gallery viewport. Bound admitted requests, pending requests, pixel memory,
    and a small local-only preheat window. Cancel departing views and batches.
-3. Keep representation consent separate from original consent. Local-first
+3. Download nothing from iCloud without the one permission (two until 1.16). Local-first
    requests work offline when Photos has a representation; cloud and failures
    remain per-item, retryable states. Never label a review preview as 100% detail.
 4. Stream an original only for explicit original detail, RAW inspection, video

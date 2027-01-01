@@ -153,28 +153,24 @@ the folder before metadata filters. Navigate to All Media explicitly for archive
 
 ## Apple Photos
 
-Choose **File → Open Apple Photos…** and grant Photos access. Select your
-library or an album, optionally narrow the dates manually or with **Recent Dates →
-Last Week / Last 7 Days**, and open the complete selection in Gallery or Grid.
-There is no batch size or page to choose. The chooser remembers the source,
-dates and order; reopening refreshes library membership.
+Choose **File → Open Apple Photos…** and allow access to Photos. Select your
+library or an album, and with **Dates** all dates, the last week, the last 7 days or
+dates you choose. **Open** shows everything that matches in Gallery or Grid.
+The chooser remembers the source, dates and order, and reads the library again each time.
 
-The selection opens without downloading every original. Review images load as
-you browse. In **Settings → General → iCloud Access**, enable **Allow iCloud
-Review Images** when a needed image is not on the Mac. Photos may download
-source data to make that image; Louppe cannot guarantee thumbnail-only network transfers. Cached local representations can
-work offline. Cloud/unavailable items have Retry; Gallery shows preview pixel
-dimensions and never treats a preview as 100% original detail.
+**Download from iCloud** decides what happens with photos and videos that aren't on
+this Mac. With it on, they download when you view, play or copy them. With it off,
+Louppe downloads nothing from iCloud and shows what is already on this Mac. Louppe
+asks when you first choose photos. Change your answer there or in **Settings → Permissions**.
 
-**Open Original Detail**, original video playback and Copy request primary
-original files separately. **Allow iCloud Originals** is a separate choice in
-Settings. Both choices are remembered across launches.
-Requests show progress and can be canceled. Original staging remains limited
-to 5 GB, including any open original detail. Copy downloads, validates and
-copies one exact original at a time, then releases its temporary file. Total
-export size is unknown until originals load; space is checked for each file.
-Louppe removes each temporary file when it is released or when you switch or
-close the review.
+Opening a selection doesn't download it. Pictures load as you browse. Zoom in and
+Louppe loads the full-size file by itself, as for a RAW file in a folder. Play loads
+the full-size video. Loading shows progress and stops when you move on. Even for a
+small picture, Photos may download the whole photo from iCloud. Louppe can't limit this.
+
+**Copy** saves one full-size file at a time and checks the space for each. The total
+size isn't known in advance. Louppe keeps up to 5 GB of full-size files at once and
+removes each one when it is no longer needed, or when you switch or close the review.
 
 Choose a different Photos selection from **Filter → Choose Photos…**.
 Yes/No, stars, and colors save locally by Photos asset ID across overlapping
@@ -198,17 +194,16 @@ every burst shot stays.
 
 One-destination Copy is
 available; Photos routing Copy, file Rename/Move/Organize, XMP and RAW-only or
-JPEG-only Trash are unavailable. EXIF, original byte sizes and original
-quality/exact/similarity checks are unavailable during preview review. Capture
-groups use known Photos dates without downloading originals.
+JPEG-only Trash are unavailable. So are camera details, file sizes, quality cues,
+exact duplicates and similar photos. Capture bursts use the dates from Photos,
+without a download.
 
-This uses the System Photo Library. Review previews are unadjusted, excluding
-Photos edits; original detail and Copy use the primary original resource.
-Clipping (X) and focus peaking (P) draw on the review preview itself, with no
-original download.
-Live Photos use their still image; RAW+JPEG assets remain one primary-original
-review item. Hidden items are excluded. Libraries on unmounted drives and
-unavailable originals must be made accessible in Photos first.
+This uses the System Photo Library. Louppe shows and copies photos without the
+edits made in Photos.
+Clipping (X) and focus peaking (P) work on the picture you see, without another download.
+Live Photos use their still image. A RAW+JPEG pair in Photos is one item and uses
+its main file. Hidden items are excluded. Libraries on unmounted drives and
+unavailable files must be made accessible in Photos first.
 
 ## Review and file handling
 
@@ -280,8 +275,7 @@ unavailable originals must be made accessible in Photos first.
   50 files at once asks first; a RAW+JPEG pair counts as two files.
 
 **Settings → General** holds review defaults, RAW display, the accent color,
-quality cues, iCloud access, getting-started tips, anonymous usage counts,
-updates, and optional support.
+quality cues, getting-started tips, updates, and optional support.
 **Appearance → Accent color** changes the color of selection, switches and
 main buttons at once: click a swatch, or the color well for any other color.
 The first swatch returns to Louppe purple.
@@ -297,11 +291,15 @@ Photos. Each is sent once,
 with only the week and whether Louppe came from the App Store or as a download;
 never your photos, file names, folders or Mac. **What’s sent** opens the privacy page with the full list. **Don’t Share**
 sends nothing, and Louppe works the same either way.
-**Settings → General → Share anonymous stats** changes the choice at any time;
+**Settings → Permissions → Share anonymous stats** changes the choice at any time;
 turning it on later sends what already happened.
 
 If you sort photos regularly, a short letter from Alex opens on the start screen, at most every six
 weeks, and once after you update to 1.16. From the second letter on, **Don’t Ask Again** ends them.
+
+**Settings → Permissions** shows what Louppe may use, and each can be taken back
+there: access to Apple Photos, **Download from iCloud**, Apple's map and the
+anonymous counts. Buttons open the matching pages of System Settings.
 
 **Settings → Keyboard shortcuts** holds key assignments. Review and
 New folders set defaults for advancement,
@@ -412,7 +410,7 @@ The map comes from Apple, and **Apple can see roughly where your photos were tak
 because the map opens on those places. As you move and zoom, Apple sees which area is on
 screen, as in Apple Maps. Louppe sends Apple no photos or file names. Nothing loads until you
 choose **Show Map**, which Louppe asks once on each Mac. To take that back, turn off
-**Settings → Apple’s map → Show Apple’s map**. An open map disappears at once. Without a
+**Settings → Permissions → Show Apple’s map**. An open map disappears at once. Without a
 connection the map is empty, and the photos keep their places on it.
 
 Locations come from the files themselves. Louppe reads them with the date and

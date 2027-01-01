@@ -1514,7 +1514,9 @@
 
 "All Photos and Videos" = "كل الصور والفيديوهات";
 
-"Date range" = "النطاق الزمني";
+"Dates" = "التواريخ";
+"All dates" = "كل التواريخ";
+"Chosen dates" = "تواريخ محددة";
 
 "Through" = "حتى";
 
@@ -1526,8 +1528,6 @@
 
 "Close Photos review" = "إغلاق مراجعة الصور";
 
-"Recent Dates" = "تواريخ حديثة";
-
 "Last Week" = "الأسبوع الماضي";
 
 "Last 7 Days" = "آخر 7 أيام";
@@ -1538,22 +1538,30 @@
 "Photos originals use one-destination Copy. Choose Copy and a destination folder." = "تُنسخ أصول الصور إلى مجلد واحد. اختر النسخ ومجلد الوجهة.";
 "Photos review supports Copy of exact originals without XMP." = "تتيح مراجعة الصور نسخ الأصول المطابقة دون XMP.";
 "Original EXIF, size and quality checks unavailable during preview review." = "لا تتوفر بيانات EXIF الأصلية والحجم وفحوص الجودة أثناء مراجعة المعاينات.";
-"This original needs iCloud access. Allow original downloads, then retry this item." = "يتطلب هذا الأصل الوصول إلى iCloud. اسمح بتنزيل الأصول ثم أعد محاولة هذا العنصر.";
+"This item is in iCloud. Turn on Download from iCloud in Settings → Permissions, then try again." = "هذا العنصر في iCloud. فعّل «التنزيل من iCloud» في الإعدادات ← الأذونات، ثم أعد المحاولة.";
 "Original staging exceeds the 5 GB limit. Close original detail or choose a smaller item, then retry." = "تتجاوز الأصول المؤقتة حد 5 غيغابايت. أغلق تفاصيل الأصل أو اختر عنصراً أصغر ثم أعد المحاولة.";
-"Review image is in iCloud. Allow review downloads or retry when online." = "صورة المراجعة في iCloud. اسمح بتنزيل صور المراجعة أو أعد المحاولة عند الاتصال.";
 "Photos couldn't provide this review image. Check access or retry." = "تعذر على الصور توفير صورة المراجعة. تحقق من الوصول أو أعد المحاولة.";
 "Photos is busy. Retry this item." = "الصور مشغول. أعد محاولة هذا العنصر.";
 "Capture grouping uses Photos dates. Exact and similar-file analysis require local originals." = "يستخدم تجميع الالتقاط تواريخ الصور. يتطلب تحليل الملفات المتطابقة والمتشابهة أصولاً محلية.";
 "Original quality checks are unavailable during Photos preview review." = "لا تتوفر فحوص جودة الأصل أثناء مراجعة معاينات الصور.";
-"Allow iCloud Originals" = "السماح بأصول iCloud";
+"Download from iCloud" = "التنزيل من iCloud";
+"Photos and videos that aren’t on this Mac download when you view, play or copy them." = "تُنزَّل الصور ومقاطع الفيديو غير الموجودة على هذا الـ Mac عند عرضها أو تشغيلها أو نسخها.";
 "Copy downloads exact primary originals one at a time. Review previews are never exported. Total bytes are unknown until originals load; destination space is checked for each file." = "ينزّل النسخ الأصول الأساسية المطابقة واحداً تلو الآخر. لا تُصدّر المعاينات مطلقاً. يُعرف الحجم عند تحميل الأصول، وتُفحص مساحة الوجهة لكل ملف.";
 "Downloading and copying originals…" = "جارٍ تنزيل الأصول ونسخها…";
 "Progress counts original files. iCloud downloads may take longer." = "يحسب التقدم الملفات الأصلية. قد يستغرق تنزيل iCloud وقتاً أطول.";
 "Unavailable until originals load" = "غير متوفر حتى تحميل الأصول";
-"Allow iCloud Review Images" = "السماح بصور المراجعة من iCloud";
+"Louppe needs access to Photos to show your library." = "يحتاج Louppe إلى الوصول إلى تطبيق الصور لعرض مكتبتك.";
+"Open System Settings…" = "فتح إعدادات النظام…";
 "Opening the selection does not download its originals." = "فتح التحديد لا ينزّل أصوله.";
 "Preview review · decisions saved in Louppe" = "مراجعة المعاينات · القرارات محفوظة في Louppe";
-"iCloud Access" = "الوصول إلى iCloud";
+"Permissions" = "الأذونات";
+"Library access" = "الوصول إلى المكتبة";
+"All photos" = "كل الصور";
+"Selected photos" = "صور محددة";
+"Not allowed" = "غير مسموح";
+"Not asked yet" = "لم يُطلب بعد";
+"Folders, drives and cameras" = "المجلدات والأقراص والكاميرات";
+"macOS asks the first time Louppe opens a camera, card or external drive. You can change your answer in System Settings." = "يسألك macOS في المرة الأولى التي يفتح فيها Louppe كاميرا أو بطاقة أو قرصًا خارجيًا. يمكنك تغيير إجابتك في إعدادات النظام.";
 "Loading review image" = "جارٍ تحميل صورة المراجعة";
 "Original file" = "الملف الأصلي";
 "Use Review Preview" = "استخدام معاينة المراجعة";
@@ -1606,7 +1614,6 @@
 
 /* Persistent iCloud settings. */
 "Open Settings…" = "فتح الإعدادات…";
-"Review images load as you browse. Photos may fetch source data to render a preview. Originals stream only when you request original detail, playback, or Copy. Each choice is remembered independently." = "تُحمّل صور المراجعة أثناء التصفح. قد يجلب تطبيق الصور بيانات المصدر لإنشاء معاينة. لا تُنقل الملفات الأصلية إلا عند طلب تفاصيل الأصل أو التشغيل أو النسخ. يُحفظ كل خيار بشكل مستقل.";
 
 /* Photos album organization. */
 "Reading Photos albums and folders…" = "جارٍ قراءة ألبومات الصور ومجلداتها…";
@@ -1669,13 +1676,11 @@
 "Photos albums are still being updated" = "لا يزال تحديث ألبومات الصور جاريًا";
 "Cancel the album update or wait for verification to finish, then quit." = "ألغِ تحديث الألبوم أو انتظر اكتمال التحقق، ثم اخرج.";
 
-"Review images load as you browse. Photos may download source data for previews. Original detail and Copy request originals separately. Decisions stay in Louppe. Add to Album requires confirmation. Live Photos use their still image." = "تُحمّل صور المراجعة أثناء التصفح. قد ينزّل تطبيق الصور بيانات المصدر لإنشاء معاينات. يطلب عرض التفاصيل الأصلية والنسخ الملفات الأصلية بشكل منفصل. تبقى القرارات في Louppe. تتطلب الإضافة إلى ألبوم تأكيدًا. تستخدم Live Photos الصورة الثابتة.";
-
 // User guide and Help
 "User guide (English)" = "دليل المستخدم (بالإنجليزية)";
-"File → Open Apple Photos… opens your System Photo Library or an album, with an optional date range. Review images load as you browse and exclude Photos edits." = "يفتح «ملف ← فتح صور Apple…» مكتبة صور النظام أو ألبومًا، مع نطاق تواريخ اختياري. تُحمَّل صور المراجعة أثناء التصفح ولا تتضمن تعديلات تطبيق الصور.";
-"Settings → General → iCloud Access has separate choices for review images and originals. Photos may download source data for a review image. Open Original Detail, video playback, and Copy request originals separately." = "تحتوي «الإعدادات ← عام ← الوصول إلى iCloud» على خيارات منفصلة لصور المراجعة والأصول. قد ينزّل تطبيق الصور بيانات المصدر لإنشاء صورة مراجعة. يطلب كل من «فتح التفاصيل الأصلية» وتشغيل الفيديو و«نسخ» الأصول بشكل منفصل.";
-"Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Clean Up asks first, then moves items to Recently Deleted in Photos; Louppe can’t undo that. Copy exports primary originals; Move, Rename, Organize, and XMP are unavailable for Photos." = "تبقى التقييمات محلية. يضيف «ملف ← إضافة إلى ألبوم…» العناصر بعد التأكيد فقط ويحافظ على عضويتها في الألبومات الحالية. يسأل «تنظيف» أولًا ثم ينقل العناصر إلى «المحذوفة مؤخرًا» في تطبيق الصور، ولا يمكن لـ Louppe التراجع عن ذلك. يصدّر «نسخ» الأصول الأساسية؛ ولا تتوفر خيارات النقل وإعادة التسمية والتنظيم وXMP لعناصر تطبيق الصور.";
+"File → Open Apple Photos… opens your System Photo Library or an album. You can narrow it by date. Edits made in Photos aren’t shown." = "يفتح «ملف ← فتح صور Apple…» مكتبة صور النظام أو ألبومًا. يمكنك تضييقها حسب التاريخ. لا تظهر التعديلات التي أُجريت في تطبيق الصور.";
+"Zoom in, play or copy, and Louppe loads the full-size file by itself. Photos and videos that aren’t on this Mac also need Download from iCloud: turn it on when you choose photos or in Settings → Permissions." = "عند التكبير أو التشغيل أو النسخ، يحمّل Louppe الملف بحجمه الكامل تلقائيًا. الصور ومقاطع الفيديو غير الموجودة على هذا الـ Mac تحتاج إلى «التنزيل من iCloud»، عند اختيار الصور أو في الإعدادات ← الأذونات.";
+"Ratings stay local. File → Add to Album… adds items only after confirmation and preserves existing memberships. Clean Up asks first, then moves items to Recently Deleted in Photos; Louppe can’t undo that. Copy saves full-size files without edits made in Photos. Move, Rename, Organize, and XMP are unavailable for Photos." = "تبقى التقييمات محلية. يضيف «ملف ← إضافة إلى ألبوم…» العناصر بعد التأكيد فقط ويحافظ على عضويتها في الألبومات الحالية. يسأل «تنظيف» أولًا ثم ينقل العناصر إلى «المحذوفة مؤخرًا» في تطبيق الصور، ولا يمكن لـ Louppe التراجع عن ذلك. يحفظ «نسخ» الملفات بحجمها الكامل دون التعديلات التي أُجريت في تطبيق الصور. ولا تتوفر خيارات النقل وإعادة التسمية والتنظيم وXMP لعناصر تطبيق الصور.";
 "File safety and saved decisions" = "سلامة الملفات والقرارات المحفوظة";
 "Export copies by default. Move transfers originals and cannot be undone. Rename and Organize change file names or locations only after confirmation." = "ينسخ التصدير الملفات افتراضيًا. ينقل «نقل» الأصول ولا يمكن التراجع عنه. لا تغيّر إعادة التسمية والتنظيم أسماء الملفات أو مواقعها إلا بعد التأكيد.";
 "Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog, but asks first for a camera or Apple Photos. ⌘Z restores trashed files during the open session while they remain in Trash." = "يطلب «تنظيف» التأكيد قبل نقل الملفات إلى سلة المهملات. ينقل ⌘⌫ التحديد إلى السلة دون مربع حوار، لكنه يسأل أولًا إذا كان من كاميرا أو من Apple Photos. يستعيد ⌘Z الملفات أثناء الجلسة المفتوحة ما دامت في سلة المهملات.";

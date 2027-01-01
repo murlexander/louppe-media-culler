@@ -977,33 +977,29 @@ final class SessionStore: ObservableObject {
     @Announced private(set) var photosBatch: PhotosReviewBatch?
     /// Only these files of `sourceFolder` are open; nil reviews the folder.
     @Announced private(set) var fileSelection: FileSelection?
-    @Announced var photosReviewNetwork = false {
-        didSet {
-            guard photosReviewNetwork != oldValue else { return }
-            reviewDefaults.set(photosReviewNetwork, forKey: PhotosNetworkPreferences.Keys.reviewImages)
-            updatePhotosNetworkSettings()
-        }
-    }
-    @Announced var photosOriginalNetwork = false {
-        didSet {
-            guard photosOriginalNetwork != oldValue else { return }
-            reviewDefaults.set(photosOriginalNetwork, forKey: PhotosNetworkPreferences.Keys.originals)
-            updatePhotosNetworkSettings()
-        }
-    }
+    @Announced private(set) var photosDownloadPermission = PhotosDownloadPermission.notAsked
+    var photosDownloadsFromICloud: Bool { photosDownloadPermission == .allowed }
     @Announced private(set) var photosReviewGeneration: UInt64 = 0
     private var photosNetworkSettingsRevision: UInt64 = 0
     private var photosNetworkSettingsTask: Task<Void, Never>?
 
-    private var photosNetworkSettings: PhotosNetworkPreferences {
-        PhotosNetworkPreferences(reviewImages: photosReviewNetwork, originals: photosOriginalNetwork)
+    /// Turns iCloud downloads on for good and for the open review.
+    func allowPhotosDownloads() { setPhotosDownloads(allowed: true) }
+
+    /// Remembers the answer and applies it to the open review.
+    func setPhotosDownloads(allowed: Bool) {
+        let permission: PhotosDownloadPermission = allowed ? .allowed : .off
+        guard photosDownloadPermission != permission else { return }
+        photosDownloadPermission = permission
+        PhotosDownloadPermission.save(allowed, to: reviewDefaults)
+        updatePhotosNetworkSettings()
     }
 
     private func updatePhotosNetworkSettings() {
         photosNetworkSettingsRevision &+= 1
         guard let session = photosBatch?.mediaSession else { return }
         let revision = photosNetworkSettingsRevision
-        let settings = photosNetworkSettings
+        let allowed = photosDownloadsFromICloud
         let previous = photosNetworkSettingsTask
         // Serialize actor hops and capture both the value and destination. A
         // late toggle cannot borrow a newer batch or overtake its replacement.
@@ -1011,8 +1007,7 @@ final class SessionStore: ObservableObject {
             await previous?.value
             guard let self, self.photosNetworkSettingsRevision == revision,
                   self.photosBatch?.mediaSession === session else { return }
-            await session.setImageNetwork(settings.reviewImages)
-            await session.setOriginalNetwork(settings.originals)
+            await session.setNetwork(allowed)
             guard self.photosNetworkSettingsRevision == revision,
                   self.photosBatch?.mediaSession === session else { return }
             self.photosReviewGeneration &+= 1
@@ -1722,9 +1717,7 @@ final class SessionStore: ObservableObject {
         recents = SecurityScopedFolderBookmarks.Recents(from: reviewDefaults)
         self.usageCounts = UsageCounts(defaults: reviewDefaults, sender: usageCountsSender)
         self.supportAsks = SupportAsks(defaults: reviewDefaults)
-        let photosNetworkSettings = PhotosNetworkPreferences.load(from: reviewDefaults)
-        photosReviewNetwork = photosNetworkSettings.reviewImages
-        photosOriginalNetwork = photosNetworkSettings.originals
+        photosDownloadPermission = PhotosDownloadPermission.load(from: reviewDefaults)
         if let saved = reviewDefaults.object(forKey: Self.burstGroupingIntervalKey) as? Double,
            saved.isFinite {
             burstGroupingInterval = min(max(saved, CaptureBurstIntervalInput.range.lowerBound), CaptureBurstIntervalInput.range.upperBound)
@@ -4050,7 +4043,7 @@ final class SessionStore: ObservableObject {
                     snapshot = try await self.photosLibrary.select(snapshot.query)
                     self.photosBrowser.stageOpening(snapshot: snapshot, selection: selection)
                 }
-                let allowNetwork = self.photosReviewNetwork
+                let allowNetwork = self.photosDownloadsFromICloud
                 let batch: PhotosReviewBatch
                 switch selection {
                 case .entireSelection:
@@ -4087,8 +4080,8 @@ final class SessionStore: ObservableObject {
                 }
             } catch is CancellationError {
                 if self.photosOpeningGeneration == generation { self.photosBrowser.failure = nil }
-            } catch PhotosLibraryError.iCloudDownloadRequired {
-                if self.photosOpeningGeneration == generation { self.photosBrowser.failure = .iCloudDownloadRequired }
+            } catch PhotosLibraryError.permissionDenied {
+                if self.photosOpeningGeneration == generation { self.photosBrowser.failure = .noAccess }
             } catch {
                 if self.photosOpeningGeneration == generation, !Task.isCancelled {
                     self.photosBrowser.failure = .preparation(error.localizedDescription)
@@ -4101,9 +4094,7 @@ final class SessionStore: ObservableObject {
         if let session = batch.mediaSession {
             while true {
                 let revision = photosNetworkSettingsRevision
-                let settings = photosNetworkSettings
-                await session.setImageNetwork(settings.reviewImages)
-                await session.setOriginalNetwork(settings.originals)
+                await session.setNetwork(photosDownloadsFromICloud)
                 try Task.checkCancellation()
                 guard photosOpeningGeneration == openingGeneration else { throw CancellationError() }
                 if photosNetworkSettingsRevision == revision { break }
