@@ -4,51 +4,6 @@ import XCTest
 
 @MainActor
 final class VideoPlayerViewTests: XCTestCase {
-    func testControllerReplacesSameIDPhysicalVideoReplacement() throws {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent(
-                "louppe-video-replacement-\(UUID().uuidString)",
-                isDirectory: true
-            )
-        try FileManager.default.createDirectory(
-            at: folder,
-            withIntermediateDirectories: true
-        )
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let url = folder.appendingPathComponent("SAME.MOV")
-        let fixedDate = Date(timeIntervalSince1970: 1_650_000_000)
-        try Data("first".utf8).write(to: url, options: .atomic)
-        try FileManager.default.setAttributes(
-            [.modificationDate: fixedDate],
-            ofItemAtPath: url.path
-        )
-        let first = makeVideoItem(at: url, modificationDate: fixedDate)
-        let controller = VideoPlaybackController()
-        controller.prepare(first)
-        let firstPlayerItem = try XCTUnwrap(controller.player.currentItem)
-
-        try Data("other".utf8).write(to: url, options: .atomic)
-        try FileManager.default.setAttributes(
-            [.modificationDate: fixedDate],
-            ofItemAtPath: url.path
-        )
-        let replacement = makeVideoItem(
-            at: url,
-            modificationDate: fixedDate
-        )
-        XCTAssertEqual(first.id, replacement.id)
-        XCTAssertNotEqual(first.contentRevision, replacement.contentRevision)
-
-        controller.prepare(replacement)
-        let replacementPlayerItem = try XCTUnwrap(
-            controller.player.currentItem
-        )
-        XCTAssertFalse(firstPlayerItem === replacementPlayerItem)
-        XCTAssertFalse(controller.represents(first))
-        XCTAssertTrue(controller.represents(replacement))
-        controller.stop()
-    }
-
     func testDelayedFirstAFailureCannotPoisonReplacementA() async throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent(

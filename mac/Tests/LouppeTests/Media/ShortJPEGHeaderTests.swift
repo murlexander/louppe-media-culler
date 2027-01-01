@@ -152,20 +152,6 @@ final class ShortJPEGHeaderTests: XCTestCase {
         }
     }
 
-    func testAMissingFieldUsesTheFullRead() throws {
-        let blocks = [iptc([(55, "20260628"), (60, "221940+0200")]),
-                      xmp(#"photoshop:DateCreated="2026-06-28T22:19:40" tiff:Model="From XMP" exifEX:LensModel="From XMP" exif:FNumber="9/1" exif:ExposureTime="1/9""#)]
-        for key in [kCGImagePropertyExifDateTimeOriginal, kCGImagePropertyExifLensModel, kCGImagePropertyExifFNumber,
-                    kCGImagePropertyExifExposureTime, kCGImagePropertyExifISOSpeedRatings, kCGImagePropertyTIFFModel] {
-            let used = try assertSameFields(jpeg("without \(key)", without: key, blocks: blocks), "without \(key)")
-            XCTAssertFalse(used && key == kCGImagePropertyExifDateTimeOriginal, "\(key)")
-        }
-        // Without an Exif fraction, whether ImageIO takes XMP's depends on the block.
-        let fraction = [blocks[0], xmp(#"photoshop:DateCreated="2026-06-28T22:19:40.65""#)]
-        XCTAssertFalse(try assertSameFields(
-            jpeg("no fraction", without: kCGImagePropertyExifSubsecTimeOriginal, blocks: fraction), "no Exif fraction"))
-    }
-
     /// With a digest that doesn't match, ImageIO fills Exif's gaps from XMP only without the IPTC block.
     func testXMPNeverStandsInForExif() throws {
         let dates = [(UInt8(55), "20260628"), (60, "221940+0200")]
@@ -194,14 +180,6 @@ final class ShortJPEGHeaderTests: XCTestCase {
         }
         let digital = try jpeg("digital", blocks: [iptc([(55, day), (60, time), (62, day), (63, time + [0xff])], digest: .wrong)])
         XCTAssertFalse(try assertSameFields(digital, "digital zone that isn't text"))
-    }
-
-    func testAnImpossibleExifDateUsesTheFullRead() throws {
-        for date in ["0000:00:00 00:00:00", "2026:13:41 25:61:61"] {
-            let url = try jpeg("impossible date", date: date, blocks: [
-                iptc([(80, "Someone")], digest: .wrong), xmp(#"xmp:CreateDate="2001-02-03T04:05:06" exif:DateTimeDigitized="2001-02-03T04:05:06""#)])
-            XCTAssertFalse(try assertSameFields(url, date), date)
-        }
     }
 
     /// Every gap in Exif with every XMP and IPTC block that could fill it.

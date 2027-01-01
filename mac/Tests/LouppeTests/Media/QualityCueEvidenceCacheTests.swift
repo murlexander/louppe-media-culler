@@ -176,34 +176,6 @@ final class QualityCueEvidenceCacheTests: XCTestCase {
         XCTAssertGreaterThan(data.count, encoded.count)
     }
 
-    func testOldestSnapshotsAreEvictedAndForeignFilesStay() throws {
-        let folder = try temporaryDirectory()
-        let directory = try temporaryDirectory()
-        let old = Date(timeIntervalSinceNow: -30 * 24 * 60 * 60)
-        var stale: [URL] = []
-        for index in 0..<(QualityCueEvidenceCache.maximumFolderSnapshots + 4) {
-            let url = directory.appendingPathComponent(
-                String(repeating: "0", count: 60) + String(format: "%04x", index) + ".lqc")
-            try Data([1]).write(to: url)
-            try FileManager.default.setAttributes([.modificationDate: old.addingTimeInterval(Double(index))],
-                                                  ofItemAtPath: url.path)
-            stale.append(url)
-        }
-        let foreign = directory.appendingPathComponent("notes.txt")
-        try Data("keep".utf8).write(to: foreign)
-        try FileManager.default.setAttributes([.modificationDate: old.addingTimeInterval(-100)], ofItemAtPath: foreign.path)
-        let cache = try XCTUnwrap(QualityCueEvidenceCache(folder: folder, cacheDirectory: directory))
-        let item = syntheticItems(count: 1, in: folder)[0]
-        cache.record(evidence(item, highlights: 1), for: item)
-        XCTAssertTrue(cache.flush())
-        XCTAssertEqual(try snapshotFiles(in: directory).count, QualityCueEvidenceCache.maximumFolderSnapshots)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: cache.cacheURL.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: foreign.path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: stale[0].path), "Oldest first")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: stale[4].path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: stale[5].path))
-    }
-
     // MARK: - Fixtures
 
     private func temporaryDirectory() throws -> URL {

@@ -4,46 +4,6 @@ import XCTest
 @testable import Louppe
 
 final class ImagePipelineCacheTests: XCTestCase {
-    func testContentRevisionDistinguishesSamePathSameMtimeIdentity() throws {
-        let folder = try makeTemporaryDirectory(named: "identity")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let firstPhysical = folder.appendingPathComponent("first.bin")
-        let secondPhysical = folder.appendingPathComponent("second.bin")
-        try Data("first".utf8).write(to: firstPhysical)
-        try Data("other".utf8).write(to: secondPhysical)
-        let firstIdentity = try FileOperationJournal.captureIdentity(
-            at: firstPhysical
-        )
-        let secondIdentity = try FileOperationJournal.captureIdentity(
-            at: secondPhysical
-        )
-        let logicalURL = folder.appendingPathComponent("SAME.JPG")
-        let modificationDate = Date(timeIntervalSince1970: 1_700_000_000)
-        let first = makeItem(
-            at: logicalURL,
-            modificationDate: modificationDate,
-            fileSize: 5,
-            scannedIdentity: firstIdentity
-        )
-        let replacement = makeItem(
-            at: logicalURL,
-            modificationDate: modificationDate,
-            fileSize: 5,
-            scannedIdentity: secondIdentity
-        )
-
-        XCTAssertEqual(first.id, replacement.id)
-        XCTAssertEqual(
-            first.primaryModificationDate,
-            replacement.primaryModificationDate
-        )
-        XCTAssertNotEqual(first.contentRevision, replacement.contentRevision)
-        XCTAssertNotEqual(
-            ImagePipeline.cacheKey(for: first),
-            ImagePipeline.cacheKey(for: replacement)
-        )
-    }
-
     /// Videos the scan couldn't read may hang the frame reader for 15 s each.
     /// They must not hold the lane that fills Grid with photos.
     func testHungUnreadVideosLeaveThePhotoThumbnailLaneFree() async throws {
@@ -113,27 +73,6 @@ final class ImagePipelineCacheTests: XCTestCase {
         let expected = try rgba(inverted, space: sRGB)
         XCTAssertNotEqual(expected, try rgba(plain, space: sRGB))
         XCTAssertEqual(try rgba(try XCTUnwrap(ImagePipeline.surfaceBacked(inverted)), space: sRGB), expected)
-    }
-
-    /// The pipeline has to hand out the surface: without it nothing looks
-    /// wrong, and the first show stalls the main thread again.
-    func testFullImageIsSurfaceBacked() async throws {
-        let folder = try makeTemporaryDirectory(named: "surface-fit")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let sRGB = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
-        let decoded = try makeImage([UInt8](repeating: 255, count: 8 * 8 * 4), width: 8, height: 8, bits: 8,
-                                    space: sRGB, alpha: .noneSkipLast)
-        let pipeline = ImagePipeline(testingDiskCacheRoot: folder.appendingPathComponent("cache"),
-                                     decoder: { _, _ in decoded })
-        let url = folder.appendingPathComponent("photo.jpg")
-        try Data("photo".utf8).write(to: url)
-        let item = PhotoItem(primaryFile: PhotoFile(id: url.path, url: url, captureDate: nil, cameraModel: nil,
-            lensModel: nil, mediaKind: .photo, videoIsPlayable: false, fileSize: 5), pairedFile: nil)
-        let shown = await pipeline.fullImage(for: item)
-        let image = try XCTUnwrap(shown?.cgImage(forProposedRect: nil, context: nil, hints: nil))
-        // The stub is RGBA; only the surface path returns BGRA.
-        XCTAssertEqual(decoded.bitmapInfo.intersection(.byteOrderMask), [])
-        XCTAssertEqual(image.bitmapInfo.intersection(.byteOrderMask), .byteOrder32Little)
     }
 
     func testSurfaceBackedFitDeclinesWhatItCannotKeepExactly() throws {

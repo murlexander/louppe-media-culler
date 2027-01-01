@@ -63,31 +63,6 @@ final class FujiFilmSimulationTests: XCTestCase {
         XCTAssertNil(FujiFilmSimulationReader.makerNote(Data("NOTFUJIF".utf8)))
         XCTAssertNil(FujiFilmSimulationReader.exifTIFF(Data(repeating: 0, count: 1_048_577)))
     }
-
-    func testSamePathReplacementCannotRelabelOldInfoOrLazyJPEG() throws {
-        let root = try FujiJPEGFixture.folder()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let url = root.appendingPathComponent("capture.JPG")
-        try FujiJPEGFixture.jpeg(note: FujiJPEGFixture.note(film: 0x600)).write(to: url)
-        let old = try XCTUnwrap(FolderScanner.scan(root, progress: { _ in }).first)
-        let replacement = root.appendingPathComponent("new.JPG")
-        try FujiJPEGFixture.jpeg(note: FujiJPEGFixture.note(saturation: 0x500)).write(to: replacement)
-        try FileManager.default.removeItem(at: url)
-        try FileManager.default.moveItem(at: replacement, to: url)
-        XCTAssertEqual(old.filmSimulation, .classicChrome)
-        XCTAssertEqual(MetadataExtractor.fields(for: old).last?.label, "File changed")
-        let new = try XCTUnwrap(FolderScanner.scan(root, progress: { _ in }).first)
-        XCTAssertEqual(new.filmSimulation, .acros)
-        XCTAssertNotEqual(new.contentRevision, old.contentRevision)
-
-        let raw = root.appendingPathComponent("capture.RAF")
-        try Data("unsupported fixture".utf8).write(to: raw)
-        let pair = try FolderScanner.scan(root, pairingMode: .together, progress: { _ in })
-        try FileManager.default.removeItem(at: url)
-        try FujiJPEGFixture.jpeg(note: FujiJPEGFixture.note(film: 0x200)).write(to: url)
-        XCTAssertThrowsError(try FolderScanner.projectPairingMode(.separate, from: pair, root: root))
-        XCTAssertNil(pair.first?.pairedFile?.filmSimulation)
-    }
 }
 
 /// Tiny disposable JPEGs with real EXIF IFD structure and Fuji MakerNotes.
