@@ -1278,53 +1278,30 @@
 "Checks found matching photos. Select one to continue reviewing." = "Las comprobaciones encontraron fotos coincidentes. Selecciona una para seguir revisando.";
 "Choose a matching item" = "Elige un elemento coincidente";
 
-"File unavailable" = "Archivo no disponible";
 
-"Current decisions kept" = "Se conservan las decisiones actuales";
 
-"Could not check file" = "No se pudo comprobar el archivo";
 
-"Older session: confirmation needed" = "Sesión anterior: requiere confirmación";
 
-"Waiting for content check" = "Esperando la comprobación del contenido";
 
-"Identical contents" = "Contenido idéntico";
 
-"File contents changed" = "El contenido del archivo cambió";
 
-"Checking file contents: {0} of {1}" = "Comprobando contenido: {0} de {1}";
 
-"Check and Restore…" = "Comprobar y restaurar…";
 
-"Check Saved Decisions" = "Comprobar decisiones guardadas";
 
-"Identical copies restore automatically. Older sessions need your confirmation. Current decisions are kept, and previous decisions remain in recovery history." = "Las copias idénticas se restauran automáticamente. Las sesiones anteriores necesitan tu confirmación. Se conservan las decisiones actuales y las anteriores quedan en el historial de recuperación.";
 
-"Previous decisions" = "Decisiones anteriores";
 
-"No saved decisions need attention." = "Ninguna decisión guardada necesita atención.";
 
-"I confirm the selected files are the same photos or videos." = "Confirmo que los archivos seleccionados son las mismas fotos o vídeos.";
 
-"Restoring applies the selected previous decisions only to files with no current decision, stars, color label, or recorded metadata change. Media files stay unchanged." = "La restauración aplica las decisiones anteriores seleccionadas solo a los archivos sin decisión actual, estrellas, etiqueta de color ni cambio de metadatos registrado. Los archivos multimedia no cambian.";
 
-"Keep Current Decisions" = "Conservar decisiones actuales";
 
-"Restore Selected Decisions" = "Restaurar decisiones seleccionadas";
 
-"Content checks paused" = "Comprobación del contenido en pausa";
 
-"Resume Checks" = "Reanudar comprobación";
 
-"Previous decisions are preserved." = "Se conservan las decisiones anteriores.";
 
-"Recovery History" = "Historial de recuperación";
 
-"Restored or kept in history" = "Restaurado o conservado en el historial";
 
 "Dismiss notification" = "Descartar notificación";
 
-"Check Saved Decisions…" = "Comprobar decisiones guardadas…";
 
 "Luminance histogram" = "Histograma de luminancia";
 
@@ -1396,7 +1373,6 @@
 
 /* Contact and recovery selection controls. */
 "Contact Alex" = "Contactar con Alex";
-"Select All" = "Seleccionar todo";
 
 /* Folder opening, Fuji film simulations, and review shortcuts. */
 "Open one folder at a time." = "Abre una carpeta a la vez.";
@@ -1703,7 +1679,7 @@
 "File safety and saved decisions" = "Seguridad de archivos y decisiones guardadas";
 "Export copies by default. Move transfers originals and cannot be undone. Rename and Organize change file names or locations only after confirmation." = "Exportar copia de forma predeterminada. Mover transfiere los originales y no se puede deshacer. Renombrar y Organizar cambian nombres o ubicaciones solo tras la confirmación.";
 "Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog, but asks first for a camera or Apple Photos. ⌘Z restores trashed files during the open session while they remain in Trash." = "Limpiar pide confirmación antes de mover archivos a la Papelera. ⌘⌫ envía la selección a la Papelera sin diálogo, pero pregunta antes si es de una cámara o de Apple Photos. ⌘Z restaura los archivos durante la sesión abierta mientras sigan en la Papelera.";
-"Folder ratings save to .louppe_session.json; File → Check Saved Decisions… offers recovery. Photos ratings save locally by asset ID." = "Las valoraciones de carpetas se guardan en .louppe_session.json; Archivo → Comprobar decisiones guardadas… permite recuperarlas. Las valoraciones de Fotos se guardan localmente por identificador del recurso.";
+"Folder ratings save to .louppe_session.json. Photos ratings save locally by asset ID." = "Las valoraciones de carpetas se guardan en .louppe_session.json. Las valoraciones de Fotos se guardan localmente por identificador del recurso.";
 "Text previews are read-only and selectable: plain text, Markdown, JSON, XML, CSV, TSV, logs, and YAML, up to 1 MiB per file." = "Las vistas de texto son de solo lectura y permiten seleccionar: texto sin formato, Markdown, JSON, XML, CSV, TSV, registros y YAML, hasta 1 MiB por archivo.";
 
 "Browser" = "Explorador";

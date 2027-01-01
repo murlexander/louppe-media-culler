@@ -754,38 +754,6 @@
 			<string>Image checks: %3$@ of %2$@ photos. Some cues may be unavailable.</string>
 		</dict>
 	</dict>
-	<key>Saved decisions for %lld files need checking. You can keep reviewing; previous decisions are preserved.</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>one</key>
-			<string>Saved decisions for %2$@ file need checking. You can keep reviewing; previous decisions are preserved.</string>
-			<key>other</key>
-			<string>Saved decisions for %2$@ files need checking. You can keep reviewing; previous decisions are preserved.</string>
-		</dict>
-	</dict>
-	<key>Restored saved decisions for %lld identical files.</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>one</key>
-			<string>Restored saved decisions for %2$@ identical file.</string>
-			<key>other</key>
-			<string>Restored saved decisions for %2$@ identical files.</string>
-		</dict>
-	</dict>
 	<key>Membership could not be verified for %lld items.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

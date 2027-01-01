@@ -150,9 +150,6 @@ struct SessionView: View {
                     return handleKey(event, context: context)
                 }
             }
-            .sheet(isPresented: $store.isSessionRecoveryPresented) {
-                SessionRecoveryView(store: store)
-            }
             .sheet(
                 isPresented: $store.isActionPalettePresented,
                 onDismiss: { store.finishActionPaletteDismissal() }

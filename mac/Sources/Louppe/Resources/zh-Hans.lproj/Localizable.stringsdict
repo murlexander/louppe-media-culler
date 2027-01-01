@@ -660,34 +660,6 @@
 			<string>已检查 %2$@ 张照片中的 %3$@ 张。部分提示可能不可用。</string>
 		</dict>
 	</dict>
-	<key>Saved decisions for %lld files need checking. You can keep reviewing; previous decisions are preserved.</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>other</key>
-			<string>需要核查 %2$@ 个文件的已保存决定。你可以继续审阅；之前的决定会保留。</string>
-		</dict>
-	</dict>
-	<key>Restored saved decisions for %lld identical files.</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>other</key>
-			<string>已恢复 %2$@ 个相同文件的已保存决定。</string>
-		</dict>
-	</dict>
 	<key>Membership could not be verified for %lld items.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

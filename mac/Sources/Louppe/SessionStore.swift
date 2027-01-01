@@ -734,23 +734,18 @@ final class SessionStore: ObservableObject {
     /// a batch publishes once, so writes publish explicitly.
     private var sessionRecoveryEntryStorage: [SessionRecoveryEntry] = []
     var sessionRecoveryEntries: [SessionRecoveryEntry] { sessionRecoveryEntryStorage }
-    @Announced var isSessionRecoveryPresented = false
-    @Announced private(set) var isSessionRecoveryNoticeDismissed = false
     /// What this Ready session included from other folders' sidecars; nil
     /// when nothing contributed or the notice was dismissed.
     @Announced var nestedSessionMergeSummary: NestedSessionMerge.Summary?
-    /// Only the recovery banner and sheet show progress. A first-time rating's
-    /// fingerprint must not redraw the window when there is nothing to recover.
-    private(set) var sessionContentCheck: SessionContentCheckState = .idle {
-        willSet { if !sessionRecoveryEntries.isEmpty { objectWillChange.send() } }
-    }
-    @Announced private(set) var automaticallyRestoredSessionFiles = 0
+    /// Never shown, so it must not redraw the window.
+    private(set) var sessionContentCheck: SessionContentCheckState = .idle
+#if LOUPPE_TEST_SEAMS
+    private(set) var automaticallyRestoredSessionFiles = 0
+#endif
     private var sessionContentProofs: [String: SessionContentProof] = [:]
     private var sessionContentCapturedProofs: [String: SessionContentProof] = [:]
     private var sessionContentFailures = Set<String>()
-    private var sessionRecoveryConfirmations = Set<UUID>()
     private var sessionRecoveryAttemptedIDs = Set<UUID>()
-    private var sessionRecoveryFileIDs: [UUID: String] = [:]
     private var sessionRecoveryRecordIndicesByFileID: [String: [Int]] = [:]
     private var sessionContentPendingFileIDs = Set<String>()
     private let sessionContentVerification: @Sendable (PhotoFile, SessionContentProof?) async throws -> SessionContentProof
@@ -1185,7 +1180,6 @@ final class SessionStore: ObservableObject {
             || isClearAllRatingsConfirmationPresented
             || isClearStarsAndLabelsConfirmationPresented
             || isLegacySessionMigrationConfirmationPresented
-            || isSessionRecoveryPresented
             || pendingCleanUp != nil
             || cleanUpError != nil
             || pairingMetadataError != nil
@@ -2980,11 +2974,10 @@ final class SessionStore: ObservableObject {
     /// each one rebuilt the whole session under a metadata sort or filter
     /// (quadratic: 5,000 files took 28 s on the main actor). Results instead
     /// apply in batches: at most one per interval (at least 100 ms and four
-    /// times the last batch's cost, the latter capped at 1 s), immediately for
-    /// an explicitly confirmed restoration, and at completion. Each batch
+    /// times the last batch's cost, the latter capped at 1 s) and at completion. Each batch
     /// changes metadata, counts and the projection in one main-actor turn.
     private func enqueueVerifiedContentResult(
-        _ result: VerifiedContentResult, scan: UInt64, generation: UInt64, immediately: Bool
+        _ result: VerifiedContentResult, scan: UInt64, generation: UInt64
     ) {
         if let owner = pendingContentResultsOwner, owner != (scan, generation) {
             discardPendingContentResults()
@@ -2992,7 +2985,7 @@ final class SessionStore: ObservableObject {
         pendingContentResults.append(result)
         pendingContentResultsOwner = (scan, generation)
         let now = ContinuousClock.now
-        if immediately || now >= contentResultsNotBefore {
+        if now >= contentResultsNotBefore {
             applyVerifiedContentResults()
             return
         }
@@ -3037,7 +3030,6 @@ final class SessionStore: ObservableObject {
                 if let proof = verified.proof { sessionContentProofs[file.id] = proof }
                 sessionRecoveryAttemptedIDs.formUnion(recordIndices.map { sessionRecoveryEntries[$0].id })
                 applySessionRecovery(to: file, verified: verified, recordIndices: recordIndices)
-                sessionRecoveryConfirmations.subtract(recordIndices.map { sessionRecoveryEntries[$0].id })
                 if let proof = verified.proof,
                    let current = sessionFile(forID: file.id),
                    !SessionRecoveryPolicy.isUntouched(current.metadataSnapshot),
@@ -3065,9 +3057,6 @@ final class SessionStore: ObservableObject {
             }
             applyFilter(preservingCurrent: true)
         }
-        // Restored decisions publish through publishMetadataMutation; proofs
-        // and failures are shown only beside recovery records.
-        if !sessionRecoveryEntries.isEmpty { objectWillChange.send() }
         let cost = start.duration(to: .now)
         contentResultsNotBefore = ContinuousClock.now
             + max(recoveryBatchMinimumInterval, min(.seconds(1), cost * 4))
@@ -3112,7 +3101,6 @@ final class SessionStore: ObservableObject {
                 }
             }
         }
-        sessionRecoveryFileIDs = [:]
         sessionRecoveryRecordIndicesByFileID = [:]
         for (index, record) in sessionRecoveryEntries.enumerated() {
             let physicalIDs = record.entry.fileIdentity.flatMap { filesByIdentity[.init($0)] } ?? []
@@ -3121,7 +3109,6 @@ final class SessionStore: ObservableObject {
             guard physicalIDs.count == 1 || fileSelection == nil else { continue }
             let fileID = physicalIDs.count == 1 ? physicalIDs[0] : record.entry.filename
             guard itemIndexByFileID[fileID] != nil else { continue }
-            sessionRecoveryFileIDs[record.id] = fileID
             sessionRecoveryRecordIndicesByFileID[fileID, default: []].append(index)
             if record.resolvedFileID == nil { sessionContentPendingFileIDs.insert(fileID) }
         }
@@ -6024,7 +6011,6 @@ final class SessionStore: ObservableObject {
                         where sessionRecoveryEntries[index].resolvedFileID == nil {
                         objectWillChange.send()
                         sessionRecoveryEntryStorage[index].resolvedFileID = id
-                        sessionRecoveryConfirmations.remove(sessionRecoveryEntries[index].id)
                     }
                 }
                 publishMetadataMutation(
@@ -8717,89 +8703,13 @@ final class SessionStore: ObservableObject {
 
     // MARK: - Saved decision recovery
 
-    var pendingSessionRecoveryEntries: [SessionRecoveryEntry] {
-        // Records for files outside a selection wait for the whole folder.
-        sessionRecoveryEntries.filter { $0.resolvedFileID == nil && (fileSelection == nil || recoveryFile(for: $0) != nil) }
-    }
-
-    var showsSessionRecoveryNotice: Bool {
-        !isSessionRecoveryNoticeDismissed
-            && (!pendingSessionRecoveryEntries.isEmpty || automaticallyRestoredSessionFiles > 0)
-    }
-
-    func dismissSessionRecoveryNotice() {
-        isSessionRecoveryNoticeDismissed = true
-    }
-
-    var sessionRecoveryNotice: String {
-        let count = pendingSessionRecoveryEntries.count
-        if count > 0 {
-            return L10n.plural("Saved decisions for %lld files need checking. You can keep reviewing; previous decisions are preserved.", count)
-        }
-        return L10n.plural("Restored saved decisions for %lld identical files.", automaticallyRestoredSessionFiles)
-    }
-
-    func recoveryFile(for record: SessionRecoveryEntry) -> PhotoFile? {
-        sessionRecoveryFileIDs[record.id].flatMap { sessionFile(forID: $0) }
-    }
-
-    func canRestoreSessionRecoveryEntry(_ record: SessionRecoveryEntry) -> Bool {
-        guard record.resolvedFileID == nil,
-              let file = recoveryFile(for: record),
-              file.scannedIdentity != nil else { return false }
-        return SessionRecoveryPolicy.isUntouched(file.metadataSnapshot)
-    }
-
-    func sessionRecoveryStatus(_ record: SessionRecoveryEntry) -> String {
-        guard let file = recoveryFile(for: record) else { return L10n.text("File unavailable") }
-        guard SessionRecoveryPolicy.isUntouched(file.metadataSnapshot) else {
-            return L10n.text("Current decisions kept")
-        }
-        if sessionContentFailures.contains(file.id) { return L10n.text("Could not check file") }
-        guard let oldDigest = record.entry.contentSHA256 else {
-            return L10n.text("Older session: confirmation needed")
-        }
-        guard let proof = sessionContentProofs[file.id] else { return L10n.text("Waiting for content check") }
-        return proof.sha256 == oldDigest
-            ? L10n.text("Identical contents") : L10n.text("File contents changed")
-    }
-
-    /// Confirmation belongs only to the current scanned files and selected
-    /// records. A fresh descriptor/identity check still precedes restoration.
-    func restoreSessionRecoveryEntries(_ ids: Set<UUID>) {
-        guard !isFileOperationRunning, !isPreparingForTermination else { return }
-        let eligible = pendingSessionRecoveryEntries.filter {
-            ids.contains($0.id) && canRestoreSessionRecoveryEntry($0)
-        }
-        guard !eligible.isEmpty else { return }
-        pauseSessionContentChecks()
-        sessionRecoveryConfirmations.formUnion(eligible.map(\.id))
-        for record in eligible {
-            if let id = sessionRecoveryFileIDs[record.id] {
-                sessionContentFailures.remove(id)
-                sessionContentPendingFileIDs.insert(id)
-            }
-        }
-        sessionContentChecksPaused = false
-        startSessionContentChecks()
-    }
-
-    func keepCurrentSessionDecisions(_ ids: Set<UUID>) {
-        guard !isFileOperationRunning, !isPreparingForTermination else { return }
-        objectWillChange.send()
-        for index in sessionRecoveryEntryStorage.indices where ids.contains(sessionRecoveryEntryStorage[index].id) {
-            sessionRecoveryEntryStorage[index].resolvedFileID = sessionRecoveryEntryStorage[index].entry.filename
-            sessionRecoveryConfirmations.remove(sessionRecoveryEntries[index].id)
-        }
-        // History remains in the sidecar. This only dismisses pending attention.
-        scheduleSave()
-    }
-
+#if LOUPPE_TEST_SEAMS
     func toggleSessionContentChecks() {
         sessionContentChecksPaused.toggle()
         if sessionContentChecksPaused { pauseSessionContentChecks() }
         else { startSessionContentChecks() }
     }
+#endif
 
     private func pauseSessionContentChecks() {
         discardPendingContentResults()
@@ -8814,21 +8724,19 @@ final class SessionStore: ObservableObject {
         cancelContentCheckpoint()
         objectWillChange.send()
         sessionRecoveryEntryStorage = []
-        isSessionRecoveryPresented = false
-        isSessionRecoveryNoticeDismissed = false
         nestedSessionMergeSummary = nil
         if !leftOut.isEmpty { leftOut = LeftOutItems() }
         sessionContentProofs = [:]
         sessionContentCapturedProofs = [:]
         sessionContentFailures = []
-        sessionRecoveryConfirmations = []
         sessionRecoveryAttemptedIDs = []
-        sessionRecoveryFileIDs = [:]
         sessionRecoveryRecordIndicesByFileID = [:]
         sessionContentPendingFileIDs = []
         sessionContentCheck = .idle
         sessionContentChecksPaused = false
+#if LOUPPE_TEST_SEAMS
         automaticallyRestoredSessionFiles = 0
+#endif
     }
 
     /// Pending IDs checked for proof eligibility per main-actor turn. A cohort
@@ -8919,10 +8827,6 @@ final class SessionStore: ObservableObject {
                 let cached = self.sessionContentProofs[file.id]
                 let verify = self.sessionContentVerification
                 let recordIndices = self.sessionRecoveryRecordIndicesByFileID[file.id] ?? []
-                let isConfirmed = recordIndices.contains {
-                    let record = self.sessionRecoveryEntries[$0]
-                    return record.resolvedFileID == nil && self.sessionRecoveryConfirmations.contains(record.id)
-                }
                 // Only an untouched file takes the old decision on identity alone.
                 // One with its own decision still needs a fingerprint.
                 let isPhysicalOriginal = SessionRecoveryPolicy.isUntouched(file.metadataSnapshot) && recordIndices.contains {
@@ -8931,6 +8835,12 @@ final class SessionStore: ObservableObject {
                         SessionRatingIndex.persistedIdentityMatches(expected: $0, actual: file.scannedIdentity!)
                     } == true
                 }
+                // Older sessions saved no fingerprint, so there is nothing to compare.
+                let hasNothingToCompare = SessionRecoveryPolicy.isUntouched(file.metadataSnapshot)
+                    && !recordIndices.contains {
+                        self.sessionRecoveryEntries[$0].resolvedFileID == nil
+                            && self.sessionRecoveryEntries[$0].entry.contentSHA256 != nil
+                    }
                 let isOnCamera = self.camera != nil
                 let worker = Task.detached(priority: .utility) {
                     // A stand-in can't be opened, and hashing would bring the whole file over the cable.
@@ -8941,7 +8851,7 @@ final class SessionStore: ObservableObject {
                         }
                         return SessionVerifiedFile.identity(expected)
                     }
-                    if isConfirmed || isPhysicalOriginal {
+                    if isPhysicalOriginal || hasNothingToCompare {
                         return SessionVerifiedFile.identity(
                             try await SessionContentVerificationLane.shared.validateIdentity(file))
                     }
@@ -8958,7 +8868,7 @@ final class SessionStore: ObservableObject {
                       case .ready = self.phase else { return }
                 self.enqueueVerifiedContentResult(
                     VerifiedContentResult(file: file, result: result, recordIndices: recordIndices),
-                    scan: scan, generation: generation, immediately: isConfirmed)
+                    scan: scan, generation: generation)
                 self.sessionContentCheck = .checking(done: offset + 1, total: files.count)
             }
             guard let self, self.sessionContentGeneration == generation else { return }
@@ -8972,8 +8882,7 @@ final class SessionStore: ObservableObject {
                 self.contentResultsNeedCheckpoint = false
                 self.scheduleContentCheckpoint()
             }
-            // An explicit restoration is immediate; prepare its portable
-            // fingerprint afterward, while normal reviewing remains available.
+            // Marks restored without reading the file still need a fingerprint.
             self.startSessionContentChecks()
         }
     }
@@ -9004,9 +8913,9 @@ final class SessionStore: ObservableObject {
             }
             let needsRecovery = records.contains { index in
                 let record = sessionRecoveryEntries[index]
-                if sessionRecoveryConfirmations.contains(record.id) { return true }
                 guard !sessionRecoveryAttemptedIDs.contains(record.id) else { return false }
-                return (record.entry.contentSHA256 != nil && camera == nil) || record.entry.fileIdentity.map {
+                return (camera == nil && (record.entry.contentSHA256 != nil
+                    || SessionRecoveryPolicy.isUntouched(file.metadataSnapshot))) || record.entry.fileIdentity.map {
                     SessionRatingIndex.persistedIdentityMatches(expected: $0, actual: file.scannedIdentity!)
                 } == true
             }
@@ -9055,35 +8964,45 @@ final class SessionStore: ObservableObject {
               file.scannedIdentity == verified.identity,
               SessionRecoveryPolicy.isUntouched(file.metadataSnapshot) else { return }
         let candidates = recordIndices.filter { sessionRecoveryEntries[$0].resolvedFileID == nil }
-        // Multiple generations at one path require selecting the intended one.
-        let confirmed = candidates.filter { sessionRecoveryConfirmations.contains(sessionRecoveryEntries[$0].id) }
         let physical = candidates.filter { index in
             sessionRecoveryEntries[index].entry.fileIdentity.map {
                 SessionRatingIndex.persistedIdentityMatches(expected: $0, actual: verified.identity)
             } == true
         }
-        let automatic = candidates.filter {
+        let identical = candidates.filter {
             guard let digest = sessionRecoveryEntries[$0].entry.contentSHA256 else { return false }
             return digest == verified.proof?.sha256
         }
-        let choices = !confirmed.isEmpty ? confirmed : (!physical.isEmpty ? physical : automatic)
-        guard choices.count == 1, let index = choices.first else { return }
+        let isSamePhoto = !physical.isEmpty || !identical.isEmpty
+        let choices = !physical.isEmpty ? physical : !identical.isEmpty ? identical
+            : camera != nil ? [] : candidates.filter {
+                SessionRecoveryPolicy.carriesStarsAndColor(sessionRecoveryEntries[$0].entry, to: file)
+            }
+        // Nobody is asked: the latest marks under this name win.
+        func marked(_ index: Int) -> Date {
+            SessionRecoveryPolicy.lastMarked(sessionRecoveryEntries[index].entry) ?? .distantPast
+        }
+        guard let index = choices.max(by: { (marked($0), $0) < (marked($1), $1) }) else { return }
         let entry = sessionRecoveryEntries[index].entry
         let oldDecision = items[itemIndex].ratingState
         let oldStars = items[itemIndex].starRatingState
         let oldColor = items[itemIndex].colorLabelState
         file.restoreMetadata(PhotoFileMetadataSnapshot(
-            fileID: file.id, rating: Rating(rawValue: entry.rating) ?? .undecided,
-            ratedAt: entry.ratedAt, starRating: entry.stars,
+            fileID: file.id, rating: isSamePhoto ? Rating(rawValue: entry.rating) ?? .undecided : .undecided,
+            ratedAt: isSamePhoto ? entry.ratedAt : nil, starRating: entry.stars,
             starsChangedAt: entry.starsChangedAt, colorLabel: entry.colorLabel,
             colorChangedAt: entry.colorChangedAt
         ))
         // Organization origins describe the old physical file's location and
         // are deliberately not inherited by a copied/restored file.
-        sessionRecoveryConfirmations.remove(sessionRecoveryEntries[index].id)
         objectWillChange.send()
-        sessionRecoveryEntryStorage[index].resolvedFileID = file.id
-        if confirmed.isEmpty { automaticallyRestoredSessionFiles += 1 }
+        // Otherwise the record waits: the original can still come back.
+        if isSamePhoto {
+            sessionRecoveryEntryStorage[index].resolvedFileID = file.id
+#if LOUPPE_TEST_SEAMS
+            automaticallyRestoredSessionFiles += 1
+#endif
+        }
         transitionRatingCount(from: oldDecision, to: items[itemIndex].ratingState)
         transitionStarCount(from: oldStars, to: items[itemIndex].starRatingState)
         transitionColorCount(from: oldColor, to: items[itemIndex].colorLabelState)

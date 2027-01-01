@@ -366,9 +366,11 @@ that use it, such as EOS Utility or Image Capture.
 
 Ratings save to `.louppe_session.json` in the opened folder. An identity-bound
 local backup can protect the session when that folder or card is unavailable.
-Changed-file decisions remain in recovery history while you keep reviewing.
-**File → Check Saved Decisions…** offers restoration; verified identical copies
-and returning originals recover automatically. Older sessions need confirmation.
+Ratings come back by themselves when you copy the folder, when a file returns,
+and when another app writes a location or caption into a photo and keeps its
+modification date. If a file's contents and date both changed, as after a new
+export, its stars and color label stay and Yes or No is cleared, because Clean Up
+deletes by it. A new photo that reuses an old name on a card starts without marks.
 Sessions saved by 1.11 use a newer format that 1.10 cannot read.
 
 ## Map

@@ -97,7 +97,7 @@ struct LouppeHelpView: View {
                 readingSection(L10n.text("File safety and saved decisions")) {
                     Text(L10n.text("Export copies by default. Move transfers originals and cannot be undone. Rename and Organize change file names or locations only after confirmation."))
                     Text(L10n.text("Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog, but asks first for a camera or Apple Photos. ⌘Z restores trashed files during the open session while they remain in Trash."))
-                    Text(L10n.text("Folder ratings save to .louppe_session.json; File → Check Saved Decisions… offers recovery. Photos ratings save locally by asset ID."))
+                    Text(L10n.text("Folder ratings save to .louppe_session.json. Photos ratings save locally by asset ID."))
                 }
 
                 Divider()

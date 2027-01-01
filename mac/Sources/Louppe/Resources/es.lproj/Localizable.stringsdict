@@ -848,42 +848,6 @@
 			<string>Imágenes comprobadas: %3$@ de %2$@. Algunos indicadores pueden no estar disponibles.</string>
 		</dict>
 	</dict>
-	<key>Saved decisions for %lld files need checking. You can keep reviewing; previous decisions are preserved.</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>one</key>
-			<string>Las decisiones guardadas de %2$@ archivo necesitan comprobarse. Puedes seguir revisando; se conservan las decisiones anteriores.</string>
-			<key>many</key>
-			<string>Hay que comprobar las decisiones guardadas de %2$@ archivos. Puedes seguir revisando; las decisiones anteriores se conservan.</string>
-			<key>other</key>
-			<string>Hay que comprobar las decisiones guardadas de %2$@ archivos. Puedes seguir revisando; las decisiones anteriores se conservan.</string>
-		</dict>
-	</dict>
-	<key>Restored saved decisions for %lld identical files.</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>one</key>
-			<string>Se restauraron las decisiones guardadas de %2$@ archivo idéntico.</string>
-			<key>many</key>
-			<string>Se restauraron las decisiones guardadas de %2$@ archivos idénticos.</string>
-			<key>other</key>
-			<string>Se restauraron las decisiones guardadas de %2$@ archivos idénticos.</string>
-		</dict>
-	</dict>
 	<key>Membership could not be verified for %lld items.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

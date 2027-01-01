@@ -1278,53 +1278,30 @@
 "Checks found matching photos. Select one to continue reviewing." = "عثر التحقق على صور مطابقة. اختر واحدة لمتابعة المراجعة.";
 "Choose a matching item" = "اختر عنصرًا مطابقًا";
 
-"File unavailable" = "الملف غير متاح";
 
-"Current decisions kept" = "تم الاحتفاظ بالقرارات الحالية";
 
-"Could not check file" = "تعذر التحقق من الملف";
 
-"Older session: confirmation needed" = "جلسة قديمة: يلزم التأكيد";
 
-"Waiting for content check" = "بانتظار التحقق من المحتوى";
 
-"Identical contents" = "محتوى متطابق";
 
-"File contents changed" = "تغير محتوى الملف";
 
-"Checking file contents: {0} of {1}" = "جارٍ التحقق من المحتوى: {0} من {1}";
 
-"Check and Restore…" = "التحقق والاستعادة…";
 
-"Check Saved Decisions" = "التحقق من القرارات المحفوظة";
 
-"Identical copies restore automatically. Older sessions need your confirmation. Current decisions are kept, and previous decisions remain in recovery history." = "تُستعاد قرارات النسخ المتطابقة تلقائيًا. تحتاج الجلسات القديمة إلى تأكيدك. تُحفظ القرارات الحالية وتبقى القرارات السابقة في سجل الاستعادة.";
 
-"Previous decisions" = "القرارات السابقة";
 
-"No saved decisions need attention." = "لا توجد قرارات محفوظة تحتاج إلى معالجة.";
 
-"I confirm the selected files are the same photos or videos." = "أؤكد أن الملفات المحددة هي الصور أو الفيديوهات نفسها.";
 
-"Restoring applies the selected previous decisions only to files with no current decision, stars, color label, or recorded metadata change. Media files stay unchanged." = "تطبق الاستعادة القرارات السابقة المحددة فقط على الملفات التي ليس لها قرار حالي أو نجوم أو تصنيف لوني أو تغيير مسجّل في البيانات الوصفية. لا تتغير ملفات الوسائط.";
 
-"Keep Current Decisions" = "الاحتفاظ بالقرارات الحالية";
 
-"Restore Selected Decisions" = "استعادة القرارات المحددة";
 
-"Content checks paused" = "التحقق من المحتوى متوقف مؤقتًا";
 
-"Resume Checks" = "استئناف التحقق";
 
-"Previous decisions are preserved." = "القرارات السابقة محفوظة.";
 
-"Recovery History" = "سجل الاستعادة";
 
-"Restored or kept in history" = "تمت الاستعادة أو الحفظ في السجل";
 
 "Dismiss notification" = "إغلاق الإشعار";
 
-"Check Saved Decisions…" = "مراجعة القرارات المحفوظة…";
 
 "Luminance histogram" = "مدرج السطوع التكراري";
 
@@ -1396,7 +1373,6 @@
 
 /* Contact and recovery selection controls. */
 "Contact Alex" = "تواصل مع Alex";
-"Select All" = "تحديد الكل";
 
 /* Folder opening, Fuji film simulations, and review shortcuts. */
 "Open one folder at a time." = "افتح مجلدًا واحدًا في كل مرة.";
@@ -1703,7 +1679,7 @@
 "File safety and saved decisions" = "سلامة الملفات والقرارات المحفوظة";
 "Export copies by default. Move transfers originals and cannot be undone. Rename and Organize change file names or locations only after confirmation." = "ينسخ التصدير الملفات افتراضيًا. ينقل «نقل» الأصول ولا يمكن التراجع عنه. لا تغيّر إعادة التسمية والتنظيم أسماء الملفات أو مواقعها إلا بعد التأكيد.";
 "Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog, but asks first for a camera or Apple Photos. ⌘Z restores trashed files during the open session while they remain in Trash." = "يطلب «تنظيف» التأكيد قبل نقل الملفات إلى سلة المهملات. ينقل ⌘⌫ التحديد إلى السلة دون مربع حوار، لكنه يسأل أولًا إذا كان من كاميرا أو من Apple Photos. يستعيد ⌘Z الملفات أثناء الجلسة المفتوحة ما دامت في سلة المهملات.";
-"Folder ratings save to .louppe_session.json; File → Check Saved Decisions… offers recovery. Photos ratings save locally by asset ID." = "تُحفَظ تقييمات المجلد في .louppe_session.json؛ ويوفر «ملف ← التحقق من القرارات المحفوظة…» الاسترداد. تُحفَظ تقييمات تطبيق الصور محليًا حسب معرّف الأصل.";
+"Folder ratings save to .louppe_session.json. Photos ratings save locally by asset ID." = "تُحفَظ تقييمات المجلد في .louppe_session.json. تُحفَظ تقييمات تطبيق الصور محليًا حسب معرّف الأصل.";
 "Text previews are read-only and selectable: plain text, Markdown, JSON, XML, CSV, TSV, logs, and YAML, up to 1 MiB per file." = "معاينات النص للقراءة فقط ويمكن تحديدها: نص عادي وMarkdown وJSON وXML وCSV وTSV وسجلات وYAML، حتى 1 MiB لكل ملف.";
 
 "Browser" = "المتصفح";

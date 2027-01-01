@@ -436,17 +436,22 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
 ## Session persistence
 
 - Schema 7 adds optional full-byte SHA-256 fingerprints and separately validated
-  recovery records. Same-name replacements open unrated; verified decisions
-  still restore. Archive meaningful conflicts only after rename matching has
-  consumed all exact originals. Empty old decisions require no attention.
-- Recovery records survive autosave/reopen and explicit resolution as history,
+  recovery records. Nobody is asked about them (Alex, 1 January 2027): an earlier
+  window listed 108 files, all with cleared marks. `SessionRecoveryPolicy` decides,
+  after rename matching has consumed all exact originals. Same name and exact
+  modification date: an app rewrote details inside the photo, so all marks stay.
+  Otherwise a record is kept and checked after Ready. Cleared marks leave no record
+  and settle older ones under that name.
+- Recovery records survive autosave/reopen as history,
   separately from the current file at the same path. Older app versions refuse
   schema 7 rather than silently dropping that history. Use disposable copies
   for the combined local review build.
 - An unambiguous same-relative-path full-content match can restore an untouched
-  current file. Older entries without fingerprints require explicit selected-file
-  confirmation and a fresh regular-file/scan-identity check. Current decisions,
-  stars, colors and change timestamps prevent either route from overwriting
+  current file. With other contents or no fingerprint, only stars and color follow
+  the name, and the record stays for the original; Yes and No never do, because
+  Clean Up deletes by them. Nothing follows on a camera or under `DCIM`, or when the
+  photo was taken more than a day after the marks: cameras reuse names. Current
+  decisions, stars, colors and change timestamps prevent any route from overwriting
   newer review work. Copies do not inherit old organization-origin paths.
 - Recovery targets and record lists use the physical-file index, rebuilt on
   structural changes. A unique returning physical original can recover history
@@ -1049,9 +1054,8 @@ precedence over the remembered position; it keeps the opening's verified folder.
   the setup sheet as an inline row in its action bar (spinner, status, count,
   and Cancel or Stop Checking in Cancel's place, with the primary action
   disabled and the setup frozen): Export's folder, XMP and routing checks,
-  and Metadata (XMP)'s sidecar check. Photos and
-  saved-decision recovery follow the same structure as Export, Rename, and
-  Organize, including setup and result states. Keep primary actions at the
+  and Metadata (XMP)'s sidecar check. Photos
+  follows the same structure as Export, Rename, and Organize, including setup and result states. Keep primary actions at the
   trailing edge and preserve each operation's warnings and confirmation gates.
   `operationSheetFrame` relies on the default sheet sizing, which follows each
   step's height; `presentationSizing(.fitted)` left the sheet window at its
@@ -1197,18 +1201,6 @@ precedence over the remembered position; it keeps the opening's verified folder.
   Shortcut subsections start collapsed. Searching or selecting a keyboard key
   reveals matching actions. The shortcut search field does not take focus when
   Settings opens or scrolls; click it to edit. VoiceOver can explicitly focus it.
-
-- Saved-decision recovery uses a nonblocking review banner and native preview
-  sheet, joined to the existing keyboard/menu presentation gate. Selection plus
-  an explicit same-photo acknowledgment enables manual restoration. Keep Current
-  Decisions dismisses attention while retaining history. Recovery completion
-  updates physical metadata/tallies and any affected sort/filter without jumping
-  the current photo. RAW+JPEG decisions remain independent and can stay Mixed.
-  The banner's × hides attention for the current opening without changing records
-  or content checks. File → Check Saved Decisions… reopens the sheet/history;
-  the next folder opening/rescan resets the temporary dismissal.
-  Its full-width row has an opaque Color.appBackground fill so pane backgrounds
-  cannot show through the safe-area inset.
 
 - View menu Gallery/Grid/Map choices show Tab / G / M; Grid Zoom In/Out show ⌘+ / ⌘−.
   File also shows Command Palette ⌘K, Rescan ⌘R, and Export E / ⌘E; Edit shows

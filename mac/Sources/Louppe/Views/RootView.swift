@@ -238,9 +238,6 @@ struct RootView: View {
                     keepFilesAsTheyAre: store.keepInterruptedFilesAsTheyAre
                 )
             }
-            if case .ready = store.phase, store.showsSessionRecoveryNotice {
-                SessionRecoveryBanner(store: store)
-            }
             if case .ready = store.phase, !store.leftOut.isEmpty {
                 LeftOutBanner(items: store.leftOut)
             }

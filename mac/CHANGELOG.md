@@ -13,6 +13,7 @@ Hey, Alex here. Louppe 1.16 gets you to your best photos faster. You wait less i
 - See the sharp photo sooner after you click another one, and go back to 100% without waiting for the photo again. Search in Filter answers 50 ms after the last letter instead of 150.
 - See Nikon RAW photos and 24-megapixel JPEGs sharp in about 90 ms after you jump to one, instead of 180. Hold an arrow key at about 13 photos a second, and most of them now turn sharp as they pass; before, almost none did.
 - Delete photos and videos you don't want from an opened Apple Photos library with Clean Up. Louppe asks first, then macOS asks too. They go to Recently Deleted in Photos, where you can bring them back.
+- Never check a list of old decisions again. When another app writes a location or caption into your photos, Louppe keeps their marks by itself. After a new export under the same name, stars and color labels stay, and Yes or No starts fresh. Before, a window could ask you to go through hundreds of photos one by one.
 - Use less battery while you choose. Playing a video takes about a fifth of the energy it did, and so does checking a JPEG for blur and exposure.
 - See the ISO of Canon CR3 photos in Info. Before, it could be missing.
 - Keep choosing in Grid when you start one video after another. Louppe could quit at that moment.

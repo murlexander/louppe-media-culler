@@ -1278,53 +1278,30 @@
 "Checks found matching photos. Select one to continue reviewing." = "जाँच में मेल खाने वाली फ़ोटो मिलीं। समीक्षा जारी रखने के लिए एक चुनें।";
 "Choose a matching item" = "मेल खाने वाला आइटम चुनें";
 
-"File unavailable" = "फ़ाइल उपलब्ध नहीं है";
 
-"Current decisions kept" = "वर्तमान निर्णय सुरक्षित रखे गए";
 
-"Could not check file" = "फ़ाइल की जाँच नहीं हो सकी";
 
-"Older session: confirmation needed" = "पुराना सत्र: पुष्टि आवश्यक";
 
-"Waiting for content check" = "सामग्री की जाँच की प्रतीक्षा है";
 
-"Identical contents" = "सामग्री समान है";
 
-"File contents changed" = "फ़ाइल की सामग्री बदल गई है";
 
-"Checking file contents: {0} of {1}" = "फ़ाइल सामग्री की जाँच: {1} में से {0}";
 
-"Check and Restore…" = "जाँचें और बहाल करें…";
 
-"Check Saved Decisions" = "सहेजे गए निर्णय जाँचें";
 
-"Identical copies restore automatically. Older sessions need your confirmation. Current decisions are kept, and previous decisions remain in recovery history." = "समान प्रतियों के निर्णय अपने आप बहाल होते हैं। पुराने सत्रों के लिए आपकी पुष्टि आवश्यक है। वर्तमान निर्णय सुरक्षित रहते हैं और पुराने निर्णय पुनर्प्राप्ति इतिहास में रहते हैं।";
 
-"Previous decisions" = "पुराने निर्णय";
 
-"No saved decisions need attention." = "किसी सहेजे गए निर्णय पर ध्यान देने की आवश्यकता नहीं है।";
 
-"I confirm the selected files are the same photos or videos." = "मैं पुष्टि करता/करती हूँ कि चुनी गई फ़ाइलें वही फ़ोटो या वीडियो हैं।";
 
-"Restoring applies the selected previous decisions only to files with no current decision, stars, color label, or recorded metadata change. Media files stay unchanged." = "बहाली चुने गए पुराने निर्णय केवल उन फ़ाइलों पर लागू करती है जिनमें कोई मौजूदा निर्णय, स्टार, रंग लेबल या दर्ज मेटाडेटा बदलाव नहीं है। मीडिया फ़ाइलें नहीं बदलतीं।";
 
-"Keep Current Decisions" = "वर्तमान निर्णय रखें";
 
-"Restore Selected Decisions" = "चुने गए निर्णय बहाल करें";
 
-"Content checks paused" = "सामग्री की जाँच रुकी हुई है";
 
-"Resume Checks" = "जाँच फिर शुरू करें";
 
-"Previous decisions are preserved." = "पुराने निर्णय सुरक्षित हैं।";
 
-"Recovery History" = "पुनर्प्राप्ति इतिहास";
 
-"Restored or kept in history" = "बहाल किया गया या इतिहास में रखा गया";
 
 "Dismiss notification" = "सूचना बंद करें";
 
-"Check Saved Decisions…" = "सहेजे गए निर्णय जाँचें…";
 
 "Luminance histogram" = "चमक हिस्टोग्राम";
 
@@ -1396,7 +1373,6 @@
 
 /* Contact and recovery selection controls. */
 "Contact Alex" = "Alex से संपर्क करें";
-"Select All" = "सभी चुनें";
 
 /* Folder opening, Fuji film simulations, and review shortcuts. */
 "Open one folder at a time." = "एक बार में एक ही फ़ोल्डर खोलें।";
@@ -1703,7 +1679,7 @@
 "File safety and saved decisions" = "फ़ाइल सुरक्षा और सहेजे गए निर्णय";
 "Export copies by default. Move transfers originals and cannot be undone. Rename and Organize change file names or locations only after confirmation." = "निर्यात डिफ़ॉल्ट रूप से कॉपी करता है। मूव मूल फ़ाइलें स्थानांतरित करता है और इसे पूर्ववत नहीं किया जा सकता। नाम बदलें और व्यवस्थित करें केवल पुष्टि के बाद फ़ाइलों के नाम या स्थान बदलते हैं।";
 "Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog, but asks first for a camera or Apple Photos. ⌘Z restores trashed files during the open session while they remain in Trash." = "साफ़ करें फ़ाइलें ट्रैश में भेजने से पहले पूछता है। ⌘⌫ चयन को बिना संवाद के ट्रैश में भेजता है, लेकिन कैमरे या Apple Photos के लिए पहले पूछता है। सत्र खुला रहने पर, जब तक फ़ाइलें ट्रैश में हैं, ⌘Z उन्हें बहाल करता है।";
-"Folder ratings save to .louppe_session.json; File → Check Saved Decisions… offers recovery. Photos ratings save locally by asset ID." = "फ़ोल्डर की रेटिंग .louppe_session.json में सहेजी जाती हैं; फ़ाइल → सहेजे गए निर्णय जाँचें… से पुनर्प्राप्ति मिलती है। Photos की रेटिंग ऐसेट ID के अनुसार स्थानीय रूप से सहेजी जाती हैं।";
+"Folder ratings save to .louppe_session.json. Photos ratings save locally by asset ID." = "फ़ोल्डर की रेटिंग .louppe_session.json में सहेजी जाती हैं। Photos की रेटिंग ऐसेट ID के अनुसार स्थानीय रूप से सहेजी जाती हैं।";
 "Text previews are read-only and selectable: plain text, Markdown, JSON, XML, CSV, TSV, logs, and YAML, up to 1 MiB per file." = "टेक्स्ट पूर्वावलोकन केवल पढ़ने और चयन करने के लिए हैं: सादा टेक्स्ट, Markdown, JSON, XML, CSV, TSV, लॉग और YAML, प्रति फ़ाइल अधिकतम 1 MiB।";
 
 "Browser" = "ब्राउज़र";

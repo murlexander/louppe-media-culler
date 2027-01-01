@@ -1278,53 +1278,30 @@
 "Checks found matching photos. Select one to continue reviewing." = "Checks found matching photos. Select one to continue reviewing.";
 "Choose a matching item" = "Choose a matching item";
 
-"File unavailable" = "File unavailable";
 
-"Current decisions kept" = "Current decisions kept";
 
-"Could not check file" = "Could not check file";
 
-"Older session: confirmation needed" = "Older session: confirmation needed";
 
-"Waiting for content check" = "Waiting for content check";
 
-"Identical contents" = "Identical contents";
 
-"File contents changed" = "File contents changed";
 
-"Checking file contents: {0} of {1}" = "Checking file contents: {0} of {1}";
 
-"Check and Restore…" = "Check and Restore…";
 
-"Check Saved Decisions" = "Check Saved Decisions";
 
-"Identical copies restore automatically. Older sessions need your confirmation. Current decisions are kept, and previous decisions remain in recovery history." = "Identical copies restore automatically. Older sessions need your confirmation. Current decisions are kept, and previous decisions remain in recovery history.";
 
-"Previous decisions" = "Previous decisions";
 
-"No saved decisions need attention." = "No saved decisions need attention.";
 
-"I confirm the selected files are the same photos or videos." = "I confirm the selected files are the same photos or videos.";
 
-"Restoring applies the selected previous decisions only to files with no current decision, stars, color label, or recorded metadata change. Media files stay unchanged." = "Restoring applies the selected previous decisions only to files with no current decision, stars, color label, or recorded metadata change. Media files stay unchanged.";
 
-"Keep Current Decisions" = "Keep Current Decisions";
 
-"Restore Selected Decisions" = "Restore Selected Decisions";
 
-"Content checks paused" = "Content checks paused";
 
-"Resume Checks" = "Resume Checks";
 
-"Previous decisions are preserved." = "Previous decisions are preserved.";
 
-"Recovery History" = "Recovery History";
 
-"Restored or kept in history" = "Restored or kept in history";
 
 "Dismiss notification" = "Dismiss notification";
 
-"Check Saved Decisions…" = "Check Saved Decisions…";
 
 "Luminance histogram" = "Luminance histogram";
 
@@ -1396,7 +1373,6 @@
 
 /* Contact and recovery selection controls. */
 "Contact Alex" = "Contact Alex";
-"Select All" = "Select All";
 
 /* Folder opening, Fuji film simulations, and review shortcuts. */
 "Open one folder at a time." = "Open one folder at a time.";
@@ -1703,7 +1679,7 @@
 "File safety and saved decisions" = "File safety and saved decisions";
 "Export copies by default. Move transfers originals and cannot be undone. Rename and Organize change file names or locations only after confirmation." = "Export copies by default. Move transfers originals and cannot be undone. Rename and Organize change file names or locations only after confirmation.";
 "Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog, but asks first for a camera or Apple Photos. ⌘Z restores trashed files during the open session while they remain in Trash." = "Clean Up asks before moving files to Trash. ⌘⌫ trashes the selection without a dialog, but asks first for a camera or Apple Photos. ⌘Z restores trashed files during the open session while they remain in Trash.";
-"Folder ratings save to .louppe_session.json; File → Check Saved Decisions… offers recovery. Photos ratings save locally by asset ID." = "Folder ratings save to .louppe_session.json; File → Check Saved Decisions… offers recovery. Photos ratings save locally by asset ID.";
+"Folder ratings save to .louppe_session.json. Photos ratings save locally by asset ID." = "Folder ratings save to .louppe_session.json. Photos ratings save locally by asset ID.";
 "Text previews are read-only and selectable: plain text, Markdown, JSON, XML, CSV, TSV, logs, and YAML, up to 1 MiB per file." = "Text previews are read-only and selectable: plain text, Markdown, JSON, XML, CSV, TSV, logs, and YAML, up to 1 MiB per file.";
 
 "Browser" = "Browser";

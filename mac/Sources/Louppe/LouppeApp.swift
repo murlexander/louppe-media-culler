@@ -217,7 +217,7 @@ final class SessionStoreOwner: ObservableObject {
 struct SessionMenuState: Equatable {
     let isSessionCommandPresentationActive, isFileOperationRunning, isProgressFlowLocking: Bool
     let hasSourceFolder, isPhotosReview, isEmpty: Bool
-    let canUndo, hasDecisions, canClearArchiveStarsAndLabels, hasSessionRecoveryEntries: Bool
+    let canUndo, hasDecisions, canClearArchiveStarsAndLabels: Bool
     let canAddToPhotosAlbum, canOrganizeSource, canRenameSource, canExport, canHandOffSelection, canCleanUp, canFindExactDuplicates: Bool
     let viewMode: ViewMode
     let archiveLeadingPane: ArchiveLeadingPane
@@ -239,7 +239,6 @@ struct SessionMenuState: Equatable {
         canUndo = store.canUndo
         hasDecisions = store.archiveRatedCount != 0
         canClearArchiveStarsAndLabels = store.canClearArchiveStarsAndLabels
-        hasSessionRecoveryEntries = !store.sessionRecoveryEntries.isEmpty
         canAddToPhotosAlbum = store.canAddToPhotosAlbum
         canOrganizeSource = store.canOrganizeSource
         canRenameSource = store.canRenameSource
@@ -451,12 +450,6 @@ private struct FocusedLouppeSessionCommands: Commands {
         }
 
         CommandGroup(after: .saveItem) {
-            Button(L10n.text("Check Saved Decisions…")) {
-                actionableStore?.isSessionRecoveryPresented = true
-            }
-            .disabled(actionable?.hasSessionRecoveryEntries != true)
-
-            Divider()
             Button(L10n.text("Add to Album…")) { actionableStore?.presentPhotosOrganization() }
                 .disabled(actionable?.canAddToPhotosAlbum != true)
 

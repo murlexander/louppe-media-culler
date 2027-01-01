@@ -61,7 +61,8 @@ struct SessionOpeningRestoration: Sendable {
         var sessionRecoveryEntries = replaceSavedSession ? []
             : persistenceResult.session?.recoveryEntries ?? []
         // Restore prior ratings from the sidecar file, if present.
-        var pendingConflictEntries: [SessionEntry] = []
+        // `index` is the item that now has the saved name, if it may be the same photo.
+        var pendingConflictEntries: [(entry: SessionEntry, index: Int?, file: PhotoFile)] = []
         var consumedPersistedFileIDs = Set<SessionRatingIndex.ExactName>()
         var restoredOrganizationOrigins: [String: Data] = [:]
         var relocatedSessionNeedsIdentityProof = false
@@ -98,7 +99,7 @@ struct SessionOpeningRestoration: Sendable {
                         // With one of two cards out, a photo can take the place of one that comes back later.
                         if isOnCamera, case let place = SessionRatingIndex.ExactName(file.id),
                            place != persistedName, let displaced = savedEntries[place] {
-                            pendingConflictEntries.append(displaced)
+                            pendingConflictEntries.append((displaced, nil, file))
                         }
                         loaded[i].restoreMetadata(
                             PhotoFileMetadataSnapshot(
@@ -117,17 +118,29 @@ struct SessionOpeningRestoration: Sendable {
                         }
                     case .identityConflict(let conflict):
                         if let old = savedEntries[conflict.persistedName] {
-                            pendingConflictEntries.append(old)
+                            pendingConflictEntries.append((old, isOnCamera ? nil : i, file))
                         }
                     case .absent:
                         break
                     }
                 }
             }
-            for old in pendingConflictEntries where !consumedPersistedFileIDs.contains(SessionRatingIndex.ExactName(old.filename)) {
+            for (old, index, file) in pendingConflictEntries
+                where !consumedPersistedFileIDs.contains(SessionRatingIndex.ExactName(old.filename)) {
                 if isCancelled() { throw CancellationError() }
                 consumedPersistedFileIDs.insert(SessionRatingIndex.ExactName(old.filename))
-                if SessionRecoveryPolicy.hasSavedMetadata(old) {
+                if let index, SessionRecoveryPolicy.isSamePhotoRewritten(
+                    from: old.fileIdentity, to: file.scannedIdentity) {
+                    loaded[index].restoreMetadata(PhotoFileMetadataSnapshot(
+                        fileID: file.id, rating: Rating(rawValue: old.rating) ?? .undecided,
+                        ratedAt: old.ratedAt, starRating: old.stars,
+                        starsChangedAt: old.starsChangedAt, colorLabel: old.colorLabel,
+                        colorChangedAt: old.colorChangedAt
+                    ))
+                    if let origin = old.organizationOriginFolderPathBytes {
+                        restoredOrganizationOrigins[file.id] = origin
+                    }
+                } else {
                     sessionRecoveryEntries.append(SessionRecoveryEntry(entry: old))
                 }
             }
@@ -169,11 +182,11 @@ struct SessionOpeningRestoration: Sendable {
         if relocatedSessionNeedsIdentityProof, let session = persistenceResult.session,
            session.version >= 4 {
             sessionRecoveryEntries += retainedMissingSessionEntries
-                .filter(SessionRecoveryPolicy.hasSavedMetadata)
                 .map { SessionRecoveryEntry(entry: $0) }
             retainedMissingSessionEntries = []
             relocatedSessionNeedsIdentityProof = false
         }
+        sessionRecoveryEntries = SessionRecoveryPolicy.withoutCleared(sessionRecoveryEntries)
         if isCancelled() { throw CancellationError() }
         return Self(
             items: loaded,

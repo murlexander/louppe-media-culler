@@ -211,52 +211,89 @@ final class SessionRatingRecoveryTests: XCTestCase {
         XCTAssertEqual(try hash(f.a), bytes)
     }
 
-    func testOlderSessionOpensAndManualRestoreSurvivesReopen() async throws {
+    /// An edit or a new export under the same name keeps what is tedious to set
+    /// again. Clean Up deletes by No, so Yes and No need the same photo.
+    func testStarsAndColorFollowAChangedFileAndItsDecisionWaitsForTheOriginal() async throws {
+        for fingerprint in [false, true] {
+            let f = try fixture()
+            var old = try entry(f.a, fingerprint: fingerprint)
+            old.ratedAt = Date()
+            try await save([old], fixture: f, version: fingerprint ? 7 : 6)
+            try replace(f, changed: true)
+            for _ in 0..<2 {
+                let session = store(f)
+                session.openFolder(f.photos)
+                try await ready(session)
+                let views = FollowedValues(session)
+                defer { views.close() }
+                try await finished(session)
+                try await views.assertCurrent(after: "carried stars")
+                XCTAssertEqual(session.items.first?.rating, .undecided)
+                XCTAssertEqual(session.items.first?.primaryFile.starRating, .four)
+                XCTAssertEqual(session.items.first?.primaryFile.colorLabel, .purple)
+                session.cleanUpScope = .all
+                XCTAssertFalse(session.hasCleanUpTargets(for: .trashNo))
+                assertCleanUpAvailabilityMatchesFresh(session)
+                XCTAssertEqual(try read(f).entries.first?.stars, .four)
+                XCTAssertEqual(try read(f).recoveryEntries?.map(\.entry.rating), ["no"])
+            }
+            try FileManager.default.moveItem(at: f.root.appendingPathComponent("Original.png"),
+                                             to: f.photos.appendingPathComponent("Back.png"))
+            let session = store(f)
+            session.openFolder(f.photos)
+            try await ready(session)
+            try await finished(session)
+            XCTAssertEqual(session.items.first { $0.id == "Back.png" }?.rating, .no)
+            XCTAssertEqual(session.items.first { $0.id == "A.png" }?.rating, .undecided)
+        }
+    }
+
+    /// Writing a location or caption into a photo keeps its modification date.
+    func testDetailsWrittenIntoAPhotoKeepAllItsMarks() async throws {
         let f = try fixture()
-        try await save([entry(f.a)], fixture: f, version: 6)
-        try replace(f)
+        let old = try entry(f.a, fingerprint: true)
+        let date = try XCTUnwrap(old.fileIdentity?.modificationTime)
+        try await save([old], fixture: f)
+        try replace(f, changed: true)
+        var times = [timespec(tv_sec: 0, tv_nsec: Int(UTIME_OMIT)),
+                     timespec(tv_sec: Int(date.seconds), tv_nsec: Int(date.nanoseconds))]
+        XCTAssertEqual(utimensat(AT_FDCWD, f.a.path, &times, 0), 0)
         let session = store(f)
         session.openFolder(f.photos)
         try await ready(session)
         try await finished(session)
-        XCTAssertEqual(session.items.first?.rating, .undecided)
-        let record = try XCTUnwrap(session.pendingSessionRecoveryEntries.first)
-        XCTAssertTrue(session.canRestoreSessionRecoveryEntry(record))
-        XCTAssertEqual(try read(f).recoveryEntries?.first?.entry.rating, "no")
-        let reopen = store(f)
-        reopen.openFolder(f.photos)
-        try await ready(reopen)
-        try await finished(reopen)
-        XCTAssertEqual(reopen.pendingSessionRecoveryEntries.count, 1)
-        XCTAssertTrue(reopen.showsSessionRecoveryNotice)
-        reopen.dismissSessionRecoveryNotice()
-        XCTAssertFalse(reopen.showsSessionRecoveryNotice)
-        XCTAssertEqual(reopen.pendingSessionRecoveryEntries.map(\.id), [record.id])
-        XCTAssertEqual(try read(f).recoveryEntries?.first?.entry.rating, "no")
-        reopen.isSessionRecoveryPresented = true
-        XCTAssertTrue(reopen.isSessionCommandPresentationActive)
-        reopen.isSessionRecoveryPresented = false
-        let structuralGeneration = reopen.structuralIndexGenerationForTesting
-        let pendingFiles = reopen.pendingContentFileIDsForTesting
-        for key in [PhotoSort.Key.camera, .decision, .starRating, .colorLabel] {
-            reopen.sort = PhotoSort(key: key, ascending: false)
-            XCTAssertTrue(reopen.canRestoreSessionRecoveryEntry(record))
-            XCTAssertEqual(reopen.pendingContentFileIDsForTesting, pendingFiles)
-            XCTAssertEqual(reopen.structuralIndexGenerationForTesting, structuralGeneration)
+        XCTAssertEqual(session.items.first?.rating, .no)
+        XCTAssertEqual(session.items.first?.primaryFile.starRating, .four)
+        XCTAssertTrue(session.sessionRecoveryEntries.isEmpty)
+        XCTAssertEqual(try read(f).entries.first?.contentSHA256, try hash(f.a))
+    }
+
+    func testANewPhotoWithAReusedCameraNameGetsNoMarks() throws {
+        let f = try fixture()
+        var old = try entry(f.a)
+        old.ratedAt = Date(timeIntervalSince1970: 1_800_000_000)
+        func carries(_ path: String, taken: TimeInterval?) -> Bool {
+            SessionRecoveryPolicy.carriesStarsAndColor(old, to: PhotoFile(
+                id: "A.png", url: URL(fileURLWithPath: path),
+                captureDate: taken.map { Date(timeIntervalSince1970: 1_800_000_000 + $0) },
+                cameraModel: nil, lensModel: nil, fileSize: 1))
         }
-        assertCleanUpAvailabilityMatchesFresh(reopen)
-        reopen.cleanUpScope = .all
-        XCTAssertFalse(reopen.hasCleanUpTargets(for: .trashNo))
-        let views = FollowedValues(reopen)
-        defer { views.close() }
-        try await views.assertCurrent(after: "opening")
-        reopen.restoreSessionRecoveryEntries([record.id])
-        try await finished(reopen)
-        try await views.assertCurrent(after: "a restored mark")
-        assertCleanUpAvailabilityMatchesFresh(reopen)
-        XCTAssertTrue(reopen.hasCleanUpTargets(for: .trashNo))
-        XCTAssertEqual(reopen.items.first?.rating, .no)
-        XCTAssertEqual(try read(f).recoveryEntries?.first?.resolvedFileID, "A.png")
+        XCTAssertTrue(carries("/Photos/A.png", taken: -60))
+        XCTAssertTrue(carries("/Photos/A.png", taken: nil))
+        XCTAssertFalse(carries("/Photos/A.png", taken: 90_000))
+        XCTAssertFalse(carries("/Volumes/CARD/DCIM/100_FUJI/A.png", taken: -60))
+    }
+
+    func testAClearedMarkLeavesNoHistoryAndSettlesOlderMarks() throws {
+        let f = try fixture()
+        let old = SessionRecoveryEntry(entry: try entry(f.a))
+        var cleared = SessionRecoveryEntry(entry: try entry(f.a, rating: .undecided))
+        cleared.entry.ratedAt = Date()
+        let other = SessionRecoveryEntry(entry: try entry(f.a, name: "B.png"))
+        let kept = SessionRecoveryPolicy.withoutCleared([old, other, cleared])
+        XCTAssertEqual(kept.map(\.id), [old.id, other.id])
+        XCTAssertEqual(kept.map(\.resolvedFileID), ["A.png", nil])
+        XCTAssertEqual(SessionRecoveryPolicy.withoutCleared([cleared, old]).map(\.resolvedFileID), [nil])
     }
 
     func testUnratedReplacementNeedsNoAttentionAndVerifiedRatingsSurvive() async throws {
@@ -273,26 +310,6 @@ final class SessionRatingRecoveryTests: XCTestCase {
         XCTAssertNil(session.scanError)
         XCTAssertEqual(session.items.first { $0.id == "A.png" }?.rating, .undecided)
         XCTAssertEqual(session.items.first { $0.id == "B.png" }?.rating, .yes)
-    }
-
-    func testDifferentContentsStayUnratedAndKeepCurrentRetainsHistory() async throws {
-        let f = try fixture()
-        try await save([entry(f.a, fingerprint: true)], fixture: f)
-        try replace(f, changed: true)
-        let session = store(f)
-        session.openFolder(f.photos)
-        try await ready(session)
-        try await finished(session)
-        XCTAssertEqual(session.items.first?.rating, .undecided)
-        let record = try XCTUnwrap(session.pendingSessionRecoveryEntries.first)
-        XCTAssertEqual(session.sessionRecoveryStatus(record), L10n.text("File contents changed"))
-        session.keepCurrentSessionDecisions([record.id])
-        _ = await session.saveSessionForTermination()
-        _ = await session.waitForPersistenceIdleForTesting()
-        XCTAssertTrue(session.pendingSessionRecoveryEntries.isEmpty)
-        XCTAssertEqual(try read(f).recoveryEntries?.first?.entry.rating, "no")
-        XCTAssertEqual(try read(f).entries.first?.rating, "undecided")
-        XCTAssertEqual(try read(f).recoveryEntries?.first?.resolvedFileID, "A.png")
     }
 
     func testAlreadySavedCurrentProofStillRecoversPendingOldDecision() async throws {
@@ -326,10 +343,6 @@ final class SessionRatingRecoveryTests: XCTestCase {
         try await finished(session)
         XCTAssertEqual(session.items.first?.rating, .yes)
         XCTAssertEqual(session.pendingSessionRecoveryEntries.count, 1)
-        let record = try XCTUnwrap(session.pendingSessionRecoveryEntries.first)
-        XCTAssertFalse(session.canRestoreSessionRecoveryEntry(record))
-        session.restoreSessionRecoveryEntries([record.id])
-        XCTAssertEqual(session.items.first?.rating, .yes)
         _ = await session.saveSessionForTermination()
         XCTAssertEqual(try read(f).entries.first?.rating, "yes")
         XCTAssertEqual(try read(f).recoveryEntries?.first?.entry.rating, "no")
@@ -381,25 +394,6 @@ final class SessionRatingRecoveryTests: XCTestCase {
         XCTAssertEqual(try read(f).entries.first?.contentSHA256, try hash(f.a))
     }
 
-    func testManualRestoreRefusesReplacementAfterScan() async throws {
-        let f = try fixture()
-        try await save([entry(f.a)], fixture: f, version: 6)
-        try replace(f)
-        let session = store(f)
-        session.openFolder(f.photos)
-        try await ready(session)
-        try await finished(session)
-        let record = try XCTUnwrap(session.pendingSessionRecoveryEntries.first)
-        let bytes = try Data(contentsOf: f.a)
-        try FileManager.default.moveItem(at: f.a, to: f.root.appendingPathComponent("Second.png"))
-        try bytes.write(to: f.a)
-        session.restoreSessionRecoveryEntries([record.id])
-        try await finished(session)
-        XCTAssertEqual(session.items.first?.rating, .undecided)
-        XCTAssertNil(session.pendingSessionRecoveryEntries.first?.resolvedFileID)
-        XCTAssertEqual(session.sessionRecoveryStatus(record), L10n.text("Could not check file"))
-    }
-
     func testPairedRecoveryKeepsIndependentDecisionsAndMixedCounts() async throws {
         let f = try fixture()
         let raw = f.photos.appendingPathComponent("PAIR.NEF")
@@ -407,7 +401,7 @@ final class SessionRatingRecoveryTests: XCTestCase {
         let bytes = try Data(contentsOf: f.a)
         try bytes.write(to: raw)
         try bytes.write(to: jpeg)
-        try await save([entry(raw, name: "PAIR.NEF", rating: .yes),
+        try await save([entry(raw, name: "PAIR.NEF", rating: .yes, fingerprint: true),
                         entry(jpeg, name: "PAIR.JPG", rating: .no)], fixture: f)
         try FileManager.default.moveItem(at: raw, to: f.root.appendingPathComponent("Original.NEF"))
         try bytes.write(to: raw)
@@ -415,10 +409,6 @@ final class SessionRatingRecoveryTests: XCTestCase {
         session.setRawJPEGPairingMode(.together)
         session.openFolder(f.photos)
         try await ready(session)
-        try await finished(session)
-        let record = try XCTUnwrap(session.pendingSessionRecoveryEntries.first)
-        assertCleanUpAvailabilityMatchesFresh(session)
-        session.restoreSessionRecoveryEntries([record.id])
         try await finished(session)
         assertCleanUpAvailabilityMatchesFresh(session)
         let pair = try XCTUnwrap(session.items.first { $0.pairedFile != nil })
@@ -554,6 +544,12 @@ final class SessionRatingRecoveryTests: XCTestCase {
         result = await persistence.save(snapshot, for: f.photos, sequence: 2)
         XCTAssertEqual(result, .rejectedInvalidSnapshot)
         XCTAssertFalse(FileManager.default.fileExists(atPath: f.sidecar.path))
+    }
+}
+
+extension SessionStore {
+    var pendingSessionRecoveryEntries: [SessionRecoveryEntry] {
+        sessionRecoveryEntries.filter { $0.resolvedFileID == nil }
     }
 }
 

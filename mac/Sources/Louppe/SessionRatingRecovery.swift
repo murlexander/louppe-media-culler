@@ -31,10 +31,55 @@ enum SessionContentCheckState: Equatable {
 }
 
 enum SessionRecoveryPolicy {
-    static func hasSavedMetadata(_ entry: SessionEntry) -> Bool {
-        entry.rating != Rating.undecided.rawValue || entry.ratedAt != nil
-            || entry.stars != nil || entry.starsChangedAt != nil
-            || entry.colorLabel != nil || entry.colorChangedAt != nil
+    /// Something the photographer would miss. A cleared mark only has a date.
+    static func hasMarks(_ entry: SessionEntry) -> Bool {
+        entry.rating != Rating.undecided.rawValue || entry.stars != nil || entry.colorLabel != nil
+    }
+
+    static func lastMarked(_ entry: SessionEntry) -> Date? {
+        [entry.ratedAt, entry.starsChangedAt, entry.colorChangedAt].compactMap { $0 }.max()
+    }
+
+    /// Whether another app only rewrote details inside the file, as a location
+    /// or caption editor does when it keeps the modification date. A file that
+    /// replaced another under its name has a date of its own.
+    static func isSamePhotoRewritten(
+        from saved: FileOperationJournal.FileIdentity?, to current: FileOperationJournal.FileIdentity?
+    ) -> Bool {
+        guard let date = saved?.modificationTime, date.seconds > 0 else { return false }
+        return current?.modificationTime == date
+    }
+
+    /// Stars and color follow the name when the contents changed: an edit or a
+    /// new export. Yes and No don't, because Clean Up deletes by them. A camera
+    /// reuses its names, so a card or a photo taken after the marks gets nothing.
+    static func carriesStarsAndColor(_ entry: SessionEntry, to file: PhotoFile) -> Bool {
+        guard entry.stars != nil || entry.colorLabel != nil,
+              !file.url.pathComponents.contains(where: { $0.uppercased() == "DCIM" }) else { return false }
+        // Cameras often leave out the time zone: allow a day.
+        if let taken = file.captureDate, let marked = lastMarked(entry),
+           taken.timeIntervalSince(marked) > 86_400 { return false }
+        return true
+    }
+
+    /// History worth keeping. A later clear also settles the older marks it
+    /// replaced under that name, so they can't return.
+    static func withoutCleared(_ records: [SessionRecoveryEntry]) -> [SessionRecoveryEntry] {
+        guard records.contains(where: { !hasMarks($0.entry) }) else { return records }
+        var clearedLater = Set<SessionRatingIndex.ExactName>()
+        var kept: [SessionRecoveryEntry] = []
+        for var record in records.reversed() {
+            let name = SessionRatingIndex.ExactName(record.entry.filename)
+            guard hasMarks(record.entry) else {
+                clearedLater.insert(name)
+                continue
+            }
+            if record.resolvedFileID == nil, clearedLater.contains(name) {
+                record.resolvedFileID = record.entry.filename
+            }
+            kept.append(record)
+        }
+        return kept.reversed()
     }
 
     static func isUntouched(_ metadata: PhotoFileMetadataSnapshot) -> Bool {
@@ -50,8 +95,7 @@ enum SessionRecoveryPolicy {
 enum SessionContentVerifier {
     enum VerificationError: Error { case changedOrUnavailable }
 
-    /// Explicit user confirmation needs a fresh identity check, not a full
-    /// read of every RAW/video before their decisions become available.
+    /// A fresh identity check without a full read of the RAW or video.
     static func validateIdentity(_ file: PhotoFile) throws -> FileOperationJournal.FileIdentity {
         try Task.checkCancellation()
         guard let expected = file.scannedIdentity,

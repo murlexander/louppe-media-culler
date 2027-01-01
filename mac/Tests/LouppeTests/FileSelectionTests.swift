@@ -226,7 +226,6 @@ final class FileSelectionTests: XCTestCase {
             // Content checks run after Ready; give one time to finish.
             try await Task.sleep(for: .seconds(1))
             XCTAssertEqual(rating("b.txt", in: store), .undecided, expected)
-            XCTAssertFalse(store.showsSessionRecoveryNotice, "\(expected): only the whole folder can settle it")
             try rate("b.txt", .no, in: store)
             try await close(store)
 

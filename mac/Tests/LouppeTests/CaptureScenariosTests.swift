@@ -421,14 +421,6 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.isOrganizePresented = false
             return Surface(view: AnyView(OrganizeSourceView(store: fixture.store)), size: CGSize(width: 680, height: 650))
         },
-        Scenario(name: "sheet-saved-decisions-empty", description: "Check Saved Decisions with nothing waiting for recovery.") { fixture in
-            fixture.ready(mode: .gallery)
-            return fixture.sheet(SessionRecoveryView(store: fixture.store))
-        },
-        Scenario(name: "sheet-saved-decisions", description: "Check Saved Decisions with a decision for a photo that was replaced under the same name.") { fixture in
-            try await fixture.replacedPhoto()
-            return fixture.sheet(SessionRecoveryView(store: fixture.store))
-        },
         Scenario(name: "session-recovery-warning", description: "Production interrupted-operation warning with distinct remedies over a disposable Gallery session.") { fixture in
             fixture.ready(mode: .gallery)
             var report = FileOperationJournal.RecoveryReport()
@@ -1174,14 +1166,14 @@ final class CaptureScenariosTests: XCTestCase {
                     Button(text("Keep Files As They Are")) {}
                     Button(text("Retry Recovery")) {}
                 }
-                SheetForm(title: text("Check Saved Decisions")) {
-                    Text(text("Restoring applies the selected previous decisions only to files with no current decision, stars, color label, or recorded metadata change. Media files stay unchanged."))
+                SheetForm(title: text("Rename Files")) {
+                    Text(text("Export copies by default. Move transfers originals and cannot be undone. Rename and Organize change file names or locations only after confirmation."))
                 } actions: {
                     SheetActions {
-                        Button(text("Keep Current Decisions")) {}
+                        Button(text("Keep Files As They Are")) {}
                     } trailing: {
                         SheetCancelButton(text("Done")) {}
-                        SheetPrimaryButton(text("Restore Selected Decisions"), runsOnReturn: false) {}
+                        SheetPrimaryButton(text("Rename Files"), runsOnReturn: false) {}
                     }
                 }
             }.localizedInterface(language: "pt")
@@ -1345,26 +1337,6 @@ final class CaptureScenariosTests: XCTestCase {
             }
             await store.photosBrowser.load()
             return sheet(PhotosLibraryView(store: store, browser: store.photosBrowser))
-        }
-
-        /// A saved decision whose photo was replaced by another file with the
-        /// same name, so it waits for review instead of being applied.
-        func replacedPhoto() async throws {
-            let photo = items[0]
-            let identity = try FileOperationJournal.captureIdentity(at: photo.primaryURL)
-            let bytes = try Data(contentsOf: photo.primaryURL)
-            try FileManager.default.moveItem(at: photo.primaryURL, to: root.appendingPathComponent("Previous original.png"))
-            try bytes.write(to: photo.primaryURL)
-            let previous = SessionEntry(filename: photo.id, pairedFilename: nil, rating: Rating.yes.rawValue,
-                                        ratedAt: Date(), stars: .four, colorLabel: .purple, fileIdentity: identity)
-            let saved = await SessionPersistence(backupDirectory: root.appendingPathComponent("Backups")).save(
-                SessionFile(version: 7, sourcePath: media.path, scannedAt: Date(), entries: [],
-                            fileIDEncoding: .percentEncodedFileSystemPath,
-                            recoveryEntries: [SessionRecoveryEntry(entry: previous)]), for: media, sequence: 1)
-            XCTAssertEqual(saved, .savedToSidecar)
-            store.openFolder(media)
-            try await wait { if case .ready = store.phase { return true }; return false }
-            XCTAssertFalse(store.pendingSessionRecoveryEntries.isEmpty)
         }
 
         func closePortrait() async {

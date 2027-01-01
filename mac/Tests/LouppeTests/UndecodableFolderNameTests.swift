@@ -126,7 +126,6 @@ final class UndecodableFolderNameTests: XCTestCase {
         let second = makeStore(fixture)
         try await open(second, fixture.photos, expectedItems: 1)
         XCTAssertEqual(second.leftOut.folders.count, 1)
-        XCTAssertFalse(second.showsSessionRecoveryNotice)
         XCTAssertFalse(second.isLegacySessionMigrationConfirmationPresented)
         second.rate(.no, at: 0)
         await finish(second)

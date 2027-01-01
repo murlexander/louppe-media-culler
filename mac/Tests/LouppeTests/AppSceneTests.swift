@@ -62,7 +62,7 @@ final class AppSceneTests: XCTestCase {
         }
         let first = try XCTUnwrap(report.situations.first)
         for situation in report.situations { XCTAssertEqual(fixed(situation.order), fixed(first.order), situation.name) }
-        let session = ["Command Palette…", "Rescan Folder", "Close Folder", "Check Saved Decisions…", "Add to Album…",
+        let session = ["Command Palette…", "Rescan Folder", "Close Folder", "Add to Album…",
                        "Organize Source Folder…", "Rename Files…", "Export…", "Share…", "Open With", "Clean Up"].map { "File > " + $0 }
         XCTAssertEqual(first.order.filter(session.contains), session)
         // Even after other menus have opened, the View menu keeps its hints.

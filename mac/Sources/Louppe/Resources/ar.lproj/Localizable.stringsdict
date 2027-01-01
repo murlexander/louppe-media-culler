@@ -1130,54 +1130,6 @@
 			<string>فحوص الصور: %3$@ من أصل %2$@ صورة. قد لا تتوفر بعض المؤشرات.</string>
 		</dict>
 	</dict>
-	<key>Saved decisions for %lld files need checking. You can keep reviewing; previous decisions are preserved.</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>zero</key>
-			<string>تحتاج القرارات المحفوظة لـ%2$@ ملفات إلى التحقق. يمكنك متابعة المراجعة؛ تبقى القرارات السابقة محفوظة.</string>
-			<key>one</key>
-			<string>تحتاج القرارات المحفوظة لـملف واحد إلى التحقق. يمكنك متابعة المراجعة؛ تبقى القرارات السابقة محفوظة.</string>
-			<key>two</key>
-			<string>تحتاج القرارات المحفوظة لـملفين إلى التحقق. يمكنك متابعة المراجعة؛ تبقى القرارات السابقة محفوظة.</string>
-			<key>few</key>
-			<string>تحتاج القرارات المحفوظة لـ%2$@ ملفات إلى التحقق. يمكنك متابعة المراجعة؛ تبقى القرارات السابقة محفوظة.</string>
-			<key>many</key>
-			<string>تحتاج القرارات المحفوظة لـ%2$@ ملفًا إلى التحقق. يمكنك متابعة المراجعة؛ تبقى القرارات السابقة محفوظة.</string>
-			<key>other</key>
-			<string>تحتاج القرارات المحفوظة لـ%2$@ ملف إلى التحقق. يمكنك متابعة المراجعة؛ تبقى القرارات السابقة محفوظة.</string>
-		</dict>
-	</dict>
-	<key>Restored saved decisions for %lld identical files.</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>zero</key>
-			<string>استُعيدت القرارات المحفوظة لـ%2$@ ملفات من الملفات المتطابقة.</string>
-			<key>one</key>
-			<string>استُعيدت القرارات المحفوظة لـملف واحد من الملفات المتطابقة.</string>
-			<key>two</key>
-			<string>استُعيدت القرارات المحفوظة لـملفين من الملفات المتطابقة.</string>
-			<key>few</key>
-			<string>استُعيدت القرارات المحفوظة لـ%2$@ ملفات من الملفات المتطابقة.</string>
-			<key>many</key>
-			<string>استُعيدت القرارات المحفوظة لـ%2$@ ملفًا من الملفات المتطابقة.</string>
-			<key>other</key>
-			<string>استُعيدت القرارات المحفوظة لـ%2$@ ملف من الملفات المتطابقة.</string>
-		</dict>
-	</dict>
 	<key>Membership could not be verified for %lld items.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

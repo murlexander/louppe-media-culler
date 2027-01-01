@@ -146,7 +146,7 @@ final class ReviewProjectionRetentionTests: XCTestCase {
             let old = FileOperationJournal.FileIdentity(
                 volumeRootPath: current.volumeRootPath, volumeUUIDString: current.volumeUUIDString,
                 systemNumber: current.systemNumber, fileNumber: current.fileNumber &+ 1_000_000_000,
-                logicalSize: current.logicalSize, modificationTime: current.modificationTime,
+                logicalSize: current.logicalSize, modificationTime: current.birthTime.map { .init(seconds: $0.seconds - 60, nanoseconds: 0) },
                 statusChangeTime: current.statusChangeTime, birthTime: current.birthTime)
             entries.append(SessionEntry(
                 filename: name, pairedFilename: nil, rating: (i.isMultiple(of: 3) ? Rating.no : .yes).rawValue,
@@ -253,7 +253,7 @@ final class ReviewProjectionRetentionTests: XCTestCase {
             let old = FileOperationJournal.FileIdentity(
                 volumeRootPath: current.volumeRootPath, volumeUUIDString: current.volumeUUIDString,
                 systemNumber: current.systemNumber, fileNumber: current.fileNumber &+ 1_000_000_000,
-                logicalSize: current.logicalSize, modificationTime: current.modificationTime,
+                logicalSize: current.logicalSize, modificationTime: current.birthTime.map { .init(seconds: $0.seconds - 60, nanoseconds: 0) },
                 statusChangeTime: current.statusChangeTime, birthTime: current.birthTime)
             entries.append(SessionEntry(filename: name, pairedFilename: nil, rating: Rating.yes.rawValue,
                                         ratedAt: Date(timeIntervalSince1970: 50),

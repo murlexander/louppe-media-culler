@@ -754,38 +754,6 @@
 			<string>छवि जाँच: %2$@ में से %3$@ फ़ोटो। कुछ संकेत उपलब्ध नहीं हो सकते।</string>
 		</dict>
 	</dict>
-	<key>Saved decisions for %lld files need checking. You can keep reviewing; previous decisions are preserved.</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>one</key>
-			<string>%2$@ फ़ाइल के सहेजे निर्णय की जाँच ज़रूरी है। आप समीक्षा जारी रख सकते हैं; पिछले निर्णय सुरक्षित हैं।</string>
-			<key>other</key>
-			<string>%2$@ फ़ाइलों के सहेजे गए निर्णयों की जाँच आवश्यक है। आप समीक्षा जारी रख सकते हैं; पुराने निर्णय सुरक्षित हैं।</string>
-		</dict>
-	</dict>
-	<key>Restored saved decisions for %lld identical files.</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>one</key>
-			<string>%2$@ समान फ़ाइल के सहेजे निर्णय वापस लाए गए।</string>
-			<key>other</key>
-			<string>%2$@ समान फ़ाइलों के सहेजे गए निर्णय बहाल किए गए।</string>
-		</dict>
-	</dict>
 	<key>Membership could not be verified for %lld items.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
