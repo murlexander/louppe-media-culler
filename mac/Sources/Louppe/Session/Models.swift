@@ -558,95 +558,11 @@ extension PhotoItemMetadataState {
 /// rescan, so media work and caches use this instead: a same-path replacement
 /// gets a different revision even with the same name and modification date.
 struct PhotoContentRevision: Hashable, Sendable {
-    struct Timestamp: Hashable, Sendable {
-        let seconds: Int64
-        let nanoseconds: Int64
-
-        fileprivate init(_ value: FileOperationJournal.FileIdentity.Timestamp) {
-            seconds = value.seconds
-            nanoseconds = value.nanoseconds
-        }
-
-        fileprivate var date: Date {
-            Date(
-                timeIntervalSince1970:
-                    TimeInterval(seconds)
-                    + TimeInterval(nanoseconds) / 1_000_000_000
-            )
-        }
-
-        fileprivate var cacheIdentity: String {
-            "\(seconds):\(nanoseconds)"
-        }
-    }
-
-    struct StableFileIdentity: Hashable, Sendable {
-        let volumeRootPath: String
-        let volumeUUIDString: String?
-        let systemNumber: UInt64
-        let fileNumber: UInt64
-        let logicalSize: Int64?
-        let modificationTime: Timestamp?
-        let statusChangeTime: Timestamp?
-        let birthTime: Timestamp?
-
-        fileprivate init(_ value: FileOperationJournal.FileIdentity) {
-            volumeRootPath = value.volumeRootPath
-            volumeUUIDString = value.volumeUUIDString
-            systemNumber = value.systemNumber
-            fileNumber = value.fileNumber
-            logicalSize = value.logicalSize
-            modificationTime = value.modificationTime.map(Timestamp.init)
-            statusChangeTime = value.statusChangeTime.map(Timestamp.init)
-            birthTime = value.birthTime.map(Timestamp.init)
-        }
-
-        fileprivate var latestSourceTimestamp: Date? {
-            [modificationTime, statusChangeTime, birthTime]
-                .compactMap { $0?.date }
-                .max()
-        }
-
-        /// A remounted volume can get a new device number or mount point, so a volume
-        /// UUID supersedes both. Without one, mount root and device number count.
-        fileprivate var cacheIdentity: String {
-            let volume: String
-            if let volumeUUIDString {
-                volume = "volume=uuid:\(PhotoContentRevision.encode(volumeUUIDString))"
-            } else {
-                volume = "volume=device:\(systemNumber):\(PhotoContentRevision.encode(volumeRootPath))"
-            }
-            return [
-                volume,
-                "file=\(fileNumber)",
-                "size=\(logicalSize.map(String.init) ?? "-")",
-                "mtime=\(modificationTime?.cacheIdentity ?? "-")",
-                "ctime=\(statusChangeTime?.cacheIdentity ?? "-")",
-                "birth=\(birthTime?.cacheIdentity ?? "-")",
-            ].joined(separator: "|")
-        }
-
-        /// The older v5 text. Read only to promote an existing thumbnail; never
-        /// write it.
-        fileprivate var v5CacheIdentity: String {
-            [
-                "root=\(PhotoContentRevision.encode(volumeRootPath))",
-                "uuid=\(PhotoContentRevision.encode(volumeUUIDString))",
-                "system=\(systemNumber)",
-                "file=\(fileNumber)",
-                "size=\(logicalSize.map(String.init) ?? "-")",
-                "mtime=\(modificationTime?.cacheIdentity ?? "-")",
-                "ctime=\(statusChangeTime?.cacheIdentity ?? "-")",
-                "birth=\(birthTime?.cacheIdentity ?? "-")",
-            ].joined(separator: "|")
-        }
-    }
-
     let pathIdentity: String
     let modificationTimeBits: UInt64?
     let fileSize: Int64
     let mediaKind: MediaKind
-    let stableFileIdentity: StableFileIdentity?
+    let stableFileIdentity: FileOperationJournal.FileIdentity?
 
     fileprivate init(
         pathIdentity: String,
@@ -660,7 +576,7 @@ struct PhotoContentRevision: Hashable, Sendable {
             .timeIntervalSince1970.bitPattern
         self.fileSize = fileSize
         self.mediaKind = mediaKind
-        self.stableFileIdentity = scannedIdentity.map(StableFileIdentity.init)
+        self.stableFileIdentity = scannedIdentity
     }
 
     /// An older cache file could belong to a replaced file.
@@ -694,9 +610,41 @@ struct PhotoContentRevision: Hashable, Sendable {
         ].joined(separator: "|")
     }
 
-    private static func encode(_ value: String?) -> String {
+    fileprivate static func encode(_ value: String?) -> String {
         guard let value else { return "-" }
         return "\(value.utf8.count):\(value)"
+    }
+}
+
+/// These texts are part of thumbnail disk keys: their bytes must not change.
+private extension FileOperationJournal.FileIdentity {
+    var latestSourceTimestamp: Date? {
+        [modificationTime, statusChangeTime, birthTime]
+            .compactMap { $0.map {
+                Date(timeIntervalSince1970: TimeInterval($0.seconds) + TimeInterval($0.nanoseconds) / 1_000_000_000)
+            } }
+            .max()
+    }
+
+    /// A remounted volume can get a new device number or mount point, so a volume
+    /// UUID supersedes both. Without one, mount root and device number count.
+    var cacheIdentity: String {
+        let volume = volumeUUIDString.map { "volume=uuid:\(PhotoContentRevision.encode($0))" }
+            ?? "volume=device:\(systemNumber):\(PhotoContentRevision.encode(volumeRootPath))"
+        return "\(volume)|\(fileCacheIdentity)"
+    }
+
+    /// The older v5 text. Read only to promote an existing thumbnail; never
+    /// write it.
+    var v5CacheIdentity: String {
+        "root=\(PhotoContentRevision.encode(volumeRootPath))|uuid=\(PhotoContentRevision.encode(volumeUUIDString))"
+            + "|system=\(systemNumber)|\(fileCacheIdentity)"
+    }
+
+    private var fileCacheIdentity: String {
+        func text(_ time: Timestamp?) -> String { time.map { "\($0.seconds):\($0.nanoseconds)" } ?? "-" }
+        return "file=\(fileNumber)|size=\(logicalSize.map(String.init) ?? "-")"
+            + "|mtime=\(text(modificationTime))|ctime=\(text(statusChangeTime))|birth=\(text(birthTime))"
     }
 }
 

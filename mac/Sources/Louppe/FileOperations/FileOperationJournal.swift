@@ -94,8 +94,8 @@ enum FileOperationJournal {
         let directory: URL
     }
 
-    struct FileIdentity: Codable, Equatable, Sendable {
-        struct Timestamp: Codable, Equatable, Sendable {
+    struct FileIdentity: Codable, Hashable, Sendable {
+        struct Timestamp: Codable, Hashable, Sendable {
             let seconds: Int64
             let nanoseconds: Int64
 
