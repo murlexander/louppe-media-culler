@@ -413,7 +413,7 @@ final class ExportWorkerSafetyTests: XCTestCase {
         let artifactIdentity = try FileOperationJournal.captureIdentity(at: artifact)
         var injectionError: Error?
 
-        let removed = ExportWorker.removeVerifiedCopyForTesting(
+        let removed = ExportWorker.removeVerifiedCopy(
             source: source,
             artifact: artifact,
             quarantine: quarantine,

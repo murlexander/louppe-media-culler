@@ -602,27 +602,15 @@ enum CleanUpWorker {
         fileManager: FileManager
     ) -> Bool {
         guard let identity = file.identity,
-              !fileManager.fileExists(atPath: file.original.path),
-              (try? FileOperationJournal.requireIdentity(
-                identity,
-                at: file.trash
+              (try? FileRetirement.bringHome(
+                file.trash,
+                to: file.original,
+                identity: identity,
+                flushing: .originalOnly
               )) != nil else {
             return false
         }
-        do {
-            try DurableFileIO.atomicExclusiveRename(
-                from: file.trash,
-                to: file.original
-            )
-            try syncPhotoDirectory(containing: file.original)
-            try FileOperationJournal.requireIdentity(
-                identity,
-                at: file.original
-            )
-            return !fileManager.fileExists(atPath: file.trash.path)
-        } catch {
-            return false
-        }
+        return !fileManager.fileExists(atPath: file.trash.path)
     }
 
     /// macOS can refuse to open or flush a Trash folder even though the move

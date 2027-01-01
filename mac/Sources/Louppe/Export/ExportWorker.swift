@@ -1882,11 +1882,20 @@ enum ExportWorker {
                 artifact: touched.file.target, identity: identity,
                 digest: touched.file.expectedSourceDigest) { return true }
         } catch { return false }
-        return removeRecordedPartialCopy(
-            artifact: touched.file.target,
-            quarantine: temporary,
-            artifactIdentity: identity
-        )
+        return removeOwnedCopy(touched.file.target, via: temporary, identity: identity)
+    }
+
+    private static func removeOwnedCopy(
+        _ copy: URL,
+        via reserved: URL,
+        identity: FileOperationJournal.FileIdentity
+    ) -> Bool {
+        do {
+            try FileRetirement.retireOwnedCopy(copy, via: reserved, identity: identity)
+            return !isVisible(copy) && !isVisible(reserved)
+        } catch {
+            return false
+        }
     }
 
     private static func rollbackCopy(
@@ -1916,26 +1925,21 @@ enum ExportWorker {
         }
         // A copy that failed late may still carry its source's lock.
         _ = try? FileOperationJournal.setLock(0, onCopy: artifact, identity: artifactIdentity)
-        if touched.isIncompleteCopy || touched.file.role == .preparedXMP {
-            return removeRecordedPartialCopy(
+        guard touched.isIncompleteCopy || touched.file.role == .preparedXMP else {
+            return removeVerifiedCopy(
+                source: touched.file.source,
                 artifact: artifact,
                 quarantine: quarantine,
+                sourceIdentity: sourceIdentity,
                 artifactIdentity: artifactIdentity
             )
         }
-        return removeVerifiedCopy(
-            source: touched.file.source,
-            artifact: artifact,
-            quarantine: quarantine,
-            sourceIdentity: sourceIdentity,
-            artifactIdentity: artifactIdentity
-        )
+        return removeOwnedCopy(artifact, via: quarantine, identity: artifactIdentity)
     }
 
-    /// Moves the copy to the other path that the plan reserves, proves it again
-    /// there, and only then removes it. A late replacement is preserved, and after
-    /// a crash the copy is at a path that recovery knows.
-    private static func removeVerifiedCopy(
+    /// Removes a complete copy only while its original is still exact: a byte
+    /// comparison before the copy leaves its path, and another before it goes.
+    static func removeVerifiedCopy(
         source: URL,
         artifact: URL,
         quarantine: URL,
@@ -1943,143 +1947,37 @@ enum ExportWorker {
         artifactIdentity: FileOperationJournal.FileIdentity,
         afterComparison: () -> Void = {}
     ) -> Bool {
-        guard !FileOperationJournal.exactPathsEqual(
-                artifact,
-                quarantine
-              ),
-              isVisible(artifact),
-              isVisible(source),
-              !isVisible(quarantine) else {
-            return false
-        }
-        do {
+        func requireExactSource() throws {
             try FileOperationJournal.requireIdentity(
                 sourceIdentity,
                 at: source,
                 includeStatusChange: true
             )
-            try FileOperationJournal.requireIdentity(
-                artifactIdentity,
-                at: artifact,
-                includeStatusChange: false
-            )
-            guard FileOperationJournal.contentsEqual(
-                source,
-                artifact
-            ) else { return false }
+        }
+        do {
+            try requireExactSource()
+            try FileOperationJournal.requireIdentity(artifactIdentity, at: artifact)
+            guard FileOperationJournal.contentsEqual(source, artifact) else { return false }
             afterComparison()
-            // Either may have changed during the long comparison. The original
-            // must still be exact before its duplicate can go.
-            try FileOperationJournal.requireIdentity(
-                sourceIdentity,
-                at: source,
-                includeStatusChange: true
-            )
-            try FileOperationJournal.requireIdentity(
-                artifactIdentity,
-                at: artifact,
-                includeStatusChange: false
-            )
-            try DurableFileIO.atomicExclusiveRename(from: artifact, to: quarantine)
-            try DurableFileIO.syncRenameDirectories(
-                from: artifact,
-                to: quarantine
-            )
-            // The rename changed ctime, so that is left out here. Both files must
-            // still be the same after the second comparison.
-            let quarantinedIdentity = try FileOperationJournal
-                .captureIdentity(at: quarantine)
-            guard FileOperationJournal.identitiesMatch(
-                expected: artifactIdentity,
-                actual: quarantinedIdentity,
-                includeStatusChange: false
-            ) else { return false }
-            guard FileOperationJournal.contentsEqual(
-                source,
-                quarantine
-            ) else { return false }
-            try FileOperationJournal.requireIdentity(
-                sourceIdentity,
-                at: source,
-                includeStatusChange: true
-            )
-            try FileOperationJournal.requireIdentity(
-                quarantinedIdentity,
-                at: quarantine,
-                includeStatusChange: false
-            )
-            try DurableFileIO.unlinkRegularFile(at: quarantine)
-            try DurableFileIO.syncRemoval(of: quarantine, fullSync: true)
+            // Either file may have changed during a long comparison.
+            try requireExactSource()
+            try FileRetirement.retireOwnedCopy(
+                artifact, via: quarantine, identity: artifactIdentity
+            ) { retired in
+                guard FileOperationJournal.contentsEqual(source, quarantine) else {
+                    throw ExportWorkerError.copiedFileChanged
+                }
+                try requireExactSource()
+                try FileOperationJournal.requireIdentity(retired, at: quarantine)
+            }
             return !isVisible(artifact) && !isVisible(quarantine)
         } catch {
             return false
         }
     }
 
-    /// Removes an incomplete copy whose identity the journal recorded. If
-    /// something else appears at the reserved path, both files are preserved and
-    /// recovery can retry.
-    private static func removeRecordedPartialCopy(
-        artifact: URL,
-        quarantine: URL,
-        artifactIdentity: FileOperationJournal.FileIdentity
-    ) -> Bool {
-        guard !FileOperationJournal.exactPathsEqual(artifact, quarantine),
-              isVisible(artifact),
-              !isVisible(quarantine) else {
-            return false
-        }
-        do {
-            try FileOperationJournal.requireIdentity(
-                artifactIdentity,
-                at: artifact,
-                includeStatusChange: false
-            )
-            try DurableFileIO.atomicExclusiveRename(from: artifact, to: quarantine)
-            try DurableFileIO.syncRenameDirectories(
-                from: artifact,
-                to: quarantine
-            )
-            let quarantinedIdentity = try FileOperationJournal
-                .captureIdentity(at: quarantine)
-            guard FileOperationJournal.identitiesMatch(
-                expected: artifactIdentity,
-                actual: quarantinedIdentity,
-                includeStatusChange: false
-            ) else { return false }
-            try FileOperationJournal.requireIdentity(
-                quarantinedIdentity,
-                at: quarantine,
-                includeStatusChange: false
-            )
-            try DurableFileIO.unlinkRegularFile(at: quarantine)
-            try DurableFileIO.syncRemoval(of: quarantine, fullSync: true)
-            return !isVisible(artifact) && !isVisible(quarantine)
-        } catch {
-            return false
-        }
-    }
-
-#if LOUPPE_TEST_SEAMS
-    static func removeVerifiedCopyForTesting(
-        source: URL,
-        artifact: URL,
-        quarantine: URL,
-        sourceIdentity: FileOperationJournal.FileIdentity,
-        artifactIdentity: FileOperationJournal.FileIdentity,
-        afterComparison: () -> Void
-    ) -> Bool {
-        removeVerifiedCopy(
-            source: source,
-            artifact: artifact,
-            quarantine: quarantine,
-            sourceIdentity: sourceIdentity,
-            artifactIdentity: artifactIdentity,
-            afterComparison: afterComparison
-        )
-    }
-#endif
-
+    /// False if the moved file isn't where it was put: its folder may have been
+    /// renamed or swapped, so the journal has to stay.
     private static func rollbackMove(
         _ touched: TouchedExportFile,
         directorySyncPolicy: DurableFileIO.DirectorySyncPolicy = .required,
@@ -2099,54 +1997,16 @@ enum ExportWorker {
         }
         guard let movedURL else { return true }
         guard let identity = touched.identity else { return false }
-        return restoreMovedFile(
-            from: movedURL,
-            to: touched.file.source,
-            expectedIdentity: identity,
-            directorySyncPolicy: directorySyncPolicy,
-            renameStrategy: renameStrategy
-        )
-    }
-
-    /// False if the moved file isn't where it was put: its folder may have been
-    /// renamed or swapped, so the journal has to stay.
-    static func restoreMovedFile(
-        from movedURL: URL,
-        to source: URL,
-        expectedIdentity: FileOperationJournal.FileIdentity? = nil,
-        directorySyncPolicy: DurableFileIO.DirectorySyncPolicy = .required,
-        renameStrategy: DurableFileIO.NoOverwriteRenameStrategy =
-            .exclusivePOSIX
-    ) -> Bool {
-        guard isVisible(movedURL),
-              !isVisible(source) else {
-            return false
-        }
         do {
-            if let expectedIdentity {
-                try FileOperationJournal.requireIdentity(
-                    expectedIdentity,
-                    at: movedURL,
-                    includeStatusChange: true
-                )
-            }
-            try DurableFileIO.renameWithoutOverwrite(
-                from: movedURL,
-                to: source,
-                strategy: renameStrategy
+            try FileRetirement.bringHome(
+                movedURL,
+                to: touched.file.source,
+                identity: identity,
+                includeStatusChange: true,
+                flushing: .both,
+                rename: renameStrategy,
+                sync: directorySyncPolicy
             )
-            try DurableFileIO.syncRenameDirectories(
-                from: movedURL,
-                to: source,
-                policy: directorySyncPolicy
-            )
-            if let expectedIdentity {
-                try FileOperationJournal.requireIdentity(
-                    expectedIdentity,
-                    at: source,
-                    includeStatusChange: false
-                )
-            }
             return !isVisible(movedURL)
         } catch {
             return false

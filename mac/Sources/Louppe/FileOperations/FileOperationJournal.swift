@@ -1628,9 +1628,7 @@ enum FileOperationJournal {
         }
     }
 
-    /// Deletes only a partial inode recorded by the `.started` checkpoint.
-    /// Moving it exclusively to the operation's other reserved path before
-    /// unlinking prevents a late pathname replacement from being removed.
+    /// Deletes only the exact file that the checkpoint recorded.
     private static func removeRecordedPartialCopy(
         _ copy: URL,
         temporary: URL,
@@ -1640,37 +1638,7 @@ enum FileOperationJournal {
         let quarantine = exactPathsEqual(copy, temporary)
             ? destination
             : temporary
-        guard !isOccupiedOrUnknown(quarantine) else {
-            throw RecoveryError.multipleRecoveryCandidates(copy)
-        }
-        try requireIdentity(
-            identity,
-            at: copy,
-            includeStatusChange: false
-        )
-        try DurableFileIO.atomicExclusiveRename(
-            from: copy,
-            to: quarantine
-        )
-        try DurableFileIO.syncRenameDirectories(
-            from: copy,
-            to: quarantine
-        )
-        let quarantinedIdentity = try captureIdentity(at: quarantine)
-        guard identitiesMatch(
-            expected: identity,
-            actual: quarantinedIdentity,
-            includeStatusChange: false
-        ) else {
-            throw RecoveryError.unverifiedOwnedFile(quarantine)
-        }
-        try requireIdentity(
-            quarantinedIdentity,
-            at: quarantine,
-            includeStatusChange: false
-        )
-        try DurableFileIO.unlinkRegularFile(at: quarantine)
-        try DurableFileIO.syncRemoval(of: quarantine, fullSync: true)
+        try FileRetirement.retireOwnedCopy(copy, via: quarantine, identity: identity)
         guard !isOccupiedOrUnknown(copy), !isOccupiedOrUnknown(quarantine) else {
             throw RecoveryError.unverifiedOwnedFile(quarantine)
         }
@@ -1820,43 +1788,27 @@ enum FileOperationJournal {
                 let quarantine = location.isTemporary
                     ? destination
                     : temporary
-                try DurableFileIO.renameWithoutOverwrite(
-                    from: location.url,
-                    to: quarantine,
-                    strategy: renameStrategy
-                )
-                try DurableFileIO.syncRenameDirectories(
-                    from: location.url,
-                    to: quarantine,
-                    policy: directorySyncPolicy
-                )
-                let quarantinedIdentity = try captureIdentity(at: quarantine)
-                guard identitiesMatch(
-                    expected: currentArtifactIdentity,
-                    actual: quarantinedIdentity,
-                    includeStatusChange: false
-                ) else {
-                    throw RecoveryError.unverifiedOwnedFile(quarantine)
+                try FileRetirement.retireOwnedCopy(
+                    location.url,
+                    via: quarantine,
+                    identity: currentArtifactIdentity,
+                    rename: renameStrategy,
+                    sync: directorySyncPolicy
+                ) { retired in
+                    guard contentsEqual(source, quarantine) else {
+                        throw RecoveryError.contentMismatch(source, quarantine)
+                    }
+                    try requireIdentity(
+                        restoredSourceIdentity,
+                        at: source,
+                        includeStatusChange: true
+                    )
+                    try requireIdentity(
+                        retired,
+                        at: quarantine,
+                        includeStatusChange: true
+                    )
                 }
-                guard contentsEqual(source, quarantine) else {
-                    throw RecoveryError.contentMismatch(source, quarantine)
-                }
-                try requireIdentity(
-                    restoredSourceIdentity,
-                    at: source,
-                    includeStatusChange: true
-                )
-                try requireIdentity(
-                    quarantinedIdentity,
-                    at: quarantine,
-                    includeStatusChange: true
-                )
-                try DurableFileIO.unlinkRegularFile(at: quarantine)
-                try DurableFileIO.syncRemoval(
-                    of: quarantine,
-                    fullSync: true,
-                    policy: directorySyncPolicy
-                )
             }
             try syncRestoredMoveDirectories(
                 source: source,
@@ -1878,12 +1830,14 @@ enum FileOperationJournal {
             at: location.url,
             isTemporary: location.isTemporary
         )
-        try requireIdentity(identity, at: location.url)
-        try restoreWithoutOverwrite(
-            from: location.url,
+        try FileRetirement.bringHome(
+            location.url,
             to: source,
-            directorySyncPolicy: directorySyncPolicy,
-            renameStrategy: renameStrategy
+            identity: identity,
+            creatingFolder: true,
+            flushing: .both,
+            rename: renameStrategy,
+            sync: directorySyncPolicy
         )
         return RecoveredFileCounts(restoredFiles: 1)
     }
@@ -1963,11 +1917,12 @@ enum FileOperationJournal {
         guard try linkCount(at: trash) == 1 else {
             throw RecoveryError.unverifiedOwnedFile(trash)
         }
-        try requireIdentity(file.identity, at: trash)
-        try restoreWithoutOverwrite(
-            from: trash,
+        try FileRetirement.bringHome(
+            trash,
             to: source,
-            syncRemovedSourceDirectory: false
+            identity: file.identity,
+            creatingFolder: true,
+            flushing: .originalOnly
         )
         return RecoveredFileCounts(restoredFiles: 1)
     }
@@ -1997,46 +1952,6 @@ enum FileOperationJournal {
                     parent = ancestor
                 }
             }
-        }
-    }
-
-    private static func restoreWithoutOverwrite(
-        from: URL,
-        to: URL,
-        syncRemovedSourceDirectory: Bool = true,
-        directorySyncPolicy: DurableFileIO.DirectorySyncPolicy = .required,
-        renameStrategy: DurableFileIO.NoOverwriteRenameStrategy =
-            .exclusivePOSIX
-    ) throws {
-        let fm = FileManager()
-        guard !isOccupiedOrUnknown(to) else {
-            throw RecoveryError.refusesOverwrite(to)
-        }
-        try fm.createDirectory(
-            at: to.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        try DurableFileIO.renameWithoutOverwrite(
-            from: from,
-            to: to,
-            strategy: renameStrategy
-        )
-        if syncRemovedSourceDirectory {
-            try DurableFileIO.syncRenameDirectories(
-                from: from,
-                to: to,
-                policy: directorySyncPolicy
-            )
-        } else {
-            // macOS can refuse to open a Trash folder, so only the photo's own
-            // folder is flushed. A crash before the removal from the Trash is
-            // durable leaves at worst a second name, which the still-active
-            // journal reports as an ambiguity.
-            try DurableFileIO.syncDirectory(
-                to.deletingLastPathComponent(),
-                fullSync: true,
-                policy: directorySyncPolicy
-            )
         }
     }
 
@@ -3006,7 +2921,7 @@ enum FileOperationJournal {
         return info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR)
     }
 
-    private enum RecoveryError: LocalizedError {
+    enum RecoveryError: LocalizedError {
         case missingMovedFile(URL)
         case missingTrashedFile(URL)
         case bothLocationsExist(URL)
