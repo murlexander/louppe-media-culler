@@ -38,7 +38,7 @@ final class SessionStore: ObservableObject {
     // First, because `objectWillChange` walks up to the first `@Published`.
     /// Read-only browse state while a large folder opens. Its changes are
     /// forwarded so that the Ready toolbar around it follows navigation.
-    @Published private(set) var openingSession: OpeningSessionState? {
+    @Published var openingSession: OpeningSessionState? {
         didSet {
             guard openingSession !== oldValue else { return }
             oldValue?.releaseItems()
@@ -70,7 +70,7 @@ final class SessionStore: ObservableObject {
             }
         }
     }
-    @Announced private(set) var openingProgress: SessionOpeningProgress?
+    @Announced var openingProgress: SessionOpeningProgress?
     private(set) var openingMetrics: SessionOpeningMetrics?
     private var openingSessionChanges: AnyCancellable?
 #if LOUPPE_TEST_SEAMS
@@ -95,37 +95,12 @@ final class SessionStore: ObservableObject {
     /// Optional metadata-cache write after Ready. Close never waits for it;
     /// Quit cancels it. One commit runs at a time; a newer opening replaces
     /// the single waiting one, so stalled writes cannot retain inventories.
-    private var metadataIndexCommitTask: Task<Void, Never>?
+    var metadataIndexCommitTask: Task<Void, Never>?
     private var metadataIndexRecheckIsRunning = false
     private var pendingMetadataIndexCommit: (commit: SessionOpeningMetadataCommit,
                                              access: SecurityScopedFolderAccess?,
                                              generation: UInt64)?
 
-    #if LOUPPE_TEST_SEAMS
-    /// Mounts a read-only opening without a worker. Authoritative items stay
-    /// as the caller left them; real openings keep them empty.
-    func presentOpeningSessionForTesting(_ state: OpeningSessionState, folder: URL? = nil,
-                                         progress: SessionOpeningProgress? = nil) {
-        if let folder { sourceFolder = folder }
-        openingProgress = progress
-        phase = .scanning(found: state.items.count)
-        openingSession = state
-    }
-
-    /// Simulates final publication: the opening state retires in the same
-    /// turn as Ready, as in `finishScan`.
-    func finishOpeningSessionForTesting() {
-        openingSession = nil
-        phase = .ready
-    }
-    #endif
-
-    func waitForMetadataIndexCommitForTesting() async {
-        while let task = metadataIndexCommitTask {
-            await task.value
-            if metadataIndexCommitTask == task { return }
-        }
-    }
     private var openingViewportReceipts: [OpeningViewportSurface: OpeningViewportReceipt] = [:]
 
     func pendingOpeningViewportReceipt(for surface: OpeningViewportSurface) -> OpeningViewportReceipt? {
@@ -325,7 +300,7 @@ final class SessionStore: ObservableObject {
     /// and tests lengthen it. Rename and Organize notices stay until closed.
     var exportCompletionVisibleDuration: Duration = .seconds(6)
     /// The running Export flow's owner, from `presentExport` to `endExportFlow`.
-    @Announced private(set) var exportFlow: ExportFlowOwner?
+    @Announced var exportFlow: ExportFlowOwner?
     /// A Copy, Move or Metadata (XMP) result with problems waits for its
     /// sheet; the window stays locked until it attaches.
     @Published private(set) var isExportResultPending = false
@@ -415,7 +390,7 @@ final class SessionStore: ObservableObject {
         var missingFileCount = 0
         var usesUnownedBackup = false
     }
-    @Announced private(set) var legacyMigration: LegacyMigration?
+    @Announced var legacyMigration: LegacyMigration?
     var isLegacySessionMigrationConfirmationPresented: Bool { legacyMigration != nil }
     var legacySessionMigrationMissingFileCount: Int { legacyMigration?.missingFileCount ?? 0 }
     /// The missing files may be inside a left-out folder, so forgetting their
@@ -429,7 +404,7 @@ final class SessionStore: ObservableObject {
     private var retainedMissingSessionEntries: [SessionEntry] = []
     /// Recovery verification resolves one record per file, and
     /// a batch publishes once, so writes publish explicitly.
-    private var sessionRecoveryEntryStorage: [SessionRecoveryEntry] = []
+    var sessionRecoveryEntryStorage: [SessionRecoveryEntry] = []
     var sessionRecoveryEntries: [SessionRecoveryEntry] { sessionRecoveryEntryStorage }
     /// What this Ready session included from other folders' sidecars; nil
     /// when nothing contributed or the notice was dismissed.
@@ -444,7 +419,7 @@ final class SessionStore: ObservableObject {
     private var sessionContentFailures = Set<String>()
     private var sessionRecoveryAttemptedIDs = Set<UUID>()
     private var sessionRecoveryRecordIndicesByFileID: [String: [Int]] = [:]
-    private var sessionContentPendingFileIDs = Set<String>()
+    var sessionContentPendingFileIDs = Set<String>()
     private let sessionContentVerification: @Sendable (PhotoFile, SessionContentProof?) async throws -> SessionContentProof
     private var sessionContentTask: Task<Void, Never>?
     private var sessionContentGeneration: UInt64 = 0
@@ -575,7 +550,7 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    private(set) var sourceFolder: URL? {
+    var sourceFolder: URL? {
         didSet { if let camera, camera.folder?.url.standardizedFileURL.path != sourceFolder?.standardizedFileURL.path { closeCamera() } }
     }
     let cameraOpening = CameraOpening()
@@ -614,7 +589,7 @@ final class SessionStore: ObservableObject {
     /// sheet reopens (`RootView`), so it never races the setup sheet closing.
     @Announced private(set) var isPhotosOrganizationResultPending = false
 
-    private struct PhotosOrganizationContext: Sendable {
+    struct PhotosOrganizationContext: Sendable {
         let source: URL?
         let snapshotID: UUID
         let media: PhotosMediaSession
@@ -641,7 +616,7 @@ final class SessionStore: ObservableObject {
     var photosDownloadsFromICloud: Bool { photosDownloadPermission == .allowed }
     @Announced private(set) var photosReviewGeneration: UInt64 = 0
     private var photosNetworkSettingsRevision: UInt64 = 0
-    private var photosNetworkSettingsTask: Task<Void, Never>?
+    var photosNetworkSettingsTask: Task<Void, Never>?
 
     /// Turns iCloud downloads on for good and for the open review.
     func allowPhotosDownloads() { setPhotosDownloads(allowed: true) }
@@ -673,10 +648,6 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    func waitForPhotosNetworkSettingsForTesting() async {
-        await photosNetworkSettingsTask?.value
-    }
-
     private var photosOpeningTask: Task<Void, Never>?
     private var photosOpeningGeneration = UUID()
 
@@ -688,7 +659,7 @@ final class SessionStore: ObservableObject {
     let usageCounts: UsageCounts
     /// The launch's one ask, and the support letter due.
     let supportAsks: SupportAsks
-    @Announced private(set) var activeFileOperation: FileOperationKind? {
+    @Announced var activeFileOperation: FileOperationKind? {
         didSet {
             updateFileOperationPowerActivity()
             if activeFileOperation != nil {
@@ -712,7 +683,7 @@ final class SessionStore: ObservableObject {
             }
         }
     }
-    @Announced private(set) var xmpPublicationState:
+    @Announced var xmpPublicationState:
         XMPPublicationLifecycleState = .idle {
         didSet { updateFileOperationPowerActivity() }
     }
@@ -743,11 +714,11 @@ final class SessionStore: ObservableObject {
             }
         }
     }
-    @Announced private(set) var operationRecoveryReport:
+    @Announced var operationRecoveryReport:
         FileOperationJournal.RecoveryReport?
     /// The worker's concrete reason for entering recovery, when it knows one.
-    @Announced private(set) var operationRecoveryCause: String?
-    @Announced private(set) var recoveryNeedsAttention = false
+    @Announced var operationRecoveryCause: String?
+    @Announced var recoveryNeedsAttention = false
     /// True while Louppe changes files or checks an interrupted operation. An
     /// unresolved recovery warning is left out: review and sessions stay usable.
     var isFileOperationRunning: Bool {
@@ -950,7 +921,7 @@ final class SessionStore: ObservableObject {
     /// Proven fingerprints that no captured snapshot holds yet. A save within
     /// `contentCheckpointDelay` carries them, otherwise `contentCheckpointWork`
     /// schedules one, and every discard barrier flushes them.
-    private var contentCheckpointPending = false
+    var contentCheckpointPending = false
     private var contentCheckpointWork: DispatchWorkItem?
     private var saveTrailingGeneration: UInt64 = 0
     private var saveCycleGeneration: UInt64 = 0
@@ -973,7 +944,7 @@ final class SessionStore: ObservableObject {
             saveActivity.activeSaves = newValue
         }
     }
-    private var saveRequestedWhilePersistenceBusy = false
+    var saveRequestedWhilePersistenceBusy = false
     var hasDeferredPersistenceSave: Bool {
         saveRequestedWhilePersistenceBusy
     }
@@ -983,42 +954,25 @@ final class SessionStore: ObservableObject {
     var onAwaitingPersistenceCheckpointForTesting: (() -> Void)?
 #endif
 
-    /// For observers that run apart from a caller awaiting one save.
-    @discardableResult
-    func waitForPersistenceIdleForTesting(
-        timeout: Duration = .seconds(5)
-    ) async -> Bool {
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: timeout)
-        while activePersistenceSaveCount > 0
-            || saveRequestedWhilePersistenceBusy {
-            guard clock.now < deadline else { return false }
-            try? await Task.sleep(nanoseconds: 1_000_000)
-        }
-        return true
-    }
     private var filterDebounce: DispatchWorkItem?
     /// Verified recovery results wait here and apply as one batch: decisions and
     /// the visible projection change together, so no command, selection or scope
     /// can see one without the other. An unapplied result isn't restored yet.
-    private struct VerifiedContentResult {
+    struct VerifiedContentResult {
         let file: PhotoFile
         let result: Result<SessionVerifiedFile, any Error>
         let recordIndices: [Int]
     }
-    private var pendingContentResults: [VerifiedContentResult] = []
+    var pendingContentResults: [VerifiedContentResult] = []
     private var pendingContentResultsOwner: (scan: UInt64, content: UInt64)?
     private var pendingContentResultsWork: DispatchWorkItem?
     private var contentResultsNotBefore = ContinuousClock.now
-    private var contentResultsNeedCheckpoint = false
+    var contentResultsNeedCheckpoint = false
     private var isApplyingContentResults = false
     private var contentResultsNeedProjection = false
     var recoveryBatchMinimumInterval: Duration = .milliseconds(100)
 #if LOUPPE_TEST_SEAMS
     private(set) var recoveryBatchesAppliedForTesting = 0
-    var pendingRecoveryResultCountForTesting: Int { pendingContentResults.count }
-    var contentCheckpointIsPendingForTesting: Bool { contentCheckpointPending }
-    var contentResultsNeedCheckpointForTesting: Bool { contentResultsNeedCheckpoint }
 #endif
     private let neighbourPrefetch = NeighbourPrefetch()
     private var lastStep: ContinuousClock.Instant?
@@ -1046,18 +1000,18 @@ final class SessionStore: ObservableObject {
     var persistenceAccess: SessionPersistence.AccessContext?
     private var scanGeneration: UInt64 = 0
     private(set) var folderOpenGeneration: UInt64 = 0
-    private var cleanUpGeneration: UInt64 = 0
+    var cleanUpGeneration: UInt64 = 0
     private var xmpPublicationGeneration: UInt64 = 0
     private var xmpPublicationCancelFlag: CancelFlag?
     private var xmpPublicationTask: Task<Void, Never>?
-    private struct XMPPublicationSessionToken: Equatable {
+    struct XMPPublicationSessionToken: Equatable {
         let generation: UInt64
         let scanGeneration: UInt64
         let folder: URL?
     }
     private var xmpPublicationSessionToken: XMPPublicationSessionToken?
     /// Recovery parks one folder choice. A newer source request retires it.
-    private struct DeferredOpen {
+    struct DeferredOpen {
         let url: URL
         let pinnedIdentity: PinnedFolderIdentity?
         let selection: FileSelection?
@@ -1067,7 +1021,7 @@ final class SessionStore: ObservableObject {
     private var deferredOpen: DeferredOpen?
     /// The session an interrupted change affected. Its exact path bytes and
     /// directory identity must still match before a delayed rescan may touch it.
-    private struct RecoveryRescanTarget {
+    struct RecoveryRescanTarget {
         let folder: URL
         let identity: SessionPersistence.SourceFolderIdentity
     }
@@ -1076,9 +1030,8 @@ final class SessionStore: ObservableObject {
     var itemStructureNeedsRebuild = true
 #if LOUPPE_TEST_SEAMS
     private(set) var structuralIndexGenerationForTesting: UInt64 = 0
-    var pendingContentFileIDsForTesting: Set<String> { sessionContentPendingFileIDs }
 #endif
-    private struct ScanResumeIdentity {
+    struct ScanResumeIdentity {
         let folder: URL
         let currentItemID: String?
         let selectedItemIDs: Set<String>
@@ -1090,7 +1043,7 @@ final class SessionStore: ObservableObject {
     /// the file. Session restore remaps the keys after every organizer rescan.
     private var organizationOriginFolderPathBytesByFileID: [String: Data] = [:]
     private var organizationGeneration: UInt64 = 0
-    @Announced private(set) var organizationProgress:
+    @Announced var organizationProgress:
         SourceOrganizationProgress?
     /// The save before a Rename or Organize runs: its sheet shows
     /// "Saving review decisions…" and its actions wait.
@@ -1100,35 +1053,12 @@ final class SessionStore: ObservableObject {
     @Announced var organizationError: String?
     /// A Rename, Organize or restore that finished with problems, shown in
     /// its own sheet (`presentableSourceOperationProblem`).
-    @Announced private(set) var sourceOperationProblem: SourceOperationProblem?
+    @Announced var sourceOperationProblem: SourceOperationProblem?
     #if LOUPPE_TEST_SEAMS
     /// Captures show the panel's Undo without a real undo record.
     var treatsNoticeAsNextUndoForTesting = false
 
-    func presentSourceFileOperationNoticeForTesting(kind: SourceFileChangeKind, outcome: SourceOrganizationOutcome,
-                                                    undoRecordID: UUID? = nil) {
-        guard let notice = SourceOperationNotice(kind: kind, outcome: outcome, error: nil, undoRecordID: undoRecordID) else { return }
-        publishStatusNotice(.sourceOperation(notice))
-    }
-
-    func presentCountReportForTesting(_ notice: CountReportNotice) {
-        publishStatusNotice(.countReport(notice))
-    }
-
-    func presentExportForTesting(exporter: ExportManager, mode: ExportMode = .copy) {
-        exportFlow = ExportFlowOwner(store: self, mode: mode, exporter: exporter)
-        isExportPresented = true
-    }
-
-    func presentXMPPublicationForTesting(_ state: XMPPublicationLifecycleState) {
-        xmpPublicationState = state
-    }
-
     private(set) var lastSourceOperationOutcomeForTesting: SourceOrganizationOutcome?
-
-    func presentSourceFileOperationForTesting(progress: SourceOrganizationProgress? = nil) {
-        organizationProgress = progress
-    }
 
     /// Awaited after the recovery worker returns, before its report lands.
     var operationRecoveryWillFinishForTesting: (@MainActor () async -> Void)?
@@ -1137,21 +1067,8 @@ final class SessionStore: ObservableObject {
     /// same turn the setup sheet hands the job to the panel.
     var sourceOrganizationResultForTesting: SourceOrganizationResult?
 
-    /// A result with problems in its Root sheet, as if its job had just ended.
-    func presentSourceOperationProblemForTesting(kind: SourceFileChangeKind, outcome: SourceOrganizationOutcome,
-                                                 error: String? = nil) {
-        organizationError = error
-        sourceOperationProblem = SourceOperationProblem(kind: kind, outcome: outcome)
-    }
-
-    /// Clean Up running (or, with nil, finished) without the worker: the flow,
-    /// the lock and the panel follow `cleanUpProgress` as in production.
-    func presentCleanUpProgressForTesting(_ progress: CleanUpProgress?) {
-        activeFileOperation = progress == nil ? nil : .cleanUp
-        cleanUpProgress = progress
-    }
     #endif
-    private var tally = ReviewTally()
+    var tally = ReviewTally()
     /// Includes hidden JPEG partners, so mark undo survives a pairing change.
     private var itemIndexByFileID: [String: Int] = [:]
     /// Unambiguous RAW+JPEG pairs, cached so that menu enablement stays O(1).
@@ -1385,7 +1302,7 @@ final class SessionStore: ObservableObject {
         )
     }
 
-    private static func recoveryReportNeedsAttention(
+    static func recoveryReportNeedsAttention(
         _ report: FileOperationJournal.RecoveryReport
     ) -> Bool {
         report.operationLockUnavailable || report.hasUnresolvedFiles
@@ -1401,57 +1318,10 @@ final class SessionStore: ObservableObject {
     }
 
 #if LOUPPE_TEST_SEAMS
-    /// The same derived-data boundary as a completed scan, without files.
-    func rebuildDerivedDataForTesting(sourceFolder: URL? = nil) {
-        if let sourceFolder { self.sourceFolder = sourceFolder }
-        rebuildDerivedData()
-        applyFilter()
-    }
 
     /// Keeps worker-backed tests inside disposable Trash and journal folders.
     var makeCleanUpFileManagerForTesting: (@Sendable () -> FileManager)?
     var cleanUpJournalDirectoryForTesting: URL?
-
-    /// Applies a finished worker outcome without touching Trash or journal.
-    func finishCleanUpForTesting(
-        _ result: TrashBatchResult,
-        mode: CleanUpMode,
-        preparedSurvivors: [PhotoItem],
-        survivorMetadataError: String? = nil
-    ) {
-        activeFileOperation = .cleanUp
-        finishCleanUp(
-            result,
-            mode: mode,
-            preparedSurvivors: preparedSurvivors,
-            survivorMetadataError: survivorMetadataError,
-            previousItemID: currentItemID,
-            previousIndex: currentIndex,
-            generation: cleanUpGeneration
-        )
-    }
-
-    /// Production reaches this state only through the journal worker.
-    func presentOperationRecoveryReportForTesting(
-        _ report: FileOperationJournal.RecoveryReport?,
-        cause: String? = nil
-    ) {
-        operationRecoveryReport = report
-        operationRecoveryCause = cause
-        recoveryNeedsAttention = report.map(Self.recoveryReportNeedsAttention)
-            ?? false
-    }
-
-    /// Puts a Clean Up below later marks, to prove that an unavailable restore
-    /// is kept instead of popped.
-    func pushCleanUpUndoForTesting() {
-        undoHistory.push(.cleanUp(
-            [],
-            previousItemID: currentItemID,
-            previousIndex: currentIndex,
-            pairComponents: false
-        ))
-    }
 
     /// The reference for differential tests: every decision under a decision
     /// filter projects the whole session again.
@@ -1461,48 +1331,6 @@ final class SessionStore: ObservableObject {
     var undoRereadsDecisionsForTesting = false
     /// Decision publications that mapped and re-read their files.
     private(set) var generalDecisionPublicationsForTesting = 0
-    /// Saved decision history, indexed as an opening indexes it.
-    func replaceSessionRecoveryEntriesForTesting(_ entries: [SessionRecoveryEntry]) {
-        sessionRecoveryEntryStorage = entries
-        rebuildSessionRecoveryIndex()
-    }
-
-    /// Names every incremental decision counter that differs from a full recount.
-    var decisionCounterMismatchesForTesting: [String] {
-        var mismatches: [String] = []
-        let recount = SessionOpeningFacets(items: items).tally
-        if (recount.yes, recount.no, recount.undecided, recount.mixed)
-            != (tally.yes, tally.no, tally.undecided, tally.mixed) {
-            mismatches.append("rating tally")
-        }
-        if !cleanUpAvailability.isEmpty, cleanUpAvailability != makeCleanUpAvailability() {
-            mismatches.append("Clean Up availability")
-        }
-        if let scope = archiveScopeIndices {
-            var states = [PhotoItemRatingState?](repeating: nil, count: items.count)
-            var counts = (yes: 0, no: 0, mixed: 0)
-            for index in scope where items.indices.contains(index) {
-                let state = items[index].ratingState
-                states[index] = state
-                if state == .yes { counts.yes += 1 }
-                if state == .no { counts.no += 1 }
-                if state == .mixed { counts.mixed += 1 }
-            }
-            if states != archiveScopeReviewStates || counts != archiveScopeReviewCounts {
-                mismatches.append("archive review counts")
-            }
-        }
-        if let progress = archiveFolderProgressStorage, let index = archiveFolderIndex,
-           progress.generation == index.generation, progress.itemCount == items.count {
-            let fresh = ArchiveFolderProgress(index: index) { Self.isReviewed(self.items[$0]) }
-            if index.orderedFolderIDs.contains(where: {
-                fresh.directReviewedCount(for: $0, index: index) != progress.directReviewedCount(for: $0, index: index)
-            }) {
-                mismatches.append("archive folder progress")
-            }
-        }
-        return mismatches
-    }
 #endif
 
     // MARK: - Counts
@@ -1784,7 +1612,7 @@ final class SessionStore: ObservableObject {
 
     /// A unique exact physical original wins; recovery by content alone stays at
     /// the recorded path.
-    private func rebuildSessionRecoveryIndex() {
+    func rebuildSessionRecoveryIndex() {
         var filesByIdentity: [SessionRatingIndex.PersistedIdentityKey: [String]] = [:]
         if !sessionRecoveryEntries.isEmpty {
             for item in items {
@@ -1828,7 +1656,7 @@ final class SessionStore: ObservableObject {
     }
 
     /// The current decision of each marked item, so that no counter reads it again.
-    private struct KnownDecisions {
+    struct KnownDecisions {
         let itemIndices: [Int]
         private let uniformState: PhotoItemRatingState?
         private let states: [PhotoItemRatingState]
@@ -1852,7 +1680,7 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    private func itemIndices(ofFiles fileIDs: [String]) -> [Int] {
+    func itemIndices(ofFiles fileIDs: [String]) -> [Int] {
         Set(fileIDs.compactMap { itemIndexByFileID[$0] }).filter { items.indices.contains($0) }
     }
 
@@ -1974,7 +1802,7 @@ final class SessionStore: ObservableObject {
     }
 
     /// Everything derived from the items, in one pass. Marks update incrementally.
-    private func rebuildDerivedData(
+    func rebuildDerivedData(
         physicalPairs: [(raw: PhotoFile, jpeg: PhotoFile)]? = nil,
         openingFacets: SessionOpeningFacets? = nil,
         openingIndex: PreparedSessionIndex? = nil,
@@ -3346,13 +3174,6 @@ final class SessionStore: ObservableObject {
         finishClosingSession()
     }
 
-#if LOUPPE_TEST_SEAMS
-    func presentLegacySessionMigrationConfirmationForTesting() {
-        guard case .ready = phase else { return }
-        legacyMigration = LegacyMigration()
-    }
-#endif
-
     /// Saves first, then scans again. Decisions come back by physical identity.
     func rescan() {
         sourceOpenRequestGeneration &+= 1
@@ -3613,7 +3434,7 @@ final class SessionStore: ObservableObject {
     }
 
     /// An action on one tile of a multi-selection covers the selection.
-    private func targets(at index: Int) -> [Int] {
+    func targets(at index: Int) -> [Int] {
         selectedIndices.count > 1 && selectedIndices.contains(index) ? selectedIndices.sorted() : [index]
     }
 
@@ -3907,7 +3728,7 @@ final class SessionStore: ObservableObject {
     @Announced private(set) var cleanUpStalePhotos: [StaleCleanUpPhoto] = []
     /// "Move Selected" ignores this and always takes the effective selection.
     @Announced var cleanUpScope: CleanUpScope = .filtered
-    @Announced private(set) var cleanUpProgress: CleanUpProgress? {
+    @Announced var cleanUpProgress: CleanUpProgress? {
         didSet {
             switch (oldValue, cleanUpProgress) {
             case (nil, let progress?):
@@ -3944,9 +3765,9 @@ final class SessionStore: ObservableObject {
         )
     }
 
-    private var cleanUpAvailability = CleanUpAvailability()
+    var cleanUpAvailability = CleanUpAvailability()
 
-    private func makeCleanUpAvailability() -> CleanUpAvailability {
+    func makeCleanUpAvailability() -> CleanUpAvailability {
         let pairs = pairMemberCleanUpPairs
         return CleanUpAvailability(
             items: items,
@@ -4156,7 +3977,7 @@ final class SessionStore: ObservableObject {
     }
 
     /// `StatusNoticeHosting` speaks it once the window has no sheet.
-    private func publishStatusNotice(_ notice: SessionStatusNotice) {
+    func publishStatusNotice(_ notice: SessionStatusNotice) {
         statusNotice = notice
         statusNoticeFolder = sourceFolder?.standardizedFileURL
     }
@@ -4401,7 +4222,7 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    private func finishCleanUp(
+    func finishCleanUp(
         _ result: TrashBatchResult,
         mode: CleanUpMode,
         preparedSurvivors: [PhotoItem],
@@ -4913,7 +4734,7 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    private func indices(for scope: SourceOrganizationScope) -> [Int] {
+    func indices(for scope: SourceOrganizationScope) -> [Int] {
         switch scope {
         case .all: archiveActionIndices
         case .filtered: visibleIndices
@@ -6094,9 +5915,8 @@ final class SessionStore: ObservableObject {
 
     /// Pending IDs checked per main-actor turn. A cohort this small is admitted in
     /// the turn that starts the queue.
-    private var sessionContentAdmissionTurn = 512
+    var sessionContentAdmissionTurn = 512
 #if LOUPPE_TEST_SEAMS
-    func setSessionContentAdmissionTurnForTesting(_ count: Int) { sessionContentAdmissionTurn = count }
     /// Awaited by each large cohort's planner before it orders the IDs.
     var sessionContentPlanningGateForTesting: (@Sendable () async -> Void)?
 #endif
@@ -6575,7 +6395,7 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    private struct SaveRequest: Sendable {
+    struct SaveRequest: Sendable {
         let folder: URL
         let capture: SessionSnapshotCapture
         var sequence: UInt64
@@ -6584,7 +6404,7 @@ final class SessionStore: ObservableObject {
         let photosDecisions: [String: PhotosReviewDecision]?
     }
 
-    private struct SaveOutcome: Sendable {
+    struct SaveOutcome: Sendable {
         let request: SaveRequest
         let result: SessionPersistence.SaveResult
     }
