@@ -558,8 +558,11 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
   never own current lineage.
 - iCloud Drive can write a new folder's creation date back up to a few hundred
   nanoseconds off while it uploads. `SourceFolderIdentity` equality allows 1 µs;
-  volume and inode stay exact.
-- One stable-folder advisory lock spans sidecar/backup revision checks,
+  volume and inode stay exact. A backup's file name holds the exact date, so
+  `backupSessionURL(for:)` also looks under every name within that 1 µs and keeps
+  using the file it finds. A backup under the current date wins over earlier ones.
+- A stable-folder advisory lock pair (one name without the creation date, then
+  the dated name that earlier versions use) spans sidecar/backup revision checks,
   replacement/fallback, and lineage update. Give acquisition a short finite
   deadline: contention is retryable and cannot freeze Close/Quit.
 - If a disconnected volume removes the exact opened path, advance only its

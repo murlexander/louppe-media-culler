@@ -244,8 +244,10 @@ actor SessionPersistence: SessionPersistenceClient {
         ) -> Bool {
             let seconds = lhs.seconds - rhs.seconds
             guard (-1...1).contains(seconds) else { return false }
-            return abs(seconds * 1_000_000_000 + lhs.nanoseconds - rhs.nanoseconds) <= 1_000
+            return abs(seconds * 1_000_000_000 + lhs.nanoseconds - rhs.nanoseconds) <= creationDateTolerance
         }
+
+        private static let creationDateTolerance: Int64 = 1_000
 
         func hash(into hasher: inout Hasher) {
             if let volumeUUIDString {
@@ -289,15 +291,31 @@ actor SessionPersistence: SessionPersistenceClient {
         }
 #endif
 
+        /// Holds the exact creation date, so it can differ between identities
+        /// that are `==`.
         fileprivate var storageKey: String {
+            SessionPersistence.digest(Data("\(undatedKey)|\(birthTime.seconds)|\(birthTime.nanoseconds)".utf8))
+        }
+
+        /// The `storageKey` of every identity that is `==` to this one.
+        fileprivate var equalStorageKeys: [String] {
+            let prefix = undatedKey, tolerance = Self.creationDateTolerance, second: Int64 = 1_000_000_000
+            return (birthTime.nanoseconds - tolerance...birthTime.nanoseconds + tolerance).map { nanoseconds in
+                let carry: Int64 = nanoseconds < 0 ? -1 : nanoseconds / second
+                return SessionPersistence.digest(Data(
+                    "\(prefix)|\(birthTime.seconds + carry)|\(nanoseconds - carry * second)".utf8))
+            }
+        }
+
+        /// One key for all identities that are `==`.
+        fileprivate var undatedStorageKey: String {
+            SessionPersistence.digest(Data(undatedKey.utf8))
+        }
+
+        private var undatedKey: String {
             let volume = volumeUUIDString.map { "uuid:\($0)" }
                 ?? "legacy:\(volumeRootPath):\(systemNumber)"
-            return SessionPersistence.digest(
-                Data(
-                    "\(volume)|\(fileNumber)|\(birthTime.seconds)|\(birthTime.nanoseconds)"
-                        .utf8
-                )
-            )
+            return "\(volume)|\(fileNumber)"
         }
     }
 
@@ -737,33 +755,37 @@ actor SessionPersistence: SessionPersistenceClient {
         }
 
         let sidecar = Self.sidecarURL(for: sourceFolder)
-        let backup = backupSessionURL(for: access.folderIdentity)
         let expectedRevision = revisionByAccessID[access.id]
             ?? access.sidecarRevision
         let expectedBackupRevision = backupRevisionByAccessID[access.id]
             ?? access.backupRevision
-        let lock = lockURL(for: access.folderIdentity)
 
         do {
+            // The first lock excludes a process that opened the folder before
+            // iCloud rounded its date; the second, versions that take only it.
             return try DurableFileIO.withExclusiveFileLock(
-                at: lock,
+                at: lockURL(key: access.folderIdentity.undatedStorageKey),
                 beforeLock: { [beforeSaveLockForTesting] in
                     beforeSaveLockForTesting?()
                 }
-            ) { [afterSaveLockAcquiredForTesting] in
-                afterSaveLockAcquiredForTesting?()
-                return saveWhileHoldingLock(
-                    data,
-                    sidecar: sidecar,
-                    backup: backup,
-                    sourceFolder: sourceFolder,
-                    sequence: sequence,
-                    folderKey: folderKey,
-                    access: access,
-                    expectedRevision: expectedRevision,
-                    expectedBackupRevision: expectedBackupRevision,
-                    assignedGeneration: assignedGeneration
-                )
+            ) {
+                try DurableFileIO.withExclusiveFileLock(
+                    at: lockURL(key: folderKey)
+                ) { [afterSaveLockAcquiredForTesting] in
+                    afterSaveLockAcquiredForTesting?()
+                    return saveWhileHoldingLock(
+                        data,
+                        sidecar: sidecar,
+                        backup: backupSessionURL(for: access.folderIdentity),
+                        sourceFolder: sourceFolder,
+                        sequence: sequence,
+                        folderKey: folderKey,
+                        access: access,
+                        expectedRevision: expectedRevision,
+                        expectedBackupRevision: expectedBackupRevision,
+                        assignedGeneration: assignedGeneration
+                    )
+                }
             }
         } catch {
             let reason = Self.failureReason(for: error)
@@ -2105,18 +2127,29 @@ actor SessionPersistence: SessionPersistenceClient {
         folder.appendingPathComponent(SessionConstants.sidecarName)
     }
 
+    /// The folder's backup, or where its first one goes. A backup saved before
+    /// iCloud rounded the folder's date keeps its name and stays in use. If
+    /// there is one under the current date too, a version without this lookup
+    /// started it after the rounding, so it holds the later decisions and wins.
+    /// Call it again in each transaction: another process can add the file.
     private func backupSessionURL(
         for folderIdentity: SourceFolderIdentity
     ) -> URL {
-        backupDirectory.appendingPathComponent(
-            "folder-\(folderIdentity.storageKey).json"
-        )
+        func url(_ key: String) -> URL {
+            backupDirectory.appendingPathComponent("folder-\(key).json")
+        }
+        let current = url(folderIdentity.storageKey)
+        guard !FileManager.default.fileExists(atPath: current.path) else { return current }
+        func writtenAt(_ url: URL) -> Date {
+            (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+        }
+        return folderIdentity.equalStorageKeys.map(url)
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+            .max { writtenAt($0) < writtenAt($1) } ?? current
     }
 
-    private func lockURL(for folderIdentity: SourceFolderIdentity) -> URL {
-        lockDirectory.appendingPathComponent(
-            "folder-\(folderIdentity.storageKey).lock"
-        )
+    private func lockURL(key: String) -> URL {
+        lockDirectory.appendingPathComponent("folder-\(key).lock")
     }
 
     /// Read-only compatibility with releases that keyed backups by the
@@ -2192,7 +2225,11 @@ actor SessionPersistence: SessionPersistenceClient {
     }
 
     private static func digest(_ data: Data) -> String {
-        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        // `equalStorageKeys` makes 2,001 of these; `String(format:)` is 20 times slower.
+        let digits = Array("0123456789abcdef".utf8)
+        return String(decoding: SHA256.hash(data: data).flatMap {
+            [digits[Int($0 >> 4)], digits[Int($0 & 15)]]
+        }, as: UTF8.self)
     }
 
     private static func failureReason(for error: Error) -> FailureReason {
