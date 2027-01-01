@@ -640,11 +640,9 @@ enum FolderScanner {
                   }),
                   isRecognizedExtension(url.pathExtension) else { continue }
             files.append(url)
-            func date(_ time: FileOperationJournal.FileIdentity.Timestamp?) -> Date? {
-                time.map { Date(timeIntervalSince1970: Double($0.seconds) + Double($0.nanoseconds) / 1e9) }
-            }
             facts.append(FileFacts(size: entry.identity.logicalSize ?? 0,
-                creationDate: date(entry.identity.birthTime), modificationDate: date(entry.identity.modificationTime),
+                creationDate: entry.identity.birthTime.map(DiscoveryWalk.date),
+                modificationDate: entry.identity.modificationTime.map(DiscoveryWalk.date),
                 identity: entry.identity))
             metadata[entry.path] = entry.metadata
         }
