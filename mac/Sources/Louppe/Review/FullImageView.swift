@@ -45,8 +45,7 @@ struct FullImageView: View {
     let onZoomScaleChanged: (CGFloat, Bool) -> Void
     let onFittedScaleMeasured: (CGFloat, PhotoContentRevision, ZoomMode) -> Void
     let onZoomFromFit: (CGFloat, NormalizedImagePosition, CGPoint, PhotoContentRevision) -> Void
-    /// Reports decode start/finish upward — the toolbar shows a small spinner
-    /// there instead of flashing one in the middle of the photo area.
+    /// The toolbar's spinner shows it, not the photo area.
     var onLoading: (Bool) -> Void
     let onRepresentation: (PhotoRepresentation, PhotoContentRevision) -> Void
     let onPreviewFallback: (PhotoContentRevision) -> Void
@@ -57,12 +56,11 @@ struct FullImageView: View {
     /// The red tint over a stand-in's own pixels.
     @State private var standInTint: (representation: String, image: NSImage)?
     @State private var image: NSImage?
-    /// Previous tier's full pixels, valid only for the same content/mode/decoder.
+    /// The previous size tier's pixels for the same `DecodeKey`.
     @State private var tierStandIn: NSImage?
     @State private var displayCoverage = ImagePipeline.displayCoverage
+    @State private var loaded: DecodeKey
     @State private var loadedSizing = FitDecodeSizing.bounded
-    @State private var loadedDisplayMode = RawDisplayMode.fast
-    @State private var loadedDecoder = AppleRawDecoder.appleDefault
     @State private var fallbackRevision: PhotoContentRevision?
     @State private var actualRenderingFailed = false
     @State private var clippingImage: NSImage?
@@ -70,8 +68,7 @@ struct FullImageView: View {
     /// Fit and phone-size layers are measured at the photo's displayed size
     /// (in 1.25× steps), reported by the fitted view.
     @State private var peakingMeasuredLongEdge: CGFloat?
-    /// Low-res stand-in (the Browser thumbnail) shown while the real
-    /// decode runs, so switching photos never flashes an empty pane.
+    /// The thumbnail, until the real decode is there.
     @State private var preview: NSImage?
     /// A JPEG XL photo's camera preview, shown while it has no thumbnail either.
     /// Fit and phone size only: 100% would magnify its 160 pixels.
@@ -80,10 +77,7 @@ struct FullImageView: View {
     @State private var previewRetryGeneration: UInt64 = 0
     @State private var fittedPinchGeneration: UInt64 = 0
     @State private var fittedPinchResetGeneration: UInt64 = 0
-    @State private var imageRevision: PhotoContentRevision
-    @State private var clippingDisplayMode = RawDisplayMode.fast
-    @State private var clippingDecoder = AppleRawDecoder.appleDefault
-    @State private var clippingRevision: PhotoContentRevision
+    @State private var clippingKey: DecodeKey
     @State private var previewChanges = PreviewChangeClock()
 
     /// When the previewed photo last changed. A reference, so recording it
@@ -105,22 +99,23 @@ struct FullImageView: View {
         }
     }
 
-    /// Peaking strokes for one photo representation; any size tier of the
-    /// same content, mode and decoder lines up with the displayed pixels.
-    private struct PeakingLayer {
-        let image: NSImage
-        let contentRevision: PhotoContentRevision
+    /// Which pixels a decode gives. Its size tiers line up with each other.
+    private struct DecodeKey: Hashable {
+        let revision: PhotoContentRevision
         let mode: RawDisplayMode
         let decoder: AppleRawDecoder
+    }
+
+    private struct PeakingLayer {
+        let image: NSImage
+        let key: DecodeKey
         /// Set when the strokes were measured on a stand-in. They fit its file too.
         let standIn: String?
     }
 
     /// Nil while peaking is off, so navigation starts no peaking task.
     private struct PeakingLoadID: Hashable {
-        let contentRevision: PhotoContentRevision
-        let mode: RawDisplayMode
-        let decoder: AppleRawDecoder
+        let key: DecodeKey
         let sizing: FitDecodeSizing
         let source: ObjectIdentifier
         let standIn: String?
@@ -129,18 +124,14 @@ struct FullImageView: View {
     }
 
     private struct ClippingLoadID: Hashable {
-        let contentRevision: PhotoContentRevision
+        let key: DecodeKey
         let isEnabled: Bool
-        let mode: RawDisplayMode
-        let decoder: AppleRawDecoder
     }
 
     private struct PreviewLoadID: Hashable {
+        let key: DecodeKey
         let sizing: FitDecodeSizing
-        let contentRevision: PhotoContentRevision
         let retryGeneration: UInt64
-        let mode: RawDisplayMode
-        let decoder: AppleRawDecoder
     }
 
     private struct StandInLoadID: Hashable {
@@ -154,6 +145,11 @@ struct FullImageView: View {
 
     private func sizingIsCurrent(_ sizing: FitDecodeSizing) -> Bool {
         fitSizing == sizing && FitDecodeSizing(item: item, mode: displayMode, coverage: ImagePipeline.displayCoverage) == sizing
+    }
+
+    /// Whether a task that began for these pixels should still go on.
+    private func stillLoads(_ key: DecodeKey, _ sizing: FitDecodeSizing) -> Bool {
+        !Task.isCancelled && rawDecoder == key.decoder && loaded == key && loadedSizing == sizing
     }
 
     private var displayMode: RawDisplayMode {
@@ -196,19 +192,17 @@ struct FullImageView: View {
         self.onLoading = onLoading
         self.onRepresentation = onRepresentation
         self.onPreviewFallback = onPreviewFallback
-        let revision = item.contentRevision
-        self._imageRevision = State(initialValue: revision)
-        self._clippingRevision = State(initialValue: revision)
-        // Seed from the in-memory caches — synchronous dictionary lookups,
-        // nothing is decoded here. Prefetched neighbours appear instantly at
-        // full quality; anything else starts from its thumbnail.
+        let unread = DecodeKey(revision: item.contentRevision, mode: .fast, decoder: .appleDefault)
+        self._loaded = State(initialValue: unread)
+        self._clippingKey = State(initialValue: unread)
+        // Only the caches in memory: a prefetched neighbour appears at once at full
+        // quality, anything else starts from its thumbnail.
         guard item.isSupported else { return }
         let mode = RawDisplayMode(rawValue: UserDefaults.standard.string(forKey: RawDisplayMode.preferenceKey) ?? "") ?? .fast
         let decoder = AppleRawDecoder.load()
-        self._loadedDecoder = State(initialValue: decoder)
-        self._clippingDecoder = State(initialValue: decoder)
-        self._loadedDisplayMode = State(initialValue: mode)
-        self._clippingDisplayMode = State(initialValue: mode)
+        let key = DecodeKey(revision: item.contentRevision, mode: mode, decoder: decoder)
+        self._loaded = State(initialValue: key)
+        self._clippingKey = State(initialValue: key)
         let coverage = ImagePipeline.displayCoverage
         let sizing = FitDecodeSizing(item: item, mode: mode, coverage: coverage)
         self._displayCoverage = State(initialValue: coverage)
@@ -228,21 +222,15 @@ struct FullImageView: View {
         let mode = displayMode
         let rendersRAW = mode.rendersRAW(for: item)
         let sizing = fitSizing
-        let loadID = PreviewLoadID(
-            sizing: sizing,
-            contentRevision: contentRevision,
-            retryGeneration: previewRetryGeneration,
-            mode: mode,
-            decoder: rawDecoder
-        )
-        let sameRepresentation = imageRevision == contentRevision && loadedDisplayMode == mode && loadedDecoder == rawDecoder
-        let currentLoad = loadedSizing == sizing && sameRepresentation
+        let key = DecodeKey(revision: contentRevision, mode: mode, decoder: rawDecoder)
+        let loadID = PreviewLoadID(key: key, sizing: sizing, retryGeneration: previewRetryGeneration)
+        let currentLoad = loadedSizing == sizing && loaded == key
         let displayedImage = currentLoad
             ? image
             : imagePipeline.cachedFullImage(for: item, mode: mode, decoder: rawDecoder, sizing: sizing)
         // Keep full pixels across a tier change, including the interval before
         // the new task registers. Readiness still belongs to the requested tier.
-        let retainedTierImage = sameRepresentation
+        let retainedTierImage = loaded == key
             ? tierStandIn ?? (loadedSizing != sizing ? image : nil)
             : nil
         let currentHeaderPreview = rendersRAW || zoomMode == .actual ? nil : currentLoad
@@ -250,7 +238,7 @@ struct FullImageView: View {
             : imagePipeline.cachedHeaderPreview(for: item)
         let thumbnailPreview = rendersRAW ? nil : (currentLoad ? preview : imagePipeline.cachedThumbnail(for: item)) ?? currentHeaderPreview
         let displayedPreview = retainedTierImage ?? standIn?.image ?? thumbnailPreview
-        let displayedClippingImage = clippingRevision == contentRevision && clippingDisplayMode == mode && clippingDecoder == rawDecoder
+        let displayedClippingImage = clippingKey == key
             ? clippingImage
             : ClippingPreviewPipeline.shared.cachedImage(for: item, mode: mode, decoder: rawDecoder)
         let tintedStandIn = showsClippingWarnings
@@ -262,24 +250,20 @@ struct FullImageView: View {
         let presentationPreview = showsClippingWarnings
             ? displayedClippingImage ?? tintedStandIn ?? displayedPreview
             : displayedPreview
-        // Peaking measures the decoded Fit pixels (never the thumbnail or the
-        // clipping tint) and draws over whichever of them is shown. The zoom
-        // canvas also gets it in every mode: it draws preview pixels below
-        // 100% and while tiles load, and its own magnification (not the
-        // store's coarser zoom readout) decides when tiles replace them.
+        // Peaking measures the decoded Fit pixels, never the thumbnail or the clipping
+        // tint. The zoom canvas gets it in every mode too: it draws preview pixels below
+        // 100% and while tiles load, and its own magnification decides when tiles come.
         let decodedImage = displayedImage ?? retainedTierImage
         let measuredStandIn = decodedImage == nil ? standIn?.representation : nil
         let peakingSource = showsFocusPeaking
             ? decodedImage ?? (measuredStandIn == nil ? nil : standIn?.image)
             : nil
         let peakingLoadID = peakingSource.map {
-            PeakingLoadID(contentRevision: contentRevision, mode: mode, decoder: rawDecoder,
-                          sizing: sizing, source: ObjectIdentifier($0), standIn: measuredStandIn,
+            PeakingLoadID(key: key, sizing: sizing, source: ObjectIdentifier($0), standIn: measuredStandIn,
                           measuredLongEdge: zoomMode == .actual ? nil : peakingMeasuredLongEdge)
         }
         let peakingLayer = showsFocusPeaking ? peaking.flatMap {
-            let isCurrent = $0.contentRevision == contentRevision && $0.mode == mode && $0.decoder == rawDecoder
-            return isCurrent || ($0.standIn != nil && $0.standIn == standIn?.representation) ? $0.image : nil
+            $0.key == key || ($0.standIn != nil && $0.standIn == standIn?.representation) ? $0.image : nil
         } : nil
         Group {
             if !item.isSupported, standIn == nil {
@@ -323,95 +307,26 @@ struct FullImageView: View {
                         standInPixels: standIn?.sourcePixels,
                         awaitsFile: standIn?.hasFile == false
                     )
+                // Three branches: each has its own identity, so a change between
+                // them starts the fitted view's measuring again.
                 case .fit where presentationImage != nil:
                     if let presentationImage {
-                        ZoomableFittedImage(
-                            item: item,
-                            mode: .fit,
-                            image: presentationImage,
-                            peakingLayer: peakingLayer,
-                            measuresPeaking: showsFocusPeaking,
-                            onPeakingMeasuredLongEdge: { if peakingMeasuredLongEdge != $0 { peakingMeasuredLongEdge = $0 } },
-                            decoder: rawDecoder,
-                            pinchResetGeneration: fittedPinchResetGeneration,
-                            onMeasuredScale: onFittedScaleMeasured,
-                            onDoubleClick: onZoomToActual,
-                            onMagnify: { position, anchor, factor, size, backingScale in
-                                magnifyFittedImage(
-                                    at: position,
-                                    viewportAnchor: anchor,
-                                    factor: factor,
-                                    containerSize: size,
-                                    backingScale: backingScale,
-                                    maximumSize: nil
-                                )
-                            }
-                        )
+                        fittedImage(presentationImage, mode: .fit, peakingLayer: peakingLayer)
                     }
                 case .small where presentationImage != nil:
                     if let presentationImage {
-                        ZoomableFittedImage(
-                            item: item,
-                            mode: .small,
-                            image: presentationImage,
-                            peakingLayer: peakingLayer,
-                            measuresPeaking: showsFocusPeaking,
-                            onPeakingMeasuredLongEdge: { if peakingMeasuredLongEdge != $0 { peakingMeasuredLongEdge = $0 } },
-                            decoder: rawDecoder,
-                            maximumSize: CGSize(width: 400, height: 600),
-                            pinchResetGeneration: fittedPinchResetGeneration,
-                            onMeasuredScale: onFittedScaleMeasured,
-                            onDoubleClick: onZoomToActual,
-                            onMagnify: { position, anchor, factor, size, backingScale in
-                                magnifyFittedImage(
-                                    at: position,
-                                    viewportAnchor: anchor,
-                                    factor: factor,
-                                    containerSize: size,
-                                    backingScale: backingScale,
-                                    maximumSize: CGSize(width: 400, height: 600)
-                                )
-                            }
-                        )
+                        fittedImage(presentationImage, mode: .small, peakingLayer: peakingLayer)
                     }
                 case .fit, .small:
                     if currentLoad, failedToLoad, standIn == nil {
                         renderingFailure(rendersRAW: rendersRAW, contentRevision: contentRevision)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if let presentationPreview {
-                        // Blurry-but-instant stand-in; the full decode replaces it.
-                        ZoomableFittedImage(
-                            item: item,
-                            mode: zoomMode,
-                            image: presentationPreview,
-                            peakingLayer: peakingLayer,
-                            measuresPeaking: showsFocusPeaking,
-                            onPeakingMeasuredLongEdge: { if peakingMeasuredLongEdge != $0 { peakingMeasuredLongEdge = $0 } },
-                            decoder: rawDecoder,
-                            measuresScale: presentationPreview !== currentHeaderPreview,
-                            knownPixels: standIn?.sourcePixels,
-                            warmsZoomSource: false,
-                            maximumSize: zoomMode == .small
-                                ? CGSize(width: 400, height: 600)
-                                : nil,
-                            pinchResetGeneration: fittedPinchResetGeneration,
-                            onMeasuredScale: onFittedScaleMeasured,
-                            onDoubleClick: onZoomToActual,
-                            onMagnify: { position, anchor, factor, size, backingScale in
-                                magnifyFittedImage(
-                                    at: position,
-                                    viewportAnchor: anchor,
-                                    factor: factor,
-                                    containerSize: size,
-                                    backingScale: backingScale,
-                                    maximumSize: zoomMode == .small
-                                        ? CGSize(width: 400, height: 600) : nil
-                                )
-                            }
-                        )
+                        // Blurry but instant; the full decode replaces it.
+                        fittedImage(presentationPreview, mode: zoomMode, peakingLayer: peakingLayer,
+                                    isPreview: true, measuresScale: presentationPreview !== currentHeaderPreview)
                     } else {
-                        // Loading with nothing cached yet: keep the photo area
-                        // quiet; the toolbar spinner is the indication.
+                        // Nothing cached yet: the toolbar's spinner says so.
                         Color.clear
                     }
                 }
@@ -422,8 +337,7 @@ struct FullImageView: View {
                 // Leave the inspection point and the rest of the tile viewport exposed.
                 // An opaque message card: its text must read over any photo.
                 renderingFailure(rendersRAW: true, contentRevision: contentRevision, isActualSize: true)
-                    // ContentUnavailableView's secondary ink falls below 4.5:1 on
-                    // the light card; the card's text reads in primary ink.
+                    // ContentUnavailableView's secondary ink falls below 4.5:1 on the light card.
                     .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 420)
@@ -454,144 +368,117 @@ struct FullImageView: View {
         }
         .onAppear { displayCoverage = ImagePipeline.displayCoverage }
         .task(id: loadID) {
-            let requestedItem = item
-            let decoder = rawDecoder
-            let requestedRevision = requestedItem.contentRevision
-            let requestedSizing = sizing
-            let cachedFull = imagePipeline.cachedFullImage(
-                for: requestedItem, mode: mode, decoder: decoder, sizing: requestedSizing
-            )
-            let retainsPixels = imageRevision == requestedRevision && loadedDisplayMode == mode && loadedDecoder == decoder
-            tierStandIn = cachedFull == nil && retainsPixels ? image ?? tierStandIn : nil
-            loadedSizing = requestedSizing
-            loadedDisplayMode = mode
-            loadedDecoder = decoder
+            let cachedFull = imagePipeline.cachedFullImage(for: item, mode: mode, decoder: key.decoder, sizing: sizing)
+            tierStandIn = cachedFull == nil && loaded == key ? image ?? tierStandIn : nil
+            loaded = key
+            loadedSizing = sizing
             image = cachedFull
-            preview = cachedFull == nil && !rendersRAW
-                ? imagePipeline.cachedThumbnail(for: requestedItem)
-                : nil
-            headerPreview = cachedFull == nil && !rendersRAW ? imagePipeline.cachedHeaderPreview(for: requestedItem) : nil
+            preview = cachedFull == nil && !rendersRAW ? imagePipeline.cachedThumbnail(for: item) : nil
+            headerPreview = cachedFull == nil && !rendersRAW ? imagePipeline.cachedHeaderPreview(for: item) : nil
             failedToLoad = false
-            imageRevision = requestedRevision
             let timing = FitRequestTiming.current
             let isolatedStep = previewChanges.isIsolated(loadID, after: timing.isolatedStepInterval)
-            guard requestedItem.isSupported, cachedFull == nil else { return }
+            guard item.isSupported, cachedFull == nil else { return }
 
-            // Key repeat can create and cancel several view tasks in a few
-            // milliseconds. Let stale tasks disappear before they add work;
-            // an isolated step has none to wait for.
+            // Key repeat starts and cancels several tasks in a few milliseconds:
+            // let stale ones go before they add work. An isolated step waits for nothing.
             if !isolatedStep {
                 try? await Task.sleep(nanoseconds: timing.debounceNanoseconds)
             }
-            guard !Task.isCancelled, rawDecoder == decoder, loadedDisplayMode == mode, imageRevision == requestedRevision,
-                  loadedSizing == requestedSizing, sizingIsCurrent(requestedSizing)
-            else { return }
+            guard stillLoads(key, sizing), sizingIsCurrent(sizing) else { return }
             onLoading(true)
             defer { onLoading(false) }
-            let loaded = await imagePipeline.fullImage(
-                for: requestedItem, mode: mode, decoder: decoder, sizing: requestedSizing, sourceAccess: mediaReadAccess
+            let full = await imagePipeline.fullImage(
+                for: item, mode: mode, decoder: key.decoder, sizing: sizing, sourceAccess: mediaReadAccess
             )
-            guard !Task.isCancelled, rawDecoder == decoder, loadedDisplayMode == mode, imageRevision == requestedRevision,
-                  loadedSizing == requestedSizing, sizingIsCurrent(requestedSizing)
-            else { return }
-            image = loaded
+            guard stillLoads(key, sizing), sizingIsCurrent(sizing) else { return }
+            image = full
             tierStandIn = nil
-            failedToLoad = (loaded == nil)
+            failedToLoad = (full == nil)
         }
         .task(id: StandInLoadID(
             preview: loadID,
             fullIsLoaded: currentLoad && image != nil
         )) {
-            // The stand-in has its own task: a busy thumbnail lane must never
-            // hold up publication or loading settlement of the full preview.
-            // Publishing full pixels also retires an unneeded stand-in waiter.
-            let requestedItem = item
-            let requestedRevision = requestedItem.contentRevision
-            let decoder = rawDecoder
-            guard standIn == nil, requestedItem.isSupported, !rendersRAW,
-                  imagePipeline.cachedFullImage(for: requestedItem, mode: mode, decoder: decoder) == nil,
-                  imagePipeline.cachedThumbnail(for: requestedItem) == nil
+            // Its own task: a busy thumbnail lane must never hold up the full
+            // preview, and publishing that preview retires this one.
+            guard standIn == nil, item.isSupported, !rendersRAW,
+                  imagePipeline.cachedFullImage(for: item, mode: mode, decoder: key.decoder) == nil,
+                  imagePipeline.cachedThumbnail(for: item) == nil
             else { return }
             // An isolated step reads the thumbnail at once. A JPEG XL photo without
             // one would start a second whole-image decode, so it still waits for Fit.
             let timing = FitRequestTiming.current
             let isolatedStep = previewChanges.isIsolated(loadID, after: timing.isolatedStepInterval)
-            if !isolatedStep || ImagePipeline.decodesWholeImage(requestedItem) {
+            if !isolatedStep || ImagePipeline.decodesWholeImage(item) {
                 try? await Task.sleep(nanoseconds: timing.debounceNanoseconds)
-                guard !Task.isCancelled, rawDecoder == decoder, loadedDisplayMode == mode,
-                      loadedDecoder == decoder, imageRevision == requestedRevision, loadedSizing == sizing, image == nil
-                else { return }
+                guard stillLoads(key, sizing), image == nil else { return }
             }
-            let thumb = await imagePipeline.thumbnail(for: requestedItem, sourceAccess: mediaReadAccess)
-            guard !Task.isCancelled, rawDecoder == decoder, loadedDisplayMode == mode,
-                  loadedDecoder == decoder, imageRevision == requestedRevision, loadedSizing == sizing, image == nil
-            else { return }
+            let thumb = await imagePipeline.thumbnail(for: item, sourceAccess: mediaReadAccess)
+            guard stillLoads(key, sizing), image == nil else { return }
             preview = thumb
         }
         .task(id: StandInLoadID(
             preview: loadID,
             fullIsLoaded: currentLoad && image != nil
         )) {
-            // A JPEG XL photo, or a JPEG on a camera, without a thumbnail shows its header's preview
-            // meanwhile, during key repeat too: the read is small, and leaving the
-            // photo retires it. Its own task: the photo's drive may be asleep, and
-            // a thumbnail on this Mac must not wait for it.
-            let requestedItem = item
-            let requestedRevision = requestedItem.contentRevision
-            let decoder = rawDecoder
-            guard standIn == nil, requestedItem.isSupported, !rendersRAW, zoomMode != .actual,
-                  ImagePipeline.hasHeaderPreview(requestedItem),
-                  imagePipeline.cachedFullImage(for: requestedItem, mode: mode, decoder: decoder) == nil,
-                  imagePipeline.cachedThumbnail(for: requestedItem) == nil
+            // A JPEG XL photo, or a JPEG on a camera, without a thumbnail shows its
+            // header's preview meanwhile, during key repeat too: the read is small.
+            // Its own task: the photo's drive may be asleep, and a thumbnail on
+            // this Mac must not wait for it.
+            guard standIn == nil, item.isSupported, !rendersRAW, zoomMode != .actual,
+                  ImagePipeline.hasHeaderPreview(item),
+                  imagePipeline.cachedFullImage(for: item, mode: mode, decoder: key.decoder) == nil,
+                  imagePipeline.cachedThumbnail(for: item) == nil
             else { return }
-            let small = await imagePipeline.headerPreview(for: requestedItem, sourceAccess: mediaReadAccess)
-            guard !Task.isCancelled, rawDecoder == decoder, loadedDisplayMode == mode,
-                  loadedDecoder == decoder, imageRevision == requestedRevision, loadedSizing == sizing, image == nil
-            else { return }
+            let small = await imagePipeline.headerPreview(for: item, sourceAccess: mediaReadAccess)
+            guard stillLoads(key, sizing), image == nil else { return }
             if headerPreview !== small { headerPreview = small }
         }
-        .task(
-            id: ClippingLoadID(
-                contentRevision: contentRevision,
-                isEnabled: showsClippingWarnings,
-                mode: mode,
-                decoder: rawDecoder
-            )
-        ) {
-            let requestedItem = item
-            let decoder = rawDecoder
-            let requestedRevision = requestedItem.contentRevision
-            let cached = ClippingPreviewPipeline.shared.cachedImage(
-                for: requestedItem, mode: mode, decoder: decoder
-            )
+        .task(id: ClippingLoadID(key: key, isEnabled: showsClippingWarnings)) {
+            let cached = ClippingPreviewPipeline.shared.cachedImage(for: item, mode: mode, decoder: key.decoder)
             clippingImage = cached
-            clippingDisplayMode = mode
-            clippingDecoder = decoder
-            clippingRevision = requestedRevision
-            guard showsClippingWarnings,
-                  requestedItem.mediaKind == .photo,
-                  requestedItem.isSupported,
-                  cached == nil
-            else { return }
-            // Match the normal preview's key-repeat protection. Without this,
-            // clipping inspection immediately requested a full decode for
-            // every transient photo and defeated the debounce above.
-            try? await Task.sleep(
-                nanoseconds: Self.navigationDebounceNanoseconds
-            )
-            guard !Task.isCancelled, rawDecoder == decoder, clippingDisplayMode == mode,
-                  clippingRevision == requestedRevision else { return }
+            clippingKey = key
+            guard showsClippingWarnings, item.mediaKind == .photo, item.isSupported, cached == nil else { return }
+            // Without this, key repeat would ask for a full decode of every photo it passes.
+            try? await Task.sleep(nanoseconds: Self.navigationDebounceNanoseconds)
+            guard !Task.isCancelled, rawDecoder == key.decoder, clippingKey == key else { return }
             onLoading(true)
             defer { onLoading(false) }
-            let loaded = await ClippingPreviewPipeline.shared.image(
-                for: requestedItem, mode: mode, decoder: decoder, sourceAccess: mediaReadAccess
+            let tinted = await ClippingPreviewPipeline.shared.image(
+                for: item, mode: mode, decoder: key.decoder, sourceAccess: mediaReadAccess
             )
-            guard !Task.isCancelled, rawDecoder == decoder, clippingDisplayMode == mode,
-                  clippingRevision == requestedRevision else { return }
-            clippingImage = loaded
+            guard !Task.isCancelled, rawDecoder == key.decoder, clippingKey == key else { return }
+            clippingImage = tinted
         }
         .task(id: showsClippingWarnings && displayedClippingImage == nil ? standIn?.representation : nil) { await tintStandIn() }
         .task(id: peakingLoadID) { await loadPeaking(peakingLoadID, source: peakingSource) }
+    }
+
+    private func fittedImage(
+        _ image: NSImage, mode: ZoomMode, peakingLayer: NSImage?, isPreview: Bool = false, measuresScale: Bool = true
+    ) -> some View {
+        let maximumSize = mode == .small ? CGSize(width: 400, height: 600) : nil
+        return ZoomableFittedImage(
+            item: item,
+            mode: mode,
+            image: image,
+            peakingLayer: peakingLayer,
+            measuresPeaking: showsFocusPeaking,
+            onPeakingMeasuredLongEdge: { if peakingMeasuredLongEdge != $0 { peakingMeasuredLongEdge = $0 } },
+            decoder: rawDecoder,
+            measuresScale: measuresScale,
+            knownPixels: isPreview ? standIn?.sourcePixels : nil,
+            warmsZoomSource: !isPreview,
+            maximumSize: maximumSize,
+            pinchResetGeneration: fittedPinchResetGeneration,
+            onMeasuredScale: onFittedScaleMeasured,
+            onDoubleClick: onZoomToActual,
+            onMagnify: { position, anchor, factor, size, backingScale in
+                magnifyFittedImage(at: position, viewportAnchor: anchor, factor: factor, containerSize: size,
+                                   backingScale: backingScale, maximumSize: maximumSize)
+            }
+        )
     }
 
     private func tintStandIn() async {
@@ -615,18 +502,17 @@ struct FullImageView: View {
             return
         }
         let representation = id.standIn
-            ?? ImagePipeline.fullCacheKey(for: item, mode: id.mode, decoder: id.decoder, sizing: id.sizing)
+            ?? ImagePipeline.fullCacheKey(for: item, mode: id.key.mode, decoder: id.key.decoder, sizing: id.sizing)
         let key = FocusPeakingPipeline.key(representation: representation, source: cgImage,
                                            measuredLongEdge: id.measuredLongEdge)
         let pipeline = FocusPeakingPipeline.shared
         func publish(_ image: NSImage) {
-            peaking = PeakingLayer(image: image, contentRevision: id.contentRevision, mode: id.mode, decoder: id.decoder, standIn: id.standIn)
+            peaking = PeakingLayer(image: image, key: id.key, standIn: id.standIn)
         }
         if let cached = pipeline.cachedMask(forKey: key) { return publish(cached) }
         // Another photo's layer is never shown; release it now.
-        if let current = peaking, current.contentRevision != id.contentRevision,
+        if let current = peaking, current.key.revision != id.key.revision,
            current.standIn == nil || current.standIn != standIn?.representation { peaking = nil }
-        // Same key-repeat protection as clipping: transient photos start no work.
         try? await Task.sleep(nanoseconds: Self.navigationDebounceNanoseconds)
         guard !Task.isCancelled,
               let mask = await pipeline.mask(forKey: key, source: cgImage, measuredLongEdge: id.measuredLongEdge),
@@ -641,7 +527,7 @@ struct FullImageView: View {
         let mode = displayMode
         let ready: PhotoRepresentation = mode.rendersRAW(for: item) ? .raw : .preview
         let loading: PhotoRepresentation = mode.rendersRAW(for: item) ? .loadingRAW : .loadingPreview
-        guard loadedDisplayMode == mode, loadedDecoder == rawDecoder, loadedSizing == fitSizing, imageRevision == item.contentRevision else {
+        guard loaded == DecodeKey(revision: item.contentRevision, mode: mode, decoder: rawDecoder), loadedSizing == fitSizing else {
             return imagePipeline.cachedFullImage(for: item, mode: mode, decoder: rawDecoder, sizing: fitSizing) == nil ? loading : ready
         }
         if image != nil { return ready }
@@ -745,8 +631,7 @@ struct FullImageView: View {
     }
 }
 
-/// Displays exactly the fitted image rectangle so only the photo—not its
-/// letterboxed surroundings—owns the location-aware double-click gesture.
+/// Only as large as the photo, so that a double-click beside it does nothing.
 private struct ZoomableFittedImage: View {
     @Environment(\.mediaReadAccess) private var mediaReadAccess
     @Environment(\.originalFileDragProvider) private var dragProvider
@@ -911,9 +796,7 @@ private struct ZoomableFittedImage: View {
     }
 }
 
-/// A native macOS click surface sized to the rendered photo rectangle. It
-/// reports pointer locations in the same top-left coordinate system used by
-/// the tiled 100% viewport.
+/// Covers exactly the photo. Reports points from the top left, like the 100% viewport.
 private struct FittedImageDoubleClickOverlay: NSViewRepresentable {
     let onDoubleClick: (NormalizedImagePosition) -> Void
     /// Fit and Phone only; 100% and custom zoom use the panning canvas.
@@ -923,10 +806,7 @@ private struct FittedImageDoubleClickOverlay: NSViewRepresentable {
 
     func makeNSView(context: Context) -> FittedImageDoubleClickView {
         let view = FittedImageDoubleClickView()
-        view.onDoubleClick = onDoubleClick
-        view.dragPlan = dragPlan
-        view.dragImage = dragImage
-        view.onMagnify = onMagnify
+        updateNSView(view, context: context)
         return view
     }
 
@@ -974,8 +854,6 @@ final class FittedImageDoubleClickView: NSView {
         }
         touchActions.install(on: self)
         // NSResponder's begin/endGesture callbacks are no longer delivered.
-        // The recognizer owns the complete native pinch lifecycle, including
-        // cancelled gestures, without replacing this view mid-gesture.
         addGestureRecognizer(NSMagnificationGestureRecognizer(
             target: self,
             action: #selector(handleMagnification(_:))
@@ -986,12 +864,8 @@ final class FittedImageDoubleClickView: NSView {
         let point = recognizer.location(in: self)
         let backingScale = window?.backingScaleFactor ?? 1
         switch recognizer.state {
-        case .began:
-            beginPinch()
-            updatePinch(factor: 1 + recognizer.magnification,
-                        at: point, backingScale: backingScale)
-        case .changed:
-            if !pinchIsActive { beginPinch() }
+        case .began, .changed:
+            if recognizer.state == .began || !pinchIsActive { beginPinch() }
             updatePinch(factor: 1 + recognizer.magnification,
                         at: point, backingScale: backingScale)
         case .ended:
