@@ -71,15 +71,8 @@ else
 fi
 
 print -- '\nDesktop:'
-probe_source="$PWD/Scripts/lib/doctor_probe.swift"
-probe_dir="/private/tmp/louppe-tools-$(shasum -a 256 "$probe_source" | awk '{print $1}')"
-probe="$probe_dir/doctor_probe"
-if [[ ! -x "$probe" ]]; then
-    mkdir -p "$probe_dir"
-    temporary="$(mktemp "$probe_dir/doctor_probe.XXXXXX")"
-    if xcrun swiftc "$probe_source" -o "$temporary"; then mv -f "$temporary" "$probe"; else rm -f "$temporary"; fi
-fi
-if [[ -x "$probe" ]]; then "$probe" || true; else print -- 'WARN: desktop probe unavailable'; fi
+source Scripts/lib/swift_tool.sh
+if probe="$(swift_tool Scripts/lib/doctor_probe.swift)"; then "$probe" || true; else print -- 'WARN: desktop probe unavailable'; fi
 
 print -- '\nInstalled:'
 if [[ -f /Applications/Louppe.app/Contents/Info.plist ]]; then
