@@ -690,7 +690,7 @@ struct SessionView: View {
             symbol: store.photosBatch != nil ? "photo.on.rectangle"
                 : store.fileSelection != nil ? "checkmark.rectangle.stack" : "folder",
             title: store.photosBatch != nil || store.fileSelection != nil ? folderButtonTitle
-                : L10n.text("Current folder: \(path ?? "none")"),
+                : L10n.text("Current folder: \(path ?? L10n.text("none"))"),
             help: isOpening
                 ? L10n.text("Cancel scanning and return to the start screen (Esc)")
                 : store.fileSelection != nil
