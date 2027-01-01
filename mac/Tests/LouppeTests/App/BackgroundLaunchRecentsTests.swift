@@ -225,7 +225,7 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
         XCTAssertEqual(saved[1].bookmark, Data("/user/card".utf8), "the grant is what makes it open again")
 
         launch.store.pinnedFolders.noteVolumeEventForTesting(.unmounted(volumeURL: nil))
-        await launch.store.waitForRecents()
+        await launch.store.recents.waitUntilResolved()
         XCTAssertEqual(launch.store.recentFolders.count, 2)
         launch.gate.missing = []
         launch.store.pinnedFolders.noteVolumeEventForTesting(.mounted(volumeURL: nil))
@@ -283,7 +283,7 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertNil(launch.store.sourceFolder)
         // A server that never answers must not keep the files from opening.
-        await launch.store.waitForRecents(upTo: .milliseconds(50))
+        await launch.store.recents.waitUntilResolved(upTo: .milliseconds(50))
         XCTAssertEqual(launch.store.pendingRecentCount, 1)
         try await launch.answer(expecting: 1)
         await opening.validationTask?.value

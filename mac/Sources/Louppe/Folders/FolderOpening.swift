@@ -114,7 +114,7 @@ final class FolderOpening: ObservableObject {
             // that list loading after launch.
             if case .files(let selection, let canOpenFolder) = target, let store,
                Self.needsGrant(for: selection.folder, canOpenFolder: canOpenFolder, in: store) {
-                await store.waitForRecents()
+                await store.recents.waitUntilResolved()
             }
             guard let self, let store, !Task.isCancelled,
                   self.requestID == requestID, self.store === store,

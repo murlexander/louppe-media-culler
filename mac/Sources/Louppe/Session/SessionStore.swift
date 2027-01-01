@@ -50,7 +50,7 @@ final class SessionStore: ObservableObject {
     @Announced var phase: AppPhase = .welcome {
         didSet {
             if case .ready = phase { prefetchAroundCurrent() }
-            else { cancelNeighbourPrefetch() }
+            else { neighbourPrefetch.cancel() }
             if sourceFolder != nil { startQualityCueAnalysis() }
             if case .welcome = phase { pinnedFolderPreparation.welcomeDidAppear() }
             else { pinnedFolderPreparation.cancel() }
@@ -149,7 +149,7 @@ final class SessionStore: ObservableObject {
         didSet {
             itemsGeneration &+= 1
             if isUpdatingOnlyLocations { return }
-            cancelNeighbourPrefetch()
+            neighbourPrefetch.cancel()
             cachedSelectionSummary = nil
             cachedSelectionMarks = nil
             cleanUpAvailability = CleanUpAvailability()
@@ -213,10 +213,10 @@ final class SessionStore: ObservableObject {
         if !archiveIsRestoringPosition {
             scheduleArchiveNavigationSave()
         }
-        cancelNeighbourPrefetch(handingOver: true)
+        neighbourPrefetch.handOver(to: currentItem?.contentRevision)
         if case .ready = phase, viewMode == .gallery, items.indices.contains(currentIndex) {
             ImagePipeline.shared.yieldWholeImageThumbnails(
-                to: items[currentIndex], mode: prefetchRawDisplayMode, decoder: prefetchRawDecoder)
+                to: items[currentIndex], mode: neighbourPrefetch.settings.mode, decoder: neighbourPrefetch.settings.decoder)
         }
         videoPlayback.stop()
         qualityCueShownPhotoDidChange()
@@ -536,29 +536,14 @@ final class SessionStore: ObservableObject {
             && activePersistenceSaveCount == 0
             && (hasLiveSession || retrySaveRequest != nil)
     }
-    @Announced var recentFolders: [URL] = []
-    private let recentFolderOperations: SecurityScopedFolderBookmarks.Operations
-    private var recents: SecurityScopedFolderBookmarks.Recents
-    private var recentsBeingResolved: [SecurityScopedFolderBookmarks.Entry] = []
-    /// Those a drive came or went during.
-    private var recentsToResolveAgain: [SecurityScopedFolderBookmarks.Entry] = []
-    private var recentsVolumeObserver: AnyCancellable?
-    /// Stored folders that haven't resolved yet. Welcome keeps their place.
-    @Announced private(set) var pendingRecentCount = 0
+    let recents: RecentFolders
+    var recentFolders: [URL] { recents.folders }
+    var pendingRecentCount: Int { recents.pendingCount }
     let pinnedFolders: PinnedFoldersStore
     /// Background cache warm-up for pinned folders while Welcome is idle.
     let pinnedFolderPreparation: PinnedFolderPreparation
     private var pinnedViewportReceipts: [OpeningViewportSurface: PinnedFolderViewport] = [:]
-    private struct PendingPinnedPosition {
-        let identity: PinnedFolderIdentity
-        let position: PinnedFolderPosition
-        let sequence: UInt64
-    }
-    private var pendingPinnedPositions: [PendingPinnedPosition] = []
-    private var pinnedPositionSequence: UInt64 = 0
-    private var pinnedPositionTask: Task<Void, Never>?
-    private var pinnedPositionFlushTask: Task<Void, Never>?
-    private var pinnedPositionFlushID: UUID?
+    private let pinnedPositions: PinnedPositionSaver
     private var activePinnedOpeningIdentity: PinnedFolderIdentity?
     private(set) var sourceOpenRequestGeneration: UInt64 = 0 {
         // Alex's letter gives way to anyone opening something.
@@ -810,7 +795,7 @@ final class SessionStore: ObservableObject {
     @Announced private(set) var isSessionTransitioning = false {
         didSet {
             if isSessionTransitioning {
-                cancelNeighbourPrefetch()
+                neighbourPrefetch.cancel()
                 pauseQualityCueAnalysis()
                 pauseSessionContentChecks()
             } else if sourceFolder != nil {
@@ -1111,23 +1096,11 @@ final class SessionStore: ObservableObject {
     var contentCheckpointIsPendingForTesting: Bool { contentCheckpointPending }
     var contentResultsNeedCheckpointForTesting: Bool { contentResultsNeedCheckpoint }
 #endif
-    private var prefetchDebounce: DispatchWorkItem?
-    private var fullImagePrefetchTask: Task<Void, Never>?
-    private var highResolutionPrefetchTask: Task<Void, Never>?
-    private var standInPrefetchTask: Task<Void, Never>?
-    private var handedOverFullPrefetch: Task<Void, Never>?
-    private var handedOverSourcePrefetch: Task<Void, Never>?
-    /// The new photo's Fit decode, asked for at the press. Its view joins it.
-    private var stepRequest: (revision: PhotoContentRevision, task: Task<Void, Never>)?
+    private let neighbourPrefetch = NeighbourPrefetch()
     private var lastStep: ContinuousClock.Instant?
     private(set) var isIsolatedStep = true
-    private var prefetchGeneration: UInt64 = 0
     /// 1 after a step forward or a mark, -1 after a step back, 0 after a jump.
     private var navigationDirection = 1
-    private var prefetchRawDisplayMode = RawDisplayMode(
-        rawValue: UserDefaults.standard.string(forKey: RawDisplayMode.preferenceKey) ?? ""
-    ) ?? .fast
-    private var prefetchRawDecoder = AppleRawDecoder.load()
     private var scanTask: Task<Void, Never>?
     private var duplicateBurstAnalysisTask: Task<Void, Never>?
     private let duplicateBurstGrouping: @Sendable (DuplicateBurstAnalysis.Result, DuplicateBurstAnalysis.ReviewMode, Int, TimeInterval) async throws -> [DuplicateBurstAnalysis.Group]
@@ -1328,6 +1301,7 @@ final class SessionStore: ObservableObject {
                 ? PinnedFoldersStore.defaultStorageDirectory
                 : FileManager.default.temporaryDirectory.appendingPathComponent("Louppe-TestPins-\(UUID())"),
             observesSystemChanges: reviewDefaults === UserDefaults.standard)
+        self.pinnedPositions = PinnedPositionSaver(pinnedFolders: self.pinnedFolders)
         self.pinnedFolderPreparation = PinnedFolderPreparation(
             pins: self.pinnedFolders, defaults: reviewDefaults,
             // Test hosts never prepare the real pins, even with standard defaults.
@@ -1346,8 +1320,7 @@ final class SessionStore: ObservableObject {
         self.qualityCueRest = qualityCueRest
         self.duplicateBurstGrouping = duplicateBurstGrouping
         self.reviewDefaults = reviewDefaults
-        self.recentFolderOperations = recentFolderOperations
-        recents = SecurityScopedFolderBookmarks.Recents(from: reviewDefaults)
+        recents = RecentFolders(defaults: reviewDefaults, operations: recentFolderOperations)
         self.usageCounts = UsageCounts(defaults: reviewDefaults, sender: usageCountsSender)
         self.supportAsks = SupportAsks(defaults: reviewDefaults)
         photosDownloadPermission = PhotosDownloadPermission.load(from: reviewDefaults)
@@ -1381,10 +1354,10 @@ final class SessionStore: ObservableObject {
             .sink { [weak self] _ in
                 Task { @MainActor [weak self] in
                     self?.reloadQualityCuePreferences()
-                    self?.reloadPrefetchPreferences()
+                    if let self, self.neighbourPrefetch.reloadSettings() { self.prefetchAroundCurrent() }
                 }
             }
-        loadRecents()
+        recents.load(following: self.pinnedFolders.volumeEvents, announcingTo: objectWillChange)
         pinnedFolderPreparation.isEligible = { [weak self] in self?.isWelcomeIdleForPreparation ?? false }
         pinnedFolderPreparation.pairingMode = { [weak self] in self?.rawJPEGPairingMode ?? .separate }
         pinnedFolderPreparation.recentPaths = { [weak self] in
@@ -3583,7 +3556,7 @@ final class SessionStore: ObservableObject {
         visibleIndices = []
         filterDebounce?.cancel()
         filterDebounce = nil
-        cancelNeighbourPrefetch()
+        neighbourPrefetch.cancel()
         clearSelection()
         items = []
         emptySessionReason = nil
@@ -3604,7 +3577,7 @@ final class SessionStore: ObservableObject {
             ? nestedSessionEnvironment(recents: SecurityScopedFolderBookmarks.nestedSessionGrants(from: reviewDefaults))
             : nil
         // A recent folder would open everything in it, not these files.
-        if photosBatch == nil, camera == nil, fileSelection == nil { addToRecents(url) }
+        if photosBatch == nil, camera == nil, fileSelection == nil { recents.add(url) }
         let pairingMode = rawJPEGPairingMode
         let openingSort = sort
         let groupsOpening = isGroupingEnabled
@@ -3974,7 +3947,7 @@ final class SessionStore: ObservableObject {
             replacement.restoreMetadata(file.metadataSnapshot)
             return replacement
         }
-        cancelNeighbourPrefetch()
+        neighbourPrefetch.cancel()
         clearSelection()
         let evidence = qualityCueEvidence
         self.items = FolderScanner.sortItems(items.map {
@@ -4043,7 +4016,7 @@ final class SessionStore: ObservableObject {
         )
         isSessionTransitioning = true
         isChangingRawJPEGPairingMode = true
-        cancelNeighbourPrefetch()
+        neighbourPrefetch.cancel()
         let requestedMode = mode
         Task.detached(priority: .userInitiated) { [weak self] in
             do {
@@ -7131,145 +7104,38 @@ final class SessionStore: ObservableObject {
         gridThumbSize = min(max(next, 90), 400)
     }
 
-    /// Navigation hands the old window over instead of cancelling it: it may be the
-    /// only waiter of the new current photo's running decode, which would then be
-    /// thrown away and repeated. The next window joins that decode, then retires
-    /// the old one.
-    private func cancelNeighbourPrefetch(handingOver: Bool = false) {
-        prefetchGeneration &+= 1
-        prefetchDebounce?.cancel()
-        prefetchDebounce = nil
-        if !handingOver { prefetchStandIns([]) }
-        // A filter or zoom change keeps the request while its photo stays.
-        if let request = stepRequest, !handingOver || request.revision != currentItem?.contentRevision {
-            request.task.cancel()
-            stepRequest = nil
-        }
-        let full = fullImagePrefetchTask, source = highResolutionPrefetchTask
-        fullImagePrefetchTask = nil
-        highResolutionPrefetchTask = nil
-        guard handingOver else {
-            ImagePipeline.shared.cancelWholeImageThumbnailYield()
-            for task in [full, source, handedOverFullPrefetch, handedOverSourcePrefetch] { task?.cancel() }
-            handedOverFullPrefetch = nil
-            handedOverSourcePrefetch = nil
-            return
-        }
-        guard full != nil || source != nil else { return }
-        retireHandedOverPrefetch()
-        handedOverFullPrefetch = full
-        handedOverSourcePrefetch = source
-    }
-
-    private func retireHandedOverPrefetch() {
-        handedOverFullPrefetch?.cancel()
-        handedOverSourcePrefetch?.cancel()
-        handedOverFullPrefetch = nil
-        handedOverSourcePrefetch = nil
-    }
-
-    private func reloadPrefetchPreferences() {
-        let mode = RawDisplayMode(rawValue: UserDefaults.standard.string(forKey: RawDisplayMode.preferenceKey) ?? "") ?? .fast
-        let decoder = AppleRawDecoder.load()
-        guard mode != prefetchRawDisplayMode || decoder != prefetchRawDecoder else { return }
-        prefetchRawDisplayMode = mode
-        prefetchRawDecoder = decoder
-        prefetchAroundCurrent()
-    }
-
-    /// Direction of travel first; 0 is a jump. Pipelines decode in this order.
-    static func neighbourOffsets(direction: Int) -> [Int] {
-        direction == 0 ? [1, -1, 2, 3] : [1, 2, 3, -1].map { $0 * direction }
-    }
-
-    /// 100% prepares the photo three away last. It is also the first to make room.
-    static func actualSizeOffsets(direction: Int) -> [Int] {
-        direction == 0 ? neighbourOffsets(direction: 0) : [1, 2, -1, 3].map { $0 * direction }
-    }
-
-    private func prefetchStandIns(_ photos: [PhotoItem], mode: RawDisplayMode = .fast, decoder: AppleRawDecoder = .appleDefault) {
-        standInPrefetchTask?.cancel()
-        standInPrefetchTask = ImagePipeline.shared.prefetchHeaderPreviews(for: photos, mode: mode, decoder: decoder, sourceAccess: mediaReadAccess)
-    }
-
-    /// The decode the photo's view asks for after its redraw: same size, RAW mode,
-    /// decoder and priority. Key repeat and 100% leave it to the view.
-    private func requestStep(to photo: PhotoItem, mode: RawDisplayMode, decoder: AppleRawDecoder) {
-        let revision = photo.contentRevision, sourceAccess = mediaReadAccess
-        guard zoomMode != .actual, photo.mediaKind == .photo, photo.isSupported,
-              galleryActivity.previewFallbackRevision != revision,
-              ImagePipeline.shared.cachedFullImage(for: photo, mode: mode, decoder: decoder) == nil else { return }
-        stepRequest = (revision, Task.detached(priority: .userInitiated) {
-            _ = await ImagePipeline.shared.fullImage(for: photo, mode: mode, decoder: decoder, sourceAccess: sourceAccess)
-        })
-    }
-
     private func prefetchAroundCurrent(handingOver: Bool = false, requestsCurrent: Bool = false, inQuickSteps: Bool = false) {
-        // Retires the coalesced waiters too; foreground requests stay alive.
-        cancelNeighbourPrefetch(handingOver: handingOver)
+        if handingOver { neighbourPrefetch.handOver(to: currentItem?.contentRevision) } else { neighbourPrefetch.cancel() }
         guard case .ready = phase, viewMode == .gallery,
               !isPreparingForTermination, !isSessionTransitioning,
               !isChangingRawJPEGPairingMode,
-              let pos = preparedIndex.location(forItemIndex: currentIndex)?.position else {
-            retireHandedOverPrefetch()
-            prefetchStandIns([])
-            return
+              let position = preparedIndex.location(forItemIndex: currentIndex)?.position else {
+            return neighbourPrefetch.retireWindow()
         }
-        let windowOffsets = Self.neighbourOffsets(direction: navigationDirection)
+        func neighbours(at offsets: [Int]) -> [PhotoItem] {
+            offsets.compactMap { offset in
+                let position = position + offset
+                guard visibleIndices.indices.contains(position),
+                      items.indices.contains(visibleIndices[position]) else { return nil }
+                return items[visibleIndices[position]]
+            }
+        }
+        func photos(at offsets: [Int]) -> [PhotoItem] {
+            neighbours(at: offsets).filter { $0.mediaKind == .photo && $0.isSupported }
+        }
+        let offsets = NeighbourPrefetch.offsets(direction: navigationDirection)
         if let session = photosBatch?.mediaSession {
-            let ids = windowOffsets.compactMap { offset -> String? in
-                let position = pos + offset
-                guard visibleIndices.indices.contains(position) else { return nil }
-                let index = visibleIndices[position]
-                guard items.indices.contains(index) else { return nil }
-                return items[index].primaryFile.photosMedia?.assetID
-            }
-            retireHandedOverPrefetch()
-            fullImagePrefetchTask = Task { await session.preheat(assetIDs: ids) }
-            return
+            return neighbourPrefetch.preheat(
+                session, assetIDs: neighbours(at: offsets).compactMap { $0.primaryFile.photosMedia?.assetID })
         }
-        func photo(at offset: Int) -> PhotoItem? {
-            let p = pos + offset
-            guard visibleIndices.indices.contains(p), items.indices.contains(visibleIndices[p]) else { return nil }
-            let item = items[visibleIndices[p]]
-            return item.mediaKind == .photo && item.isSupported ? item : nil
-        }
-        let photos = windowOffsets.compactMap(photo)
         let current = items.indices.contains(currentIndex) ? items[currentIndex] : nil
-        let mode = RawDisplayMode(rawValue: UserDefaults.standard.string(forKey: RawDisplayMode.preferenceKey) ?? "") ?? .fast
-        let decoder = AppleRawDecoder.load()
-        // Before any pause: key repeat never leaves one. 100% shows no stand-in.
-        prefetchStandIns(zoomMode == .actual ? [] : [current].compactMap { $0 } + photos.prefix(2), mode: mode, decoder: decoder)
-        if requestsCurrent, let current { requestStep(to: current, mode: mode, decoder: decoder) }
-        guard !photos.isEmpty else {
-            retireHandedOverPrefetch()
-            return
-        }
-        let generation = prefetchGeneration
-        prefetchRawDisplayMode = mode
-        prefetchRawDecoder = decoder
-        let actualSizePhotos = zoomMode == .actual
-            ? Self.actualSizeOffsets(direction: navigationDirection).compactMap(photo) : []
-        let work = DispatchWorkItem { [weak self] in
-            guard let self, self.prefetchGeneration == generation,
-                  case .ready = self.phase, self.viewMode == .gallery,
-                  !self.isPreparingForTermination, !self.isSessionTransitioning else { return }
-            self.prefetchDebounce = nil
-            // The new window cancels the old one once it has joined the current
-            // photo's decode. 100% joins its own recipe at once.
-            let replaced = self.handedOverFullPrefetch
-            self.handedOverFullPrefetch = nil
-            self.retireHandedOverPrefetch()
-            self.fullImagePrefetchTask = ImagePipeline.shared.prefetchFullImages(
-                items: photos, after: current, mode: mode, decoder: decoder, sourceAccess: self.mediaReadAccess,
-                replacing: replaced, inQuickSteps: inQuickSteps)
-            if !actualSizePhotos.isEmpty {
-                self.highResolutionPrefetchTask = HighResolutionImagePipeline.shared.prefetchSources(
-                    items: actualSizePhotos, around: current, decoder: decoder, sourceAccess: self.mediaReadAccess)
-            }
-        }
-        prefetchDebounce = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06, execute: work)
+        neighbourPrefetch.start(
+            .init(current: current, neighbours: photos(at: offsets),
+                  actualSizeNeighbours: zoomMode == .actual
+                      ? photos(at: NeighbourPrefetch.actualSizeOffsets(direction: navigationDirection)) : nil,
+                  sourceAccess: mediaReadAccess),
+            requestsCurrent: requestsCurrent && galleryActivity.previewFallbackRevision != current?.contentRevision,
+            inQuickSteps: inQuickSteps)
     }
 
     // MARK: - Saved decision recovery
@@ -7698,7 +7564,7 @@ final class SessionStore: ObservableObject {
         -> SessionPersistence.SaveResult? {
         cancelScheduledSave()
         capturePinnedPosition()
-        await flushPinnedPosition()
+        await pinnedPositions.flush()
         await flushArchiveNavigation()
 
         // A checkpoint in flight may hold the complete session. Deciding before it
@@ -7766,7 +7632,7 @@ final class SessionStore: ObservableObject {
         pauseQualityCueAnalysis()
         pauseSessionContentChecks()
         isPreparingForTermination = true
-        cancelNeighbourPrefetch()
+        neighbourPrefetch.cancel()
         cancelMetadataIndexCommits()
         pinnedFolderPreparation.cancel()
     }
@@ -8022,7 +7888,7 @@ final class SessionStore: ObservableObject {
             if let id { _ = await pinnedFolders.unpin(id: id) }
             else if await pinnedFolders.pin(url: authorityURL, expectedIdentity: identity) != nil {
                 capturePinnedPosition()
-                await flushPinnedPosition()
+                await pinnedPositions.flush()
             }
         }
     }
@@ -8082,15 +7948,7 @@ final class SessionStore: ObservableObject {
             current: PinnedFolderFileAnchor(physicalFileID: item.primaryFile.id, identity: identity),
             browser: pinnedViewportReceipts[.browser] ?? pendingPinnedViewport(for: .browser),
             grid: pinnedViewportReceipts[.grid] ?? pendingPinnedViewport(for: .grid))
-        pinnedPositionSequence &+= 1
-        let pending = PendingPinnedPosition(identity: folderIdentity, position: position, sequence: pinnedPositionSequence)
-        if let index = pendingPinnedPositions.firstIndex(where: { $0.identity == folderIdentity }) {
-            pendingPinnedPositions[index] = pending
-        } else if pendingPinnedPositions.count < PinnedFoldersPersistence.maximumRecords {
-            pendingPinnedPositions.append(pending)
-        } else {
-            pinnedFolders.reportPositionFailure()
-        }
+        pinnedPositions.record(position, for: folderIdentity)
     }
 
     private func pendingPinnedViewport(for surface: OpeningViewportSurface) -> PinnedFolderViewport? {
@@ -8103,64 +7961,7 @@ final class SessionStore: ObservableObject {
 
     private func schedulePinnedPositionSave() {
         capturePinnedPosition()
-        schedulePinnedPositionFlush()
-    }
-
-    private func schedulePinnedPositionFlush() {
-        guard !pendingPinnedPositions.isEmpty, pinnedPositionTask == nil else { return }
-        // One fixed deadline; continuous scrolling can't postpone it.
-        pinnedPositionTask = Task { @MainActor [weak self] in
-            do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
-            await self?.flushPinnedPosition()
-        }
-    }
-
-    private func flushPinnedPosition() async {
-        pinnedPositionTask?.cancel()
-        pinnedPositionTask = nil
-        // Joining an older batch must still attempt this position before Close or
-        // Quit returns.
-        let targetSequence = pinnedPositionSequence
-        var attempted: Set<UInt64> = []
-        while true {
-            if let existing = pinnedPositionFlushTask {
-                let existingID = pinnedPositionFlushID
-                await existing.value
-                if pinnedPositionFlushID == existingID {
-                    pinnedPositionFlushTask = nil
-                    pinnedPositionFlushID = nil
-                }
-                continue
-            }
-            let snapshots = pendingPinnedPositions.filter {
-                $0.sequence <= targetSequence && !attempted.contains($0.sequence)
-            }
-            guard !snapshots.isEmpty else { break }
-            attempted.formUnion(snapshots.map(\.sequence))
-            let id = UUID()
-            let task = Task { @MainActor [weak self] in
-                guard let self else { return }
-                for snapshot in snapshots {
-                    if await self.pinnedFolders.savePosition(snapshot.position, for: snapshot.identity),
-                       let index = self.pendingPinnedPositions.firstIndex(where: {
-                           $0.identity == snapshot.identity && $0.sequence == snapshot.sequence
-                       }) {
-                        self.pendingPinnedPositions.remove(at: index)
-                    }
-                }
-            }
-            pinnedPositionFlushTask = task
-            pinnedPositionFlushID = id
-            await task.value
-            if pinnedPositionFlushID == id {
-                pinnedPositionFlushTask = nil
-                pinnedPositionFlushID = nil
-            }
-        }
-        // A failure is tried once per checkpoint; later captures keep their timer.
-        if pendingPinnedPositions.contains(where: { $0.sequence > targetSequence }) {
-            schedulePinnedPositionFlush()
-        }
+        pinnedPositions.schedule()
     }
 
     func restoredArchivePosition(_ saved: PinnedFolderPosition) -> PinnedFolderRestoredPosition? {
@@ -8194,87 +7995,6 @@ final class SessionStore: ObservableObject {
               preparedIndex.location(forItemIndex: index) != nil else { return }
         openingViewportReceipts[surface] = OpeningViewportReceipt(
             surface: surface, physicalFileID: physicalFileID, topOffset: topOffset)
-    }
-
-    // MARK: - Recent folders
-
-    /// Normally ready before the first window. A sleeping drive or a silent server
-    /// adds its folders later instead of holding launch.
-    private func loadRecents() {
-        resolveRecents(recents.unlisted, holdingLaunch: true)
-        // A folder on a drive that wasn't connected comes back with the drive.
-        recentsVolumeObserver = pinnedFolders.volumeEvents.sink { [weak self] event in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                // One being looked for now may have missed the change.
-                self.recentsToResolveAgain = self.recentsBeingResolved
-                if case .unmounted(let volumeURL) = event {
-                    if let volumeURL { self.recents.hide(onVolumeAt: volumeURL) }
-                    self.recentFolders = self.recents.folders
-                    return
-                }
-                self.resolveRecents(self.recents.unlisted.filter { !self.recentsBeingResolved.contains($0) })
-            }
-        }
-    }
-
-    private func resolveRecents(_ entries: [SecurityScopedFolderBookmarks.Entry], holdingLaunch: Bool = false) {
-        guard !entries.isEmpty else { return }
-        recentsBeingResolved += entries
-        let operations = recentFolderOperations
-        // Nil once launch stopped waiting: later results arrive one by one.
-        let early = OSAllocatedUnfairLock<[SecurityScopedFolderBookmarks.ResolvedRecent]?>(
-            initialState: holdingLaunch ? [] : nil)
-        let group = DispatchGroup()
-        for entry in entries {
-            DispatchQueue.global(qos: .userInitiated).async(group: group) { [weak self] in
-                let resolved = SecurityScopedFolderBookmarks.resolve(entry, operations: operations)
-                let isLate = early.withLock { results in
-                    results?.append(resolved)
-                    return results == nil
-                }
-                if isLate { Task { @MainActor [weak self] in self?.finishResolvingRecents([resolved]) } }
-            }
-        }
-        guard holdingLaunch else { return }
-        _ = group.wait(timeout: .now() + .milliseconds(100))
-        finishResolvingRecents(early.withLock { results in
-            defer { results = nil }
-            return results ?? []
-        })
-        pendingRecentCount = recentsBeingResolved.count
-    }
-
-    /// Gives up on a folder that doesn't answer.
-    func waitForRecents(upTo limit: Duration = .seconds(5)) async {
-        let deadline = ContinuousClock.now + limit
-        while !recentsBeingResolved.isEmpty, !Task.isCancelled, .now < deadline {
-            try? await Task.sleep(for: .milliseconds(20))
-        }
-    }
-
-    private func finishResolvingRecents(_ results: [SecurityScopedFolderBookmarks.ResolvedRecent]) {
-        var again: [SecurityScopedFolderBookmarks.Entry] = []
-        for resolved in results {
-            recents.apply(resolved)
-            if let index = recentsBeingResolved.firstIndex(of: resolved.stored) { recentsBeingResolved.remove(at: index) }
-            if let index = recentsToResolveAgain.firstIndex(of: resolved.stored) {
-                recentsToResolveAgain.remove(at: index)
-                again.append(resolved.refreshed)
-            }
-        }
-        recents.store(to: reviewDefaults)
-        resolveRecents(again)
-        let pending = min(pendingRecentCount, recentsBeingResolved.count)
-        if pendingRecentCount != pending { pendingRecentCount = pending }
-        if recentFolders != recents.folders { recentFolders = recents.folders }
-    }
-
-    private func addToRecents(_ url: URL) {
-        guard !LouppeLaunchEnvironment.isBackgroundLaunch() else { return }
-        recents.open(url, operations: recentFolderOperations)
-        recents.store(to: reviewDefaults)
-        recentFolders = recents.folders
     }
 
     // MARK: - Going back to the welcome screen
@@ -8333,7 +8053,7 @@ final class SessionStore: ObservableObject {
         cleanUpGeneration &+= 1
         filterDebounce?.cancel()
         filterDebounce = nil
-        cancelNeighbourPrefetch()
+        neighbourPrefetch.cancel()
         // Up to 384 MB of previews, 128 MB of tiles and four whole JPEG XL photos.
         ImagePipeline.shared.releaseFullImages()
         HighResolutionImagePipeline.shared.releaseSourcesAndTiles()

@@ -1798,7 +1798,7 @@ final class CaptureScenariosTests: XCTestCase {
 
         func welcome(recent: Bool, drives showsDrives: Bool, camera: Bool = false) throws -> Surface {
             if recent {
-                store.recentFolders = try ["Disposable photos", "Weekend review", "Studio selects"].map { name in
+                store.recents.folders = try ["Disposable photos", "Weekend review", "Studio selects"].map { name in
                     let url = root.appendingPathComponent(name, isDirectory: true)
                     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
                     return url
