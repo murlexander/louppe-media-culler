@@ -84,6 +84,8 @@ struct Tray: View {
         .frame(minHeight: 56)
         .contentShape(.capsule)
         .glassEffect(.regular.interactive(), in: .capsule)
+        // It goes where it stands too. By itself it would fly into Delete beside it, over that word.
+        .glassEffectTransition(.materialize)
         .pointed(.capsule)
     }
 }
@@ -169,6 +171,7 @@ private struct TrayCircle: ButtonStyle {
             .frame(width: 56, height: 56)
             .contentShape(.circle)
             .glassEffect(.regular.interactive(), in: .circle)
+            .glassEffectTransition(.materialize)
             .pointed(.circle)
     }
 }
