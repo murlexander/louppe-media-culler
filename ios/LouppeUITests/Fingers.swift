@@ -70,7 +70,8 @@ extension XCUIApplication {
     /// Opens or closes the panel with the filter button, unless it is so already.
     func panel(isOpen: Bool, line: UInt = #line) {
         let group = control("group")
-        if group.exists != isOpen { control("filter type").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        // Alone at the foot of the panel the button counts as the whole row, and only its sign takes the tap.
+        if group.exists != isOpen { control("filter type").coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 24, dy: 0)).tap() }
         XCTAssertTrue(isOpen ? group.waitForExistence(timeout: 5) : group.waitForNonExistence(timeout: 5), line: line)
         sleep(1)
     }

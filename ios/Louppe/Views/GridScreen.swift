@@ -10,6 +10,94 @@ import SwiftUI
     /// A photo is held, with Yes, No and Delete above it. Only the keys read it, so that the first frame of a
     /// hold does not draw the grid's screen again.
     var isHolding = false
+    @ObservationIgnored let panel = PanelWay()
+}
+
+/// The filter panel's way out. iOS says that it is gone only when the last of it stands still, more than a second
+/// after the tap beside it, and keeps every touch and every other page off the screen until then.
+@MainActor final class PanelWay {
+    fileprivate(set) var isLeaving = false
+    private var next: (() -> Void)?
+
+    /// Does this now, or as soon as the panel is gone.
+    func whenGone(_ then: @escaping () -> Void) { if isLeaving { next = then } else { then() } }
+
+    fileprivate func leaves(_ panel: UIViewController) {
+        isLeaving = true
+        var view: UIView? = panel.viewIfLoaded
+        while let above = view?.superview, !(above is UIWindow) { view = above }
+        view?.isUserInteractionEnabled = false
+    }
+
+    fileprivate func left() {
+        // SwiftUI hears of it after this, and would take a panel that is opened now for the old one.
+        DispatchQueue.main.async { [self] in
+            isLeaving = false
+            let then = next
+            next = nil
+            then?()
+        }
+    }
+}
+
+/// Closes the panel at a tap beside it while it still opens, for a second. iOS hears such a tap only after that.
+private final class TapBeside: UIGestureRecognizer {
+    weak var panel: UIView?
+    var close: () -> Void = {}
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let touch = touches.first, let panel, !panel.bounds.contains(touch.location(in: panel)) { close() }
+        state = .failed
+    }
+}
+
+/// Lies in the panel, because UIKit tells only a controller that the panel begins to go.
+private final class PanelMark: UIViewController {
+    var way: PanelWay?, leaves: () -> Void = {}
+    private weak var panel: UIViewController?
+    private let beside = TapBeside()
+
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        var top: UIViewController = self
+        while let above = top.parent { top = above }
+        panel = top
+        (beside.panel, beside.close, beside.cancelsTouchesInView) = (top.view, leaves, false)
+        view.window?.addGestureRecognizer(beside)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        beside.view?.removeGestureRecognizer(beside)
+        // A tap on the bar beside the panel closes it too. iOS lets those through to the bar.
+        panel?.popoverPresentationController?.passthroughViews = nil
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        beside.view?.removeGestureRecognizer(beside)
+        guard let panel, panel.isBeingDismissed else { return }
+        way?.leaves(panel)
+        leaves()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        way?.left()
+    }
+}
+
+private struct PanelMarkView: UIViewControllerRepresentable {
+    let way: PanelWay
+    let leaves: () -> Void
+
+    func makeUIViewController(context: Context) -> PanelMark {
+        let mark = PanelMark()
+        (mark.way, mark.leaves, mark.view.isUserInteractionEnabled) = (way, leaves, false)
+        return mark
+    }
+
+    func updateUIViewController(_ mark: PanelMark, context: Context) {}
 }
 
 struct GridView: UIViewControllerRepresentable {
@@ -341,7 +429,7 @@ struct GridScreen: View {
     }
 
     private var bar: some ToolbarContent {
-        let actions = actions, rows = cleanup, isOpen = Binding { showsPanel } set: { if $0 { cleanup = ways }; showsPanel = $0 }
+        let actions = actions, rows = cleanup, isOpen = Binding { showsPanel } set: { $0 ? openPanel() : closePanel() }
         return GridBar(counts: scan.counts, filter: scan.filter, actions: actions, hidesActions: showsPanel && isNarrow, isOpen: isOpen, show: show) { panel(rows, actions) }
     }
 
@@ -369,18 +457,27 @@ struct GridScreen: View {
             BarInPanel(counts: scan.counts, filter: scan.filter, actions: actions, hasActions: isNarrow, close: { showsPanel = false }, show: show)
                 .contentShape(.rect).simultaneousGesture(pull)
         }
+            .background(PanelMarkView(way: proxy.panel, leaves: closePanel))
             .frame(idealWidth: 372)
             .presentationCompactAdaptation(.popover)
     }
+
+    private func openPanel() {
+        proxy.panel.whenGone {
+            cleanup = ways
+            showsPanel = true
+        }
+    }
+
+    private func closePanel() { showsPanel = false }
 
     /// Nothing can be shown over the panel, so it goes first, and at once: of an animated way out UIKit says only
     /// a second later that it has ended.
     private func leavePanel(_ then: @escaping () -> Void) {
         guard showsPanel, let panel = proxy.controller?.presentedViewController else {
             showsPanel = false
-            return then()
+            return proxy.panel.whenGone(then)
         }
-        guard !panel.isBeingDismissed else { return }
         panel.dismiss(animated: false) {
             showsPanel = false
             then()

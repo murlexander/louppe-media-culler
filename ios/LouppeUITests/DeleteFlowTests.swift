@@ -316,18 +316,22 @@ import XCTest
         XCTAssertEqual(left(ids), [0, 1, 2])
     }
 
-    /// With similar photos grouped, two tiles stand for five photos.
+    /// With similar photos grouped, two tiles stand for five photos. A third is marked Yes and stays.
     func testDeletingWholeStacks() async throws {
-        let title = "Stack \(UUID().uuidString.prefix(6))", ids = try await add(1, burst: 4, album: title), before = fetch(nil)
+        let title = "Stack \(UUID().uuidString.prefix(6))", ids = try await add(2, burst: 4, album: title), before = fetch(nil)
         open(title, grouped: true)
-        for _ in 0..<20 where app.tiles().count != 2 { usleep(500_000) }
-        XCTAssertEqual(app.tiles().count, 2)
+        for _ in 0..<20 where app.tiles().count != 3 { usleep(500_000) }
+        XCTAssertEqual(app.tiles().count, 3)
+        app.panel(isOpen: true)
+        XCTAssertFalse(both.exists, "without a Yes it would delete everything")
+        app.panel(isOpen: false)
+        mark(0, "Yes")
         deleteNoAndUnmarked(says: "5 Unmarked")
         agree(to: "Delete 5 Items?")
         answer("Delete", count: 5)
-        XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 10)); shot("delete-5-empty")
-        XCTAssertEqual(left(ids), [])
-        XCTAssertEqual(fetch(nil), before.subtracting(ids), "and iOS asked about the burst by its cover alone")
+        waitForTiles(["Yes"]); shot("delete-5-stacks")
+        XCTAssertEqual(left(ids), [0])
+        XCTAssertEqual(fetch(nil), before.subtracting(ids.dropFirst()), "and iOS asked about the burst by its cover alone")
     }
 
     /// iOS deletes the whole burst with its cover. So the cover stays while another shot of it is to stay.

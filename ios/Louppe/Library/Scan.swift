@@ -135,13 +135,15 @@ final class Scan {
 
     /// What can be deleted now: only photos in the grid that pass the filter with their marks of this moment.
     /// Nothing on a card. A picture not read yet may be a receipt that the grid is about to hide, so the
-    /// unmarked ones wait until all have been read.
+    /// unmarked ones wait until all have been read. They are offered only once a photo here is marked Yes: before
+    /// that, no choice was made and it would delete them all.
     func removals(_ decisions: Decisions) -> [Removal] {
         guard source.card == nil else { return [] }
         let marks = decisions.marks, known = fresh.isEmpty ? readings : readings.merging(fresh) { $1 }
         let here = passing(stacks.flatMap(\.photos), marks, known)
         let isWaiting = !isRead && filter.what != .everything && here.contains { marks[$0.id] == nil && !$0.isScreenshot && known[$0.id] == nil }
-        return Removal.choices(among: here, marks: marks, canDelete: canDelete, isWaiting: isWaiting)
+        let hasYes = source.photos.contains { marks[$0.id] == .yes }
+        return Removal.choices(among: here, marks: marks, canDelete: canDelete, isWaiting: isWaiting).filter { hasYes || $0.what != .noAndUnmarked }
     }
 
     /// Those marked Yes among the chosen types, in the order of the grid. Share and an album take these.

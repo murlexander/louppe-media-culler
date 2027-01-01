@@ -97,6 +97,8 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         let model = model(), scan = await scan(model, library())
         model.change { $0.mark(["b"], .yes) }
         XCTAssertEqual(scan.removals(model.decisions).map(\.ids), [["c"], ["c", "d", "e"]])
+        model.change { $0.mark(["a", "b"], nil); $0.mark(["elsewhere"], .yes) }
+        XCTAssertEqual(scan.removals(model.decisions).map(\.ids), [["c"]], "without a Yes here, no way to delete all the rest")
     }
 
     /// A picture not looked at yet stands in the grid as a photo, and may be a receipt.
@@ -151,7 +153,7 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
     }
 
     func testAWholeBurstGoesByItsCover() async {
-        let burst = ["b", "c", "d"].enumerated().map { Photo(id: $1, date: start + Double($0) * 0.1, burst: "x") } + [Photo(id: "e", date: start + 900)]
+        let burst = ["b", "c", "d"].enumerated().map { Photo(id: $1, date: start + Double($0) * 0.1, burst: "x") } + [Photo(id: "e", date: start + 900), Photo(id: "a", date: start + 1800)]
         let library = library(), model = model()
         library.bursts = [["c", "b", "d"]]
         let scan = await scan(model, library, photos: burst), choices = scan.removals(model.decisions)
