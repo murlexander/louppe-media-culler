@@ -475,6 +475,65 @@ final class SessionRatingRecoveryTests: XCTestCase {
         XCTAssertEqual(try read(f).recoveryEntries?.first?.entry.rating, "yes")
     }
 
+    /// An old paired session opens, splits, conflicts, regroups and reopens
+    /// without either file losing its own decision.
+    func testPairingModeKeepsEachFilesOwnRating() async throws {
+        let f = try fixture()
+        let bytes = try Data(contentsOf: f.a)
+        try FileManager.default.removeItem(at: f.a)
+        let files = ["SHOT.NEF", "SHOT.JPG"].map(f.photos.appendingPathComponent)
+        for file in files { try bytes.write(to: file) }
+        let rated = Date(timeIntervalSince1970: 1)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(SessionFile(version: 1, sourcePath: f.photos.path, scannedAt: rated, entries: [
+            SessionEntry(filename: "SHOT.NEF", pairedFilename: "SHOT.JPG", rating: Rating.yes.rawValue, ratedAt: rated)
+        ])).write(to: f.sidecar)
+        func change(_ session: SessionStore, to mode: RawJPEGPairingMode, items: Int) async throws {
+            session.setRawJPEGPairingMode(mode)
+            guard case .ready = session.phase else { return XCTFail("the session must stay on screen") }
+            try await wait { !session.isChangingRawJPEGPairingMode && session.items.count == items }
+        }
+
+        let session = store(f)
+        session.setRawJPEGPairingMode(.together)
+        session.openFolder(f.photos)
+        try await ready(session)
+        XCTAssertEqual(session.items.count, 1)
+        XCTAssertFalse(session.isLegacySessionMigrationConfirmationPresented)
+        XCTAssertTrue(session.items[0].metadataSnapshots.allSatisfy { $0.rating == .yes })
+
+        try await change(session, to: .separate, items: 2)
+        XCTAssertTrue(session.items.allSatisfy { $0.rating == .yes })
+        session.toggleRating(at: try XCTUnwrap(session.items.firstIndex { $0.id == "SHOT.JPG" }))
+
+        try await change(session, to: .together, items: 1)
+        XCTAssertTrue(session.items[0].hasMixedRatings)
+        session.cleanUpScope = .all
+        XCTAssertFalse(session.hasCleanUpTargets(for: .trashNo), "a mixed pair is undecided work")
+        XCTAssertFalse(session.hasCleanUpTargets(for: .keepOnlyYes))
+        session.toggleRating(at: 0)
+        XCTAssertTrue(session.items[0].metadataSnapshots.allSatisfy { $0.rating == .yes })
+        session.undo()
+        XCTAssertTrue(session.items[0].hasMixedRatings)
+        _ = await session.saveSessionForTermination()
+        let saved = try read(f)
+        XCTAssertEqual(saved.version, SessionConstants.currentSchemaVersion)
+        XCTAssertEqual(saved.fileIDEncoding, .percentEncodedFileSystemPath)
+
+        let reopened = store(f)
+        reopened.setRawJPEGPairingMode(.together)
+        reopened.openFolder(f.photos)
+        try await ready(reopened)
+        XCTAssertEqual(reopened.items.count, 1)
+        XCTAssertTrue(reopened.items[0].hasMixedRatings)
+        try await change(reopened, to: .separate, items: 2)
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: reopened.items.map { ($0.id, $0.rating) }),
+                       ["SHOT.NEF": .yes, "SHOT.JPG": .no])
+        _ = await reopened.saveSessionForTermination()
+        for file in files { XCTAssertEqual(try Data(contentsOf: file), bytes) }
+    }
+
     func testClearAllDuringContentCheckKeepsTheExplicitClearAfterReopen() async throws {
         let f = try fixture()
         try await save([entry(f.a, fingerprint: true)], fixture: f)

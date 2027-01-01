@@ -95,6 +95,20 @@ final class SelectionStateTests: XCTestCase {
         XCTAssertEqual(store.currentIndex, 0)
     }
 
+    func testUndoFollowsThePhotoWhenTheOrderChanged() {
+        let store = readyStore()
+        store.toggleRating(at: 1)
+        let rated = store.items[1]
+        XCTAssertEqual(rated.rating, .yes)
+
+        store.items = [store.items[3], store.items[2], store.items[0], rated]
+        store.sort.ascending.toggle()
+        store.undo()
+
+        XCTAssertEqual(rated.rating, .undecided)
+        XCTAssertEqual(store.currentItem?.id, rated.id)
+    }
+
     func testPlainGridSelectionLeavesRatingUntouchedAndClearsSelection() {
         let store = readyStore()
         store.toggleRating(at: 0)

@@ -130,6 +130,46 @@ final class ExportResultLifecycleTests: XCTestCase {
         XCTAssertFalse(store.isSessionCommandPresentationActive)
     }
 
+    func testAFinishedMoveRemovesItsPhotosAndEndsUndo() {
+        func store(_ names: [String]) -> SessionStore {
+            let store = SessionStore()
+            store.items = names.map {
+                PhotoItem(id: $0, primaryURL: URL(fileURLWithPath: "/tmp/\($0)"), pairedURL: nil,
+                          captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1)
+            }
+            store.sort = PhotoSort(key: .name, ascending: true)
+            return store
+        }
+        let names = (0..<10).map { "IMG_\($0).JPG" }
+        let some = store(names)
+        for index in 0..<4 { some.items[index].rating = .yes }
+        some.rate(.no)
+        XCTAssertTrue(some.canUndo)
+
+        XCTAssertTrue(some.exportWillStart(mode: .copy))
+        XCTAssertTrue(some.isCopyingExport && some.isFileOperationRunning)
+        XCTAssertFalse(some.exportWillStart(mode: .move), "one file operation at a time")
+        some.finishExport(mode: .copy, movedIDs: [], requiresRecovery: false)
+        XCTAssertFalse(some.isFileOperationRunning)
+
+        XCTAssertTrue(some.exportWillStart(mode: .move))
+        XCTAssertTrue(some.isMovingExport)
+        some.finishExport(mode: .move, movedIDs: Array(names[..<4]), requiresRecovery: false)
+        XCTAssertFalse(some.isMovingExport)
+        XCTAssertEqual(some.items.map(\.id), Array(names[4...]))
+        XCTAssertEqual(some.yesCount, 0)
+        XCTAssertEqual(some.visibleIndices.count, 6)
+        XCTAssertTrue(some.items.indices.contains(some.currentIndex))
+        XCTAssertFalse(some.canUndo, "the undo steps name photos that left")
+
+        let all = store(["ONLY.JPG"])
+        XCTAssertTrue(all.exportWillStart(mode: .move))
+        all.finishExport(mode: .move, movedIDs: ["ONLY.JPG"], requiresRecovery: false)
+        XCTAssertTrue(all.items.isEmpty)
+        XCTAssertEqual(all.emptySessionReason, .movedOut)
+        XCTAssertFalse(all.canUndo)
+    }
+
     /// A refresh that loses the session (the source is gone and Louppe
     /// returns to Welcome) retires a result still waiting or requested but
     /// not attached, and releases the lock it held.

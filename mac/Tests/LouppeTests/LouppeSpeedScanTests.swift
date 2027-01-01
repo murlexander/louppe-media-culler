@@ -88,6 +88,69 @@ final class LouppeSpeedScanTests: XCTestCase {
         try report.finish()
     }
 
+    /// Ratios of two measurements in one run, always on 100,000 photos:
+    /// grouping against the same restore ungrouped, and a text search against
+    /// a camera filter that keeps the same photos.
+    func testGroupingAndSearchStayNearTheirPlainEquivalents() throws {
+        try SpeedBenchmark.requireEnabled()
+        let report = SpeedReport(suite: "scan-projection-ratios")
+        let count = 100_000
+        // 400 photos a day from 08:00 local time stay within one capture day.
+        let base = try XCTUnwrap(Calendar.current.date(
+            bySettingHour: 8, minute: 0, second: 0, of: Date(timeIntervalSince1970: 1_700_000_000)))
+        // No shared prefix: a token that half matches every folder costs more.
+        let trips = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot",
+                     "golf", "hotel", "india", "juliett", "kilo", "lima"]
+        func items(dated: Bool) -> [PhotoItem] {
+            (0..<count).map { offset in
+                let id = String(format: "%@/DSC_%06d.%@", trips[offset % 12], offset, offset % 2 == 0 ? "RAF" : "JPG")
+                return PhotoItem(primaryFile: PhotoFile(
+                    id: id, url: URL(fileURLWithPath: "/private/tmp/LouppeSpeed/\(id)"),
+                    captureDate: dated
+                        ? base.addingTimeInterval(Double(offset / 400) * 86_400 + Double(offset % 400) * 30) : nil,
+                    cameraModel: "Camera \(offset % 12)", lensModel: nil, fileSize: 1))
+            }
+        }
+        var oneCamera = PhotoFilter()
+        oneCamera.excludedCameras = Set((0..<12).filter { $0 != 1 }.map { "Camera \($0)" })
+
+        let dated = items(dated: true)
+        for (key, groups, limit) in [(PhotoSort.Key.captureDate, count / 400, 6.0), (.camera, 12, 5.0), (.fileType, 2, 5.0)] {
+            let sort = PhotoSort(key: key, ascending: true)
+            var index = PreparedSessionIndex()
+            index.rebuildItems(dated, sort: sort)
+            func restore(grouped: Bool) throws -> Double {
+                func apply(_ filter: PhotoFilter) {
+                    index.applyFilter(filter, to: dated, sort: sort, isGroupingEnabled: grouped)
+                }
+                try report.measure(name: "restore.\(key).\(grouped ? "grouped" : "ungrouped")", count: count,
+                                   prepare: { apply(oneCamera) }) { apply(PhotoFilter()) }
+                return try XCTUnwrap(report.rows.last).medianMS
+            }
+            let grouped = try restore(grouped: true)
+            XCTAssertEqual(index.visibleGroups.count, groups)
+            XCTAssertEqual(index.visibleLocations.count, count)
+            XCTAssertLessThan(grouped / (try restore(grouped: false)), limit, "\(key)")
+        }
+
+        let undated = items(dated: false)
+        var search = PhotoFilter()
+        search.searchText = "dsc bravo"
+        var index = PreparedSessionIndex()
+        index.rebuildItems(undated, sort: PhotoSort())
+        func keepOneTrip(_ filter: PhotoFilter, name: String) throws -> Double {
+            func apply(_ filter: PhotoFilter) {
+                index.applyFilter(filter, to: undated, sort: PhotoSort(), isGroupingEnabled: true)
+            }
+            try report.measure(name: name, count: count, prepare: { apply(PhotoFilter()) }) { apply(filter) }
+            XCTAssertEqual(index.visibleIndices, undated.indices.filter { $0 % 12 == 1 })
+            return try XCTUnwrap(report.rows.last).medianMS
+        }
+        let camera = try keepOneTrip(oneCamera, name: "filter.camera")
+        XCTAssertLessThan(try keepOneTrip(search, name: "filter.ascii-search") / camera, 3.5)
+        try report.finish()
+    }
+
     private struct PairSignature: Equatable {
         let primary: String
         let paired: String?
