@@ -170,13 +170,11 @@ struct XMPConflictResolutionOutcome: Equatable, Sendable {
 
 /// Gallery-only status that changes several times per step. Only the toolbar
 /// spinner and the zoom pill read it, so it publishes here instead of
-/// redrawing every `SessionStore` observer. The store keeps the rules and
-/// forwards reads and writes.
+/// redrawing every `SessionStore` observer.
 @MainActor
 final class GalleryActivity: ObservableObject {
-    /// In-flight big-photo decodes (a count, so overlapping loads during fast
-    /// arrow-key navigation can't blank the spinner early). The toolbar shows
-    /// a small spinner while it's above zero.
+    /// Big-photo decodes in flight. A count, so overlapping loads during fast
+    /// navigation can't blank the toolbar's spinner early.
     @Published var fullImageLoads = 0
     @Published private(set) var photoRepresentation: PhotoRepresentation = .preview
     private(set) var photoRepresentationRevision: PhotoContentRevision?
@@ -212,9 +210,8 @@ final class SaveActivity: ObservableObject {
 
 /// Quality-cue evidence changes publish here, not on `SessionStore`: the
 /// background walk measures every photo, and only cue icons, Info's cue rows
-/// and Filter's coverage line read the results. It holds no state; observers
-/// read the evidence from the store. Cue filter visibility still publishes
-/// through the store.
+/// and Filter's coverage line read the results. Observers read the evidence
+/// from the store. Cue filter visibility still publishes through the store.
 @MainActor
 final class QualityCuePublication: ObservableObject {}
 
@@ -242,9 +239,8 @@ final class FollowedState {
 @MainActor
 final class SessionStore: ObservableObject {
     // First, because `objectWillChange` walks up to the first `@Published`.
-    /// Read-only browse state while a large folder opens. SessionView renders
-    /// it with the Ready toolbar; its changes are forwarded so that toolbar
-    /// (view picker, Browser toggle, progress) follows user navigation.
+    /// Read-only browse state while a large folder opens. Its changes are
+    /// forwarded so that the Ready toolbar around it follows navigation.
     @Published private(set) var openingSession: OpeningSessionState? {
         didSet {
             guard openingSession !== oldValue else { return }
@@ -441,8 +437,7 @@ final class SessionStore: ObservableObject {
         didSet { if showMetadataPanel != oldValue { qualityCueShownPhotoDidChange() } }
     }
     @Announced var showBrowser = true
-    /// Remembered per Mac: someone who browses archives by folder keeps
-    /// Folders after relaunch. Flat shoots still show only the Browser.
+    /// Remembered per Mac. Flat shoots still show only the Browser.
     @Announced var archiveLeadingPane: ArchiveLeadingPane = .browser {
         didSet {
             guard oldValue != archiveLeadingPane, Self.remembersLeadingPane(in: reviewDefaults) else { return }
@@ -502,9 +497,8 @@ final class SessionStore: ObservableObject {
     @Announced private(set) var photoZoomScale: CGFloat = 1
     private var lastGestureZoomPublication: CFAbsoluteTime = 0
     @Announced var showClippingWarnings = false
-    /// Gallery focus-peaking strokes; off with each new folder, like clipping.
-    /// Turning them off frees the cached layers; a store that never showed
-    /// them never creates the pipeline.
+    /// Off with each new folder, like clipping. Turning it off frees the cached
+    /// layers; a store that never showed them never creates the pipeline.
     @Announced var showFocusPeaking = false {
         didSet { if oldValue, !showFocusPeaking { FocusPeakingPipeline.shared.removeAll() } }
     }
@@ -513,18 +507,12 @@ final class SessionStore: ObservableObject {
     var announce: (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
     let actualSizeViewport = ActualSizeViewport()
     @Announced var gridThumbSize: CGFloat = 170
-    /// Number of adaptive columns currently visible in the Grid view.
-    /// GridView updates this from the actual available window width.
-    // Navigation reads this value, but no view renders it. Publishing it would
-    // force a redundant second grid redraw after every resize/thumbnail zoom.
+    /// Navigation reads this and no view renders it, so it doesn't publish.
     private(set) var gridColumnCount = 1
     @Announced var isExportPresented = false
-    /// A clean Export, Rename, Organize or restore result shown in the
-    /// session's status panel after its sheet closes. Reopening one of those
-    /// sheets, starting another file operation or leaving the folder
-    /// dismisses it; a new notice replaces it.
+    /// A clean Export, Rename, Organize or restore result, shown in the status
+    /// panel until another sheet, file operation or folder dismisses it.
     @Announced private(set) var statusNotice: SessionStatusNotice?
-    /// The folder the notice reports on.
     private var statusNoticeFolder: URL?
     /// The notice VoiceOver has heard; each notice is spoken once.
     private var announcedStatusNoticeID: UUID?
@@ -557,19 +545,15 @@ final class SessionStore: ObservableObject {
     @Announced var isRenamePresented = false
     @Announced private(set) var sourceOrganizationLaunchConfiguration:
         SourceOrganizationConfiguration?
-    /// The searchable Command Palette. Its modal text field owns normal
-    /// typing while the photo session remains unchanged behind it.
     @Announced var isActionPalettePresented = false
-    /// Alex's letter, while its sheet is up on Welcome.
     @Announced var supportLetter: SupportLetter?
     @Announced var isFilterPresented = false
     @Announced var isSortPresented = false
     @Announced var isReviewStatusPresented = false
     private var filterSearchFocusRequestGeneration: UInt64 = 0
     private var fulfilledFilterSearchFocusRequestGeneration: UInt64 = 0
-    /// Whether same-named RAW and JPEG files are reviewed and acted on as one
-    /// photo item. A fresh store starts with the safer per-file projection;
-    /// the photographer can opt into pair-wide actions for this app lifetime.
+    /// Whether same-named RAW and JPEG files are one item. Every launch starts
+    /// with the safer per-file projection.
     @Announced private(set) var rawJPEGPairingMode: RawJPEGPairingMode = .separate
     @Announced var pairingMetadataError: String?
     /// Open With / Open in Maps failures, shown as one short session alert.
@@ -578,32 +562,27 @@ final class SessionStore: ObservableObject {
     @Announced var pendingOpenWith: PendingOpenWith?
     /// The last confirmed request, so one confirmation never opens twice.
     var confirmedOpenWithID: UUID?
-    /// The first transition to separate review may read metadata from hidden
-    /// JPEG partners. The current session remains visible while this is true.
+    /// The first switch to separate review may read metadata of hidden JPEG
+    /// partners. The current session stays visible meanwhile.
     @Announced private(set) var isChangingRawJPEGPairingMode = false
-    /// The "Divide into groups" switch at the end of the sort popover. One
-    /// global setting: off hides every divider whatever the sort key is.
+    /// The "Divide into groups" switch in Sort, for every sort key.
     @Announced var isGroupingEnabled = true {
         didSet {
             if isGroupingEnabled != oldValue { applyFilter() }
         }
     }
-    /// An opt-in review-only projection over the ordinary filtered session.
-    /// It is intentionally separate from sort grouping: the photographer can
-    /// always leave it and return to the exact normal order in one action.
+    /// A projection over the filtered session, apart from sort grouping, so
+    /// leaving it restores the exact normal order.
     @Announced private(set) var groupedReviewMode: DuplicateBurstAnalysis.ReviewMode = .off
     @Announced private(set) var duplicateBurstAnalysisState: DuplicateBurstAnalysisState = .idle
-    /// A perceptual hash distance. Lower values are stricter; a match is
-    /// always labelled as likely rather than certain in the interface.
+    /// A perceptual hash distance; lower is stricter.
     @Announced private(set) var visualSimilarityDistance = 8
-    /// Consecutive still-photo capture times at or below this gap form one
-    /// burst. Videos can still be found as exact byte duplicates, but are not
-    /// inferred as still-photo bursts.
+    /// Still photos at most this far apart form one burst; videos never do.
     static let burstGroupingIntervalKey = "review.burstGroupingInterval"
     @Announced private(set) var burstGroupingInterval: TimeInterval = 2
     @Announced private(set) var qualityCuePreferences = CameraQualityWarningPreferences()
-    // Publish coherent batches through objectWillChange, avoiding the measured
-    // quadratic insertion cost of a growing @Published evidence dictionary.
+    // Publishes in batches: inserting into a growing @Published dictionary
+    // was measured to cost quadratic time.
     private(set) var qualityCueEvidence: [String: QualityCueEvidence] = [:]
     private(set) var qualityCueCheckingIDs: Set<String> = []
     let qualityCuePublication = QualityCuePublication()
@@ -614,9 +593,9 @@ final class SessionStore: ObservableObject {
     private var qualityCueTaskID: UUID?
     private var qualityCueRestartRequested = false
     private var qualityCueFilterNeedsRefresh = false
-    // One byte per item, aligned to physical item order rather than sort order.
-    // The prepared index borrows this only during a synchronous projection;
-    // retaining another copy would make each accepted evidence edit copy it.
+    // One byte per item, in physical item order. The prepared index borrows it
+    // only during a synchronous projection: a retained copy would make each
+    // accepted evidence edit copy it.
     private var qualityCueMatchCache: [QualityCueMatch]?
     private var qualityCueUserPaused = false
     private var qualityCueRestTask: Task<Void, Never>?
@@ -697,9 +676,7 @@ final class SessionStore: ObservableObject {
     /// ratings while still letting the photographer explicitly start over.
     @Announced private(set) var canOpenIdentityConflictAsNewSession = false
     @Announced private(set) var emptySessionReason: SessionEmptyReason?
-    /// A non-blocking warning when ratings are safe only in Louppe's backup,
-    /// or are not currently persisted anywhere. A successful sidecar write
-    /// clears it automatically.
+    /// Set while decisions are only in Louppe's backup, or not saved anywhere.
     /// Every save writes it, so an unchanged value must not redraw the window.
     private(set) var persistenceWarning: String? {
         willSet { if newValue != persistenceWarning { objectWillChange.send() } }
@@ -708,10 +685,9 @@ final class SessionStore: ObservableObject {
     /// read their names. Each scan finds them again; they are never saved.
     @Announced private(set) var leftOut = LeftOutItems()
     private var persistenceRejectedInvalidSnapshot = false
-    /// Filename-only schema 1–3 ratings migrate automatically when every
-    /// saved filename is still present in its original folder. Missing or
-    /// unowned legacy entries require an explicit choice before anything is
-    /// saved.
+    /// Schema 1–3 decisions are matched by filename. They migrate by themselves
+    /// when every saved filename is still in its original folder; missing or
+    /// unowned entries need an explicit choice before anything is saved.
     @Announced private(set) var isLegacySessionMigrationConfirmationPresented = false
     @Announced private(set) var legacySessionMigrationMissingFileCount = 0
     @Announced private(set) var legacySessionMigrationUsesUnownedBackup = false
@@ -720,11 +696,9 @@ final class SessionStore: ObservableObject {
     var leftOutFoldersBlockLegacySessionMigration: Bool {
         legacySessionMigrationMissingFileCount > 0 && !leftOut.folders.isEmpty
     }
-    /// Schema-4 ratings whose physical files were absent during the latest
-    /// scan. They remain in subsequent snapshots until the exact file returns
-    /// or Louppe itself explicitly removes that file from a live session.
-    /// This prevents a temporarily disconnected/moved original from losing
-    /// its decision merely because another photo triggered an automatic save.
+    /// Schema-4 decisions whose files the latest scan didn't find. They stay in
+    /// every snapshot until the exact file returns or Louppe itself removes it,
+    /// so a disconnected drive can't cost a decision.
     private var retainedMissingSessionEntries: [SessionEntry] = []
     /// Recovery verification resolves one record per file, and
     /// a batch publishes once, so writes publish explicitly.
@@ -793,8 +767,8 @@ final class SessionStore: ObservableObject {
     }
     let videoPlayback = VideoPlaybackController()
 
-    /// The toolbar filter. Views only render `visibleIndices`; `items` stays
-    /// the full list so ratings and the sidecar are never affected by filtering.
+    /// Views render only `visibleIndices`; `items` stays the full list, so a
+    /// filter never affects ratings or the sidecar.
     var filter: PhotoFilter {
         get { followed.filter }
         set {
@@ -815,8 +789,7 @@ final class SessionStore: ObservableObject {
             }
         }
     }
-    /// The toolbar sort menu. Reorders `visibleIndices` only — `items` keeps
-    /// its scan order, so undo indices and the sidecar are unaffected.
+    /// Reorders `visibleIndices` only; `items` keeps its scan order.
     @Announced var sort = PhotoSort() {
         didSet {
             if sort != oldValue {
@@ -833,11 +806,9 @@ final class SessionStore: ObservableObject {
         get { followed.visibleIndices }
         set { followed.visibleIndices = newValue }
     }
-    /// Advances whenever review metadata or the visible projection changes,
-    /// including background recovery. Live scope summaries (the Export sheet)
-    /// refresh on it until their inputs freeze.
-    /// Every getter that counts or reads marks goes through it, so that a view
-    /// follows them; a mark itself changes no published value.
+    /// Advances when marks or the visible projection change, background recovery
+    /// included. Every getter that counts or reads marks goes through it, so that
+    /// a view follows them; a mark itself changes no published value.
     var reviewStateRevision: UInt64 { followed.reviewStateRevision }
 
     private func advanceReviewState() {
@@ -853,9 +824,7 @@ final class SessionStore: ObservableObject {
     var archiveYesCount: Int { _ = reviewStateRevision; return archiveReviewCounts.yes }
     var archiveNoCount: Int { _ = reviewStateRevision; return archiveReviewCounts.no }
     var archiveMixedCount: Int { _ = reviewStateRevision; return archiveReviewCounts.mixed }
-    /// Same visible order, split into runs of the active sort key's value
-    /// (days, cameras, subfolders…) for the Grid view. Rebuilt only when
-    /// filter/sort/session structure changes, not on selection drag.
+    /// The visible order, split into runs of the sort key's value.
     private(set) var visibleGroups: [PhotoGroup] {
         get { followed.visibleGroups }
         set { followed.visibleGroups = newValue }
@@ -872,9 +841,8 @@ final class SessionStore: ObservableObject {
         set { followed.visibleGroupTitles = newValue }
     }
 
-    /// The multi-selection (absolute indices into `items`). Empty is the
-    /// normal single-photo state: the selection is just `currentIndex`.
-    /// Selection gestures keep `currentIndex` inside the set as the anchor.
+    /// Empty is the normal single-photo state: the selection is just
+    /// `currentIndex`. Otherwise `currentIndex` stays inside the set as the anchor.
     private(set) var selectedIndices: Set<Int> {
         get { followed.selectedIndices }
         set {
@@ -901,8 +869,7 @@ final class SessionStore: ObservableObject {
             }
         }
     }
-    /// Scan metadata is immutable between item generations. Rating, playback,
-    /// and other UI publications do not change this potentially large summary.
+    /// Scan metadata never changes between item generations.
     private var cachedSelectionSummary: PhotoSelectionSummary?
     /// The marks a multi-selection shares. Every mark, Undo, conflict choice
     /// and recovered decision reaches `publishMetadataMutation`, which clears it.
@@ -982,7 +949,6 @@ final class SessionStore: ObservableObject {
     /// Turns iCloud downloads on for good and for the open review.
     func allowPhotosDownloads() { setPhotosDownloads(allowed: true) }
 
-    /// Remembers the answer and applies it to the open review.
     func setPhotosDownloads(allowed: Bool) {
         let permission: PhotosDownloadPermission = allowed ? .allowed : .off
         guard photosDownloadPermission != permission else { return }
@@ -1082,28 +1048,24 @@ final class SessionStore: ObservableObject {
     }
     @Announced private(set) var operationRecoveryReport:
         FileOperationJournal.RecoveryReport?
-    /// The worker's concrete reason for entering recovery. Launch recovery
-    /// cannot always know why a previous process stopped, but an in-process
-    /// I/O failure must not be reduced to a generic "interrupted" notice.
+    /// The worker's concrete reason for entering recovery, when it knows one.
     @Announced private(set) var operationRecoveryCause: String?
     @Announced private(set) var recoveryNeedsAttention = false
-    /// True only while Louppe is actively changing state or checking an
-    /// interrupted operation. A persistent recovery warning is deliberately
-    /// not part of this gate: review and session management stay usable.
+    /// True while Louppe changes files or checks an interrupted operation. An
+    /// unresolved recovery warning is left out: review and sessions stay usable.
     var isFileOperationRunning: Bool {
         activeFileOperation != nil
             || isSessionTransitioning
             || isPreparingForTermination
             || isRecoveringInterruptedOperations
     }
-    /// An unresolved journal reserves filesystem mutations for Recovery. It
-    /// does not reserve ordinary review, ratings, navigation, or persistence.
+    /// An unresolved journal reserves file changes for Recovery, but not
+    /// reviewing, navigation or saving.
     var isNewFileOperationBlocked: Bool {
         isFileOperationRunning || isXMPPublicationRunning
             || recoveryNeedsAttention
     }
-    /// Successful recovery only needs acknowledgement when it did something
-    /// visible. Merely verifying and retiring a stale record is silent.
+    /// Recovery needs acknowledging only when it changed something visible.
     var operationRecoveryReportRequiresAcknowledgement: Bool {
         guard let report = operationRecoveryReport,
               !Self.recoveryReportNeedsAttention(report) else { return false }
@@ -1112,9 +1074,8 @@ final class SessionStore: ObservableObject {
             || report.restoredFiles > 0
             || report.removedPartialCopies > 0
     }
-    /// One concise explanation for the nonmodal warning. Reconnecting a
-    /// drive is suggested only when Recovery actually found an unavailable
-    /// volume; identity mismatches and lock contention need different advice.
+    /// Reconnecting a drive is suggested only when Recovery found one missing;
+    /// mismatches and lock contention need other advice.
     var recoveryAttentionMessage: String? {
         guard recoveryNeedsAttention,
               let report = operationRecoveryReport else { return nil }
@@ -1151,9 +1112,9 @@ final class SessionStore: ObservableObject {
             + L10n.text("Uncertain files remain untouched. Reviewing stays available; Copy, Move, Rename, Organize, and Clean Up are paused until recovery finishes.")
         return message
     }
-    /// A sheet, popover, confirmation, or recovery alert owns keyboard/menu
-    /// input until it is dismissed. All session command surfaces share this
-    /// definition so one route cannot mutate state behind another.
+    /// A sheet, popover, confirmation or recovery alert owns keyboard and menu
+    /// input. Every session command surface asks here, so that none can change
+    /// state behind another.
     var isSessionCommandPresentationActive: Bool {
         isActionPalettePresented || isSessionCommandPresentationActiveExcludingActionPalette
     }
@@ -1182,9 +1143,9 @@ final class SessionStore: ObservableObject {
             || sourceRestoreSaveFailure != nil
     }
 
-    /// Opens Filter for Command-F and lets its search field claim focus once.
-    /// Keeping the request in the store bridges the toolbar popover's delayed
-    /// creation without making ordinary toolbar clicks steal keyboard focus.
+    /// Opens Filter for Command-F and lets its search field claim focus once. The
+    /// request waits here because the popover is created later, and an ordinary
+    /// toolbar click must not take the keyboard.
     func presentFilterSearch() {
         filterSearchFocusRequestGeneration &+= 1
         isFilterPresented = true
@@ -1259,14 +1220,11 @@ final class SessionStore: ObservableObject {
     /// It reads every byte of every file, which a cable is too slow for.
     var canFindExactDuplicates: Bool { camera == nil && canCompareFiles }
 
-    /// Retained for the complete filesystem transaction. This prevents idle
-    /// system sleep while Copy, Move, Trash, restore, or recovery is active.
-    /// macOS still sleeps when a MacBook lid is explicitly closed, so Copy's
-    /// worker separately tolerates a removable source remount after wake.
+    /// Held for the whole file transaction, so the Mac doesn't idle to sleep in
+    /// it. Closing the lid still does: Copy's worker tolerates a source that
+    /// mounts again after wake.
     private var fileOperationPowerActivity: NSObjectProtocol?
-    /// Held only after choosing a palette action and before the native sheet
-    /// has fully dismissed. The follow-up always invokes an existing,
-    /// separately guarded SessionStore action.
+    /// Set between choosing a palette action and the sheet being gone.
     private var actionPaletteFollowUp: (@MainActor () -> Void)?
     var isPreventingIdleSystemSleep: Bool {
         fileOperationPowerActivity != nil
@@ -1299,13 +1257,10 @@ final class SessionStore: ObservableObject {
         case all
     }
     private struct MetadataChange {
-        /// A complete before-image keeps every physical file's metadata
-        /// coherent, while `dimension` makes undo restore only the attribute
-        /// changed by that action.
+        /// A full before-image; the step's `MetadataDimension` says what undo restores.
         let previous: PhotoFileMetadataSnapshot
     }
-    /// A photo removed by Clean Up, with everything needed to bring it back:
-    /// its former position in `items` and where each file landed in the Trash.
+    /// Where a cleaned-up photo was in `items` and where its files are now.
     private struct RemovedPhoto: Sendable {
         let index: Int
         let item: PhotoItem
@@ -1327,11 +1282,10 @@ final class SessionStore: ObservableObject {
     }
     private var undoStack: [UndoStep] = []
     static let undoStepLimit = 500
-    /// Metadata steps keep complete per-file before-images (72 bytes each).
-    /// 500 whole-folder batches of 100k RAW+JPEG pairs would retain 6.7 GiB,
-    /// so their history also has a byte budget, charged by reserved capacity.
-    /// It scales with physical memory (approved by Alex, 4 November 2026):
-    /// 256 MiB up to 16 GB, then about 2% of memory, at most 2 GiB.
+    /// Before-images take 72 bytes per file: 500 whole-folder batches of 100k
+    /// RAW+JPEG pairs would retain 6.7 GiB. So history also has a byte budget,
+    /// charged by reserved capacity: 256 MiB up to 16 GB of memory, then about 2%
+    /// of it, at most 2 GiB.
     nonisolated static let undoMetadataByteBudgetFloor = 256 << 20
     nonisolated static let undoMetadataByteBudgetCap = 2 << 30
     nonisolated static func undoMetadataByteBudgetLimit(physicalMemory: UInt64) -> Int {
@@ -1342,28 +1296,24 @@ final class SessionStore: ObservableObject {
     }
     static let undoMetadataByteBudgetDefault = undoMetadataByteBudgetLimit(
         physicalMemory: ProcessInfo.processInfo.physicalMemory)
-    /// Tests may lower it; production keeps the default.
     var undoMetadataByteBudget = SessionStore.undoMetadataByteBudgetDefault
     private var saveDebounce: DispatchWorkItem?
     private var foregroundDeferredSaveTask: Task<Void, Never>?
     private var saveDeadline: DispatchWorkItem?
-    /// Newly proven fingerprints of reviewed files that no captured snapshot
-    /// holds yet. Any save within `contentCheckpointDelay` carries them;
-    /// otherwise `contentCheckpointWork` schedules one, and every discard
-    /// barrier flushes them.
+    /// Proven fingerprints that no captured snapshot holds yet. A save within
+    /// `contentCheckpointDelay` carries them, otherwise `contentCheckpointWork`
+    /// schedules one, and every discard barrier flushes them.
     private var contentCheckpointPending = false
     private var contentCheckpointWork: DispatchWorkItem?
     private var saveTrailingGeneration: UInt64 = 0
     private var saveCycleGeneration: UInt64 = 0
     private var pendingPersistenceTask: Task<SaveOutcome, Never>?
     private var retrySaveRequest: SaveRequest?
-    /// A backup-only success stays manually retryable so its folder sidecar
-    /// can be repaired later, but it must never turn Close or Quit into a
-    /// requirement: the captured ratings are already durable.
+    /// A backup-only success can be retried to repair the folder's sidecar, but
+    /// Close and Quit must not wait for it: the decisions are already durable.
     private var retrySaveIsOptionalSidecarRepair = false
-    /// Monotonic within one opened-folder access. A completed older save can
-    /// advance durability only through the generation it actually captured;
-    /// it can never make a newer rating look clean.
+    /// Rises within one opened folder. A completed older save makes durable only
+    /// the generation it captured, never a newer mark.
     private var sessionChangeGeneration: UInt64 = 0
     private var durableSessionChangeGeneration: UInt64?
     private var persistenceGenerationAccessID: UUID?
@@ -1377,8 +1327,6 @@ final class SessionStore: ObservableObject {
         }
     }
     private var saveRequestedWhilePersistenceBusy = false
-    /// Inspectable by focused concurrency tests; production uses the flag only
-    /// to coalesce repeated maximum-age checkpoints behind one active write.
     var hasDeferredPersistenceSave: Bool {
         saveRequestedWhilePersistenceBusy
     }
@@ -1388,8 +1336,7 @@ final class SessionStore: ObservableObject {
     var onAwaitingPersistenceCheckpointForTesting: (() -> Void)?
 #endif
 
-    /// Deterministic test barrier for completion observers that run separately
-    /// from a caller awaiting one specific persistence task.
+    /// For observers that run apart from a caller awaiting one save.
     @discardableResult
     func waitForPersistenceIdleForTesting(
         timeout: Duration = .seconds(5)
@@ -1404,10 +1351,9 @@ final class SessionStore: ObservableObject {
         return true
     }
     private var filterDebounce: DispatchWorkItem?
-    /// Verified recovery results waiting to be applied as one batch. Metadata
-    /// and the visible projection change together inside that batch, so no
-    /// command, selection, navigation or scope capture can observe one without
-    /// the other. Unapplied results are simply not restored yet.
+    /// Verified recovery results wait here and apply as one batch: decisions and
+    /// the visible projection change together, so no command, selection or scope
+    /// can see one without the other. An unapplied result isn't restored yet.
     private struct VerifiedContentResult {
         let file: PhotoFile
         let result: Result<SessionVerifiedFile, any Error>
@@ -1420,7 +1366,6 @@ final class SessionStore: ObservableObject {
     private var contentResultsNeedCheckpoint = false
     private var isApplyingContentResults = false
     private var contentResultsNeedProjection = false
-    /// Minimum interval between recovery batches; tests lengthen it to hold results.
     var recoveryBatchMinimumInterval: Duration = .milliseconds(100)
 #if LOUPPE_TEST_SEAMS
     private(set) var recoveryBatchesAppliedForTesting = 0
@@ -1453,36 +1398,31 @@ final class SessionStore: ObservableObject {
     private var duplicateBurstRequestedCurrentID: String?
     private var duplicateBurstRequestedSelectionIDs: Set<String> = []
     private var duplicateBurstAnalysisResult: DuplicateBurstAnalysis.Result?
-    /// Membership depends on analysis and sensitivity, never ratings, sorting,
-    /// or the ordinary filter. Keep one layout so those changes only project
-    /// existing groups instead of repeating the near-hash search on main.
+    /// Membership depends on analysis and sensitivity, never on marks, sorting or
+    /// the filter, so those only project it instead of searching hashes again.
     private var duplicateBurstGroupCache: (
         mode: DuplicateBurstAnalysis.ReviewMode,
         distance: Int,
         interval: TimeInterval,
         groups: [DuplicateBurstAnalysis.Group]
     )?
-    /// Stable content revisions captured when local analysis began. A result
-    /// cannot appear after a same-path replacement, rescan, or RAW+JPEG
-    /// projection change, even if its detached task reaches completion late.
+    /// Revisions when analysis began. A late result can't land after a same-path
+    /// replacement, a rescan or another pairing projection.
     private var duplicateBurstAnalysisRevisions: [String: PhotoContentRevision] = [:]
     private let persistence: any SessionPersistenceClient
     private let photosDecisions: PhotosReviewDecisions
     private let saveTrailingDelay: TimeInterval
     private let saveMaximumDelay: TimeInterval
     private let contentCheckpointDelay: TimeInterval
-    /// Nil selects the production Application Support journal directory.
-    /// Tests can inject a disposable root and must explicitly opt into launch
-    /// recovery, so constructing a view-model can never touch live user files.
+    /// Nil is the app's own journal folder. Tests inject a disposable one and
+    /// must opt into launch recovery, so creating a store never touches live files.
     private let operationJournalDirectory: URL?
-    /// The selected source folder remains accessible for the entire open
-    /// session. This is a no-op in the normal unsigned development build and
-    /// a balanced security-scope token in the App Store build.
+    /// Keeps the folder readable while it is open. Only the App Store build has
+    /// a security scope to balance.
     private var sourceFolderAccess: SecurityScopedFolderAccess?
     private let sourceResourceAccess: SecurityScopedResourceAccess
     var mediaReadAccess: MediaReadAccess? { sourceFolderAccess?.makeReadAuthority() }
-    /// Stored export-destination bookmarks are opened only while the durable
-    /// recovery worker is reconciling its own operation journal.
+    /// Export destinations, opened only while Recovery checks its journal.
     private var recoveryDestinationAccesses: [SecurityScopedFolderAccess] = []
     private var saveSequence: UInt64 = 0
     private var latestReportedSaveSequence: UInt64 = 0
@@ -1504,9 +1444,8 @@ final class SessionStore: ObservableObject {
     /// The source-request generation that parked `deferredFolderOpen`.
     private var deferredFolderOpenGeneration: UInt64?
     private var deferredFileSelection: FileSelection?
-    /// The session affected by an interrupted mutation. Both the exact path
-    /// bytes and stable directory identity must still match before a delayed
-    /// rescan can touch the current session.
+    /// The session an interrupted change affected. Its exact path bytes and
+    /// directory identity must still match before a delayed rescan may touch it.
     private struct RecoveryRescanTarget {
         let folder: URL
         let identity: SessionPersistence.SourceFolderIdentity
@@ -1526,15 +1465,14 @@ final class SessionStore: ObservableObject {
     private var scanResumeIdentity: ScanResumeIdentity?
     private var nextScanResumeIdentityOverride: ScanResumeIdentity?
     private var deferredOrganizationUndo: SourceOrganizationUndoRecord?
-    /// Current file ID -> byte-exact parent path as it existed before Louppe
-    /// first organized that physical file. Identity-based session restore
-    /// remaps these keys after every organizer rescan.
+    /// File ID to the byte-exact parent path from before Louppe first organized
+    /// the file. Session restore remaps the keys after every organizer rescan.
     private var organizationOriginFolderPathBytesByFileID: [String: Data] = [:]
     private var organizationGeneration: UInt64 = 0
     @Announced private(set) var organizationProgress:
         SourceOrganizationProgress?
-    /// The pre-move save for a Rename or Organize started from its sheet is
-    /// running: the sheet's actions wait and show "Saving review decisions…".
+    /// The save before a Rename or Organize runs: its sheet shows
+    /// "Saving review decisions…" and its actions wait.
     @Announced private(set) var isSourceChangeSaving = false
     /// Undo's save failed before the restore began; the alert offers Retry.
     @Announced private(set) var sourceRestoreSaveFailure: SourceRestoreSaveFailure?
@@ -1546,19 +1484,16 @@ final class SessionStore: ObservableObject {
     /// Captures show the panel's Undo without a real undo record.
     var treatsNoticeAsNextUndoForTesting = false
 
-    /// Shows a source-operation notice as if its sheet had just closed.
     func presentSourceFileOperationNoticeForTesting(kind: SourceFileChangeKind, outcome: SourceOrganizationOutcome,
                                                     undoRecordID: UUID? = nil) {
         guard let notice = SourceOperationNotice(kind: kind, outcome: outcome, error: nil, undoRecordID: undoRecordID) else { return }
         publishStatusNotice(.sourceOperation(notice))
     }
 
-    /// Shows a count report as if its job had just ended cleanly.
     func presentCountReportForTesting(_ notice: CountReportNotice) {
         publishStatusNotice(.countReport(notice))
     }
 
-    /// Opens Export with a test's worker, as `presentExport` does.
     func presentExportForTesting(exporter: ExportManager, mode: ExportMode = .copy) {
         exportFlow = ExportFlowOwner(store: self, mode: mode, exporter: exporter)
         isExportPresented = true
@@ -1568,7 +1503,6 @@ final class SessionStore: ObservableObject {
         xmpPublicationState = state
     }
 
-    /// The last Rename, Organize or restore outcome, for inspection.
     private(set) var lastSourceOperationOutcomeForTesting: SourceOrganizationOutcome?
 
     func presentSourceFileOperationForTesting(progress: SourceOrganizationProgress? = nil) {
@@ -1604,11 +1538,9 @@ final class SessionStore: ObservableObject {
     private var colorTally: [PhotoColorLabel: Int] = [:]
     private var noColorCountStorage = 0
     private var mixedColorCountStorage = 0
-    /// Physical ids include hidden JPEG partners, so rating undo remains
-    /// stable across an in-memory pairing projection.
+    /// Includes hidden JPEG partners, so mark undo survives a pairing change.
     private var itemIndexByFileID: [String: Int] = [:]
-    /// Exact unambiguous RAW+JPEG relationships, cached at the same structural
-    /// boundary as the item/file index so menu enablement stays O(1).
+    /// Unambiguous RAW+JPEG pairs, cached so that menu enablement stays O(1).
     private var rawJPEGPairs: [(raw: PhotoFile, jpeg: PhotoFile)] = []
     var rawJPEGPairCount: Int { rawJPEGPairs.count }
 
@@ -1737,9 +1669,8 @@ final class SessionStore: ObservableObject {
         sort = preferences.defaultSort
         isGroupingEnabled = preferences.isGroupingEnabled
         self.saveTrailingDelay = max(0, saveTrailingDelay)
-        // These clocks are independent: production normally uses a longer
-        // maximum dirty age, while tests deliberately put the hard deadline
-        // first to prove it is not just the trailing debounce firing.
+        // Independent clocks: tests put the hard deadline first to prove that it
+        // isn't the trailing debounce firing.
         self.saveMaximumDelay = max(0, saveMaximumDelay)
         self.contentCheckpointDelay = max(0, contentCheckpointDelay)
         self.operationJournalDirectory = operationJournalDirectory
@@ -1771,8 +1702,7 @@ final class SessionStore: ObservableObject {
         pinnedFolderPreparation.welcomeDidAppear()
     }
 
-    /// Pinned-folder preparation runs only on an idle Welcome: no session
-    /// open or opening, no transition, recovery, file operation or Quit.
+    /// Pinned-folder preparation runs only on an idle Welcome.
     private var isWelcomeIdleForPreparation: Bool {
         guard case .welcome = phase else { return false }
         return scanTask == nil && items.isEmpty && photosBatch == nil && !isFileOperationRunning
@@ -1780,9 +1710,6 @@ final class SessionStore: ObservableObject {
 
     // MARK: - Interrupted file-operation recovery
 
-    /// Retries every still-active journal. Existing files are never
-    /// overwritten; an unavailable volume or identity mismatch remains
-    /// visible for another retry instead of being guessed around.
     var canRetryInterruptedOperationRecovery: Bool {
         recoveryNeedsAttention && !isFileOperationRunning
     }
@@ -1792,15 +1719,12 @@ final class SessionStore: ObservableObject {
 
     func retryInterruptedOperationRecovery() {
         guard canRetryInterruptedOperationRecovery else { return }
-        // The user may have opened the affected folder while the warning was
-        // nonmodal. Capture its exact identity so any files restored by this
-        // retry become visible through a safe same-folder rescan.
+        // The affected folder may have been opened while the warning was up.
         beginInterruptedOperationRecovery(rescanOnSuccess: sourceFolder != nil)
     }
 
-    /// Explicitly discard only Louppe's recovery bookkeeping. Media stays at
-    /// its current paths, so a permanently ambiguous record cannot disable
-    /// future Copy, Move, Rename, Organize, or Clean Up actions forever.
+    /// Discards only Louppe's recovery bookkeeping. Media stays where it is, so
+    /// one ambiguous record can't block file operations forever.
     func keepInterruptedFilesAsTheyAre() {
         guard canKeepInterruptedFilesAsTheyAre else { return }
         captureRecoveryRescanTargetForCurrentFolder()
@@ -1913,9 +1837,7 @@ final class SessionStore: ObservableObject {
     }
 
     private func captureRecoveryRescanTargetForCurrentFolder() {
-        // A retry can happen after the user switches folders. Never retain a
-        // target captured for an earlier session when the current folder has
-        // gone away or can no longer be identified.
+        // The folder may have changed since the last capture: never keep its target.
         recoveryRescanTarget = nil
         guard let folder = sourceFolder,
            let identity = persistenceAccess?.folderIdentity
@@ -1953,7 +1875,6 @@ final class SessionStore: ObservableObject {
     var qualityCueEvidenceCacheForTesting: QualityCueEvidenceCache? { qualityCueEvidenceCache }
     var isQualityCueWalkIdleForTesting: Bool { qualityCueTask == nil }
 
-    /// Writes pending evidence now and waits for the snapshot.
     func flushQualityCueEvidenceForTesting() async {
         flushQualityCueEvidence(immediately: true)
         while let task = qualityCueEvidenceFlushTask {
@@ -1962,20 +1883,18 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Gives model-focused tests the same derived-data boundary as a completed
-    /// folder scan without requiring filesystem setup.
+    /// The same derived-data boundary as a completed scan, without files.
     func rebuildDerivedDataForTesting(sourceFolder: URL? = nil) {
         if let sourceFolder { self.sourceFolder = sourceFolder }
         rebuildDerivedData()
         applyFilter()
     }
 
-    /// Keep worker-backed Store tests inside disposable Trash/journal folders.
+    /// Keeps worker-backed tests inside disposable Trash and journal folders.
     var makeCleanUpFileManagerForTesting: (@Sendable () -> FileManager)?
     var cleanUpJournalDirectoryForTesting: URL?
 
-    /// Apply an already-completed disposable worker outcome without touching
-    /// the user's Trash or journal during model-focused regression tests.
+    /// Applies a finished worker outcome without touching Trash or journal.
     func finishCleanUpForTesting(
         _ result: TrashBatchResult,
         mode: CleanUpMode,
@@ -1994,8 +1913,7 @@ final class SessionStore: ObservableObject {
         )
     }
 
-    /// Deterministic recovery-state setup for command-gating tests. Production
-    /// reaches the same state only through the journal worker above.
+    /// Production reaches this state only through the journal worker.
     func presentOperationRecoveryReportForTesting(
         _ report: FileOperationJournal.RecoveryReport?,
         cause: String? = nil
@@ -2006,8 +1924,8 @@ final class SessionStore: ObservableObject {
             ?? false
     }
 
-    /// Places a Clean Up restore below later rating steps so tests can prove
-    /// an unavailable restore is retained instead of accidentally popped.
+    /// Puts a Clean Up below later marks, to prove that an unavailable restore
+    /// is kept instead of popped.
     func pushCleanUpUndoForTesting() {
         pushUndo(.cleanUp(
             [],
@@ -2017,8 +1935,8 @@ final class SessionStore: ObservableObject {
         ))
     }
 
-    /// The reference behavior for differential tests: every decision under a
-    /// decision filter re-projects the whole session.
+    /// The reference for differential tests: every decision under a decision
+    /// filter projects the whole session again.
     var reprojectsEveryDecisionForTesting = false
     private(set) var keptDecisionProjectionsForTesting = 0
     /// The reference for Undo's counts: map and re-read every changed file.
@@ -2033,8 +1951,7 @@ final class SessionStore: ObservableObject {
         rebuildSessionRecoveryIndex()
     }
 
-    /// Every incrementally maintained decision counter that differs from a
-    /// full recount of the current items, by name. Empty means consistent.
+    /// Names every incremental decision counter that differs from a full recount.
     var decisionCounterMismatchesForTesting: [String] {
         var mismatches: [String] = []
         let facets = SessionOpeningFacets(items: items)
@@ -2087,7 +2004,6 @@ final class SessionStore: ObservableObject {
         return mismatches
     }
 
-    /// Retained Undo history for memory measurements and eviction tests.
     var undoStepCountForTesting: Int { undoStack.count }
     var undoRetainedMetadataChangesForTesting: Int {
         undoStack.reduce(0) { total, step in
@@ -2110,8 +2026,7 @@ final class SessionStore: ObservableObject {
     var yesCount: Int { followedTally.yes }
     var noCount: Int { followedTally.no }
     var undecidedCount: Int { followedTally.undecided }
-    /// Mixed decisions remain part of the legacy/export Undecided total, but
-    /// the normal Filter exposes both buckets independently.
+    /// Filter shows Mixed apart from Unmarked; Export's Undecided total holds both.
     var plainUndecidedCount: Int { max(0, followedTally.undecided - mixedRatingCount) }
     var mixedCount: Int { _ = reviewStateRevision; return mixedRatingCount }
     var ratedCount: Int { followedTally.yes + ratingTally.no + mixedRatingCount }
@@ -2122,9 +2037,8 @@ final class SessionStore: ObservableObject {
     var noColorCount: Int { _ = reviewStateRevision; return noColorCountStorage }
     var mixedColorCount: Int { _ = reviewStateRevision; return mixedColorCountStorage }
 
-    /// Reset remains available when the date UI is in its non-default mode or
-    /// retains hidden day/year exclusions, even if those choices currently show
-    /// all photos and therefore do not light the toolbar's active-filter glyph.
+    /// Also true for hidden day or year exclusions and the other date mode, which
+    /// don't light the toolbar's filter icon.
     var filterCanReset: Bool {
         filter.isActive
             || filter.dateMode != .range
@@ -2135,9 +2049,8 @@ final class SessionStore: ObservableObject {
     }
 
     var currentItem: PhotoItem? {
-        // When a filter matches nothing there is deliberately no current
-        // photo; returning the previously current hidden item would expose it
-        // in the Info panel and make keyboard actions target it invisibly.
+        // Nothing visible means no current photo: Info must not show a hidden item,
+        // and the keyboard must not act on one.
         _ = visibleIndices
         return visibleItem(at: currentIndex)
     }
@@ -2259,8 +2172,6 @@ final class SessionStore: ObservableObject {
         )
     }
 
-    /// Stable Browser row identities are rebuilt with the prepared visibility
-    /// generation, not on every unrelated `SessionStore` publication.
     var browserEntries: [PreparedSessionIndex.VisibleEntry] {
         _ = visibleIndices
         return preparedIndex.visibleEntries
@@ -2341,9 +2252,8 @@ final class SessionStore: ObservableObject {
         preferences: CameraQualityWarningPreferences
     ) -> QualityCueMatch {
         guard preferences.hasEnabledRules, item.mediaKind == .photo else { return [] }
-        // This private index contains only revision-accepted evidence. Item
-        // replacement and source-identity changes invalidate it and the masks
-        // together; do not reconstruct every file revision on each rebuild.
+        // The index holds only revision-accepted evidence: replacing items or a
+        // changed source clears it and the masks together, so no revision check here.
         return CameraQualityWarning.matchingKinds(
             for: item, analysis: preferences.needsHistogram ? qualityCueEvidence[item.id]?.analysis : nil,
             preferences: preferences
@@ -2384,8 +2294,8 @@ final class SessionStore: ObservableObject {
         qualityCueAvailabilityDidChange()
     }
 
-    /// Cues off stop the walk and retire pending snapshot writes; cues on
-    /// write the evidence kept in memory meanwhile.
+    /// Cues off stop the walk and retire pending snapshot writes; cues on write
+    /// the evidence kept in memory meanwhile.
     private func qualityCueAvailabilityDidChange() {
         if qualityCuePreferences.needsHistogram {
             startQualityCueAnalysis()
@@ -2395,7 +2305,7 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Tile appearance changes priority without creating a task per tile.
+    /// One priority list, not a task per tile.
     func prioritizeQualityCues(for item: PhotoItem) {
         qualityCueInterestIDs.removeAll { $0 == item.id }
         qualityCueInterestIDs.insert(item.id, at: 0)
@@ -2417,8 +2327,8 @@ final class SessionStore: ObservableObject {
         viewMode == .gallery || (showMetadataPanel && selectedIndices.count <= 1)
     }
 
-    /// The full image is measured once for the photo being shown: in Gallery,
-    /// or beside Info, whose histogram requests the same result.
+    /// Once per shown photo: in Gallery, or beside Info, whose histogram asks for
+    /// the same result.
     private func wantsExactQualityCue(at index: Int, evidence: QualityCueEvidence?) -> Bool {
         guard index == currentIndex, showsExactQualityCue, evidence?.isApproximate != false else { return false }
         let id = items[index].id
@@ -2426,9 +2336,8 @@ final class SessionStore: ObservableObject {
         return !qualityCueExactAttemptIDs.contains(id)
     }
 
-    /// Navigation, the view mode, Info or the selection changed what is
-    /// shown: an exact request for a photo no longer shown is retired, and
-    /// the walk looks at the one shown now.
+    /// Retires an exact request for a photo no longer shown and points the walk at
+    /// the one shown now.
     private func qualityCueShownPhotoDidChange() {
         if let shown = qualityCueShownRequest,
            !(showsExactQualityCue && items.indices.contains(currentIndex) && items[currentIndex].id == shown.id) {
@@ -2453,24 +2362,23 @@ final class SessionStore: ObservableObject {
             || (evidence == nil && !qualityCueDeferredIDs.contains(item.id))
     }
 
-    /// Interest after the walk has finished starts it again: a shown photo
-    /// still needs its exact measurement.
+    /// Also starts a finished walk again: a shown photo still needs its exact
+    /// measurement.
     private func wakeQualityCueRest() {
         qualityCueInterestGeneration &+= 1
         qualityCueRestTask?.cancel()
         if qualityCueTask == nil, sourceFolder != nil { startQualityCueAnalysis() }
     }
 
-    /// Automatic suspension preserves the user's separate Pause choice.
+    /// The user's own Pause stays separate from automatic suspension.
     func pauseQualityCueAnalysis(userInitiated: Bool = false) {
         if userInitiated { qualityCueUserPaused = true }
         qualityCueGeneration &+= 1
         qualityCueRestartRequested = false
         qualityCueTask?.cancel()
         qualityCueRestTask?.cancel()
-        // Keep the task/lease until its group exits: immediate Resume cannot
-        // admit another pair while cancelled measurements are still retiring.
-        // No view shows the checking state, so clearing it publishes nothing.
+        // Keep the task and its lease until the group exits: an immediate Resume
+        // must not add a pair while cancelled measurements still retire.
         qualityCueCheckingIDs.removeAll(keepingCapacity: true)
         qualityCueCursor = 0
         qualityCueSelectionOrder = nil
@@ -2504,11 +2412,9 @@ final class SessionStore: ObservableObject {
         isQualityCueAnalysisPaused = keepingPaused || qualityCueUserPaused
     }
 
-    /// Evidence persisted for this folder first, then the walk: thumbnail
-    /// estimates in batches, the shown photo measured exactly, each batch
-    /// followed by adaptive rest. Selection priority has a retained frontier;
-    /// Select All never restarts an O(N) walk for each batch. New
-    /// current/tile/selection interest can interrupt rest.
+    /// Persisted evidence first, then thumbnail estimates in batches and the shown
+    /// photo measured exactly, with adaptive rest between batches. The selection
+    /// keeps its cursor, so Select All never restarts an O(n) walk.
     func startQualityCueAnalysis() {
         guard photosBatch?.mediaSession == nil, case .ready = phase, !isFileOperationRunning,
               qualityCuePreferences.needsHistogram, !qualityCueUserPaused else { return }
@@ -2561,8 +2467,6 @@ final class SessionStore: ObservableObject {
                 }
                 let interestGeneration = self.qualityCueInterestGeneration
                 let workStart = ContinuousClock.now
-                // The shown photo's exact request has its own handle, so
-                // showing another photo can retire it.
                 let shown = self.qualityCueWalkIsApproximate ? batch.first(where: \.exact) : nil
                 let shownTask = shown.map { request in
                     Task.detached(priority: .utility) { await measure(request.item, request.sharesGalleryFit) }
@@ -2624,20 +2528,16 @@ final class SessionStore: ObservableObject {
                     }
                 }
                 if !measured.isEmpty {
-                    // Cue readers only; a changed cue filter publishes through applyFilter.
                     self.qualityCuePublication.objectWillChange.send()
                     self.applyQualityCueResults(measured, persisting: true)
                     self.flushQualityCueEvidence(immediately: false)
                 }
-                // Visibility uses any selected cue. Another cue on an already
-                // matching item cannot require a complete filter projection.
                 if self.qualityCueFilterNeedsRefresh, lastFilterRefresh.duration(to: .now) >= .milliseconds(100) {
                     self.applyFilter(preservingCurrent: true)
                     lastFilterRefresh = .now
                 }
                 if self.qualityCueInterestGeneration == interestGeneration {
-                    // Publish accepted visibility before a potentially long rest
-                    // or next RAW batch; pacing must not delay known matches.
+                    // Known matches show before a long rest or the next RAW batch.
                     if self.qualityCueFilterNeedsRefresh {
                         self.applyFilter(preservingCurrent: true)
                         lastFilterRefresh = .now
@@ -2669,9 +2569,8 @@ final class SessionStore: ObservableObject {
         if restart { startQualityCueAnalysis() }
     }
 
-    /// Accepts measured or restored evidence for the current revisions. Exact
-    /// evidence always wins: an estimate, or a failed measurement, never
-    /// replaces evidence that has samples. The caller publishes.
+    /// Exact evidence always wins: an estimate or a failed measurement never
+    /// replaces evidence with samples. The caller publishes.
     private func applyQualityCueResults(_ results: some Sequence<(String, QualityCueEvidence)>, persisting: Bool) {
         let items = self.items
         let preferences = qualityCuePreferences
@@ -2708,9 +2607,8 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Applies this folder's persisted evidence before anything is measured,
-    /// in a few large publications. The snapshot is read and matched off the
-    /// main actor. False: the walk was paused or superseded meanwhile.
+    /// Applies this folder's persisted evidence, read off the main actor, in a few
+    /// large publications. False when the walk was paused or superseded meanwhile.
     private func restoreQualityCueEvidence(generation: UInt64) async -> Bool {
         guard !qualityCueEvidenceRestored else { return true }
         // A walk paused before it ran reads no snapshot.
@@ -2764,10 +2662,8 @@ final class SessionStore: ObservableObject {
         return true
     }
 
-    /// Coalesces snapshot writes; `immediately` also ends a pending delay.
-    /// The write itself runs off the main actor at utility priority. With
-    /// clipping cues off nothing is written: pending writes are retired and
-    /// unsaved evidence stays in memory until cues are on again.
+    /// Coalesces snapshot writes; `immediately` also ends a pending delay. With
+    /// clipping cues off, unsaved evidence stays in memory until they are on.
     private func flushQualityCueEvidence(immediately: Bool) {
         guard qualityCuePreferences.needsHistogram else {
             qualityCueEvidenceFlushTask?.cancel()
@@ -2790,7 +2686,6 @@ final class SessionStore: ObservableObject {
             // Cancellation retires this write and the ones it waits for.
             await withTaskCancellationHandler { await previous?.value } onCancel: { previous?.cancel() }
             await delay?.value
-            // Decided here, right before the write: cues may be off by now.
             if !Task.isCancelled, self?.qualityCuePreferences.needsHistogram != false {
                 let write = Task.detached(priority: .utility) {
                     if !Task.isCancelled { _ = cache.flush() }
@@ -2814,10 +2709,9 @@ final class SessionStore: ObservableObject {
         let sharesGalleryFit: Bool
     }
 
-    /// The shown photo's exact measurement with at most one other photo (a
-    /// whole-image photo alone: its source decode shares the full-decode
-    /// lanes with Gallery's Fit), else a batch of thumbnail estimates. A
-    /// JPEG XL estimate also runs alone: its missing thumbnail decodes whole.
+    /// The shown photo's exact measurement with at most one other photo, else a
+    /// batch of thumbnail estimates. A whole-image photo goes alone: its decode
+    /// shares lanes with Gallery's Fit, and its missing thumbnail decodes whole.
     private func nextQualityCueBatch(generation: UInt64) -> [QualityCueRequest]? {
         guard qualityCueGeneration == generation else { return nil }
         let approximates = qualityCueWalkIsApproximate
@@ -2872,15 +2766,13 @@ final class SessionStore: ObservableObject {
             if batch.count == capacity { break }
         }
         for offset in [1, -1, 2, -2, 3] { append(currentIndex + offset) }
-        // Bounded per turn: a restored folder has thousands of measured
-        // photos to pass, and each probe compares a content revision.
+        // Bounded per turn: a restored folder has thousands of measured photos.
         var probes = 0
         while batch.count < capacity, qualityCueCursor < items.count,
               probes < Self.qualityCueSweepLimit, append(qualityCueCursor) {
             qualityCueCursor += 1
             probes += 1
         }
-        // Checking state has no UI reader; the results publish once.
         for request in batch { qualityCueCheckingIDs.insert(request.item.id) }
         return batch
     }
@@ -2889,7 +2781,6 @@ final class SessionStore: ObservableObject {
 
     func applyFilter(preservingCurrent: Bool = false) {
         qualityCueFilterNeedsRefresh = false
-        // Date ranges resolve whole days in this calendar (`PreparedPhotoFilter`).
         projectedCalendar = Calendar.current
         let cueMatches = filter.selectedQualityCues.isEmpty ? nil : preparedQualityCueMatches()
         preparedIndex.applyFilter(
@@ -2905,10 +2796,8 @@ final class SessionStore: ObservableObject {
         applySelectionAndCurrentRules(preservingCurrent: preservingCurrent)
     }
 
-    /// Selection and current-item rules after the projection is published.
     private func applySelectionAndCurrentRules(preservingCurrent: Bool) {
-        // Photos that just got filtered out must leave the selection too —
-        // an invisible photo shouldn't silently receive a rating.
+        // An invisible photo must not receive a mark.
         if !selectedIndices.isEmpty {
             let changed = selectionState.retainVisible(
                 items: items,
@@ -2924,8 +2813,7 @@ final class SessionStore: ObservableObject {
         ) {
             currentIndex = replacementCurrent
         }
-        // Keep the current photo visible: snap to the nearest photo that
-        // passes the filter (forward first, else the last visible one).
+        // Forward first, else the last visible one.
         if !preservingCurrent, !visibleIndices.isEmpty,
            preparedIndex.location(forItemIndex: currentIndex) == nil {
             let current = currentIndex
@@ -2949,8 +2837,8 @@ final class SessionStore: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + (items.count > 20_000 ? 0.15 : 0.05), execute: work)
     }
 
-    /// Destructive actions must use the filter text currently on screen, not
-    /// the results from before the last letter while search typing is debounced.
+    /// Destructive actions must use the filter text on screen, not the results
+    /// from before the last letter.
     func flushPendingFilter() {
         guard filterDebounce != nil else { return }
         filterDebounce?.cancel()
@@ -2958,12 +2846,10 @@ final class SessionStore: ObservableObject {
         applyFilter()
     }
 
-    /// Recovery verifies one file per worker result. Applying and projecting
-    /// each one rebuilt the whole session under a metadata sort or filter
-    /// (quadratic: 5,000 files took 28 s on the main actor). Results instead
-    /// apply in batches: at most one per interval (at least 100 ms and four
-    /// times the last batch's cost, the latter capped at 1 s) and at completion. Each batch
-    /// changes metadata, counts and the projection in one main-actor turn.
+    /// Recovery verifies one file per result, and projecting each one rebuilds the
+    /// whole session under a metadata sort or filter. So results apply in batches:
+    /// at completion and at most one per interval, which is 100 ms or four times
+    /// the last batch's cost, capped at 1 s.
     private func enqueueVerifiedContentResult(
         _ result: VerifiedContentResult, scan: UInt64, generation: UInt64
     ) {
@@ -3076,8 +2962,8 @@ final class SessionStore: ObservableObject {
         rebuildSessionRecoveryIndex()
     }
 
-    /// Resolve history once per structural generation. Prefer a unique exact
-    /// physical original; content-only recovery remains at the recorded path.
+    /// A unique exact physical original wins; recovery by content alone stays at
+    /// the recorded path.
     private func rebuildSessionRecoveryIndex() {
         var filesByIdentity: [SessionRatingIndex.PersistedIdentityKey: [String]] = [:]
         if !sessionRecoveryEntries.isEmpty {
@@ -3113,8 +2999,7 @@ final class SessionStore: ObservableObject {
         return Self.physicalFile(id: id, at: index, in: items)
     }
 
-    /// Reads the two files directly: an `individualFiles` array costs more than
-    /// the lookup itself at 100k files.
+    /// An `individualFiles` array costs more than the lookup at 100k files.
     private static func physicalFile(id: String, at index: Int, in items: [PhotoItem]) -> PhotoFile? {
         guard items.indices.contains(index) else { return nil }
         if items[index].primaryFile.id == id { return items[index].primaryFile }
@@ -3123,8 +3008,7 @@ final class SessionStore: ObservableObject {
     }
 
     private func applyGroupedReviewLayoutIfNeeded() {
-        // Membership is computed by the detached analysis owner. While a new
-        // sensitivity or mode is pending, retain the completed projection.
+        // While another sensitivity or mode is pending, the finished groups stay.
         guard groupedReviewMode != .off,
               let cached = duplicateBurstGroupCache,
               cached.mode == groupedReviewMode else { return }
@@ -3143,9 +3027,8 @@ final class SessionStore: ObservableObject {
 
     // MARK: - Duplicate + burst grouped review
 
-    /// Starts one local, cancellable pass without changing the current layout.
-    /// A later request for a review mode reuses this in-memory result until the
-    /// session structure or a scanned content identity changes.
+    /// One local, cancellable pass that leaves the layout alone. Its result serves
+    /// every review mode until the items or a file's content change.
     func analyzeDuplicateAndBurstGroups() {
         guard case .ready = phase,
               !items.isEmpty,
@@ -3154,10 +3037,8 @@ final class SessionStore: ObservableObject {
         beginDuplicateBurstAnalysis(entering: groupedReviewMode == .off ? nil : groupedReviewMode)
     }
 
-    /// Enters a specific, separately explained grouped layout. Exact-file,
-    /// visual, and capture-time evidence intentionally do not mix in one
-    /// ambiguous list. If needed, analysis happens first and then applies only
-    /// to the unchanged session generation that requested it.
+    /// Exact, visual and capture-time evidence never mix in one list. A missing
+    /// analysis runs first and applies only to the session that asked for it.
     func enterGroupedReview(_ mode: DuplicateBurstAnalysis.ReviewMode) {
         guard mode != .off else {
             exitGroupedReview()
@@ -3173,7 +3054,6 @@ final class SessionStore: ObservableObject {
                 beginDuplicateBurstGrouping(result, mode: mode)
                 return
             }
-            // A cached explicit request supersedes an outstanding request too.
             cancelDuplicateBurstAnalysis()
             groupedReviewMode = mode
             applyFilter()
@@ -3263,8 +3143,8 @@ final class SessionStore: ObservableObject {
     private func beginDuplicateBurstAnalysis(
         entering requestedMode: DuplicateBurstAnalysis.ReviewMode?
     ) {
-        // Exact/similarity analysis needs original bytes. Capture grouping uses
-        // known Photos dates and remains available without a download sweep.
+        // Exact and similar groups need original bytes. Bursts use dates Photos
+        // already knows, so they need no download.
         guard canCompareFiles || requestedMode == .captureBursts else { return }
         duplicateBurstAnalysisTask?.cancel()
         duplicateBurstAnalysisGeneration &+= 1
@@ -3366,9 +3246,7 @@ final class SessionStore: ObservableObject {
         return items.allSatisfy { revisions[$0.id] == $0.contentRevision }
     }
 
-    /// Structural session changes must not let an old detached read appear as
-    /// a current result. This does not touch media and keeps the normal review
-    /// layout immediately usable.
+    /// Structural changes must not let an old detached read appear as current.
     private func invalidateDuplicateBurstAnalysis(rebuildLayout: Bool) {
         duplicateBurstAnalysisGeneration &+= 1
         duplicateBurstAnalysisTask?.cancel()
@@ -3422,10 +3300,8 @@ final class SessionStore: ObservableObject {
         if let regrouped { beginDuplicateBurstGrouping(refreshed, mode: regrouped) }
     }
 
-    /// Distinct displayed items whose new decision is already known, so the
-    /// counters need no second ID mapping or re-read: a batch decision wrote
-    /// one state to both physical files of each, and Undo read each item back
-    /// right after restoring it.
+    /// Items whose new decision is already known, so the counters need no second
+    /// ID mapping or re-read.
     private struct KnownDecisions {
         let itemIndices: [Int]
         private let uniformState: PhotoItemRatingState?
@@ -3450,9 +3326,8 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Review metadata is lock-backed and therefore does not replace the
-    /// `PhotoItem` value. Refresh only a prepared sort/filter that depends on
-    /// the changed dimension, then publish the new scalar snapshot to tiles.
+    /// Marks are lock-backed and don't replace the `PhotoItem`, so refresh only a
+    /// sort or filter that depends on the changed dimension.
     private func publishMetadataMutation(
         _ dimension: MetadataDimension,
         affectedFileIDs: [String],
@@ -3462,7 +3337,7 @@ final class SessionStore: ObservableObject {
     ) {
         cachedSelectionMarks = nil
         sessionContentPendingFileIDs.formUnion(affectedFileIDs)
-        // A stale physical-file map keeps the general path, exactly as before.
+        // A stale physical-file map needs the general path.
         let known = itemStructureNeedsRebuild ? nil : knownDecisions
         if dimension == .decision || dimension == .all {
             mapReview.noteMarked(known?.itemIndices ?? affectedFileIDs.compactMap { itemIndexByFileID[$0] })
@@ -3568,12 +3443,12 @@ final class SessionStore: ObservableObject {
             && (!filter.dateEnabled || projectedCalendar == Calendar.current)
     }
 
-    /// `Calendar.current` at the last projection; a time zone or calendar
-    /// change since then can move date-range bounds.
+    /// `Calendar.current` at the last projection. A change since then can move the
+    /// bounds of a date range.
     private var projectedCalendar: Calendar?
 
-    /// Whether every edited item, moving from `states` to `state`, keeps its
-    /// decision-filter membership. Order is unaffected unless sorted by decision.
+    /// Whether moving every edited item from `states` to `state` keeps its
+    /// decision-filter membership. Order depends on it only when sorted by decision.
     private func keepsDecisionFilterMembership(
         from states: some Sequence<PhotoItemRatingState>, to state: PhotoItemRatingState
     ) -> Bool {
@@ -3594,9 +3469,7 @@ final class SessionStore: ObservableObject {
         rebuildSelectedCleanUpAvailability()
     }
 
-    /// Rebuild all values derived from session structure in one pass. Ratings
-    /// use incremental updates during normal culling; structural operations are
-    /// rare enough that a single complete rebuild is clearer and safer.
+    /// Everything derived from the items, in one pass. Marks update incrementally.
     private func rebuildDerivedData(
         physicalPairs: [(raw: PhotoFile, jpeg: PhotoFile)]? = nil,
         openingFacets: SessionOpeningFacets? = nil,
@@ -3673,11 +3546,9 @@ final class SessionStore: ObservableObject {
         rebuildCleanUpAvailability()
     }
 
-    /// Folder-wide ranges are the neutral filter state. Existing narrowed
-    /// ranges survive a re-scan and are clamped to the newly discovered span;
-    /// untouched ranges expand to the new full span automatically.
-    /// Returns true when assigning the synchronized filter already caused its
-    /// `didSet` observer to run `applyFilter()`.
+    /// A full-width range is the neutral filter. Untouched ranges grow to the new
+    /// span; narrowed ones survive a rescan, clamped to it.
+    /// True when assigning the filter already applied it.
     @discardableResult
     private func synchronizeFilterRangesWithAvailableData() -> Bool {
         var updated = filter
@@ -3693,8 +3564,6 @@ final class SessionStore: ObservableObject {
         updated.excludedYears.formIntersection(availableCaptureYears)
 
         if let available = captureDateRange {
-            // A narrowed Range survives refreshes in every mode, clamped to
-            // the new span; untouched bounds expand to it.
             if updated.dateRangeIsNarrowed || (updated.dateMode == .range && updated.dateEnabled) {
                 updated.dateFrom = Self.clamp(updated.dateFrom, to: available)
                 updated.dateTo = Self.clamp(updated.dateTo, to: available)
@@ -3760,9 +3629,8 @@ final class SessionStore: ObservableObject {
         return true
     }
 
-    /// Restores the visible controls to their folder-wide defaults. This is
-    /// deliberately different from a bare `PhotoFilter()` because DatePicker
-    /// selections must already lie inside the current folder's limits.
+    /// Not a bare `PhotoFilter()`: the date pickers' days must lie inside the
+    /// folder's range.
     func resetFilter(keepersOnly: Bool = false) {
         var reset = PhotoFilter()
         if keepersOnly { reset.excludedDecisionStates = [.no, .undecided, .mixed] }
@@ -3793,15 +3661,14 @@ final class SessionStore: ObservableObject {
         filter = reset
     }
 
-    /// Shows one media kind. Media kind and file type answer the same question,
-    /// so each of these commands replaces the other's choice: "Videos Only"
-    /// after "JPEG Only" must not leave an empty view. Every other filter stays.
+    /// Media kind and file type answer the same question, so each command
+    /// replaces the other's choice: "Videos Only" after "JPEG Only" must not
+    /// leave an empty view.
     func showOnly(_ kind: MediaKind) {
         guard availableMediaKinds.contains(kind) else { return }
         setTypeFilter(excludedKinds: Set(availableMediaKinds).subtracting([kind]))
     }
 
-    /// Shows one file type, using the labels in Filter → File types.
     func showOnly(fileType: String) {
         guard availableTypes.contains(fileType) else { return }
         setTypeFilter(excludedTypes: Set(availableTypes).subtracting([fileType]))
@@ -3821,8 +3688,7 @@ final class SessionStore: ObservableObject {
         filter = updated
     }
 
-    /// Recompute the Range-narrowed marker and the current mode's effect after
-    /// any date edit, mode switch or refresh.
+    /// Call after any date edit, mode switch or refresh.
     func normalizeDateFilter(_ filter: inout PhotoFilter) {
         filter.dateRangeIsNarrowed = dateRangeIsNarrowed(filter)
         filter.dateEnabled = dateFilterHasEffect(filter)
@@ -3833,8 +3699,7 @@ final class SessionStore: ObservableObject {
         return candidate.dateFrom != available.lowerBound || candidate.dateTo != available.upperBound
     }
 
-    /// Whether `candidate`'s current date mode narrows this session; the
-    /// other modes' retained choices are ignored until selected again.
+    /// Only the candidate's own date mode counts; the others keep their choices.
     func dateFilterHasEffect(_ candidate: PhotoFilter) -> Bool {
         switch candidate.dateMode {
         case .range:
@@ -3954,9 +3819,7 @@ final class SessionStore: ObservableObject {
         photosOpeningTask?.cancel()
     }
 
-    /// Reopens the chooser after an opening that ended without a review,
-    /// once the window has no sheet.
-    /// Like the album report, the lock holds until the chooser attaches.
+    /// The window stays locked until the chooser attaches, as with the album result.
     func presentPendingPhotosChooser() {
         guard isPhotosChooserReturnPending, !isPhotosLibraryPresented else { return }
         isPhotosLibraryPresented = true
@@ -3966,8 +3829,7 @@ final class SessionStore: ObservableObject {
         let snapshot = continuing ? photosBatch?.snapshot : photosBrowser.snapshot
         let size = continuing ? (photosBatch?.range.size ?? photosBrowser.batchSize) : photosBrowser.batchSize
         guard let snapshot else { return }
-        // The existing Rescan command continues through this compatibility API.
-        // A full review must retain its pinned whole selection on that route.
+        // Rescan comes here too: a full review keeps its whole selection.
         let selection: PhotosReviewSelection = continuing && photosBatch?.range.isEntireSelection == true
             ? .entireSelection : .batch(page: page, size: size)
         openPhotos(snapshot: snapshot, selection: selection, continuing: continuing)
@@ -3990,8 +3852,7 @@ final class SessionStore: ObservableObject {
         photosBrowser.failure = nil
         photosBrowser.progress = nil
         photosBrowser.stageOpening(snapshot: snapshot, selection: selection)
-        // The chooser hands the job to the panel at once: saving decisions
-        // and preparing items both report there. Rescan starts without one.
+        // Saving decisions and preparing items both report in the panel.
         beginProgressFlow(.photosOpen, origin: isPhotosLibraryPresented ? .sheet : .command)
         isPhotosLibraryPresented = false
         isPhotosChooserReturnPending = false
@@ -4016,8 +3877,7 @@ final class SessionStore: ObservableObject {
                     self.photosBrowser.progress = nil
                     self.isSessionTransitioning = false
                     self.photosOpeningTask = nil
-                    // Cancel or a failure goes back to the chooser, keeping its
-                    // failure and selection.
+                    // Cancel or a failure goes back to the chooser.
                     if !adopted {
                         self.photosBrowser.keepsChooserStateOnce = true
                         self.isPhotosChooserReturnPending = true
@@ -4052,8 +3912,7 @@ final class SessionStore: ObservableObject {
                     await self.photosLibrary.remove(batch)
                     return
                 }
-                // A full-selection client must return exactly the chosen
-                // snapshot's complete membership, never a clamped first page.
+                // A full selection is exactly the snapshot's membership, never a first page.
                 if selection == .entireSelection {
                     guard batch.snapshot.id == snapshot.id, batch.range.isEntireSelection,
                           batch.range.total == snapshot.count, batch.range.indices.count == snapshot.count,
@@ -4063,8 +3922,7 @@ final class SessionStore: ObservableObject {
                         throw PhotosLibraryError.staleSelection
                     }
                 }
-                // Settings may have changed while the provider was preparing.
-                // Apply the latest consent before any new review is published.
+                // Consent may have changed while the provider was preparing.
                 do {
                     try await self.adoptPhotosBatch(batch, openingGeneration: generation, continuing: continuing)
                     adopted = true
@@ -4114,16 +3972,14 @@ final class SessionStore: ObservableObject {
         if let previous { Task { await self.photosLibrary.remove(previous) } }
     }
 
-    /// External validation and bookmark resolution share request ordering even
-    /// before either has a folder ready to hand to `openFolder`.
+    /// External validation and bookmark resolution take their place in the request
+    /// order before they have a folder.
     func beginExternalFolderRequest() -> UInt64 {
         sourceOpenRequestGeneration &+= 1
         return sourceOpenRequestGeneration
     }
 
-    /// Recovery parks one folder choice until its safe boundary. Like pending
-    /// validation or bookmark resolution, a newer source request admitted
-    /// meanwhile retires it; `nil` leaves the outcome to that request.
+    /// Recovery parks one folder choice. A newer source request retires it.
     private func takeDeferredFolderOpen()
         -> (url: URL, pinnedIdentity: PinnedFolderIdentity?, selection: FileSelection?)? {
         defer {
@@ -4228,16 +4084,14 @@ final class SessionStore: ObservableObject {
             Task { await self.photosLibrary.remove(batch) }
         }
         if photosBatch != nil || fileSelection?.folder.path != standardizedURL.path { fileSelection = nil }
-        // A new explicit bookmark/picker URL may renew access at the same path.
-        // Never equate grant authority by a standardized identity pathname.
+        // A new bookmark or picker URL may renew access at the same path, so never
+        // compare grants by path.
         let nextAccess = SecurityScopedFolderAccess(url: url, resourceAccess: sourceResourceAccess)
         sourceFolderAccess?.stop()
         sourceFolderAccess = nextAccess
         videoPlayback.sourceAccess = nextAccess.makeReadAuthority()
         #if APP_STORE
-        // App Sandbox cannot safely repair a journal before the photographer
-        // grants access to its source folder. Once selected, also reopen only
-        // the short-lived destinations recorded for that journaled operation.
+        // The sandbox can't repair a journal before access to its folder is granted.
         if !isRecoveringInterruptedOperations,
            !recoveryNeedsAttention,
            FileOperationJournal.hasPendingOperations(
@@ -4289,11 +4143,8 @@ final class SessionStore: ObservableObject {
             nextScanResumeIdentityOverride = nil
             scanResumeIdentity = nil
         }
-        // Every scan establishes a fresh identity/revision access. A retained
-        // backup-only Retry belongs to the access being replaced; keeping it
-        // through a failed same-folder rescan leaves a visible button whose
-        // result can no longer be applied. The new scan/save will recreate a
-        // current warning and Retry if the sidecar still needs repair.
+        // Every scan gets a new access, and a retained Retry belongs to the old one:
+        // its result could no longer be applied.
         persistenceWarning = nil
         persistenceRejectedInvalidSnapshot = false
         retrySaveRequest = nil
@@ -4321,8 +4172,8 @@ final class SessionStore: ObservableObject {
         openingSession = nil
         openingViewportReceipts = [:]
         pinnedViewportReceipts = [:]
-        // visibleIndices must be cleared in the same turn items is emptied —
-        // stale indices into a shrunk array crash any view that renders first.
+        // Cleared in the same turn as `items`: stale indices crash the first view
+        // that renders.
         visibleIndices = []
         filterDebounce?.cancel()
         filterDebounce = nil
@@ -4354,18 +4205,16 @@ final class SessionStore: ObservableObject {
         let openingViewMode = viewMode
         let openingHooks = openingWorkerHooksForTesting
         let readAuthority = sourceFolderAccess?.makeReadAuthority()
-        // A rescan keeps its filter and selection, which may depend on metadata
-        // still pending, so it shows no preview. Opening the same folder again
-        // after a failed or cancelled opening keeps neither and previews.
+        // A rescan's filter and selection may depend on metadata still pending, so
+        // it shows no preview.
         let allowsOpeningPreview = !preservesCurrentFilter && scanResumeIdentity == nil && photosBatch == nil
         let openingPhotosBatch = photosBatch
         let openingSelection = fileSelection
 
-        // A cancelled preparation job stops between files; discovery starts
-        // after it exits, or after a short bound if one read is slow.
+        // Discovery starts after the cancelled preparation exits, or after a short
+        // bound if one read is slow.
         let preparationExit = pinnedFolderPreparation.cancel()
-        // The cancelled worker may outlive Close or another folder open.
-        // It owns a separate scope until its last persistence/metadata read.
+        // A cancelled worker may outlive this folder, so it has its own scope.
         let workerAccess = sourceFolderAccess?.makeIndependentAccess()
         let recorder = SessionOpeningRecorder()
         let metadataBuffer = SessionOpeningMetadataBuffer()
@@ -4409,9 +4258,7 @@ final class SessionStore: ObservableObject {
                     allowsPreview: allowsOpeningPreview,
                     photosBatch: openingPhotosBatch, selection: openingSelection,
                     preview: { snapshot in
-                        // Start on the remembered folder when its directory still
-                        // has the remembered identity. Folder memory is optional
-                        // UI state: a read failure or an empty scope shows All Media.
+                        // Folder memory is optional: a failed read or an empty scope shows All Media.
                         let memory = if openingSelection == nil, let root = snapshot.rootIdentity {
                             try? await navigationPersistence.load(for: PinnedFolderIdentity(source: root))
                         } else { ArchiveNavigationMemory?.none }
@@ -4429,12 +4276,9 @@ final class SessionStore: ObservableObject {
                                 scope = verified
                             }
                         }
-                        // Remembered positioning is only a visual starting point;
-                        // Ready restores it again against freshly captured files, in
-                        // the same order: folder memory, then the pin's position.
-                        // A same-name replacement never becomes the starting point.
-                        // Cached identities can predate a change, so a cached file
-                        // also needs one live lstat that matches.
+                        // Only a visual starting point: Ready restores it again against fresh
+                        // files, folder memory first, then the pin's position. A cached identity
+                        // can predate a change, so a cached file also needs a live lstat.
                         func shownAnchor(_ id: String) -> PinnedFolderFileAnchor? {
                             guard let file = shown.items.lazy.flatMap(\.individualFiles).first(where: { $0.id == id }),
                                   let identity = file.scannedIdentity else { return nil }
@@ -4452,8 +4296,7 @@ final class SessionStore: ObservableObject {
                                     candidates: saved?.anchorIDs.compactMap(shownAnchor) ?? []) { remembered.append(restored) }
                             }
                             restore(memory?.position(for: scope?.folderID ?? ""))
-                            // Only a pin's own opening asks for its saved position,
-                            // and only when folder memory has nothing.
+                            // Only a pin's own opening asks for its saved position.
                             if remembered.isEmpty, expectedPinnedIdentity != nil {
                                 restore(await pins.position(for: root))
                             }
@@ -4510,9 +4353,8 @@ final class SessionStore: ObservableObject {
                 let navigationError = navigationWarning
                 openingHooks.didLoadOpeningStateForTesting?()
                 try Task.checkCancellation()
-                // The one complete check comes after the pin position and folder
-                // memory, so a file replaced at any point before it cannot
-                // reach Ready with its predecessor's identity or rating.
+                // The one complete check comes last, so a file replaced before it can't
+                // reach Ready with its predecessor's identity or decision.
                 if let finalBarrier = result.finalBarrier {
                     let barrierCancelled = CancelFlag()
                     try await withTaskCancellationHandler {
@@ -4575,19 +4417,16 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Writes the opening's validated metadata observations after Ready, so
-    /// cache comparison, encoding and I/O never delay review. The cache is
-    /// rebuildable and never decision or file-operation authority. Holds its
-    /// own folder lease for the commit's folder identity check.
+    /// Runs after Ready, so cache work never delays review. The cache is
+    /// rebuildable and has no authority over decisions or files. Its own folder
+    /// lease covers the commit's identity check.
     private func startMetadataIndexCommit(_ commit: SessionOpeningMetadataCommit) {
         guard !isPreparingForTermination else { return }
         let access = sourceFolderAccess?.makeIndependentAccess()
         // Also while it waits for the previous folder's check to end.
         if commit.checksLocations { mapReview.locationCheck = .running }
         guard metadataIndexCommitTask == nil else {
-            // Keep at most one waiting commit; the superseded one releases
-            // its lease and inventory now. A skipped write only costs a later
-            // cache miss.
+            // One waiting commit at most. A skipped write only costs a cache miss.
             pendingMetadataIndexCommit?.access?.stop()
             pendingMetadataIndexCommit = (commit, access, scanGeneration)
             return
@@ -4625,14 +4464,13 @@ final class SessionStore: ObservableObject {
                             case .rejected: break publication
                             case .deferred: break
                             }
-                            // An operation may own item indices or pairing.
-                            // Wait without holding up its completion or Quit.
+                            // An operation may own item indices or pairing. Wait without
+                            // holding up its completion or Quit.
                             try await Task.sleep(for: .milliseconds(100))
                         }
                     } catch {
-                        // Optional cache work: keep the old context and retry on
-                        // a later opening; no partial observations are published.
-                        // The map says that its locations weren't all read.
+                        // Optional work: a later opening tries again. The map says that
+                        // its locations weren't all read.
                     }
                 } else if !Task.isCancelled { commit.run(isCancelled: { cancelled.isSet }) }
             } onCancel: {
@@ -4660,10 +4498,6 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// New locations reach only the map and its filter. Anything else uses the
-    /// existing structural replacement/facet/filter path, preserving live
-    /// decisions, navigation, grouped review and the viewport. It never saves a
-    /// sidecar, advances a decision generation or adds a Quit dependency.
     #if LOUPPE_TEST_SEAMS
     private(set) var metadataRecheckDeferralsForTesting = 0
     #endif
@@ -4686,8 +4520,7 @@ final class SessionStore: ObservableObject {
         func live(_ id: String) -> PhotoFile? {
             itemIndexByFileID[id].flatMap { Self.physicalFile(id: id, at: $0, in: items) }
         }
-        // An operation may have removed/replaced files while publication waited.
-        // Such observations must stay out of the new-context snapshot too.
+        // Files an operation removed or replaced meanwhile stay out of the cache too.
         func retained(_ file: PhotoFile) -> PhotoFile? {
             guard let live = live(file.id), live.scannedIdentity == file.scannedIdentity else { return nil }
             return file
@@ -4699,8 +4532,7 @@ final class SessionStore: ObservableObject {
             if let primary { return PhotoItem(primaryFile: primary, pairedFile: paired) }
             return paired.map { PhotoItem(primaryFile: $0) }
         }
-        // Hidden partners stay lightweight, as on a cold paired opening;
-        // their refreshed observations belong only in the cache until split.
+        // Hidden partners stay lightweight; the cache keeps their fresh metadata.
         let changes = result.changedFiles.filter { id, fresh in
             live(id).map { $0.metadataIsLoaded && $0.scannedIdentity == fresh.scannedIdentity } ?? false
         }
@@ -4730,8 +4562,8 @@ final class SessionStore: ObservableObject {
         let fallbackIndex = currentIndex
         func updated(_ file: PhotoFile) -> PhotoFile {
             guard let fresh = changes[file.id] else { return file }
-            // Apply to the fresh record, so removed EXIF uses the inventory's
-            // creation-date fallback rather than the old cached EXIF date.
+            // Start from the fresh record, so that removed Exif falls back to the file's
+            // creation date, not the cached Exif date.
             let replacement = ArchiveMetadataIndex.Metadata(fresh).applying(to: fresh)
             replacement.restoreMetadata(file.metadataSnapshot)
             return replacement
@@ -4742,8 +4574,7 @@ final class SessionStore: ObservableObject {
         self.items = FolderScanner.sortItems(items.map {
             PhotoItem(primaryFile: updated($0.primaryFile), pairedFile: $0.pairedFile.map(updated))
         })
-        // The refresh changes scan observations, not photo content. Restore
-        // revision-matching measurements before rebuilding the cue projection.
+        // Content didn't change, so measurements of the same revision stay valid.
         for item in self.items {
             guard let retained = evidence[item.id], retained.revision == item.contentRevision else { continue }
             qualityCueEvidence[item.id] = retained
@@ -4774,7 +4605,6 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Quit preparation: cancel the running commit and drop the waiting one.
     private func cancelMetadataIndexCommits() {
         metadataIndexCommitTask?.cancel()
         pendingMetadataIndexCommit?.access?.stop()
@@ -4856,8 +4686,7 @@ final class SessionStore: ObservableObject {
             return
         }
 
-        // Change the type facet only after enrichment succeeds, so a failed
-        // split leaves the existing review layout and filter untouched.
+        // Only after enrichment succeeds: a failed split leaves the filter alone.
         var updatedFilter = filter
         updatedFilter.excludedTypes = []
         filter = updatedFilter
@@ -4881,17 +4710,14 @@ final class SessionStore: ObservableObject {
         saveSession()
     }
 
-    /// Stops the active folder walk and returns immediately to the welcome
-    /// screen. `closeSession` also advances `scanGeneration`, so any detached
-    /// work that finishes after cancellation cannot apply partial results.
+    /// `closeSession` advances `scanGeneration`, so late detached work can't apply.
     func cancelScan() {
         guard case .scanning = phase else { return }
         closeSession()
     }
 
-    /// Re-read and re-scan after the photographer acknowledges that the exact
-    /// legacy sidecar shown on the welcome screen belongs with this folder.
-    /// SessionPersistence rejects the authorization if those bytes changed.
+    /// Opens again once the photographer confirms that the legacy sidecar belongs
+    /// here. Persistence rejects the authorization if its bytes changed.
     func openMismatchedSessionAnyway() {
         guard case .welcome = phase,
               let folder = sourceFolder,
@@ -4904,9 +4730,8 @@ final class SessionStore: ObservableObject {
         )
     }
 
-    /// Replace stale decisions only after an explicit welcome-screen choice.
-    /// The fresh read still establishes the exact sidecar CAS boundary, so an
-    /// external edit cannot be overwritten unnoticed while the folder opens.
+    /// The fresh read still fixes the exact sidecar to replace, so an external edit
+    /// can't be overwritten unnoticed.
     func openIdentityConflictAsNewSession() {
         guard case .welcome = phase,
               canOpenIdentityConflictAsNewSession,
@@ -4980,9 +4805,8 @@ final class SessionStore: ObservableObject {
         }
         persistenceAccess = access
         persistenceGenerationAccessID = access.id
-        // The freshly read/scanned state is the discard-safe baseline. Its
-        // automatic sidecar creation, repair, or schema refresh is optional;
-        // only later user/session changes advance beyond this generation.
+        // What was just read is the discard-safe baseline; creating or repairing
+        // its sidecar is optional until something changes.
         durableSessionChangeGeneration = 0
         sessionChangeGeneration = 0
         let loaded = restoration.items
@@ -4990,8 +4814,8 @@ final class SessionStore: ObservableObject {
         sessionRecoveryEntryStorage = restoration.sessionRecoveryEntries
         sessionContentProofs = restoration.sessionContentProofs
         retainedMissingSessionEntries = restoration.retainedMissingSessionEntries
-        // A new session can also be asked for before the folder that holds the
-        // saved files lost its readable name, so the choice is checked again.
+        // The folder that holds the saved files may have lost its readable name
+        // since the choice was offered, so check it again.
         let wouldDiscardLeftOutDecisions = !leftOut.folders.isEmpty
             && (restoration.requiresNewSessionConfirmation || replaceSavedSession)
         if restoration.requiresNewSessionConfirmation || wouldDiscardLeftOutDecisions {
@@ -5026,10 +4850,9 @@ final class SessionStore: ObservableObject {
         let browsedDuringOpening = openingHandoff?.currentPhysicalFileID != nil
             || openingHandoff?.viewportReceipts.isEmpty == false
         if let scope = openingHandoff?.scope {
-            // The folder shown during opening stays only while the validated
-            // scan has that exact directory, under its old or a new name, and
-            // whether or not any browsed anchor survived; otherwise All Media,
-            // which contains every item. Folder memory can't follow a rename.
+            // The folder shown during opening stays only while the scan has that
+            // exact directory, renamed or not; otherwise All Media, which holds
+            // every item. Folder memory can't follow a rename.
             if let folderID = archiveFolderIndex?.folderID(of: scope.directoryIdentity, expected: scope.folderID) {
                 if browsedDuringOpening || folderID != scope.folderID {
                     self.archiveSelectedFolderID = folderID
@@ -5059,12 +4882,9 @@ final class SessionStore: ObservableObject {
             fallbackIndex: firstUndecided
         )
         let filterAlreadyApplied = synchronizeFilterRangesWithAvailableData()
-        // Recompute visibility (a re-scan keeps the active filter; it may
-        // also snap currentIndex onto a visible photo).
         if !filterAlreadyApplied { applyFilter() }
-        // Handed-off current and viewport anchors take precedence only when
-        // Ready shows them: a pair split at Ready can leave its surviving
-        // file outside the folder the opening showed.
+        // Handed-off anchors count only when Ready shows them: a pair split at
+        // Ready can leave its surviving file outside the folder shown before.
         func isVisible(_ physicalID: String) -> Bool {
             itemIndexByFileID[physicalID].map { preparedIndex.location(forItemIndex: $0) != nil } ?? false
         }
@@ -5076,12 +4896,11 @@ final class SessionStore: ObservableObject {
                 viewBeforeMap: handoff.viewBeforeMap,
                 scope: handoff.scope)
         }
-        // A selection made during opening that Ready still shows outranks a
-        // remembered current item, even when the handed-off current is hidden.
+        // A selection from the opening outranks a remembered current item, even
+        // when the handed-off current is hidden.
         var handedOffSelection = false
         let items = items
         if let readyHandoff {
-            // Physical identities own the handoff even when chronology changes.
             func itemID(_ physicalID: String) -> String? { itemIndexByFileID[physicalID].map { items[$0].id } }
             restoreCurrentItem(
                 itemID: readyHandoff.currentPhysicalFileID.flatMap(itemID),
@@ -5099,8 +4918,7 @@ final class SessionStore: ObservableObject {
         } else if let first = visibleIndices.first(where: {
             items[$0].rating == .undecided
         }) ?? visibleIndices.first {
-            // A new folder starts at the first pending item in its chosen
-            // default order, rather than the scanner's chronological order.
+            // The first pending item in the chosen order, not the scanner's.
             currentIndex = first
             prefetchAroundCurrent()
         }
@@ -5120,13 +4938,12 @@ final class SessionStore: ObservableObject {
                 }
             }
         }
-        // Durable remembered anchors are distinct from one-shot UI restore
-        // receipts. Later current navigation may expire only the latter.
+        // Later navigation expires only the one-shot viewport receipts, never
+        // these remembered anchors.
         for surface in [OpeningViewportSurface.browser, .grid] {
             pinnedViewportReceipts[surface] = pendingPinnedViewport(for: surface)
         }
-        // A scroll during opening keeps its own surface; the folder's
-        // remembered current still applies when nothing was chosen.
+        // The remembered current still applies when nothing was chosen.
         if resumeIdentity == nil, readyHandoff?.currentPhysicalFileID == nil {
             restoreArchivePosition(restoresCurrent: !handedOffSelection,
                                    keepingSurfaces: readyHandoff.map { Set($0.viewportReceipts.keys) } ?? [])
@@ -5144,8 +4961,7 @@ final class SessionStore: ObservableObject {
                 ? L10n.text("No recognised media was found in “\(url.lastPathComponent)”. Choose another folder or check Supported Formats.")
                 : L10n.text("The files you selected are no longer in “\(url.lastPathComponent)”."))
         } else if replaceSavedSession {
-            // Replacing the old snapshot is an explicit user change, not
-            // optional maintenance of the just-opened baseline.
+            // Replacing the old snapshot is the user's change, not maintenance.
             persistenceWarning = nil
             markSessionChanged()
             saveSession()
@@ -5161,20 +4977,18 @@ final class SessionStore: ObservableObject {
             let merge = restoration.nestedSessionMerge
             if merge.changedFiles > 0 {
                 nestedSessionMergeSummary = merge
-                // Values merged from other folders are a session change, not
-                // optional maintenance of the opened baseline. Stay clean after
-                // Quit begins or when the opened folder can't be written: the
-                // other sidecars are untouched, so the next open merges the
-                // same values again, and the open must not warn or block Quit
-                // where an open without them would not.
+                // Merged values are a session change. Stay clean once Quit begins or
+                // when the folder can't be written: the other sidecars are untouched,
+                // so the next opening merges them again, and this one must not warn
+                // or block Quit.
                 if merge.rootIsWritable, !isPreparingForTermination { markSessionChanged() }
             }
             saveSession()
         }
     }
 
-    /// Accept the exact filename matches from a legacy snapshot and persist
-    /// their first physical-identity-bound schema-4 checkpoint.
+    /// Accepts the exact filename matches of a legacy snapshot and saves them bound
+    /// to physical identity.
     func confirmLegacySessionMigration() {
         guard isLegacySessionMigrationConfirmationPresented,
               !leftOutFoldersBlockLegacySessionMigration,
@@ -5183,8 +4997,7 @@ final class SessionStore: ObservableObject {
         isLegacySessionMigrationConfirmationPresented = false
         legacySessionMigrationMissingFileCount = 0
         legacySessionMigrationUsesUnownedBackup = false
-        // Forgetting absent legacy entries is an explicit session change, not
-        // optional maintenance of the just-opened baseline.
+        // Forgetting absent entries is the user's change, not maintenance.
         markSessionChanged()
         saveSession()
     }
@@ -5199,17 +5012,13 @@ final class SessionStore: ObservableObject {
     }
 
 #if LOUPPE_TEST_SEAMS
-    /// Focused key-routing tests use an ordinary in-memory ready session and
-    /// need to exercise the same modal command gate as the real scan flow.
     func presentLegacySessionMigrationConfirmationForTesting() {
         guard case .ready = phase else { return }
         isLegacySessionMigrationConfirmationPresented = true
     }
 #endif
 
-    /// Re-scan the current folder to pick up newly added photos.
-    /// Existing ratings survive: they're saved to the sidecar first,
-    /// and the scan restores them by filename.
+    /// Saves first, then scans again. Decisions come back by physical identity.
     func rescan() {
         sourceOpenRequestGeneration &+= 1
         if let batch = photosBatch {
@@ -5254,8 +5063,7 @@ final class SessionStore: ObservableObject {
             let result = await self
                 .persistCurrentSessionIfNeededBeforeDiscard()
             self.isSessionTransitioning = false
-            // A retired opening has nothing to keep; it must restart rather
-            // than leave the window on an opening with no scan behind it.
+            // A retired opening has nothing to keep and must restart.
             guard result?.canDiscardInMemoryState != false || retiredOpening else { return }
             guard self.sourceFolder == folder else { return }
             self.beginOpeningFolder(self.sourceFolderAccess?.makeReadAuthority().authorizedURL ?? folder,
@@ -5265,8 +5073,7 @@ final class SessionStore: ObservableObject {
 
     // MARK: - Multi-selection
 
-    /// What a rating (F/D) applies to: the multi-selection when one is
-    /// active, otherwise just the current photo.
+    /// The multi-selection, otherwise the current photo.
     var effectiveSelection: Set<Int> {
         _ = selectedIndices // A view follows this, not `selectionState`.
         return selectionState.effectiveSelection(
@@ -5276,8 +5083,6 @@ final class SessionStore: ObservableObject {
         )
     }
 
-    /// Position in the prepared visible order, or nil when the item is hidden.
-    /// Constant time; drag-out and Open With order their payload with it.
     func visiblePosition(ofItem index: Int) -> Int? {
         preparedIndex.location(forItemIndex: index)?.position
     }
@@ -5294,8 +5099,7 @@ final class SessionStore: ObservableObject {
         effectiveMarks.color
     }
 
-    /// Info asks for each value several times per update, so a multi-selection
-    /// is read once, without copying a photo's record.
+    /// Info asks several times per update, so a multi-selection is read once.
     private var effectiveMarks: PhotoItemMetadataState {
         _ = reviewStateRevision
         let isMultiple = selectedIndices.count > 1
@@ -5327,9 +5131,7 @@ final class SessionStore: ObservableObject {
         setSelectionIndices([])
     }
 
-    /// Routes a thumbnail click by modifier key — shared by the Browser and
-    /// Grid views so both respond identically. `plainClick` runs when no
-    /// modifier is held; both views use it to make the clicked photo current.
+    /// Browser and Grid share this, so clicks with a modifier act the same.
     func handleThumbnailClick(
         at index: Int,
         modifiers: NSEvent.ModifierFlags = NSEvent.modifierFlags,
@@ -5345,9 +5147,8 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// ⇧-click: select every visible photo between the current one (the
-    /// anchor) and the clicked one, both included. The anchor stays current,
-    /// so another ⇧-click re-ranges from the same photo.
+    /// ⇧-click. The current photo is the anchor and stays current, so another
+    /// ⇧-click starts from the same photo.
     func selectRange(to index: Int) {
         guard !isFileOperationRunning else { return }
         let changed = selectionState.selectRange(
@@ -5362,7 +5163,6 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// ⌘-click: add or remove a single photo.
     func toggleSelection(of index: Int) {
         guard !isFileOperationRunning else { return }
         if viewMode == .map { return selectOnMap([index], modifiers: .command) }
@@ -5383,8 +5183,7 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// ⌘⇧← / ⌘⇧→: select from the current photo to the first or last
-    /// visible photo, current one included.
+    /// ⌘⇧← and ⌘⇧→, the current photo included.
     func selectToEdge(forward: Bool) {
         guard !isFileOperationRunning else { return }
         if viewMode == .map { return selectToEdgeOnMap(forward: forward) }
@@ -5400,8 +5199,7 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// ⌘A: select every photo that passes the current filter, on the map those
-    /// that have a pin.
+    /// On the map, only photos that have a pin.
     func selectAllVisible() {
         guard !isFileOperationRunning else { return }
         if viewMode == .map { return selectAllOnMap() }
@@ -5414,21 +5212,19 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Rubber-band drag in the Grid view: the selection follows the
-    /// rectangle live. `currentIndex` is deliberately left alone here —
-    /// moving it mid-drag would auto-scroll the grid under the cursor.
+    /// A rubber band in the Grid, live. `currentIndex` stays: moving it during the
+    /// drag would scroll the Grid under the pointer.
     func setSelection(_ indices: Set<Int>) {
         guard !isFileOperationRunning else { return }
-        // Called on every drag tick; the pure state skips publication (and the
-        // grid/toolbar rebuilds it triggers) when the hit-tested set is equal.
+        // Every drag tick comes here; an equal set publishes nothing.
         let changed = selectionState.updateRubberBand(indices, items: items)
         if changed {
             selectedIndices = selectionState.indices
         }
     }
 
-    /// After a rubber-band drag ends, park the current photo on a selected
-    /// one so the keyboard rates what the user just outlined.
+    /// Parks the current photo on a selected one after a rubber band, so the
+    /// keyboard marks what was just outlined.
     func commitSelectionAnchor() {
         guard !isFileOperationRunning else { return }
         guard let anchor =
@@ -5440,30 +5236,25 @@ final class SessionStore: ObservableObject {
 
     // MARK: - Rating
 
-    /// Marks the current photo or selection Yes or No as one undoable
-    /// decision, or clears it when every target already has that decision
-    /// (`Rating.resolvingDecisionToggle`). Only a new mark advances, and only
-    /// with the Review preference on; a clear, stars and colors never advance.
-    /// `.undecided` is an explicit clear.
+    /// One undoable decision for the current photo or selection, cleared when
+    /// every target already has it (`Rating.resolvingDecisionToggle`). Only a new
+    /// mark advances, and only with the Review preference on.
     func rate(_ rating: Rating) {
         guard canRateSelection else { return }
         flushPendingFilter()
         guard mapAdmitsAction() else { return }
-        // One locked read per physical file serves the toggle, the tallies
-        // and Undo; a uniform 100k selection is not read twice.
+        // One locked read per file serves the toggle, the tallies and Undo.
         guard let before = Self.decisionBeforeImages(for: effectiveSelection.sorted(), in: items) else { return }
         let resolved = rating.resolvingDecisionToggle(for: before.states)
-        // Retain the displayed order before a decision can change its filter
-        // membership or sort position. Advancing from the post-filter current
-        // photo would skip the next item.
+        // The order before the decision can filter or re-sort the photo: advancing
+        // from the order after it would skip the next item.
         let previousOrder = visibleIndices
         let previousIndex = currentIndex
         let previousPosition = preparedIndex.location(forItemIndex: currentIndex)?.position
         let advances = resolved != .undecided
             && ReviewPreferences.load(from: reviewDefaults).advancesAfterDecision
-        // Advance from the last marked target in display order, so a batch
-        // is left behind rather than landed in. The current item counts only
-        // as a target; marking it alone anchors at itself. A running maximum
+        // Advance from the last marked target in display order, so that a batch is
+        // left behind. The current item counts only as a target. A running maximum
         // keeps a whole-folder mark from allocating every position.
         var advanceAnchor: Int?
         if advances {
@@ -5480,8 +5271,7 @@ final class SessionStore: ObservableObject {
                 in: previousOrder
             )
         } else if preparedIndex.location(forItemIndex: previousIndex) == nil {
-            // Staying cannot retain a hidden photo. Choose the nearest
-            // surviving selection, then the nearest item in the old order.
+            // A hidden photo can't stay current.
             restoreVisibleCurrentAfterDecision(
                 position: previousPosition,
                 in: previousOrder
@@ -5489,10 +5279,8 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Grid rating-control click: cycle the clicked photo's rating. Using the
-    /// control on a photo that's part of a multi-selection gives the whole
-    /// selection the clicked photo's next rating in one undoable step; the
-    /// selection stays so the user can keep cycling.
+    /// A click on a tile's decision badge cycles it. On part of a multi-selection
+    /// the whole selection follows in one undoable step and stays selected.
     func toggleRating(at index: Int) {
         // The Info panel's decision button also works beside the map.
         guard canRate, mapAdmitsAction() else { return }
@@ -5512,12 +5300,9 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// A tile's context-menu or VoiceOver decision. Yes and No toggle like
-    /// F/D (`Rating.resolvingDecisionToggle`); `.undecided` is an explicit
-    /// clear. Unlike the F/D review flow this does not advance afterward,
-    /// because the action belongs to one stable tile. If that tile is part of
-    /// a multi-selection, the action covers the whole selection in one
-    /// undoable step.
+    /// A tile's menu or VoiceOver decision. Yes and No toggle as with F and D but
+    /// never advance, because the action belongs to one tile. On part of a
+    /// multi-selection it covers the whole selection in one undoable step.
     func rate(_ rating: Rating, at index: Int) {
         guard canRate else { return }
         flushPendingFilter()
@@ -5532,7 +5317,7 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// The same for exactly these photos: a map pin's menu names its own.
+    /// A map pin's menu names its own photos.
     func rate(_ rating: Rating, all indices: [Int]) {
         guard canRate else { return }
         flushPendingFilter()
@@ -5546,24 +5331,18 @@ final class SessionStore: ObservableObject {
         applyRating(rating, before: before)
     }
 
-    /// `before` must have been read in this main-actor turn: its states are
-    /// the tallies' starting point and its changes become the Undo step.
+    /// `before` must have been read in this main-actor turn.
     private func applyRating(_ rating: Rating, before: DecisionBeforeImages) {
-        // One borrowed value: metadata lives in shared storage, so this never
-        // copies or republishes items.
         let items = self.items
         pushUndo(.metadata(.decision, before.changes, previousFileID: currentItemID))
         let now = Date()
-        // Both files of a pair receive the same decision, so every target
-        // ends in this one state.
         let marked: PhotoItemRatingState = switch rating {
         case .yes: .yes
         case .no: .no
         case .undecided: .undecided
         }
-        // Ratings live in shared lock-backed storage whose reference identity
-        // does not change. Update it first, then publish once so lazy Browser
-        // and Grid rows cannot redraw the old snapshot and miss the mutation.
+        // Marks live in shared storage whose reference doesn't change, so write
+        // them all before publishing, or lazy rows draw the old ones.
         for (index, previousState) in zip(before.targets, before.states) {
             items[index].setRating(rating, ratedAt: now)
             transitionRatingCount(from: previousState, to: marked)
@@ -5575,9 +5354,7 @@ final class SessionStore: ObservableObject {
         scheduleSave()
     }
 
-    /// In-range targets with their complete Undo before-images (primary then
-    /// paired file, as `metadataChanges`) and each target's decision state
-    /// derived from those same images: one locked read per physical file.
+    /// Undo's before-images and each target's decision from the same locked read.
     private struct DecisionBeforeImages {
         let targets: [Int]
         let changes: [MetadataChange]
@@ -5602,7 +5379,6 @@ final class SessionStore: ObservableObject {
         return DecisionBeforeImages(targets: valid, changes: changes, states: states)
     }
 
-    /// Complete per-physical-file before-images, primary then paired file.
     private static func metadataChanges(for indices: [Int], in items: [PhotoItem]) -> [MetadataChange] {
         // One slot per photo; pairs grow it. Undo charges the actual capacity.
         var changes: [MetadataChange] = []
@@ -5633,8 +5409,7 @@ final class SessionStore: ObservableObject {
         scheduleSave()
     }
 
-    /// Applies stars independently of the Yes/No decision. Numeric shortcuts
-    /// and the Info panel use this batch-aware entry point and never advance.
+    /// Stars never touch the decision and never advance.
     func setStarRating(_ rating: StarRating?) {
         guard canRateSelection else { return }
         flushPendingFilter()
@@ -5667,7 +5442,6 @@ final class SessionStore: ObservableObject {
         scheduleSave()
     }
 
-    /// Applies a color label independently of decision and stars.
     func setColorLabel(_ label: PhotoColorLabel?) {
         guard canRateSelection else { return }
         flushPendingFilter()
@@ -5700,14 +5474,10 @@ final class SessionStore: ObservableObject {
         scheduleSave()
     }
 
-    /// Whether clearing every rating is awaiting confirmation in SessionView.
     @Announced var isClearAllRatingsConfirmationPresented = false
-    /// Items the pending confirmation names; counted once on request.
     private(set) var clearAllRatingsConfirmationCount = 0
 
-    /// Ask before resetting a larger rated set to undecided. Toolbar, menu,
-    /// and the bare R shortcut all come through here so the threshold is
-    /// consistent: 1–15 ratings clear immediately, while 16+ need approval.
+    /// Up to 15 decisions clear at once; more ask first.
     func requestClearAllRatings() {
         guard !isFileOperationRunning, archiveRatedCount > 0 else { return }
         if archiveRatedCount > 15 {
@@ -5734,8 +5504,8 @@ final class SessionStore: ObservableObject {
         guard !changes.isEmpty else { return }
         pushUndo(.metadata(.decision, changes, previousFileID: currentItemID))
         let now = Date()
-        // A deliberate clear is newer review work, including after reopen.
-        // Leave already-undecided RAW/JPEG components and their dates alone.
+        // A deliberate clear is newer review work. Undecided files and their dates
+        // stay alone.
         let isFolderScoped = archiveScopeIndices != nil
         for item in scoped {
             let oldState = isFolderScoped ? item.ratingState : nil
@@ -5752,13 +5522,10 @@ final class SessionStore: ObservableObject {
         scheduleSave()
     }
 
-    /// Whether clearing stars and color labels is awaiting confirmation.
     @Announced var isClearStarsAndLabelsConfirmationPresented = false
-    /// Items the pending confirmation names; counted once on request.
     private(set) var clearStarsAndLabelsConfirmationCount = 0
 
-    /// Constant-time enablement: global tallies for All Media, the scoped
-    /// set otherwise. Menus and the palette read it on every publication.
+    /// Constant time: menus and the palette read it on every publication.
     var canClearArchiveStarsAndLabels: Bool {
         _ = reviewStateRevision
         guard !isFileOperationRunning else { return false }
@@ -5766,8 +5533,7 @@ final class SessionStore: ObservableObject {
         return unratedStarCount < items.count || noColorCount < items.count
     }
 
-    /// Same scope and confirmation rule as Clear All Decisions: up to 15
-    /// items clear at once, more ask first. Counts only on request.
+    /// Same rule as Clear All Decisions. Counts only on request.
     func requestClearStarsAndLabels() {
         guard canClearArchiveStarsAndLabels else { return }
         let count = archiveScopeIndices != nil
@@ -5781,8 +5547,7 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Clear stars and color labels in the current folder scope, keeping
-    /// decisions and their dates. One Undo restores both fields and dates.
+    /// Decisions and their dates stay. One Undo restores both fields and dates.
     func clearStarsAndLabels() {
         guard !isFileOperationRunning else { return }
         isClearStarsAndLabelsConfirmationPresented = false
@@ -5801,7 +5566,7 @@ final class SessionStore: ObservableObject {
         let now = Date()
         for index in affected {
             let oldStars = items[index].starRatingState, oldColor = items[index].colorLabelState
-            // Stamp only fields that had a value; empty fields keep their dates.
+            // Empty fields keep their dates.
             for file in items[index].individualFiles {
                 if file.starRating != nil { file.setStars(nil, changedAt: now) }
                 if file.colorLabel != nil { file.setColor(nil, changedAt: now) }
@@ -5870,9 +5635,6 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Whether ⌘Z has anything to undo — drives the toolbar button's state.
-    /// (Not @Published, but every undo-stack change happens alongside a mark or
-    /// a published mutation, so views re-evaluate it at the right moments.)
     var canUndo: Bool {
         _ = reviewStateRevision
         return hasUndoStep
@@ -5890,9 +5652,8 @@ final class SessionStore: ObservableObject {
     private func pushUndo(_ step: UndoStep) {
         undoStack.append(step)
         if undoStack.count > Self.undoStepLimit { undoStack.removeFirst() }
-        // Evict the oldest metadata steps first, keeping metadata history a
-        // contiguous newest suffix. The newest step always survives, and file
-        // operation steps (Clean Up, Organize, Rename) keep only the step limit.
+        // The oldest metadata steps go first. The newest always survives, and file
+        // operation steps follow only the step limit.
         var retained = undoStack.reduce(0) { $0 + Self.retainedUndoBytes($1) }
         while retained > undoMetadataByteBudget,
               let oldest = undoStack.indices.dropLast().first(where: {
@@ -5910,8 +5671,7 @@ final class SessionStore: ObservableObject {
 
     func undo() {
         guard canUndo, let step = undoStack.popLast() else { return }
-        // Undo moves the session back in time; a live selection would no
-        // longer mean what the user built it for.
+        // The selection would no longer mean what it was made for.
         setSelectionIndices([])
         switch step {
         case .metadata(let dimension, let changes, let previousFileID):
@@ -5922,8 +5682,7 @@ final class SessionStore: ObservableObject {
                           items.indices.contains(index) else { return nil }
                     return (index: index, change: change)
                 }
-            // Distinct items in first-change order, with their states before
-            // this Undo. Dense marks avoid three hashed maps per batch file.
+            // States before this Undo. Dense marks avoid three hashed maps per file.
             var isAffected = [Bool](repeating: false, count: items.count)
             var affected: [(index: Int, decision: PhotoItemRatingState,
                             stars: PhotoItemStarRatingState, color: PhotoItemColorLabelState)] = []
@@ -5981,9 +5740,8 @@ final class SessionStore: ObservableObject {
                     guard let records = sessionRecoveryRecordIndicesByFileID[id],
                           let file = sessionFile(forID: id),
                           SessionRecoveryPolicy.isUntouched(file.metadataSnapshot) else { continue }
-                    // Undo intentionally returned this file to an empty current
-                    // decision. Retain older decisions as history, rather than
-                    // letting a pending check reverse the user's Undo.
+                    // Keep older decisions as history: a pending check must not
+                    // reverse this Undo.
                     for index in records
                         where sessionRecoveryEntries[index].resolvedFileID == nil {
                         objectWillChange.send()
@@ -6017,22 +5775,16 @@ final class SessionStore: ObservableObject {
 
     // MARK: - Clean up (move rejected files to the Trash)
 
-    /// Which clean-up action is awaiting the user's confirmation (drives the
-    /// confirmation dialog in SessionView; set from the toolbar or menu bar).
     @Announced var pendingCleanUp: CleanUpMode?
-    /// A problem to report after a clean-up or its undo (some file couldn't
-    /// be moved). Nil means the last operation went through completely.
+    /// A Clean Up or its undo left some files behind.
     @Announced var cleanUpError: String?
-    /// A stale scan is safe to recover through the normal save-then-rescan
-    /// path. It never retries the destructive action automatically.
+    /// A stale scan can be recovered by saving and scanning again. That never
+    /// repeats the Clean Up.
     @Announced private(set) var cleanUpStalePhotos: [StaleCleanUpPhoto] = []
-    /// Which photos the scoped Clean Up actions consider. Filtered is the safe
-    /// default; the direct "Move Selected" action ignores this and always
-    /// targets the effective selection.
+    /// "Move Selected" ignores this and always takes the effective selection.
     @Announced var cleanUpScope: CleanUpScope = .filtered
     @Announced private(set) var cleanUpProgress: CleanUpProgress? {
         didSet {
-            // Clean Up and its undo run as one progress flow each.
             switch (oldValue, cleanUpProgress) {
             case (nil, let progress?):
                 beginProgressFlow(.cleanUp, origin: progress.action == .restoring ? .undo : .sheet)
@@ -6043,12 +5795,10 @@ final class SessionStore: ObservableObject {
             }
         }
     }
-    /// The running job that the glass progress panel reports and that locks
-    /// the window (`isProgressFlowLocking`). Its `id`, not any sheet flag,
-    /// identifies the job across sheet handoffs.
+    /// The job the progress panel reports and that locks the window. Its `id`, not
+    /// any sheet flag, identifies it across sheet handoffs.
     @Published private(set) var progressFlow: ProgressFlow?
-    /// How long a job runs before its panel shows: a quick job (⌘⌫ on one
-    /// photo) never flashes a panel, takes VoiceOver focus or announces.
+    /// A quick job never flashes a panel, takes VoiceOver focus or announces.
     var progressPanelMountDelay: Duration = .milliseconds(250)
 
     @discardableResult
@@ -6062,8 +5812,6 @@ final class SessionStore: ObservableObject {
         progressFlow = nil
     }
 
-    /// The photos a scoped clean-up would consider. The direct selection
-    /// action bypasses this property in `cleanUpTargets`.
     private var cleanUpCandidates: [Int] {
         cleanUpScope.candidateIndices(
             all: cleanUpScope == .all ? archiveActionIndices : [],
@@ -6072,9 +5820,9 @@ final class SessionStore: ObservableObject {
         )
     }
 
-    /// Menu-only facts: one byte per displayed item. Pair bits refer to the
-    /// physical member's own displayed index; Mixed has neither decision bit.
-    /// Never use these facts to construct an operation or confirmation snapshot.
+    /// Menu-only facts, one byte per displayed item. Pair bits belong to the
+    /// member's own index; Mixed has neither decision bit. Never build an operation
+    /// or confirmation from them.
     private enum CleanUpFact {
         static let no: UInt8 = 1
         static let notYes: UInt8 = 2
@@ -6128,7 +5876,6 @@ final class SessionStore: ObservableObject {
         cleanUpArchiveMembership = nil
     }
 
-    /// Structural boundary, after pairing and the physical-file map are ready.
     private func rebuildCleanUpAvailability() {
         cleanUpFacts = items.map { CleanUpFact.decision($0.ratingState) }
         for pair in pairMemberCleanUpPairs {
@@ -6170,9 +5917,8 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Ratings live in physical-file metadata, outside contentRevision/items'
-    /// didSet. Every published decision mutation (including recovery and Undo)
-    /// updates only its displayed indices and the scopes containing them.
+    /// Marks change no item, so each one updates only its own indices and the
+    /// scopes that contain them.
     private func updateCleanUpAvailability(affectedFileIDs: [String]) {
         let selection = effectiveSelection
         for index in Set(affectedFileIDs.compactMap { itemIndexByFileID[$0] })
@@ -6181,7 +5927,6 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Distinct displayed items with their known current decisions.
     private func updateCleanUpAvailability(_ known: KnownDecisions) {
         let selection = effectiveSelection
         for (position, index) in known.itemIndices.enumerated() where cleanUpFacts.indices.contains(index) {
@@ -6208,7 +5953,6 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Live candidate totals shown beside the three inline scope choices.
     func cleanUpScopeCount(for scope: CleanUpScope) -> Int {
         switch scope {
         case .all: return archiveScopeCount
@@ -6217,7 +5961,6 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Exactly which photos a clean-up mode would remove.
     func cleanUpTargets(for mode: CleanUpMode) -> [Int] {
         switch mode {
         case .selection:
@@ -6233,16 +5976,14 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Trash Paired JPEGs/RAWs name JPEG in their commands and dialogs, so
-    /// they act only on pairs whose companion is a JPEG. HEIF and JPEG XL
-    /// companions stay paired for review and are never their target.
+    /// Trash Paired JPEGs and RAWs name JPEG, so HEIF and JPEG XL companions are
+    /// never their target.
     private var pairMemberCleanUpPairs: [(raw: PhotoFile, jpeg: PhotoFile)] {
         rawJPEGPairs.filter { FolderScanner.rawCompanionTier($0.jpeg.url.pathExtension) == 0 }
     }
 
-    /// One single-file worker snapshot per qualifying pair. Pair discovery is
-    /// independent of whether the review UI currently shows both files as one
-    /// item or separately; scope membership follows the member being removed.
+    /// One snapshot per qualifying pair, whether the review shows both files as
+    /// one item or two. The removed member decides the scope.
     private func pairComponentCleanUpTargets(
         for mode: CleanUpMode
     ) -> [CleanUpPhotoSnapshot] {
@@ -6274,9 +6015,8 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Constant-time menu availability. Structural, visibility, archive and
-    /// selection boundaries rebuild their counters; decisions update them in
-    /// place. Confirmation and execution always resolve fresh physical targets.
+    /// Constant time, from counters that boundaries rebuild and marks update.
+    /// Confirmation and execution always resolve fresh physical targets.
     func hasCleanUpTargets(for mode: CleanUpMode) -> Bool {
         _ = reviewStateRevision
         if viewMode == .map, takesSelection(mode), !mapHasTarget { return false }
@@ -6288,12 +6028,9 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Aimed at the current photo or the selection, not at the whole list.
     private func takesSelection(_ mode: CleanUpMode) -> Bool { mode == .selection || cleanUpScope == .selected }
 
-    /// How many photos (and actual files, counting RAW+JPEG pairs as two)
-    /// a clean-up mode would move to the Trash, respecting the chosen scope.
-    /// Only needed once, when the confirmation dialog opens.
+    /// Files count a RAW+JPEG pair as two. Needed once, for the confirmation.
     func cleanUpCounts(for mode: CleanUpMode) -> (photos: Int, files: Int, bytes: Int64) {
         _ = reviewStateRevision
         if mode == .pairedJPEGs || mode == .pairedRAWs {
@@ -6312,8 +6049,6 @@ final class SessionStore: ObservableObject {
         )
     }
 
-    /// Menu label for trashing the selection, with a live count. Lives on the
-    /// store so the toolbar menu and the File menu share one source of truth.
     var selectionCleanUpTitle: String {
         let count = effectiveSelection.count
         return count > 1 ? L10n.plural("Trash %lld Selected…", count) : L10n.text("Trash Selected…")
@@ -6327,9 +6062,8 @@ final class SessionStore: ObservableObject {
         isExportPresented = true
     }
 
-    /// Ends the Export flow: its workers stop, destination access is
-    /// released and a standalone XMP result is cleared. The App Store
-    /// prompt gets its chance here, not at Quit.
+    /// Stops its workers, releases destination access and clears a standalone XMP
+    /// result. The App Store prompt gets its chance here, not at Quit.
     func endExportFlow() {
         guard let flow = exportFlow else { return }
         flow.end()
@@ -6342,8 +6076,8 @@ final class SessionStore: ObservableObject {
         #endif
     }
 
-    /// Files (or sidecars) start to change: the Export sheet hands its flow
-    /// to the panel. Without a sheet (tests) the job still runs on it.
+    /// Files or sidecars start to change, so the sheet hands its flow to the
+    /// panel. Without a sheet (tests) the job still runs on it.
     func beginExportJob(_ kind: ProgressFlow.Kind, owner: ExportFlowOwner?) {
         guard exportJobFlow == nil else { return }
         if let owner {
@@ -6363,35 +6097,31 @@ final class SessionStore: ObservableObject {
         exportJobFlow = nil
     }
 
-    /// The Export sheet's dismissal callback, the flow's one owner: a sheet
-    /// the photographer closed (Cancel, Done) ends the flow; one closed to
-    /// hand its job to the panel doesn't.
+    /// A sheet the photographer closed ends the flow; one closed to hand its job
+    /// to the panel doesn't.
     func exportSheetDidDismiss() {
         guard !isExportPresented, exportFlow?.isHandedOff == false else { return }
         endExportFlow()
     }
 
-    /// The result sheet can open: the job ended, and recovery and its alert
-    /// are done.
+    /// Recovery and its alert come before the result.
     var isExportResultPresentable: Bool {
         isExportResultPending && !isRecoveringInterruptedOperations && !operationRecoveryReportRequiresAcknowledgement
     }
 
-    /// Reopens Export on its result once the window has no sheet; the lock
-    /// holds until it attaches (`followUpSheetDidAttach`).
+    /// Once the window has no sheet. The lock holds until the result attaches
+    /// (`followUpSheetDidAttach`).
     func presentPendingExportResult() {
         guard isExportResultPresentable, !isExportPresented, let flow = exportFlow else { return }
         flow.isHandedOff = false
         flow.showsHandedOffResult = true
-        // Recovery has finished by now; the result says what it did.
         if case .finished(let outcome) = flow.exporter.state, outcome.recoveryRequired {
             flow.recoveryDisposition = recoveryNeedsAttention ? .needsAttention : .finished
         }
         isExportPresented = true
     }
 
-    /// A handed-off job ended: a clean result reports in the status panel,
-    /// anything else reopens the sheet.
+    /// A clean result goes to the status panel, anything else reopens the sheet.
     private func finishHandedOffExportJob(notice: SessionStatusNotice?) {
         endExportJobFlow()
         guard let notice else {
@@ -6402,9 +6132,8 @@ final class SessionStore: ObservableObject {
         endExportFlow()
     }
 
-    /// Export's finished step. A clean Copy or Move reports in the status
-    /// panel. A handed-off job with problems reopens the sheet on its
-    /// result; a sheet still showing (no handoff) keeps it.
+    /// A handed-off job with problems reopens the sheet on its result; a sheet
+    /// still showing keeps it.
     func presentExportCompletion(_ outcome: ExportManager.Outcome, owner: ExportFlowOwner? = nil) {
         let notice = ExportCompletionNotice(outcome: outcome).map(SessionStatusNotice.export)
         recordFinishedJob(.export(outcome))
@@ -6417,8 +6146,8 @@ final class SessionStore: ObservableObject {
         publishStatusNotice(notice)
     }
 
-    /// Counts a finished job toward the Store build's rating request and the
-    /// first-job usage count; call before the job publishes its result.
+    /// For the Store build's rating request and the first-job usage count. Call it
+    /// before the job publishes its result.
     func recordFinishedJob(_ job: ReviewPromptJob) {
         if job.counts { usageCounts.recordFirst(\.firstFinish) }
         #if APP_STORE
@@ -6428,22 +6157,19 @@ final class SessionStore: ObservableObject {
         #endif
     }
 
-    /// Shows the notice as soon as its operation's sheet flag clears,
-    /// whether or not a native sheet ever attached. RootView's
-    /// `StatusNoticeHosting` speaks it once that window has no sheet.
+    /// `StatusNoticeHosting` speaks it once the window has no sheet.
     private func publishStatusNotice(_ notice: SessionStatusNotice) {
         statusNotice = notice
         statusNoticeFolder = sourceFolder?.standardizedFileURL
     }
 
-    /// Closes the letter, or leaves an unopened one for a later launch.
     func postponeSupportLetter() {
         if supportLetter != nil { supportLetter = nil }
         supportAsks.postponeLetter()
     }
 
-    /// Welcome with nothing to report or ask: the only place Alex's letter
-    /// opens, so it never shares the window with a result or a problem.
+    /// The only place Alex's letter opens, so it never shares the window with a
+    /// result or a problem.
     var isWelcomeQuiet: Bool {
         guard case .welcome = phase else { return false }
         return statusNotice == nil && scanError == nil && persistenceWarning == nil
@@ -6454,18 +6180,16 @@ final class SessionStore: ObservableObject {
             && !isSessionCommandPresentationActive
     }
 
-    /// A Yes or No the photographer applied: today counts as a sorting day.
+    /// Today counts as a sorting day.
     private func userDidMark() {
         usageCounts.recordUserMark()
         supportAsks.recordSorting()
     }
 
-    /// Once per launch from the app delegate, before any folder opens:
-    /// classifies the install for usage counts, sends anything pending and
-    /// picks the support letter, if one is due.
-    /// A background smoke launch (`LOUPPE_BACKGROUND_LAUNCH=1`, which
-    /// `verify.sh` runs against the real preferences) prepares nothing, so
-    /// it never classifies the install or records a Yes or No as a mark.
+    /// Once per launch, before any folder opens: classifies the install for usage
+    /// counts, sends anything pending and picks the support letter, if one is due.
+    /// A background smoke launch (`LOUPPE_BACKGROUND_LAUNCH=1`) uses the real
+    /// preferences, so it must not classify the install or record a mark.
     func prepareUserAsksForLaunch(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         now: Date = .now
@@ -6481,8 +6205,7 @@ final class SessionStore: ObservableObject {
             lastRatingRequest: reviewDefaults.object(forKey: ReviewPromptHistory.lastRequestDateKey) as? Date)
     }
 
-    /// Speaks the current notice once. A Rename or Organize reminder is
-    /// spoken only while its Undo is available, as it is shown.
+    /// A Rename or Organize reminder is spoken only while its Undo is available.
     func announceStatusNoticeIfNeeded() {
         guard let notice = statusNotice, announcedStatusNoticeID != notice.id else { return }
         announcedStatusNoticeID = notice.id
@@ -6501,10 +6224,8 @@ final class SessionStore: ObservableObject {
         statusNoticeFolder = nil
     }
 
-    /// Root's sheets belong to their folder's session: returning to Welcome
-    /// (Close, or a refresh that failed, such as a source that is gone) or
-    /// opening another folder retires them and their results, and with them
-    /// the lock a requested result holds.
+    /// Root's sheets belong to their folder: Welcome or another folder retires
+    /// them, their results and the lock a requested result holds.
     private func retireSessionSheets() {
         supportLetter = nil
         if !isChangingSourceFiles {
@@ -6524,10 +6245,8 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// A same-folder refresh: SessionView gives way to the scanning view.
-    /// A setup sheet closes with it, as when SessionView presented it; a
-    /// result that reopened after its job (Export, Add to Album) stays up
-    /// through the refresh.
+    /// A setup sheet closes with the refreshed session; a result that reopened
+    /// after its job stays up.
     private func closeSetupSheetsForRefresh() {
         if isExportPresented, exportFlow?.showsHandedOffResult != true {
             isExportPresented = false
@@ -6537,7 +6256,6 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Done on the problem sheet.
     func dismissSourceOperationProblem() {
         guard sourceOperationProblem != nil else { return }
         sourceOperationProblem = nil
@@ -6550,7 +6268,6 @@ final class SessionStore: ObservableObject {
         NSWorkspace.shared.activateFileViewerSelecting([notice.revealURL])
     }
 
-    /// Computed from the same generation authority used by Close and Quit.
     /// A completed older write must never make a newer decision look saved.
     var sessionSaveStatus: String {
         if isLegacySessionMigrationConfirmationPresented { return L10n.text("Not saved") }
@@ -6563,7 +6280,6 @@ final class SessionStore: ObservableObject {
         return currentSessionIsDurable ? L10n.text("Saved") : L10n.text("Saving…")
     }
 
-    /// Resolve counts only when a confirmation is requested, not per tile.
     func cleanUpDecisionBreakdown(for mode: CleanUpMode) -> (no: Int, undecided: Int) {
         let targets = cleanUpTargets(for: mode)
         return (
@@ -6574,9 +6290,8 @@ final class SessionStore: ObservableObject {
 
     // MARK: - Command Palette
 
-    /// Opens the searchable action panel only from a settled review session.
-    /// `SessionView` owns its ⌘K routing, so this intentionally has no menu
-    /// key equivalent that could bypass text-focus and window checks.
+    /// `SessionView` owns ⌘K. A menu key equivalent would bypass its text-focus and
+    /// window checks.
     func presentActionPalette() {
         guard case .ready = phase,
               !isFileOperationRunning,
@@ -6584,17 +6299,14 @@ final class SessionStore: ObservableObject {
         isActionPalettePresented = true
     }
 
-    /// Close without running a palette action (Escape or the system Cancel
-    /// command).
+    /// Closes without running an action.
     func dismissActionPalette() {
         actionPaletteFollowUp = nil
         isActionPalettePresented = false
     }
 
-    /// Native sheets must finish dismissing before they present a Filter
-    /// popover, Export sheet, confirmation, or folder picker. Queue the
-    /// existing action for the sheet's `onDismiss` rather than overlap two
-    /// modal presentations.
+    /// The sheet must be gone before another sheet, popover or dialog opens, so the
+    /// action waits for its `onDismiss`.
     func dismissActionPalette(then action: @escaping @MainActor () -> Void) {
         guard isActionPalettePresented else { return }
         actionPaletteFollowUp = action
@@ -6608,8 +6320,6 @@ final class SessionStore: ObservableObject {
         action?()
     }
 
-    /// Flushes a pending search debounce before presenting counts, ensuring
-    /// the confirmation describes the exact set that will be moved.
     func requestCleanUp(_ mode: CleanUpMode) {
         guard canCleanUp else { return }
         cleanUpStalePhotos = []
@@ -6620,18 +6330,15 @@ final class SessionStore: ObservableObject {
         pendingCleanUp = mode
     }
 
-    /// Moves every photo the mode rejects within the chosen scope to the
-    /// macOS Trash — never a permanent delete. One ⌘Z brings the whole batch
-    /// back. A photo is only removed if *all* its files could be trashed; on a
-    /// partial failure its already-trashed files are put back. If that
-    /// rollback also fails, the app reports the inconsistent pair explicitly.
+    /// Moves every rejected photo to the Trash, never a permanent delete, and one
+    /// ⌘Z brings the batch back. A photo leaves only when all its files did; after
+    /// a partial failure its files are put back.
     func performCleanUp(_ mode: CleanUpMode) {
         if photosBatch != nil { return performPhotosDeletion(mode) }
         guard !isNewFileOperationBlocked, !isRefreshingCamera else { return }
         flushPendingFilter()
         guard !takesSelection(mode) || mapAdmitsAction() else { return }
-        // Resolve targets first — .selection reads the live selection —
-        // then drop it: indices are about to shift.
+        // Resolve targets before the selection goes: indices are about to shift.
         let snapshots = cleanUpSnapshots(for: mode)
         guard !snapshots.isEmpty else { return }
         let previousIndex = currentIndex
@@ -6678,9 +6385,8 @@ final class SessionStore: ObservableObject {
                     let prepared = try FolderScanner.prepareStandaloneFiles(jpegFiles)
                     preparedSurvivors = prepared.map { PhotoItem(primaryFile: $0) }
                 } catch {
-                    // Keep the old physical-file records as identity-bound
-                    // placeholders. Never adopt replacement metadata, and do
-                    // not undo or hide RAW moves that already completed.
+                    // Keep the old records as identity-bound placeholders: never adopt
+                    // a replacement's metadata, nor undo or hide the completed moves.
                     preparedSurvivors = jpegFiles.map { PhotoItem(primaryFile: $0) }
                     survivorMetadataError = error.localizedDescription
                 }
@@ -6791,7 +6497,6 @@ final class SessionStore: ObservableObject {
             cleanUpError = message
         }
         else if let problem = result.cameraProblem { cleanUpError = problem }
-        // Clean Up reports no status panel: its progress has just closed.
         if result.leftPartOfAPhoto { rescan() }
         recordFinishedJob(.cleanUp(result, mode: mode, survivorsFailed: survivorMetadataError != nil))
         #if APP_STORE
@@ -6813,16 +6518,16 @@ final class SessionStore: ObservableObject {
         activeFileOperation = nil
     }
 
-    /// The next Rescan asks Photos again: the pinned list still names deleted items.
+    /// The next Rescan asks Photos again: the list still names deleted items.
     func photosReviewIsOutdated() { photosBatch?.hasDeletedItems = true }
 
-    /// Items that Photos no longer has leave the review, as after a folder's Clean Up. Nothing brings them back
-    /// here, so there is no Undo step, and earlier steps that were only about them go too. Their saved decisions
-    /// stay: a save only adds, so an item recovered in Photos gets its marks back.
+    /// Items that Photos no longer has leave the review. Nothing brings them back here, so there is no Undo
+    /// step, and earlier steps only about them go too. Their saved decisions stay: an item recovered in Photos
+    /// gets its marks back.
     func removeDeletedPhotos(_ assetIDs: Set<String>) async {
         photosReviewIsOutdated()
         let before = items, sort = sort
-        // The gate keeps the items as they are while the new lists are prepared, as opening prepares them.
+        // The file-operation gate keeps the items as they are meanwhile.
         let (kept, facets, index) = await Task.detached(priority: .userInitiated) {
             let kept = before.filter { !($0.primaryFile.photosMedia.map { assetIDs.contains($0.assetID) } ?? false) }
             let facets = SessionOpeningFacets(items: kept)
@@ -6847,10 +6552,8 @@ final class SessionStore: ObservableObject {
         saveSession()
     }
 
-    /// Rebuilds the current together/separate presentation from physical-file
-    /// records after one member of a pair leaves or returns. The scanner's
-    /// pairing policy remains the single authority for ambiguity and filename
-    /// case handling.
+    /// Projects the current pairing mode again after one member of a pair leaves or
+    /// returns. The scanner stays the only authority on what pairs.
     private func reprojectItems(
         adding addedItems: [PhotoItem],
         removingFileIDs: Set<String> = [],
@@ -6901,8 +6604,7 @@ final class SessionStore: ObservableObject {
             + L10n.text("No files were moved. Use Rescan Folder, then choose \(action) and confirm the updated count.")
     }
 
-    /// Dismisses the stale-scan notice and uses the existing save-first
-    /// rescan. The photographer must explicitly start Clean Up again later.
+    /// The photographer must start Clean Up again.
     func rescanAfterCleanUpStaleScan() {
         dismissCleanUpError()
         rescan()
@@ -6913,9 +6615,7 @@ final class SessionStore: ObservableObject {
         cleanUpStalePhotos = []
     }
 
-    /// Brings a cleaned-up batch back: moves each file out of the Trash and
-    /// reinserts the photos at their original positions (ascending index
-    /// order, so every photo lands exactly where it was).
+    /// Reinserts in ascending index order, so every photo lands where it was.
     private func undoCleanUp(
         _ removed: [RemovedPhoto],
         previousItemID: String?,
@@ -6999,9 +6699,8 @@ final class SessionStore: ObservableObject {
             ? .unavailableAfterFailedRestore
             : nil
         if result.lostPhotos > 0 {
-            // Some photos are gone for good (Trash emptied?). Older undo steps'
-            // indices no longer line up with `items`, so drop them rather than
-            // risk restoring a rating onto the wrong photo.
+            // Some photos are gone for good (Trash emptied?). Older steps' indices no
+            // longer fit `items` and could restore a mark onto the wrong photo.
             undoStack.removeAll()
             cleanUpError = L10n.plural("%lld items couldn't be restored from the Trash — they may have been deleted there.", result.lostPhotos)
             if result.inconsistentPhotos > 0 {
@@ -7096,16 +6795,15 @@ final class SessionStore: ObservableObject {
     }
 
     func cancelPhotosOrganization() {
-        // PhotoKit's current transaction and fresh verification must finish before
-        // releasing the shared operation gate. Never cancel its callback lifetime.
+        // PhotoKit's transaction and its verification must finish before the
+        // operation gate opens, so never cancel its callback.
         guard let cancellation = photosOrganizationCancellation, !isPhotosOrganizationCancelling else { return }
         isPhotosOrganizationCancelling = true
         cancellation.set()
     }
 
-    /// Reopens the album sheet on its result once the window has no sheet.
-    /// The pending flag, and the lock with it, stays until the sheet
-    /// attaches (`followUpSheetDidAttach`).
+    /// Once the window has no sheet; the lock stays until it attaches
+    /// (`followUpSheetDidAttach`).
     func presentPendingPhotosOrganizationResult() {
         guard isPhotosOrganizationResultPending, !isPhotosOrganizationPresented else { return }
         isPhotosOrganizationPresented = true
@@ -7152,8 +6850,7 @@ final class SessionStore: ObservableObject {
         photosOrganizationGeneration = generation
         let cancellation = CancelFlag()
         photosOrganizationCancellation = cancellation
-        // The review stays up, its buttons disabled, while decisions save and
-        // the selection is checked; PhotoKit work then moves to the panel.
+        // The review stays up, its buttons disabled, until PhotoKit work starts.
         isPhotosOrganizationCancelling = false
         activeFileOperation = .photosOrganization
         let recorder = PhotosOrganizationProgressRecorder()
@@ -7191,8 +6888,7 @@ final class SessionStore: ObservableObject {
                     requested: count, message: L10n.text("The Photos review changed. Close this window and choose the items again.")))
                 return
             }
-            // Full-library ID validation remains off the main actor. No images,
-            // original resources or filenames are requested for organization.
+            // Identifiers only: no images, originals or filenames are requested.
             let identifiers = await Task.detached(priority: .userInitiated) { () -> [String]? in
                 var result: [String] = []
                 result.reserveCapacity(indices.count)
@@ -7210,8 +6906,8 @@ final class SessionStore: ObservableObject {
                 return
             }
             guard self.photosOrganizationGeneration == generation, self.isPhotosOrganizationPresented else { return }
-            // PhotoKit work begins: the review sheet hands the job to the panel.
-            // Its dismissal callback finds the job running and keeps the context.
+            // The sheet hands the job to the panel. Its dismissal finds the job
+            // running and keeps the context.
             self.beginProgressFlow(.addToAlbum, origin: .sheet)
             self.photosOrganizationModel.phase = .working(
                 message: PhotosOrganizationPresentation.progressMessage(.preparing), completed: 0, total: count)
@@ -7222,8 +6918,6 @@ final class SessionStore: ObservableObject {
             guard self.photosOrganizationGeneration == generation else { return }
             let report = PhotosOrganizationPresentation.report(result, destinationPath: destinationPath)
             self.photosOrganizationModel.phase = .finished(report)
-            // A clean addition reports in the status panel and the flow
-            // ends; any other report reopens the album sheet after the panel.
             self.recordFinishedJob(.addToAlbum(report))
             if let notice = CountReportNotice(album: report) {
                 self.photosOrganizationContext = nil
@@ -7328,8 +7022,7 @@ final class SessionStore: ObservableObject {
         })
     }
 
-    /// Inline editing always targets the displayed filename, whatever is
-    /// selected elsewhere.
+    /// Always the displayed filename, whatever is selected elsewhere.
     func sourceFileRenamingPlanningSnapshot(
         itemID: String
     ) -> SourceOrganizationPlanningSnapshot? {
@@ -7365,8 +7058,8 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// A file rename always includes the complete physical RAW+JPEG family,
-    /// even when filtering or the default review mode exposes just one member.
+    /// A rename takes the whole RAW+JPEG family, even when filtering or the review
+    /// mode shows one member.
     private func expandingRAWJPEGPairMembers(
         in scopedItems: [PhotoItem]
     ) -> [PhotoItem] {
@@ -7443,7 +7136,7 @@ final class SessionStore: ObservableObject {
             if self.organizationGeneration == generation { self.isSourceChangeSaving = false }
             guard self.organizationGeneration == generation,
                   self.isChangingSourceFiles else { return }
-            // A failed save stays in the setup sheet, which shows the error.
+            // A failed save stays in the setup sheet.
             guard self.currentSessionIsDurable else {
                 self.activeFileOperation = nil
                 self.organizationError = plan.changeKind == .rename
@@ -7451,7 +7144,6 @@ final class SessionStore: ObservableObject {
                     : L10n.text("Louppe could not save the current ratings safely. Retry Saving before organizing the source folder.")
                 return
             }
-            // The files start to move: the sheet hands the job to the panel.
             self.beginProgressFlow(ProgressFlow.Kind(plan.changeKind), origin: origin)
             self.organizationProgress = SourceOrganizationProgress(
                 action: .organizing,
@@ -7499,8 +7191,8 @@ final class SessionStore: ObservableObject {
         generation: UInt64,
         origin: ProgressFlow.Origin
     ) {
-        // The panel goes first; recovery, a result sheet or the status panel
-        // follow in this same turn, so the window stays locked between them.
+        // Recovery, a result sheet or the status panel follows in this same turn,
+        // so the window stays locked between them.
         endProgressFlow()
         guard organizationGeneration == generation,
               isChangingSourceFiles else { return }
@@ -7556,9 +7248,8 @@ final class SessionStore: ObservableObject {
                            expectedPinnedIdentity: activePinnedOpeningIdentity)
     }
 
-    /// A clean result shows in the status panel; one with problems gets its
-    /// own sheet, after any recovery overlay and alert. A rename from Info's
-    /// pencil shows neither: Info reports its error in place.
+    /// A clean result shows in the status panel, one with problems in its own sheet
+    /// after any recovery. Info's pencil reports its error in place.
     private func presentSourceOperationResult(_ outcome: SourceOrganizationOutcome, kind: SourceFileChangeKind,
                                               origin: ProgressFlow.Origin) {
         #if LOUPPE_TEST_SEAMS
@@ -7573,8 +7264,7 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Retry on the restore's save-failure alert: the same restore, if its
-    /// step is still next; the restore saves again first.
+    /// Repeats the restore if its step is still next; it saves again first.
     func retrySourceRestore() {
         guard let failure = sourceRestoreSaveFailure else { return }
         sourceRestoreSaveFailure = nil
@@ -7584,9 +7274,7 @@ final class SessionStore: ObservableObject {
 
     func dismissSourceRestoreSaveFailure() { sourceRestoreSaveFailure = nil }
 
-    /// The Undo of a Rename/Organize result, from its panel or its problem
-    /// sheet: restores exactly that change, checked in the same turn, and
-    /// does nothing if anything else has become the next undo step.
+    /// Undoes exactly that change, and nothing if another step is next.
     func undoSourceChange(recordID: UUID?) {
         guard isNextUndo(recordID: recordID), canUndo else { return }
         undo()
@@ -7616,8 +7304,6 @@ final class SessionStore: ObservableObject {
                 == record.sourceFolder.standardizedFileURL else { return }
         organizationGeneration &+= 1
         let generation = organizationGeneration
-        // Undo (⌘Z, a panel's or a problem sheet's) has no setup sheet: the
-        // panel reports the restore once the save before it is durable.
         sourceOperationProblem = nil
         sourceRestoreSaveFailure = nil
         organizationError = nil
@@ -7643,15 +7329,13 @@ final class SessionStore: ObservableObject {
         }
         Task { @MainActor [weak self] in
             guard let self else { return }
-            // Like forward Rename/Organize, land pending decision saves first:
-            // the restore rescans and reloads decisions from the sidecar, so an
-            // unsaved decision Undo would otherwise come back as the old value.
+            // The restore reloads decisions from the sidecar, so an unsaved decision
+            // Undo would come back as the old value.
             _ = await self.persistCurrentSessionIfNeededBeforeDiscard()
             guard self.organizationGeneration == generation,
                   self.isChangingSourceFiles else { return }
             guard self.currentSessionIsDurable else {
-                // Nothing moved: the step stays next for ⌘Z, and the alert
-                // offers to retry the restore.
+                // Nothing moved: the step stays next for ⌘Z.
                 self.activeFileOperation = nil
                 self.pushUndo(.organization(record))
                 self.sourceRestoreSaveFailure = SourceRestoreSaveFailure(kind: record.changeKind, recordID: record.id)
@@ -7724,9 +7408,8 @@ final class SessionStore: ObservableObject {
                     : L10n.text("The previous folder layout could not be restored."))
             return
         }
-        // Session persistence follows each physical file back to its previous
-        // ID. A normal same-folder scan is enough; no organizer undo is placed
-        // back on the new undo stack.
+        // Persistence follows each file back to its previous ID, so a normal scan
+        // of the same folder is enough.
         nextScanResumeIdentityOverride = resumeIdentity
         beginOpeningFolder(sourceFolderAccess?.makeReadAuthority().authorizedURL ?? folder,
                            expectedPinnedIdentity: activePinnedOpeningIdentity)
@@ -7734,9 +7417,7 @@ final class SessionStore: ObservableObject {
 
     // MARK: - Export
 
-    /// Generation captured by XMP preflight descriptors. It changes whenever
-    /// a folder scan/session identity changes, but not for ordinary ratings.
-    /// Ordinary metadata edits are protected separately by exact snapshots.
+    /// Changes with every scan, not with marks; exact snapshots protect those.
     var xmpConflictSessionGeneration: UInt64 { scanGeneration }
 
     func applyXMPConflictResolutions(
@@ -7768,11 +7449,9 @@ final class SessionStore: ObservableObject {
         var ineligible: [String] = []
         var skipped: [String] = []
 
-        // A real planner emits one disjoint row per sidecar family. Reject the
-        // whole affected row if malformed internal input repeats a conflict or
-        // makes two conflict IDs claim either physical file. Prevalidating all
-        // requests prevents order-dependent partial application or an
-        // opposite-winner pair from swapping metadata.
+        // The planner emits one disjoint row per sidecar family. If a conflict
+        // repeats or two claim the same file, reject the whole row, so that nothing
+        // applies in part or swaps marks between a pair.
         let duplicateConflictIDs = Set(
             Dictionary(grouping: requests, by: { $0.conflict.id })
                 .compactMap { $0.value.count > 1 ? $0.key : nil }
@@ -7937,8 +7616,7 @@ final class SessionStore: ObservableObject {
         publishMetadataMutation(.all, affectedFileIDs: pending.map { $0.destination.id })
         scheduleSave()
 
-        // A resolution changes the authoritative session. The immutable plan
-        // that described the conflict must never remain executable.
+        // The plan that described this conflict must not stay executable.
         if case .awaitingConfirmation = xmpPublicationState {
             finishXMPPublicationLifecycle()
         }
@@ -7962,8 +7640,7 @@ final class SessionStore: ObservableObject {
               case .ready = phase else { return }
         let input: XMPPublicationInput
         do {
-            // Capture every physical file's complete metadata once on the
-            // session actor. Later rating changes cannot alter this plan.
+            // Later marks can't change this plan.
             input = try XMPPublicationInput(
                 items: selected,
                 familyContextItems: items,
@@ -7988,9 +7665,7 @@ final class SessionStore: ObservableObject {
         let cancelFlag = CancelFlag()
         xmpPublicationSessionToken = token
         xmpPublicationCancelFlag = cancelFlag
-        // The planner reports progress in sidecar families, and a RAW+JPEG
-        // pair is one family with two paths. Seeding the physical-file count
-        // here made the displayed total drop on the first callback.
+        // Progress counts sidecar families, which only the planner knows.
         xmpPublicationState = .preflighting(done: 0, total: 0)
         let progress: XMPPublicationPlanner.Progress = { [weak self] done, total in
             Task { @MainActor [weak self] in
@@ -8067,8 +7742,6 @@ final class SessionStore: ObservableObject {
                 return
             }
             self.xmpPublicationState = .finished(result)
-            // A clean run reports in the status panel; any other reopens
-            // the sheet on its counts.
             if self.exportJobFlow?.kind == .xmp {
                 self.recordFinishedJob(.metadataXMP(result))
                 self.finishHandedOffExportJob(notice: CountReportNotice(xmp: result).map(SessionStatusNotice.countReport))
@@ -8093,9 +7766,8 @@ final class SessionStore: ObservableObject {
         finishXMPPublicationLifecycle()
     }
 
-    /// Folder transitions and Quit call this before changing session
-    /// identity. A requested cancellation waits until an in-progress atomic
-    /// replacement has either committed or rolled back its private temporary.
+    /// Folder transitions and Quit call this before changing session identity. An
+    /// atomic replacement in progress first commits or rolls back.
     func cancelAndAwaitXMPPublication() async {
         xmpPublicationCancelFlag?.set()
         if isXMPPublicationRunning {
@@ -8122,22 +7794,16 @@ final class SessionStore: ObservableObject {
         xmpPublicationTask = nil
         xmpPublicationSessionToken = nil
         xmpPublicationState = .idle
-        // Quit or a folder change cancelled the writing: the flow retires
-        // with no result.
         if exportJobFlow?.kind == .xmp {
             endExportJobFlow()
             if exportFlow?.isHandedOff == true { endExportFlow() }
         }
     }
 
-    /// The folder the export started from. Completion refuses to apply moved
-    /// IDs to a different session even though the active-operation guards
-    /// already prevent folder replacement.
+    /// The folder the export started from.
     private var activeExportFolder: URL?
 
-    /// Raises the shared file-operation state before Copy or Move touches the
-    /// destination. Copy now receives the same Quit/update/folder-switch
-    /// protection as operations that move originals.
+    /// Claims the shared operation state before Copy or Move touches anything.
     func exportWillStart(mode: ExportMode) -> Bool {
         guard photosBatch == nil && camera == nil || mode == .copy else { return false }
         guard !isNewFileOperationBlocked else { return false }
@@ -8149,9 +7815,7 @@ final class SessionStore: ObservableObject {
         return true
     }
 
-    /// Clears the export state and, for Move, drops photos whose files fully
-    /// transferred. A Move is not undoable: its files are gone from the
-    /// source folder, so the undo stack is cleared.
+    /// A Move can't be undone: its files have left the folder.
     func finishExport(
         mode: ExportMode,
         movedIDs: [String],
@@ -8177,16 +7841,13 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Applies only worker-confirmed, pair-complete moves. An interrupted
-    /// operation can still need recovery for a later pair or for retiring an
-    /// old XMP source packet; those completed media must leave the live
-    /// session immediately even when that recovery remains nonblocking.
+    /// Only worker-confirmed, complete pairs. They leave the session at once, even
+    /// when the interrupted rest still needs recovery.
     private func removeCompletedMovedItems(
         _ movedIDs: [String],
         expectedFolder: URL?
     ) {
-        // Belt over braces: the in-flight guards make a mid-move session swap
-        // impossible, but never remove ids from an unrelated session.
+        // Never remove IDs from another session.
         if let expectedFolder,
            sourceFolder?.standardizedFileURL != expectedFolder.standardizedFileURL {
             return
@@ -8214,9 +7875,8 @@ final class SessionStore: ObservableObject {
     func goNext() { stepVisible(1) }
     func goPrevious() { stepVisible(-1) }
 
-    /// Gallery video transport reserves the horizontal arrow keys for clip
-    /// inspection. Grid keeps its ordinary item-navigation behavior so arrow
-    /// keys continue to follow the visible thumbnail layout there.
+    /// Gallery's video transport takes the horizontal arrow keys; in Grid they keep
+    /// moving between tiles.
     var canSeekCurrentVideo: Bool {
         !isFileOperationRunning
             && viewMode == .gallery
@@ -8284,9 +7944,8 @@ final class SessionStore: ObservableObject {
         return true
     }
 
-    /// Moves to the photo in the same grid column on the row above or below.
-    /// Each group starts a new grid, so crossing a group boundary lands in
-    /// the nearest matching column of the adjacent group's first/last row.
+    /// The same Grid column one row up or down. Each group starts a new grid, so
+    /// crossing its edge lands in the nearest column of the next group.
     func goVertical(_ delta: Int) {
         guard !visibleGroups.isEmpty else { return }
         guard let location = preparedIndex.location(forItemIndex: currentIndex) else {
@@ -8331,7 +7990,6 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Receives the number of columns calculated by the rendered Grid view.
     func setGridColumnCount(_ count: Int) {
         let count = max(count, 1)
         guard gridColumnCount != count else { return }
@@ -8368,11 +8026,9 @@ final class SessionStore: ObservableObject {
         prefetchAroundCurrent(handingOver: true, requestsCurrent: isIsolatedStep && !archiveIsRestoringPosition, inQuickSteps: !isIsolatedStep)
     }
 
-    /// Moves to the first still-visible item after the anchor in the order
-    /// the photographer was reviewing, whatever its decision. Decision sorting
-    /// or a decision filter may have moved or hidden the marked item. At the
-    /// end it stays (never wraps); if a filter hid the anchor and nothing
-    /// follows, it falls back to the closest surviving predecessor.
+    /// To the first still-visible item after the anchor in the order under review,
+    /// whatever its decision. Never wraps: at the end it stays, or falls back to
+    /// the closest surviving predecessor when a filter hid the anchor.
     private func advanceAfterDecision(
         position: Int?,
         in previousOrder: [Int]
@@ -8416,8 +8072,8 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Starting layout is applied only to a new folder or a closed session;
-    /// changing Settings never reorders an in-progress review or its rescan.
+    /// Only for a new folder or a closed session: changing Settings never reorders
+    /// a review in progress or its rescan.
     private func applyReviewDefaults() {
         let preferences = ReviewPreferences.load(from: reviewDefaults)
         sort = preferences.defaultSort
@@ -8430,19 +8086,15 @@ final class SessionStore: ObservableObject {
         viewMode = (viewMode == .grid) ? .gallery : .grid
     }
 
-    /// The leading pane while a folder opens: Q and the toolbar in Gallery and Map,
-    /// or T and the toolbar in a remembered folder's opening, whose reserved
-    /// Folders pane shows in every view.
+    /// Q or T and the toolbar while a folder opens. A remembered folder reserves
+    /// its Folders pane in every view.
     func toggleOpeningBrowser() {
-        // A remembered folder's opening has Ready's Folders pane in every view.
         guard case .scanning = phase,
               openingSession?.viewMode.hasBrowser == true || openingSession?.scope != nil else { return }
         showBrowser.toggle()
     }
 
-    /// The Browser column exists only beside the Gallery and the map, so its
-    /// toolbar button and the Q hotkey both come through this guard — the Grid
-    /// must not change their layout invisibly.
+    /// The Grid must not change the other views' layout invisibly.
     func toggleBrowser() {
         guard viewMode.hasBrowser else { return }
         showBrowser.toggle()
@@ -8450,8 +8102,8 @@ final class SessionStore: ObservableObject {
 
     func toggleZoom(_ mode: ZoomMode) {
         if mode == .actual {
-            // S defines one inspection run. Enter centered; pressing S again
-            // returns to Fit and clears the position carried across photos.
+            // S starts one inspection run, centered. Pressing it again returns to Fit
+            // and clears the position carried across photos.
             let returnsToFit = isAtActualSize
             actualSizeViewport.reset()
             photoZoomScale = 1
@@ -8465,9 +8117,7 @@ final class SessionStore: ObservableObject {
         zoomMode == .actual && abs(photoZoomScale - 1) < 0.001
     }
 
-    /// The slider follows the currently displayed photo, not the last custom
-    /// zoom from a different file. Fit/Phone is unavailable until the current
-    /// source dimensions and viewport have been measured.
+    /// Follows the photo on screen. Nil until Fit or Phone has been measured.
     var displayedPhotoZoomScale: CGFloat? {
         if zoomMode == .actual { return photoZoomScale }
         guard galleryActivity.fittedPhotoZoomRevision == currentItem?.contentRevision,
@@ -8488,8 +8138,7 @@ final class SessionStore: ObservableObject {
             ActualSizeGeometry.clampedZoom(scale), revision: revision, mode: mode)
     }
 
-    /// Gallery double-click enters 100% with the clicked image point under the
-    /// viewport center. Unlike S, it deliberately does not reset to center.
+    /// Centers the clicked point. Unlike S, it doesn't reset to the center.
     func zoomToActual(at position: NormalizedImagePosition) {
         actualSizeViewport.request(position: position)
         photoZoomScale = 1
@@ -8512,8 +8161,8 @@ final class SessionStore: ObservableObject {
         zoomMode = .actual
     }
 
-    /// Native AppKit pinch is already smooth; publish only occasional values
-    /// for the footer readout so Browser and Info do not redraw at gesture FPS.
+    /// AppKit's pinch is already smooth, so publish only for the footer readout:
+    /// Browser and Info must not redraw at the gesture's rate.
     func reportPhotoZoomScaleFromGesture(_ scale: CGFloat, ended: Bool) {
         let scale = ActualSizeGeometry.clampedZoom(scale)
         let now = CFAbsoluteTimeGetCurrent()
@@ -8522,8 +8171,7 @@ final class SessionStore: ObservableObject {
         if abs(photoZoomScale - scale) >= 0.001 { photoZoomScale = scale }
     }
 
-    /// A second Gallery double-click leaves the saved inspection point intact
-    /// but returns the presentation to Fit. S remains the centered reset.
+    /// Keeps the inspection point; S is the centered reset.
     func zoomToFit() {
         zoomMode = .fit
     }
@@ -8539,7 +8187,6 @@ final class SessionStore: ObservableObject {
         return true
     }
 
-    /// Same availability as clipping: one supported photo in Gallery.
     var canToggleFocusPeaking: Bool { canToggleClippingWarnings }
 
     /// `announce: false` for a control that reads its own new value.
@@ -8559,10 +8206,10 @@ final class SessionStore: ObservableObject {
         gridThumbSize = min(max(next, 90), 400)
     }
 
-    /// Navigation hands the old window over instead of cancelling it at once:
-    /// its waiter may be the only owner of the new current photo's running
-    /// decode, whose result would otherwise be discarded and decoded again.
-    /// The next window retires it after joining; any other change cancels both.
+    /// Navigation hands the old window over instead of cancelling it: it may be the
+    /// only waiter of the new current photo's running decode, which would then be
+    /// thrown away and repeated. The next window joins that decode, then retires
+    /// the old one.
     private func cancelNeighbourPrefetch(handingOver: Bool = false) {
         prefetchGeneration &+= 1
         prefetchDebounce?.cancel()
@@ -8583,7 +8230,6 @@ final class SessionStore: ObservableObject {
             handedOverSourcePrefetch = nil
             return
         }
-        // Repeated navigation keeps only the latest window alive.
         guard full != nil || source != nil else { return }
         retireHandedOverPrefetch()
         handedOverFullPrefetch = full
@@ -8606,8 +8252,7 @@ final class SessionStore: ObservableObject {
         prefetchAroundCurrent()
     }
 
-    /// Direction of travel first; pipelines decode neighbours in this order.
-    /// 0 is a jump: the next photo, then the one before it.
+    /// Direction of travel first; 0 is a jump. Pipelines decode in this order.
     static func neighbourOffsets(direction: Int) -> [Int] {
         direction == 0 ? [1, -1, 2, 3] : [1, 2, 3, -1].map { $0 * direction }
     }
@@ -8622,9 +8267,8 @@ final class SessionStore: ObservableObject {
         standInPrefetchTask = ImagePipeline.shared.prefetchHeaderPreviews(for: photos, mode: mode, decoder: decoder, sourceAccess: mediaReadAccess)
     }
 
-    /// The decode the photo's view asks for after its redraw, at the same size
-    /// (the display's, whatever the panes), RAW mode, decoder and priority. Key
-    /// repeat and 100% leave it to the view.
+    /// The decode the photo's view asks for after its redraw: same size, RAW mode,
+    /// decoder and priority. Key repeat and 100% leave it to the view.
     private func requestStep(to photo: PhotoItem, mode: RawDisplayMode, decoder: AppleRawDecoder) {
         let revision = photo.contentRevision, sourceAccess = mediaReadAccess
         guard zoomMode != .actual, photo.mediaKind == .photo, photo.isSupported,
@@ -8636,8 +8280,7 @@ final class SessionStore: ObservableObject {
     }
 
     private func prefetchAroundCurrent(handingOver: Bool = false, requestsCurrent: Bool = false, inQuickSteps: Bool = false) {
-        // Admitted tasks own individual coalesced waiters. Retire those
-        // waiters as well as the debounce; foreground requests stay alive.
+        // Retires the coalesced waiters too; foreground requests stay alive.
         cancelNeighbourPrefetch(handingOver: handingOver)
         guard case .ready = phase, viewMode == .gallery,
               !isPreparingForTermination, !isSessionTransitioning,
@@ -8687,8 +8330,8 @@ final class SessionStore: ObservableObject {
                   case .ready = self.phase, self.viewMode == .gallery,
                   !self.isPreparingForTermination, !self.isSessionTransitioning else { return }
             self.prefetchDebounce = nil
-            // The new window cancels the old one once it has joined the
-            // current photo's decode. The 100% view joins its own recipe at once.
+            // The new window cancels the old one once it has joined the current
+            // photo's decode. 100% joins its own recipe at once.
             let replaced = self.handedOverFullPrefetch
             self.handedOverFullPrefetch = nil
             self.retireHandedOverPrefetch()
@@ -8706,7 +8349,6 @@ final class SessionStore: ObservableObject {
 
     // MARK: - Saved decision recovery
 
-    /// For checks; the speed checks build without the test seams.
     func toggleSessionContentChecks() {
         sessionContentChecksPaused.toggle()
         if sessionContentChecksPaused { pauseSessionContentChecks() }
@@ -8741,8 +8383,8 @@ final class SessionStore: ObservableObject {
 #endif
     }
 
-    /// Pending IDs checked for proof eligibility per main-actor turn. A cohort
-    /// this small is still admitted in the turn that starts the queue.
+    /// Pending IDs checked per main-actor turn. A cohort this small is admitted in
+    /// the turn that starts the queue.
     private var sessionContentAdmissionTurn = 512
 #if LOUPPE_TEST_SEAMS
     func setSessionContentAdmissionTurnForTesting(_ count: Int) { sessionContentAdmissionTurn = count }
@@ -8751,7 +8393,7 @@ final class SessionStore: ObservableObject {
 #endif
 
     func startSessionContentChecks() {
-        // Photos decisions follow asset IDs, not disposable review-file hashes.
+        // Photos decisions follow asset IDs, not file hashes.
         guard photosBatch == nil, case .ready = phase, !isFileOperationRunning,
               !isPreparingForTermination, !sessionContentChecksPaused,
               !isLegacySessionMigrationConfirmationPresented,
@@ -8767,10 +8409,9 @@ final class SessionStore: ObservableObject {
             guard !admitted.isEmpty else { sessionContentCheck = .finished; return }
             sessionContentCheck = .checking(done: 0, total: admitted.count)
         } else {
-            // A large cohort (Select All, Resume) is ordered off the main
-            // actor, then admitted in bounded turns against live state. Until
-            // the admitted total is known, progress shows the cohort size,
-            // which it cannot exceed; Pause is available throughout.
+            // A large cohort (Select All, Resume) is ordered off the main actor and
+            // admitted in bounded turns. Until then progress shows its size, which
+            // the admitted total can't exceed.
             let history = sessionRecoveryRecordIndicesByFileID
 #if LOUPPE_TEST_SEAMS
             let gate = sessionContentPlanningGateForTesting
@@ -8791,9 +8432,8 @@ final class SessionStore: ObservableObject {
                 let ordered = await withTaskCancellationHandler {
                     await planner.value
                 } onCancel: { planner.cancel() }
-                // One background admission for the whole cohort: a fresh
-                // deferral per turn would stall it under sustained scrolling.
-                // Later turns only yield the main actor.
+                // One background admission for the whole cohort: one per turn would
+                // stall it under sustained scrolling.
                 guard await ForegroundWorkCoordinator.shared.waitForBackgroundAdmission() else { return }
                 var start = ordered.startIndex
                 while start < ordered.endIndex {
@@ -8808,7 +8448,6 @@ final class SessionStore: ObservableObject {
                 guard !files.isEmpty else {
                     self.sessionContentTask = nil
                     self.sessionContentCheck = .finished
-                    // IDs marked during preparation, outside this cohort.
                     self.startSessionContentChecks()
                     return
                 }
@@ -8820,8 +8459,7 @@ final class SessionStore: ObservableObject {
                 guard let self, !Task.isCancelled,
                       self.scanGeneration == scan,
                       self.sessionContentGeneration == generation else { return }
-                // Undo or a recovery result since admission can make the file
-                // ineligible; skipping it still counts toward the total.
+                // Undo or a recovery result can make a file ineligible meanwhile.
                 guard !self.admitSessionContentFiles([file.id]).isEmpty else {
                     self.sessionContentCheck = .checking(done: offset + 1, total: files.count)
                     continue
@@ -8877,9 +8515,7 @@ final class SessionStore: ObservableObject {
             self.applyVerifiedContentResults()
             self.sessionContentTask = nil
             self.sessionContentCheck = .finished
-            // Unrated fingerprints ride the next real save. Only newly proven
-            // reviewed files need a checkpoint; never duplicate an optional
-            // initial save or replace the existing coalescing authority.
+            // Fingerprints of unmarked files ride the next real save.
             if self.contentResultsNeedCheckpoint {
                 self.contentResultsNeedCheckpoint = false
                 self.scheduleContentCheckpoint()
@@ -8889,17 +8525,15 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// Whether a content pass may continue after a suspension: its owner,
-    /// scan and the start gates still hold. Pause, file operations, folder
-    /// transitions and Quit retire the pass through its generation.
+    /// Pause, file operations, folder transitions and Quit retire a pass through
+    /// its generation.
     private func sessionContentPassIsCurrent(scan: UInt64, generation: UInt64) -> Bool {
         guard !Task.isCancelled, scanGeneration == scan, sessionContentGeneration == generation,
               !isFileOperationRunning, !isPreparingForTermination, case .ready = phase else { return false }
         return true
     }
 
-    /// The files among `ids` that need a proof, in order. Ineligible IDs leave
-    /// the pending set; IDs marked later stay pending for the next pass.
+    /// Ineligible IDs leave the pending set; IDs marked later wait for the next pass.
     private func admitSessionContentFiles(_ ids: some Sequence<String>) -> [PhotoFile] {
         var files: [PhotoFile] = []
         let items = self.items
@@ -8931,8 +8565,6 @@ final class SessionStore: ObservableObject {
         return files
     }
 
-    /// Pending IDs in serial proof order: files with recovery history (resolved
-    /// or not) first, then ascending exact ID.
     nonisolated static func sessionContentCheckOrder(
         _ pending: Set<String>, history: [String: [Int]]
     ) -> [String] {
@@ -8941,11 +8573,9 @@ final class SessionStore: ObservableObject {
             .map { ids[$0] }
     }
 
-    /// Serial proof order as positions into `ids`: files with recovery
-    /// history first, then ascending exact ID. Pending IDs are unique, so the
-    /// order is total and independent of the sorting algorithm. Keys are read
-    /// once per file; hashing both sides in the comparator and moving whole
-    /// `PhotoFile` values took 2.7 s for 200,000 files.
+    /// Positions into `ids`: files with recovery history, resolved or not, first,
+    /// then ascending ID. Keys are read once per file: hashing in the comparator
+    /// and moving whole `PhotoFile` values took 2.7 s for 200,000 files.
     nonisolated static func sessionContentCheckOrder(ids: [String], hasRecoveryHistory: [Bool]) -> [Int] {
         precondition(ids.count == hasRecoveryHistory.count)
         var order = Array(ids.indices)
@@ -8996,8 +8626,8 @@ final class SessionStore: ObservableObject {
             starsChangedAt: entry.starsChangedAt, colorLabel: entry.colorLabel,
             colorChangedAt: entry.colorChangedAt
         ))
-        // Organization origins describe the old physical file's location and
-        // are deliberately not inherited by a copied/restored file.
+        // Organization origins describe where the old file was, so a copied or
+        // restored file doesn't inherit them.
         objectWillChange.send()
         // Otherwise the record waits: the original can still come back.
         if isSamePhoto {
@@ -9019,10 +8649,8 @@ final class SessionStore: ObservableObject {
         if sessionChangeGeneration < UInt64.max {
             sessionChangeGeneration += 1
         }
-        // A sidecar-repair warning may truthfully describe the previous
-        // durable generation, but it becomes misleading the instant the
-        // photographer makes a new change. The scheduled save will publish a
-        // fresh warning only if that newer snapshot actually fails.
+        // A sidecar-repair warning describes the previous generation. The
+        // scheduled save warns again only if the newer snapshot fails.
         if retrySaveIsOptionalSidecarRepair {
             persistenceWarning = nil
         }
@@ -9057,9 +8685,8 @@ final class SessionStore: ObservableObject {
             execute: trailingWork
         )
 
-        // A trailing debounce alone can postpone persistence forever while a
-        // photographer rates continuously. Arm one fixed deadline for this
-        // dirty cycle; later ratings replace only the trailing save.
+        // The trailing save alone could wait forever while someone marks without
+        // a pause, so each dirty cycle also has one fixed deadline.
         if saveDeadline == nil {
             saveCycleGeneration &+= 1
             let cycleGeneration = saveCycleGeneration
@@ -9079,11 +8706,10 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// While culling, the next rating's save usually follows within seconds;
-    /// let it carry these fingerprints instead of writing the sidecar twice.
+    /// While culling, the next mark's save usually follows within seconds and can
+    /// carry these fingerprints instead of a second sidecar write.
     private func scheduleContentCheckpoint() {
         contentCheckpointPending = true
-        // A save that has not captured its snapshot yet carries them already.
         guard saveDebounce == nil, !saveRequestedWhilePersistenceBusy,
               contentCheckpointWork == nil else { return }
         let work = DispatchWorkItem { [weak self] in
@@ -9118,10 +8744,8 @@ final class SessionStore: ObservableObject {
     private func performScheduledSave() {
         cancelScheduledSave()
         guard activePersistenceSaveCount == 0 else {
-            // Keep only the fact that a newer snapshot is needed. When slow or
-            // removable storage finishes the current write, capture one fresh
-            // latest snapshot instead of queueing an unbounded series of
-            // intermediate 100,000-item payloads.
+            // Remember only that a newer snapshot is needed. When slow storage
+            // finishes, one fresh capture replaces a queue of old ones.
             saveRequestedWhilePersistenceBusy = true
             return
         }
@@ -9135,25 +8759,20 @@ final class SessionStore: ObservableObject {
         enqueuePersistenceSave(request)
     }
 
-    /// Wait for any active checkpoint, then save only when the live session is
-    /// newer than its last durable sidecar/backup snapshot. The app delegate
-    /// uses this with AppKit's asynchronous termination handshake, so clean
-    /// sessions start no redundant write and a last-second rating still
-    /// reaches disk. An already-active checkpoint is always awaited.
+    /// AppKit's asynchronous termination waits for this. A running checkpoint is
+    /// always awaited; a clean session starts no new write.
     func saveSessionForTermination() async -> SessionPersistence.SaveResult? {
-        // Bounded: a preparation job stops between files.
         await pinnedFolderPreparation.cancelAndWait()
-        // Quitting while the legacy decision is visible is equivalent to
-        // Close Folder: preserve the old snapshot and write nothing.
+        // Quitting on the legacy question equals Close Folder: write nothing.
         guard !isLegacySessionMigrationConfirmationPresented else {
             return nil
         }
         return await persistCurrentSessionIfNeededBeforeDiscard()
     }
 
-    /// Shared Close/Open/Rescan/Quit barrier. The caller first raises either
-    /// `isSessionTransitioning` or `isPreparingForTermination`, so no mutation
-    /// can arrive after the generation checked here.
+    /// The barrier of Close, Open, Rescan and Quit. The caller first raises
+    /// `isSessionTransitioning` or `isPreparingForTermination`, so nothing can
+    /// change after the generation checked here.
     func persistCurrentSessionIfNeededBeforeDiscard() async
         -> SessionPersistence.SaveResult? {
         cancelScheduledSave()
@@ -9161,16 +8780,14 @@ final class SessionStore: ObservableObject {
         await flushPinnedPosition()
         await flushArchiveNavigation()
 
-        // A checkpoint already in flight may contain the complete live
-        // session. Await it before deciding whether another write is needed;
-        // otherwise a transition duplicates slow removable-volume work and can show
-        // a false failure after an identical snapshot was already secured.
+        // A checkpoint in flight may hold the complete session. Deciding before it
+        // ends would repeat slow work, or report a failure after an identical
+        // snapshot was secured.
         var awaitedResult: SessionPersistence.SaveResult?
         if activePersistenceSaveCount > 0,
            let task = pendingPersistenceTask {
-            // This transition owns the final coalescing decision from here. The
-            // completion observer must not enqueue a third write while this
-            // method is suspended awaiting the current one.
+            // From here this transition owns the final save; the completion
+            // observer must not start a third one.
             saveRequestedWhilePersistenceBusy = false
 #if LOUPPE_TEST_SEAMS
             onAwaitingPersistenceCheckpointForTesting?()
@@ -9185,8 +8802,8 @@ final class SessionStore: ObservableObject {
         }
 
         if currentSessionIsDurable {
-            // Decisions are durable; still write fingerprints proven since the
-            // last snapshot. Their failure never blocks the transition.
+            // Still write fingerprints proven since the last snapshot. Their
+            // failure never blocks the transition.
             if contentCheckpointPending || contentResultsNeedCheckpoint, let request = makeSaveRequest() {
                 let outcome = await enqueuePersistenceSave(request).value
                 applyPersistenceResult(outcome.result, request: outcome.request)
@@ -9220,9 +8837,8 @@ final class SessionStore: ObservableObject {
         return nil
     }
 
-    /// AppKit remains interactive while `.terminateLater` awaits persistence.
-    /// Hold this barrier before the final snapshot so no rating can arrive
-    /// after the snapshot that authorizes Quit.
+    /// AppKit stays interactive during `.terminateLater`. Raise this before the
+    /// final snapshot, so that no mark arrives after it.
     func beginTerminationPreparation() {
         capturePinnedPosition()
         photosOpeningTask?.cancel()
@@ -9234,7 +8850,7 @@ final class SessionStore: ObservableObject {
         pinnedFolderPreparation.cancel()
     }
 
-    /// Called only when the photographer cancels Quit after a failed save.
+    /// For a Quit the photographer cancels after a failed save.
     func cancelTerminationPreparation() {
         isPreparingForTermination = false
         prefetchAroundCurrent()
@@ -9243,8 +8859,7 @@ final class SessionStore: ObservableObject {
         if case .welcome = phase { pinnedFolderPreparation.welcomeDidAppear() }
     }
 
-    /// Retry the newest live snapshot, or the exact snapshot retained after a
-    /// failed Close Folder. Success clears the warning automatically.
+    /// The newest live snapshot, or the one kept after a failed Close Folder.
     func retryPersistence() {
         guard canRetryPersistence else { return }
         cancelScheduledSave()
@@ -9290,10 +8905,9 @@ final class SessionStore: ObservableObject {
     private func enqueuePersistenceSave(
         _ request: SaveRequest
     ) -> Task<SaveOutcome, Never> {
-        // Any explicitly enqueued snapshot is at least as fresh as the
-        // coalesced request from the live store. It therefore satisfies that
-        // marker; leaving it set could start an unawaited redundant write
-        // after Open, Close, or Quit has already crossed its save barrier.
+        // This snapshot is at least as fresh as the coalesced request. Leaving
+        // the flag set could start an unawaited write after Open, Close or Quit
+        // has passed its save barrier.
         saveRequestedWhilePersistenceBusy = false
         activePersistenceSaveCount += 1
         let task = Task.detached { [persistence, photosDecisions] in
@@ -9503,10 +9117,8 @@ final class SessionStore: ObservableObject {
         )
     }
 
-    /// Freeze only the shared mutable metadata at the generation boundary.
-    /// Entry construction, missing-file reconciliation, encoding, and I/O run
-    /// outside the main actor while this exact captured generation is retained
-    /// for failures and retry.
+    /// Freezes only the mutable metadata. Building entries, encoding and I/O run
+    /// off the main actor, and this exact generation stays for a retry.
     private func makeSaveRequest() -> SaveRequest? {
         guard let folder = sourceFolder,
               let access = persistenceAccess,
@@ -9656,7 +9268,7 @@ final class SessionStore: ObservableObject {
 
     private func schedulePinnedPositionFlush() {
         guard !pendingPinnedPositions.isEmpty, pinnedPositionTask == nil else { return }
-        // One fixed coalescing deadline; continuous scrolling cannot defer forever.
+        // One fixed deadline; continuous scrolling can't postpone it.
         pinnedPositionTask = Task { @MainActor [weak self] in
             do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
             await self?.flushPinnedPosition()
@@ -9666,8 +9278,8 @@ final class SessionStore: ObservableObject {
     private func flushPinnedPosition() async {
         pinnedPositionTask?.cancel()
         pinnedPositionTask = nil
-        // A checkpoint owns a finite latest sequence. Joining an older batch
-        // must still attempt this captured position before Close/Quit returns.
+        // Joining an older batch must still attempt this position before Close or
+        // Quit returns.
         let targetSequence = pinnedPositionSequence
         var attempted: Set<UInt64> = []
         while true {
@@ -9705,8 +9317,7 @@ final class SessionStore: ObservableObject {
                 pinnedPositionFlushID = nil
             }
         }
-        // A persistent failure is attempted only once per finite checkpoint.
-        // Later captures keep their normal coalesced deadline.
+        // A failure is tried once per checkpoint; later captures keep their timer.
         if pendingPinnedPositions.contains(where: { $0.sequence > targetSequence }) {
             schedulePinnedPositionFlush()
         }
@@ -9747,9 +9358,8 @@ final class SessionStore: ObservableObject {
 
     // MARK: - Recent folders
 
-    /// The list is normally ready before the first window. A sleeping drive or
-    /// a server that doesn't answer adds its folders later instead of holding
-    /// launch or the other folders.
+    /// Normally ready before the first window. A sleeping drive or a silent server
+    /// adds its folders later instead of holding launch.
     private func loadRecents() {
         resolveRecents(recents.unlisted, holdingLaunch: true)
         // A folder on a drive that wasn't connected comes back with the drive.
@@ -9795,8 +9405,7 @@ final class SessionStore: ObservableObject {
         pendingRecentCount = recentsBeingResolved.count
     }
 
-    /// Returns at once unless a stored folder is still slow to resolve, and
-    /// gives up on one that doesn't answer.
+    /// Gives up on a folder that doesn't answer.
     func waitForRecents(upTo limit: Duration = .seconds(5)) async {
         let deadline = ContinuousClock.now + limit
         while !recentsBeingResolved.isEmpty, !Task.isCancelled, .now < deadline {
@@ -9848,9 +9457,8 @@ final class SessionStore: ObservableObject {
         }
         guard !isFileOperationRunning else { return }
         if case .scanning = phase {
-            // No authoritative items or persistence access exist during opening.
-            // Retire the generation synchronously so queued preview/final callbacks
-            // cannot publish between Cancel/Close and an asynchronous save barrier.
+            // Nothing to save during opening. Retire its generation in this turn, so
+            // that no queued preview or result can publish.
             isSessionTransitioning = false
             finishClosingSession()
             return

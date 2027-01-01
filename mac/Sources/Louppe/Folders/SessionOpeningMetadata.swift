@@ -6,8 +6,7 @@ struct OpeningMetadataUpdate: Sendable {
     let item: PhotoItem
 }
 
-/// One per opening. A distant current-photo jump can promote its unclaimed
-/// metadata slot without changing inventory order or creating another worker.
+/// Lets a distant current photo's unread metadata go first.
 final class OpeningMetadataInterest: @unchecked Sendable {
     private let lock = NSLock()
     private var current: String?
@@ -26,8 +25,8 @@ final class OpeningMetadataInterest: @unchecked Sendable {
 }
 
 
-/// One coalescing buffer per opening generation. Scanner workers never enqueue
-/// a UI task per file. Each complete inventory item contributes at most one slot.
+/// One coalescing buffer per opening, so workers never enqueue a UI task per
+/// file.
 final class SessionOpeningMetadataBuffer: @unchecked Sendable {
     private let lock = NSLock()
     private var pending: [String: OpeningMetadataUpdate] = [:]

@@ -28,8 +28,7 @@ struct ProgressFlow: Equatable {
         }
     }
 
-    /// Where the job started. The Info pencil's rename shows no panel and
-    /// doesn't lock, as before.
+    /// Info's rename shows no panel and doesn't lock.
     enum Origin: Equatable {
         case sheet
         case pencil
@@ -40,8 +39,7 @@ struct ProgressFlow: Equatable {
 
     let kind: Kind
     let origin: Origin
-    /// This job, not an earlier one that ended in the same update: the
-    /// panel's delay and latch belong to it.
+    /// Tells this job from an earlier one that ended in the same update.
     let id = UUID()
 
     var showsPanel: Bool { origin != .pencil }
@@ -152,7 +150,6 @@ extension ProgressPanelState {
                                       stop: stop)
         }
         let preparing = L10n.plural("Preparing %@ of %lld items…", progress.total, arguments: [L10n.number(progress.completed)])
-        // The headline is the count, so there is no separate count line.
         return ProgressPanelState(
             headline: preparing,
             progress: .determinate(value: Double(progress.completed) + progress.downloadFraction,
@@ -230,20 +227,16 @@ extension ProgressPanelState {
 }
 
 extension SessionStore {
-    /// The window lock: part of `isSessionCommandPresentationActive`, so
-    /// menus, ⌘O, the Command Palette, the key monitor, Finder opens, drops,
-    /// pins and Open With wait for the job, as they do for a sheet.
-    /// Also held from a job's end until its follow-up sheet (a problem, the
-    /// album report, the Photos chooser) attaches, and through a problem
-    /// sheet, recovery and its alert; a sheet is its own window, so its
-    /// buttons still work.
+    /// The window lock: part of `isSessionCommandPresentationActive`, so menus,
+    /// keys, opens, drops and pins wait for the job as they do for a sheet. Held
+    /// until the follow-up sheet attaches, and through a problem sheet, recovery
+    /// and its alert; a sheet is its own window, so its buttons still work.
     var isProgressFlowLocking: Bool {
         progressFlow?.showsPanel == true || sourceOperationProblem != nil
             || isPhotosOrganizationResultPending || isPhotosChooserReturnPending || isExportResultPending
     }
 
-    /// The problem sheet once recovery and its alert are done, so the
-    /// order is panel, recovery overlay, alert, problem sheet.
+    /// Order: panel, recovery overlay, alert, problem sheet.
     var presentableSourceOperationProblem: SourceOperationProblem? {
         guard !isRecoveringInterruptedOperations,
               !operationRecoveryReportRequiresAcknowledgement else { return nil }

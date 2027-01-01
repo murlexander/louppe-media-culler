@@ -77,8 +77,7 @@ struct SessionOpeningFacets: Sendable {
         for item in items {
             if isCancelled() { break }
             let metadata = item.metadataState
-            // Keep the three public counts exhaustive: mixed pairs are
-            // unresolved and therefore included in `undecidedCount`.
+            // Mixed pairs are unresolved, so the three counts stay exhaustive.
             switch metadata.decision {
             case .yes:
                 tally.yes += 1
@@ -179,8 +178,7 @@ struct SessionOpeningFacets: Sendable {
         }
         availableCameras = cameras.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         availableLenses = lenses.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-        // "None" (the folder root) always lists last, like the date list's
-        // "Unknown date" entry.
+        // "None" (the folder root) always lists last.
         var subfolderLabels = subfolders.keys
             .filter { $0 != "None" }
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }

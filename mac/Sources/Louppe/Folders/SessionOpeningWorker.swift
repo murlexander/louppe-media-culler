@@ -21,9 +21,8 @@ struct SessionOpeningPreparation: Sendable {
 
 /// The optional `ArchiveMetadataIndex` update from one validated opening.
 /// Its entries carry the identities the final barrier verified, so a file
-/// replaced afterwards can never hit them; no source barrier follows. Run it
-/// off the main actor after Ready: it compares, encodes and writes the cache,
-/// and never affects decisions, saving or file operations.
+/// replaced afterwards can never hit them. Run it off the main actor after
+/// Ready; it never affects decisions, saving or file operations.
 struct SessionOpeningMetadataCommit: Sendable {
     let index: ArchiveMetadataIndex
     let items: [PhotoItem]
@@ -87,8 +86,8 @@ struct SessionOpeningMetadataRecheck: Sendable {
                 }
             }
         }
-        // A changed/missing file costs only its own next-opening cache miss.
-        // Keep the complete directory and opened-root barriers fatal below.
+        // A changed or missing file costs only its own next-opening cache miss.
+        // The directory and opened-root barriers below stay fatal.
         let volumes = FileOperationJournal.VolumeLookup()
         func validated(_ file: PhotoFile) throws -> PhotoFile? {
             guard !skipped.contains(file.id) else { return nil }
@@ -247,8 +246,7 @@ enum SessionOpeningWorker {
                     throw FolderScanner.ScanError.filesChangedDuringScan
                 }
             }
-            // Files and folders were captured during discovery; the preview
-            // and final barriers recheck them. The opened folder itself is
+            // Discovery captured files and folders. The opened folder itself is
             // rechecked here, before its sidecar is read.
             guard identity.matches(folder: folder) else {
                 throw FolderScanner.ScanError.filesChangedDuringScan
@@ -271,9 +269,7 @@ enum SessionOpeningWorker {
                 )
             }
             try selection?.validate(pendingRestoration, saved: saved)
-            // Other folders' saved decisions join the worker-owned files
-            // before any preview exposes them. Photos and Open as New Session
-            // never merge.
+            // Before any preview. Photos and Open as New Session never merge.
             if photosBatch == nil { try checkpoint(.nestedSessionMerge) }
             if photosBatch == nil, !replaceSavedSession, let nestedSessions,
                pendingRestoration.permitsNestedSessionMerge(persistenceResult: saved) {
@@ -356,9 +352,8 @@ enum SessionOpeningWorker {
                 }
                 return (results.pairs, results.facets!, results.index, results.folders)
             }
-            // This is deliberately last: replacements during discovery,
-            // metadata, persistence, restoration or derived preparation
-            // cannot reach publication. Nothing slow follows it.
+            // Deliberately last: no earlier replacement can reach publication.
+            // Nothing slow follows it.
             try checkpoint(.finalIdentityValidation)
             if !leavesFinalBarrier {
                 try recorder.measure(.finalIdentityValidation) { try identityBarrier(restoration.items) }

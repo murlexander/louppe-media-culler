@@ -1,8 +1,7 @@
 import Foundation
 
 /// The only saved-decision restoration policy. It runs against worker-owned
-/// files before publication; a failed or cancelled opening cannot mutate a
-/// previous session's shared decision stores or write an incomplete snapshot.
+/// files before publication, so a failed opening changes nothing.
 struct SessionOpeningRestoration: Sendable {
     let items: [PhotoItem]
     let sessionRecoveryEntries: [SessionRecoveryEntry]
@@ -20,9 +19,8 @@ struct SessionOpeningRestoration: Sendable {
     /// What `NestedSessionMerge` applied on top of this restoration.
     var nestedSessionMerge = NestedSessionMerge.Summary()
 
-    /// Other folders' sidecars merge only into a session that can save
-    /// without a prompt; blocked, relocated or legacy sessions keep today's
-    /// confirmation flow untouched.
+    /// Other folders' sidecars merge only into a session that can save without a
+    /// prompt.
     func permitsNestedSessionMerge(persistenceResult: SessionPersistence.ReadResult) -> Bool {
         persistenceResult.blockingMessage == nil && persistenceResult.access != nil
             && !requiresNewSessionConfirmation && !legacySessionNeedsConfirmation
@@ -34,8 +32,8 @@ struct SessionOpeningRestoration: Sendable {
             && !legacySessionNeedsConfirmation && !hasIdentityConflicts
     }
 
-    /// Preserve the restoration bookkeeping; enrichment preserves each physical
-    /// file's complete review metadata and does not run restoration again.
+    /// Enrichment keeps each file's review metadata, so restoration doesn't
+    /// run again.
     func replacingItems(_ items: [PhotoItem]) -> Self {
         var replaced = Self(items: items, sessionRecoveryEntries: sessionRecoveryEntries,
              sessionContentProofs: sessionContentProofs,
@@ -65,7 +63,6 @@ struct SessionOpeningRestoration: Sendable {
         var retainedMissingSessionEntries: [SessionEntry] = []
         var sessionRecoveryEntries = replaceSavedSession ? []
             : persistenceResult.session?.recoveryEntries ?? []
-        // Restore prior ratings from the sidecar file, if present.
         // `index` is the item that now has the saved name, if it may be the same photo.
         var pendingConflictEntries: [(entry: SessionEntry, index: Int?, file: PhotoFile)] = []
         var unmatchedFiles: [PhotoFile] = []

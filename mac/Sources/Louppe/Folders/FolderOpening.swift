@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// All external folder and file requests share validation and the session's
-/// safe save-before-switch path. Errors stay visible without interrupting review.
+/// Every external folder and file request shares one validation and the
+/// session's safe save-before-switch path.
 @MainActor
 final class FolderOpening: ObservableObject {
     @Published var error: String?
@@ -214,8 +214,7 @@ final class FolderOpening: ObservableObject {
 
     private func openingGateError() -> String? {
         guard let store else { return nil }
-        // Startup recovery already owns a deferred-open slot. Let it keep the
-        // requested folder until recovery reaches its safe boundary.
+        // Startup recovery already owns a deferred-open slot and keeps the folder.
         let canDeferForLaunchRecovery = store.isRecoveringInterruptedOperations
             && store.sourceFolder == nil
         let application = NSApplication.shared
@@ -239,7 +238,7 @@ final class FolderOpening: ObservableObject {
             return false
         }
         // Refuse before loading: a drop made while Louppe is busy must not
-        // open its folder later, once the provider resolves.
+        // open its folder later.
         let closesLetter = store?.supportLetter != nil
         if !closesLetter, let message = openingGateError() {
             error = message

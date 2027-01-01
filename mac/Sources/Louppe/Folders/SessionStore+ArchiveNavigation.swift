@@ -21,10 +21,8 @@ struct ArchiveExpansionSummary: Equatable {
     init(index: ArchiveFolderIndex?, expanded: Set<String>, selectedFolderID: String) {
         guard let index, index.nodes.count > 1 else { canExpand = false; canCollapse = false; return }
         canExpand = index.expandableFolderIDs.contains { !expanded.contains($0) }
-        // The outline always keeps the current folder's ancestors open.
         let path = Set(index.breadcrumbs(to: selectedFolderID).dropLast().map(\.id))
-        // Only a visibly open folder counts: hidden expansions below a
-        // collapsed parent do not make Collapse All meaningful.
+        // A hidden expansion below a collapsed parent doesn't count.
         canCollapse = expanded.contains { id in
             guard !id.isEmpty, !path.contains(id), let node = index.node(for: id), !node.children.isEmpty else { return false }
             var parent = node.parentID
@@ -50,8 +48,8 @@ extension SessionStore {
         } else { toggleBrowser() }
     }
 
-    /// Shows the leading pane with this content in one step. Grid has no
-    /// thumbnail Browser, so choosing Browser there returns to Gallery.
+    /// Grid has no thumbnail Browser, so choosing Browser there returns to
+    /// Gallery.
     func showLeadingPane(_ pane: ArchiveLeadingPane) {
         let target: ArchiveLeadingPane = pane == .folders && !hasArchiveFolders ? .browser : pane
         archiveLeadingPane = target
@@ -59,8 +57,7 @@ extension SessionStore {
         showBrowser = true
     }
 
-    /// What the leading pane actually shows. A remembered Folders choice
-    /// still shows the Browser in a flat folder.
+    /// A remembered Folders choice still shows the Browser in a flat folder.
     var isArchiveFoldersVisible: Bool {
         isLeadingPaneVisible && archiveLeadingPane == .folders && hasArchiveFolders
     }
@@ -131,8 +128,7 @@ extension SessionStore {
     var canExpandAllArchiveFolders: Bool { archiveExpansionSummary.canExpand }
     var canCollapseAllArchiveFolders: Bool { archiveExpansionSummary.canCollapse }
 
-    /// Cached per expansion/selection/index change, so the pane header does
-    /// not walk thousands of folders on every rating or thumbnail update.
+    /// Cached, so the header doesn't walk thousands of folders on every rating.
     var archiveExpansionSummary: ArchiveExpansionSummary {
         if let cached = archiveExpansionSummaryCache { return cached }
         let summary = ArchiveExpansionSummary(index: archiveFolderIndex,
@@ -149,8 +145,8 @@ extension SessionStore {
         scheduleArchiveNavigationSave()
     }
 
-    /// Collapses every folder except the path to the current folder, so a
-    /// view-only command never changes which items are being reviewed.
+    /// Except the path to the current folder, so a view-only command never
+    /// changes which items are being reviewed.
     func collapseAllArchiveFolders() {
         guard hasArchiveFolders else { return }
         let path = Set(archiveBreadcrumbs.dropLast().map(\.id)).union([""])
@@ -162,8 +158,7 @@ extension SessionStore {
     var archiveScopeCount: Int { archiveScopeIndices?.count ?? items.count }
     var archiveRatedCount: Int { archiveYesCount + archiveNoCount + archiveMixedCount }
 
-    /// Only the active scope keeps decision snapshots. Normal rating updates
-    /// touch their indexed items; toolbar enablement never walks an archive.
+    /// Only the active scope keeps decision snapshots.
     func rebuildArchiveReviewCounts() {
         archiveScopeReviewStates = []
         archiveScopeReviewCounts = (0, 0, 0)
@@ -270,8 +265,8 @@ extension SessionStore {
         scheduleArchiveNavigationSave()
     }
 
-    /// The open tree keeps every expansion; only persisted memory is bounded
-    /// (shallowest first). Truncating here would collapse visible rows.
+    /// Only persisted memory is bounded; truncating here would collapse visible
+    /// rows.
     func setArchiveExpandedFolders(_ ids: Set<String>) {
         guard let index = archiveFolderIndex else { return }
         let valid = ids.filter { $0.isEmpty || index.node(for: $0)?.children.isEmpty == false }
@@ -284,8 +279,7 @@ extension SessionStore {
     /// so Browser and Grid stay where they are.
     func replaceArchiveFolderIndex(_ index: ArchiveFolderIndex, keepingViewport: Bool = false) {
         let memory = currentArchiveMemory()?.reconciled(with: index)
-        // Reprojection keeps the scanned directories, so live expansions
-        // beyond the persisted bound remain valid for this open tree.
+        // Live expansions beyond the persisted bound stay valid for this tree.
         let retained = archiveExpandedFolderIDs.filter { index.node(for: $0)?.children.isEmpty == false }
         archiveFolderIndex = index
         archiveNavigationMemory = memory
@@ -369,8 +363,7 @@ extension SessionStore {
             guard let self else { return }
             do {
                 try await self.archiveNavigationPersistence.save(memory, for: identity)
-                // Every write lands here; assigning unchanged values would
-                // still redraw the whole window.
+                // Assigning unchanged values would still redraw the whole window.
                 if self.archiveNavigationRootIdentity == identity {
                     if self.archiveNavigationWarning != nil { self.archiveNavigationWarning = nil }
                     if self.archiveNavigationCanReset { self.archiveNavigationCanReset = false }
@@ -391,8 +384,8 @@ extension SessionStore {
         }
     }
 
-    /// This resets optional browsing memory only. Old bytes are moved intact
-    /// beside the state file before new memory can be written.
+    /// Old bytes are moved intact beside the state file before new memory can
+    /// be written.
     func resetArchiveNavigationStorage() async {
         guard archiveNavigationCanReset else { return }
         let identity = archiveNavigationRootIdentity

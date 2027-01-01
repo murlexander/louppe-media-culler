@@ -1,17 +1,13 @@
 import Foundation
 
-/// Pure selection authority behind `SessionStore`.
-///
-/// Numeric indices are the fast render-facing projection for the current item
-/// generation. Item IDs are the durable authority used when a rescan or
-/// structural operation rebuilds that generation.
+/// Indices are for drawing the current items. IDs survive a rescan or a
+/// structural rebuild.
 struct SelectionState: Equatable {
     private(set) var indices: Set<Int> = []
     private(set) var itemIDs: Set<String> = []
 
-    /// Replaces the selection, drops indices outside the current generation,
-    /// and refreshes the stable-ID projection. Returns whether views need a
-    /// selection publication.
+    /// Drops indices outside the current items. Returns whether views need an
+    /// update.
     @discardableResult
     mutating func replace(
         with candidates: Set<Int>,
@@ -48,9 +44,8 @@ struct SelectionState: Equatable {
         )
     }
 
-    /// Remaps a stable selection into a newly scanned/reordered item
-    /// generation. Returns a replacement current index when the old current
-    /// photo no longer lies inside the restored explicit selection.
+    /// Returns a replacement current index when the old current photo is no
+    /// longer in the restored selection.
     @discardableResult
     mutating func restore(
         itemIDs desiredItemIDs: Set<String>,
@@ -104,8 +99,8 @@ struct SelectionState: Equatable {
         )
     }
 
-    /// Toggles one item and returns a replacement current index when the
-    /// former current item has just left the explicit selection.
+    /// Returns a replacement current index when the current item just left
+    /// the selection.
     mutating func toggle(
         _ index: Int,
         currentIndex: Int,
@@ -170,8 +165,8 @@ struct SelectionState: Equatable {
         replace(with: candidates, items: items)
     }
 
-    /// The Grid deliberately leaves current alone during a drag so it cannot
-    /// auto-scroll beneath the pointer. This returns the post-drag anchor.
+    /// Grid leaves current alone during a drag, so it can't auto-scroll beneath
+    /// the pointer. This is the anchor after it.
     func committedAnchor(currentIndex: Int) -> Int? {
         guard !indices.isEmpty,
               !indices.contains(currentIndex) else { return nil }

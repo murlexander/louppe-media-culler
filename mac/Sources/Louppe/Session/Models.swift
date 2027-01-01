@@ -11,9 +11,8 @@ enum Rating: String, Codable, Sendable {
     case yes
     case no
 
-    /// A fixed Yes or No intent toggles: it clears when every target already
-    /// has that decision, and otherwise marks them all. Any opposite,
-    /// Unmarked or Mixed target means mark. `.undecided` is always a clear.
+    /// A fixed Yes or No clears when every target already has that decision,
+    /// and otherwise marks them all. `.undecided` is always a clear.
     func resolvingDecisionToggle(for states: some Sequence<PhotoItemRatingState>) -> Rating {
         let requested: PhotoItemRatingState
         switch self {
@@ -30,8 +29,7 @@ enum Rating: String, Codable, Sendable {
     }
 }
 
-/// Portable XMP-style star value. Absence is deliberately distinct from one
-/// star: `nil` means the photographer has not assigned stars yet.
+/// Portable XMP-style stars. `nil` means no stars were assigned yet.
 enum StarRating: UInt8, Codable, CaseIterable, Hashable, Sendable {
     case one = 1
     case two = 2
@@ -42,8 +40,7 @@ enum StarRating: UInt8, Codable, CaseIterable, Hashable, Sendable {
     var count: Int { Int(rawValue) }
 }
 
-/// Louppe's five interoperable color labels. XMP stores the corresponding
-/// English label text at the file boundary; the in-session value stays typed.
+/// Louppe's five color labels. XMP stores the English name.
 enum PhotoColorLabel: String, Codable, CaseIterable, Hashable, Sendable {
     case red
     case yellow
@@ -126,11 +123,9 @@ struct PhotoFileMetadataSnapshot: Equatable, Sendable {
     }
 }
 
-/// The only frequently changing part of a physical file. `PhotoItem` values
-/// contain substantially more immutable scan metadata, so keeping this small
-/// review-metadata value behind shared storage lets culling update one file
-/// without copying the entire session. A lock makes
-/// complete snapshots safe for detached persistence and pairing workers.
+/// The only part of a physical file that changes often. Shared storage lets a
+/// mark update one file without copying the whole session; the lock makes
+/// complete snapshots safe for detached workers.
 private final class PhotoFileMetadataStorage: Equatable, @unchecked Sendable {
     static func == (lhs: PhotoFileMetadataStorage, rhs: PhotoFileMetadataStorage) -> Bool { lhs === rhs }
 
@@ -178,8 +173,7 @@ private final class PhotoFileMetadataStorage: Equatable, @unchecked Sendable {
         )
     }
 
-    /// The decision alone, for callers that need neither dates nor stars
-    /// and color: one lock, no snapshot.
+    /// The decision alone: one lock, no snapshot.
     var rating: Rating {
         lock.lock()
         defer { lock.unlock() }
@@ -233,10 +227,9 @@ private final class PhotoFileMetadataStorage: Equatable, @unchecked Sendable {
     }
 }
 
-/// File operations may temporarily rename an original and then put it back.
-/// That changes its filesystem status timestamp without changing the photo.
-/// Sharing this tiny, locked identity cell lets a background rollback refresh
-/// the live session's safety checkpoint without rebuilding every PhotoItem.
+/// A file operation may rename an original and put it back, which changes its
+/// status timestamp but not the photo. This shared cell lets a rollback refresh
+/// the identity without rebuilding every PhotoItem.
 private final class PhotoFileIdentityStorage: Equatable, @unchecked Sendable {
     static func == (lhs: PhotoFileIdentityStorage, rhs: PhotoFileIdentityStorage) -> Bool { lhs === rhs }
 
@@ -260,8 +253,7 @@ private final class PhotoFileIdentityStorage: Equatable, @unchecked Sendable {
     }
 }
 
-/// Evidence retained from the scan. A file creation date can be useful for
-/// ordering, but never proves when a photograph was captured.
+/// A file creation date helps ordering but never proves when a photo was taken.
 struct CaptureDateEvidence: Equatable, Sendable {
     enum Source: Equatable, Sendable {
         case exifOriginal
@@ -332,19 +324,16 @@ struct CaptureYear: Hashable, Comparable, Sendable {
     }
 }
 
-/// One physical media file and everything Louppe learned about it.
+/// One physical media file and everything Louppe learned about it. Each half of
+/// a RAW+JPEG pair keeps its own metadata and ratings.
 ///
-/// RAW+JPEG pairing is a presentation choice, so the individual files retain
-/// their own metadata and ratings even while `PhotoItem` exposes them as one
-/// review item. A JPEG partner discovered during a paired scan starts as a
-/// lightweight record and is enriched only if separate review is requested.
 /// Equal files are the same scanned record. Copies share their decision, stars,
 /// color and scanned identity, so equality can't see any of those change:
 /// compare `metadataState` and `contentRevision` too.
 struct PhotoFile: Identifiable, Equatable, Sendable {
     let id: String
-    /// Previous human-readable sidecars used the decoded relative path. Keep
-    /// that alias for one-way migration to the byte-exact percent-encoded ID.
+    /// Earlier sidecars used the decoded relative path. Kept for one-way
+    /// migration to the byte-exact percent-encoded ID.
     let legacyPersistenceID: String
     let url: URL
     let displayName: String
@@ -360,7 +349,6 @@ struct PhotoFile: Identifiable, Equatable, Sendable {
     let captureDate: Date?
     let captureDateEvidence: CaptureDateEvidence?
     let captureDay: Date?
-    /// Era and year of `captureDate`, cached for the Year filter.
     let captureYear: CaptureYear?
     let cameraModel: String?
     let lensModel: String?
@@ -369,21 +357,20 @@ struct PhotoFile: Identifiable, Equatable, Sendable {
     let aperture: Double?
     let shutterSpeed: Double?
     let iso: Double?
-    /// Where the camera or phone recorded this file, read with the rest of its
-    /// header. Only the map view and its place filter use it.
+    /// Only the map view and its place filter use it.
     var location: PhotoGPSCoordinate?
     let modificationDate: Date?
     let fileSize: Int64
-    /// Physical identity captured during folder scanning. File operations and
-    /// schema-4 rating restore refuse to adopt a same-path replacement.
+    /// Captured during the scan. File operations and the rating restore refuse
+    /// to adopt a same-path replacement.
     private let identityStorage: PhotoFileIdentityStorage
     var scannedIdentity: FileOperationJournal.FileIdentity? {
         identityStorage.snapshot()
     }
     let searchableText: String
-    /// False for an inventory file awaiting metadata or a hidden JPEG partner
-    /// whose EXIF is deferred until separate review. Filesystem identity and
-    /// media kind are already authoritative in either case.
+    /// False for an inventory file awaiting metadata or a hidden JPEG partner,
+    /// which is read only when separate review is requested. Filesystem identity
+    /// and media kind are authoritative in either case.
     let metadataIsLoaded: Bool
     let photosMedia: PhotosMediaReference?
     private let metadataStorage: PhotoFileMetadataStorage
@@ -513,9 +500,8 @@ struct PhotoFile: Identifiable, Equatable, Sendable {
         metadataStorage.restore(snapshot)
     }
 
-    /// Refreshes the scan-time checkpoint after a verified Louppe-owned
-    /// rename/rollback. Callers capture first and publish second, so a failed
-    /// stat never erases the last known identity.
+    /// Call after a verified rename or rollback by Louppe. A failed stat keeps
+    /// the last known identity.
     func refreshScannedIdentityFromDisk() throws {
         identityStorage.set(
             try FileOperationJournal.captureIdentity(at: url)
@@ -561,7 +547,6 @@ enum PhotoItemRatingState: Equatable, Hashable, Sendable {
         }
     }
 
-    /// One distinct bit per state, for prepared filter membership.
     var filterBit: UInt8 {
         switch self {
         case .yes: return 1
@@ -597,10 +582,8 @@ enum PhotoItemColorLabelState: Equatable, Hashable, Sendable {
     case mixed
 }
 
-/// One coherent read of every mutable metadata dimension represented by a
-/// projected item. Each physical file contributes one complete lock-backed
-/// snapshot, so filtering and export planning cannot combine fields captured
-/// at different moments.
+/// One coherent read of every mutable mark of an item: each physical file gives
+/// one complete snapshot, so no fields from different moments are combined.
 struct PhotoItemMetadataState: Equatable, Sendable {
     let decision: PhotoItemRatingState
     let stars: PhotoItemStarRatingState
@@ -647,12 +630,9 @@ extension PhotoItemMetadataState {
     var isMixedThroughout: Bool { decision == .mixed && stars == .mixed && color == .mixed }
 }
 
-/// Immutable identity of the physical bytes represented by a scanned item.
-///
-/// Relative item IDs intentionally survive a same-folder rescan, so they are
-/// presentation identity rather than content identity. Async media work and
-/// caches use this value instead: a same-path replacement receives a different
-/// revision even when its filename and modification date were preserved.
+/// Identity of the physical bytes behind a scanned item. Item IDs survive a
+/// rescan, so media work and caches use this instead: a same-path replacement
+/// gets a different revision even with the same name and modification date.
 struct PhotoContentRevision: Hashable, Sendable {
     struct Timestamp: Hashable, Sendable {
         let seconds: Int64
@@ -703,11 +683,8 @@ struct PhotoContentRevision: Hashable, Sendable {
                 .max()
         }
 
-        /// v6 disk/memory identity. macOS can assign a remounted volume a new
-        /// device number or mount point; a stable volume UUID supersedes both,
-        /// as in the file-operation and persistence validators. UUID-less
-        /// volumes keep requiring the mount root and device number. Inode,
-        /// birth, size, mtime and ctime still reject same-path replacements.
+        /// A remounted volume can get a new device number or mount point, so a volume
+        /// UUID supersedes both. Without one, mount root and device number count.
         fileprivate var cacheIdentity: String {
             let volume: String
             if let volumeUUIDString {
@@ -725,8 +702,8 @@ struct PhotoContentRevision: Hashable, Sendable {
             ].joined(separator: "|")
         }
 
-        /// Exact v5 identity, including the mount root and device number.
-        /// Read only to promote an existing v5 thumbnail; never write it.
+        /// The older v5 text. Read only to promote an existing thumbnail; never
+        /// write it.
         fileprivate var v5CacheIdentity: String {
             [
                 "root=\(PhotoContentRevision.encode(volumeRootPath))",
@@ -762,8 +739,7 @@ struct PhotoContentRevision: Hashable, Sendable {
         self.stableFileIdentity = scannedIdentity.map(StableFileIdentity.init)
     }
 
-    /// Earliest trustworthy creation time for a compatibility thumbnail. A
-    /// cache file older than this scan identity could belong to a replaced file.
+    /// An older cache file could belong to a replaced file.
     var compatibilityCacheFloorDate: Date? {
         if let identityDate = stableFileIdentity?.latestSourceTimestamp {
             return identityDate
@@ -773,13 +749,13 @@ struct PhotoContentRevision: Hashable, Sendable {
         }
     }
 
-    /// Stable, unambiguous text form used inside the hashed disk-cache key.
+    /// Part of the hashed disk-cache key: these bytes must not change.
     var cacheIdentity: String {
         cacheIdentity(fileIdentity: stableFileIdentity?.cacheIdentity)
     }
 
-    /// The exact identity text inside v5 disk keys. It is at least as specific
-    /// as `cacheIdentity`, so a v5 file may be promoted to the current key.
+    /// The text inside v5 disk keys. At least as specific as `cacheIdentity`, so
+    /// a v5 file may be promoted to the current key.
     var v5CacheIdentity: String {
         cacheIdentity(fileIdentity: stableFileIdentity?.v5CacheIdentity)
     }
@@ -803,9 +779,8 @@ struct PhotoContentRevision: Hashable, Sendable {
 /// Equality is that of `PhotoFile`: it can't see a changed decision, star
 /// rating, color label or scanned identity.
 struct PhotoItem: Identifiable, Equatable, Sendable {
-    /// The primary file is the visible authority while a RAW+JPEG pair is
-    /// grouped. `pairedFile` still retains the JPEG's independent rating and
-    /// metadata so regrouping never loses information.
+    /// The primary file represents a RAW+JPEG pair. `pairedFile` keeps the JPEG's
+    /// own rating and metadata, so regrouping loses nothing.
     private(set) var primaryFile: PhotoFile
     private(set) var pairedFile: PhotoFile?
 
@@ -839,8 +814,6 @@ struct PhotoItem: Identifiable, Equatable, Sendable {
     var captureYear: CaptureYear? { primaryFile.captureYear }
     var cameraModel: String? { primaryFile.cameraModel }
     var lensModel: String? { primaryFile.lensModel }
-    /// Pairing keeps the primary file authoritative, just like camera/exposure.
-    /// Splitting reveals the JPEG's own separately indexed simulation.
     var filmSimulation: FujiFilmSimulation? { primaryFile.filmSimulation }
     var filmSimulationFacet: FujiFilmSimulation { filmSimulation ?? .notRecorded }
     var subfolder: String? { primaryFile.subfolder }
@@ -849,7 +822,6 @@ struct PhotoItem: Identifiable, Equatable, Sendable {
     var iso: Double? { primaryFile.iso }
     /// A pair is one moment: a RAW without a position uses its loaded JPEG's.
     var location: PhotoGPSCoordinate? { primaryFile.location ?? pairedFile?.location }
-    /// For a location read after opening; everything else about the file stays.
     mutating func setLocation(_ location: PhotoGPSCoordinate?, ofFile id: String) {
         if primaryFile.id == id { primaryFile.location = location }
         if pairedFile?.id == id { pairedFile?.location = location }
@@ -875,15 +847,12 @@ struct PhotoItem: Identifiable, Equatable, Sendable {
         )
     }
 
-    /// One narrow locked read per physical file; dates, stars and color
-    /// stay unread. Use `metadataState` when other dimensions are needed too.
+    /// One narrow locked read per physical file, without dates, stars or color.
     var ratingState: PhotoItemRatingState {
         PhotoItemRatingState(primary: primaryFile.rating, paired: pairedFile?.rating)
     }
 
-    /// Existing filtering/export code consumes the three-state rating. A
-    /// mixed pair behaves conservatively as unresolved until the user rates
-    /// it together, while `ratingState` keeps the UI honest.
+    /// A mixed pair counts as unresolved until the user rates it together.
     var rating: Rating {
         get { ratingState.effectiveRating }
         nonmutating set {
@@ -925,8 +894,6 @@ struct PhotoItem: Identifiable, Equatable, Sendable {
 
     var colorLabelState: PhotoItemColorLabelState { metadataState.color }
 
-    /// Update the pair atomically per physical file while keeping PhotoItem's
-    /// much larger immutable metadata value untouched.
     func setRating(_ rating: Rating, ratedAt: Date?) {
         primaryFile.setRating(rating, ratedAt: ratedAt)
         pairedFile?.setRating(rating, ratedAt: ratedAt)
@@ -1072,27 +1039,23 @@ struct PhotoItem: Identifiable, Equatable, Sendable {
         }
     }
 
-    /// Whether we can actually decode and preview this file. Unsupported visual
-    /// files still appear in the session, just as a placeholder tile.
+    /// Unsupported visual files still appear, as a placeholder tile.
     var isSupported: Bool {
         if isText { return true }
         if isVideo || isAudio { return isPlayableMedia }
         return FolderScanner.supportedExtensions.contains(primaryURL.pathExtension.lowercased())
     }
 
-    /// Photos can request an original for inspection before its format is known.
-    /// This enables inspection controls, not local decoding or quality analysis
-    /// of a synthetic review URL. The leased original owns those capabilities.
+    /// Photos can request an original before its format is known. This enables
+    /// inspection controls, not local decoding or quality analysis.
     var supportsPhotoInspection: Bool {
         mediaKind == .photo && (primaryFile.photosMedia != nil || isSupported)
     }
 
-    /// Labels the camera/lens filter toggles group by. Files without EXIF
-    /// (screenshots, videos…) collect under "Unknown" so they stay filterable.
+    /// Filter labels. Files without EXIF collect under "Unknown".
     var cameraLabel: String { cameraModel ?? "Unknown" }
     var lensLabel: String { lensModel ?? "Unknown" }
-    /// Root-level files collect under "None", the filter's explicit option
-    /// for photos lying directly in the source folder.
+    /// Files directly in the source folder collect under "None".
     var subfolderLabel: String { subfolder ?? "None" }
 
     var allURLs: [URL] { individualFiles.map(\.url) }
@@ -1182,9 +1145,7 @@ struct PhotoItem: Identifiable, Equatable, Sendable {
 
 // MARK: - Multi-selection metadata
 
-/// The small, scan-metadata-only summary shown by the Info panel when several
-/// photo items are selected. Building it never reopens files, and distinct
-/// camera/lens/type values are retained rather than collapsed to “Mixed”.
+/// What Info shows for several selected items, from scan metadata only.
 struct PhotoSelectionSummary: Equatable {
     let count: Int
     let fileCount: Int
@@ -1264,9 +1225,7 @@ struct PhotoSelectionSummary: Equatable {
 
 // MARK: - Clean up
 
-/// Which media items the two rating-based Clean Up actions are allowed to
-/// consider. Trashing the selection directly is intentionally independent of
-/// this choice.
+/// Which items the two rating-based Clean Up actions consider.
 enum CleanUpScope: Hashable, Sendable {
     case all
     case filtered
@@ -1288,38 +1247,30 @@ enum CleanUpScope: Hashable, Sendable {
     }
 }
 
-/// The clean-up actions. All of them move files to the macOS Trash — never a
-/// permanent delete — so they're recoverable with ⌘Z or from the Trash itself.
-/// Which photos each mode targets is decided in `SessionStore.cleanUpTargets`.
+/// All of them move files to the macOS Trash, never delete permanently.
+/// `SessionStore.cleanUpTargets` decides which photos each one targets.
 enum CleanUpMode: Equatable, Sendable {
-    /// Trash the currently selected photo(s).
     case selection
-    /// Trash the photos marked No; Yes and Unmarked photos stay in the folder.
     case trashNo
-    /// Keep only the photos marked Yes; everything else is trashed.
+    /// Everything not marked Yes is trashed.
     case keepOnlyYes
-    /// Trash only the JPEG member of each unambiguous RAW+JPEG pair.
+    /// The JPEG of each unambiguous RAW+JPEG pair.
     case pairedJPEGs
-    /// Trash only the RAW member of each unambiguous RAW+JPEG pair.
+    /// The RAW of each unambiguous RAW+JPEG pair.
     case pairedRAWs
 }
 
 // MARK: - Export
 
-/// What the Export dialog does with the files of the chosen ratings.
 enum ExportMode: Equatable, Sendable {
-    /// Duplicate the files at the destination; originals stay untouched.
     case copy
-    /// Transfer the files to the destination. Moved photos leave the session,
-    /// and the move is not undoable in Louppe — the files themselves stay
-    /// intact at the destination.
+    /// Moved photos leave the session, and Louppe can't undo the move.
     case move
-    /// Merge Louppe's current review metadata into sidecars beside the
-    /// originals. No media is copied, moved, or embedded.
+    /// Writes review metadata into sidecars beside the originals. No media is
+    /// copied, moved or embedded.
     case metadataXMP
 }
 
-/// Pure AND predicate shared by Export's count snapshot and execution input.
 struct ExportSelectionPredicate: Equatable, Sendable {
     static let allStarStates = Set(
         [PhotoItemStarRatingState.unrated, .mixed]
@@ -1347,9 +1298,8 @@ struct ExportSelectionPredicate: Equatable, Sendable {
     }
 }
 
-/// One prepared pass over the current session. SwiftUI reads these cached
-/// totals instead of repeatedly filtering the whole item array while laying
-/// out the Export sheet.
+/// One prepared pass over the session, so SwiftUI doesn't filter every item
+/// while laying out the Export sheet.
 struct ExportSelectionSnapshot: Equatable, Sendable {
     static let empty = ExportSelectionSnapshot(
         itemIndices: [],
@@ -1419,7 +1369,6 @@ struct ExportSelectionSnapshot: Equatable, Sendable {
 
 // MARK: - Session sort
 
-/// How the toolbar sort menu orders the visible photos.
 struct PhotoSort: Hashable, Sendable {
     enum Key: String, CaseIterable, Hashable, Sendable {
         case captureDate
@@ -1477,15 +1426,11 @@ struct PhotoSort: Hashable, Sendable {
             }
         }
 
-        /// Whether two adjacent photos in the sorted order belong to the same
-        /// group. Name sorting never divides — every file name is unique, so
-        /// groups would be meaningless.
+        /// Whether two adjacent photos in the sorted order share a group. Names
+        /// never divide.
         func sameGroup(_ a: PhotoItem, _ b: PhotoItem) -> Bool {
             switch self {
             case .captureDate:
-                // Compare the day buckets cached at scan time; fetching
-                // Calendar.current per adjacent pair made every group rebuild
-                // pay a calendar lookup for each visible photo.
                 return a.captureDay == b.captureDay
             case .name:
                 return true
@@ -1526,8 +1471,6 @@ struct PhotoSort: Hashable, Sendable {
             }
         }
 
-        /// The header label for the group a photo opens, shown above dividers
-        /// in the Grid and the Browser strip.
         func groupTitle(for item: PhotoItem) -> String {
             switch self {
             case .captureDate:
@@ -1590,9 +1533,8 @@ struct PhotoSort: Hashable, Sendable {
             }
         }
 
-        /// Stable identity for a Grid section. Unlike an enumerated array
-        /// offset or the first visible photo, this survives filtering members
-        /// in and out of an otherwise unchanged metadata group.
+        /// Stable identity for a Grid section: it survives filtering members in and
+        /// out of the group.
         func groupID(for item: PhotoItem) -> PhotoGroup.ID {
             let value: PhotoGroup.ID.Value
             switch self {
@@ -1638,8 +1580,7 @@ struct PhotoSort: Hashable, Sendable {
 
         private func groupNumberBits(_ value: Double?) -> UInt64? {
             guard let value, value.isFinite else { return nil }
-            // Swift considers -0 and +0 equal, so keep their group identity
-            // equal too even though their raw IEEE bit patterns differ.
+            // -0 and +0 are equal but have different bits.
             return (value == 0 ? 0.0 : value).bitPattern
         }
 
@@ -1647,9 +1588,8 @@ struct PhotoSort: Hashable, Sendable {
             MediaNumeric.roundedNonnegativeInt(value)
         }
     }
-    /// A relative source directory with lossless identity. Scanned file IDs
-    /// already contain percent-encoded filesystem bytes; display strings alone
-    /// would merge canonically equivalent Unicode folder names.
+    /// A relative source directory with lossless identity: display strings would
+    /// merge canonically equivalent Unicode folder names.
     struct FolderPath {
         private struct Component {
             let identity: Data
@@ -1678,8 +1618,8 @@ struct PhotoSort: Hashable, Sendable {
                 }
         }
 
-        /// Depth-first folder order: a folder's own files always precede its
-        /// descendants. Reversing changes sibling order, never tree structure.
+        /// Depth first: a folder's own files precede its descendants. Reversing
+        /// changes sibling order, never the tree.
         func isOrdered(before other: FolderPath, ascending: Bool) -> Bool {
             for (left, right) in zip(components, other.components) {
                 guard left.identity != right.identity else { continue }
@@ -1696,8 +1636,7 @@ struct PhotoSort: Hashable, Sendable {
     var key: Key = .captureDate
     var ascending = true
 
-    /// Comparator for the session's visible order. Photos without a capture
-    /// date always sort to the end, whichever direction is chosen.
+    /// Photos without a capture date sort to the end in either direction.
     func areInOrder(_ a: PhotoItem, _ b: PhotoItem) -> Bool {
         switch key {
         case .captureDate:
@@ -1790,9 +1729,8 @@ struct PhotoSort: Hashable, Sendable {
         }
     }
 
-    /// PreparedSessionIndex captures mutable metadata once per item before a
-    /// metadata sort. This overload avoids taking locks again for every
-    /// O(N log N) comparison while retaining the same stable tie-breakers.
+    /// PreparedSessionIndex captures the marks once per item, so a sort doesn't
+    /// take locks for every comparison.
     func areInOrder(
         _ a: PhotoItem,
         metadata aMetadata: PhotoItemMetadataState,
@@ -1831,8 +1769,7 @@ struct PhotoSort: Hashable, Sendable {
         }
     }
 
-    /// The first component distinguishes a meaningful value from a special
-    /// missing/Mixed bucket. Only the meaningful rank reverses direction.
+    /// Bucket 1 holds missing and Mixed values. Only bucket 0 reverses.
     private func starSortValue(_ state: PhotoItemStarRatingState) -> (bucket: Int, rank: Int) {
         switch state {
         case .stars(let rating): return (0, rating.count)
@@ -1865,8 +1802,7 @@ struct PhotoSort: Hashable, Sendable {
         return tie()
     }
 
-    /// Finder-style name comparison (numbers compare numerically, so
-    /// IMG_9 comes before IMG_10). Ties break on the stable id.
+    /// Finder-style: IMG_9 comes before IMG_10. Ties break on the stable id.
     private func namesInOrder(_ a: PhotoItem, _ b: PhotoItem, ascending: Bool) -> Bool {
         let comparison = a.displayName.localizedStandardCompare(b.displayName)
         if comparison != .orderedSame {
@@ -1875,9 +1811,8 @@ struct PhotoSort: Hashable, Sendable {
         return a.id < b.id
     }
 
-    /// Equal metadata values stay chronological, then Finder-name ordered.
-    /// This tie-break is deliberately independent of the primary direction,
-    /// making repeated sorts stable and predictable.
+    /// The tie-break is independent of the primary direction, so repeated sorts
+    /// are stable.
     private func dateThenNameInOrder(_ a: PhotoItem, _ b: PhotoItem) -> Bool {
         optionalValuesInOrder(a.captureDate, b.captureDate, ascending: true) {
             namesInOrder(a, b, ascending: true)
@@ -1933,9 +1868,8 @@ struct PhotoSort: Hashable, Sendable {
 
 }
 
-/// One run of visible photos that share the active sort key's value.
-/// `title` is nil when division is off (or the key never divides), which
-/// tells the views to draw no header at all.
+/// One run of visible photos with the same value of the active sort key.
+/// `title` is nil when no header is drawn.
 struct PhotoGroup: Equatable, Identifiable, Sendable {
     struct ID: Hashable, Sendable {
         enum Value: Hashable, Sendable {
@@ -1962,7 +1896,6 @@ struct PhotoGroup: Equatable, Identifiable, Sendable {
     let indices: [Int]
 }
 
-/// Total validation and rounded conversions for untrusted media metadata.
 enum MediaNumeric {
     private static func finiteValue(
         _ value: Double?,
@@ -1974,10 +1907,8 @@ enum MediaNumeric {
         return value
     }
 
-    /// A rounded conversion that cannot trap at the floating-point edges.
-    ///
-    /// `Double(Int.max)` rounds up to 2^63 on 64-bit platforms, so comparing
-    /// against that value before calling `Int(...)` is not sufficient.
+    /// `Double(Int.max)` rounds up to 2^63, so a comparison before `Int(...)`
+    /// would not prevent a trap.
     static func roundedNonnegativeInt(_ value: Double?) -> Int? {
         guard let value, value.isFinite, value >= 0 else { return nil }
         return Int(exactly: value.rounded())
@@ -1989,8 +1920,7 @@ enum MediaNumeric {
         return rounded
     }
 
-    // Deliberately generous physical/display limits. They reject corrupt
-    // finite metadata without excluding plausible specialist equipment.
+    // Generous limits: they reject corrupt metadata, not specialist equipment.
     static func aperture(_ value: Double?) -> Double? {
         finiteValue(value, in: 0.1...1_024).map(simplest)
     }
@@ -2061,8 +1991,7 @@ enum MediaNumeric {
     }
 }
 
-/// Scan-cached video dimensions in a sort-safe form. The display orientation
-/// stays intact: a portrait clip does not collapse into its landscape twin.
+/// Keeps the display orientation: a portrait clip is not its landscape twin.
 struct VideoResolution: Hashable, Sendable, Comparable {
     let width: Int
     let height: Int
@@ -2089,7 +2018,6 @@ enum VideoMetadataFormat {
     }
 }
 
-/// EXIF value formatting shared by the filter fields and group headers.
 enum MetadataFormat {
     static func decimal(_ value: Double) -> String {
         guard value.isFinite, value > 0 else { return "" }
@@ -2153,29 +2081,23 @@ enum QualityCueKind: String, CaseIterable, Hashable, Sendable {
 }
 
 
-/// What the toolbar filter menu narrows the session down to.
-/// An inactive filter shows everything.
 struct PhotoFilter: Equatable {
-    /// Any selected cue matches; the result intersects every ordinary facet.
+    /// Any selected cue matches; the result intersects every other facet.
     var selectedQualityCues: Set<QualityCueKind> = []
     var searchText = ""
-    /// These `Enabled` flags are internal effect flags, not UI toggles. The
-    /// controls are always present; a flag becomes true only when the user
-    /// narrows that folder-wide range (or unchecks a specific date).
+    /// Each `Enabled` flag becomes true only when the user narrows that range or
+    /// unchecks a date. They are not UI toggles.
     var dateEnabled = false
     var dateMode: DateFilterMode = .range
     var dateFrom = Date()
     var dateTo = Date()
-    /// Exclusion sets make every discovered date visible by default and keep
-    /// newly discovered values included after a future structural refresh.
+    /// Exclusion sets keep newly discovered values visible after a refresh.
     var excludedDates: Set<Date> = []
     var excludesUnknownDate = false
-    /// Year mode keeps its own exclusions, independent of the day list.
     var excludedYears: Set<CaptureYear> = []
     var excludesUnknownYear = false
-    /// Whether the stored Range bounds narrow the folder span, kept while
-    /// another mode is active so a structural refresh clamps rather than
-    /// resets them. `SessionStore.normalizeDateFilter` maintains it.
+    /// Kept while another mode is active, so a refresh clamps the Range bounds
+    /// instead of resetting them. `SessionStore.normalizeDateFilter` maintains it.
     var dateRangeIsNarrowed = false
     var apertureEnabled = false
     var apertureFrom = 0.0
@@ -2192,23 +2114,16 @@ struct PhotoFilter: Equatable {
     var videoFrameRateEnabled = false
     var videoFrameRateFrom = 0.0
     var videoFrameRateTo = 0.0
-    /// Media categories switched off in a mixed photo/video folder.
     var excludedMediaKinds: Set<MediaKind> = []
-    /// File-type labels the user has switched off. Empty = all types shown,
-    /// so newly appearing types after a re-scan default to visible.
     var excludedTypes: Set<String> = []
-    /// Same exclusion pattern for camera and lens labels.
     var excludedCameras: Set<String> = []
     var excludedLenses: Set<String> = []
     var excludedFilmSimulations: Set<FujiFilmSimulation> = []
-    /// Video-specific facets only affect videos once the user narrows one of
-    /// these values; photos and audio recordings stay untouched otherwise.
+    /// The video facets affect only videos, and only once narrowed.
     var excludedVideoResolutions: Set<String> = []
     var excludedVideoCodecs: Set<String> = []
-    /// Same exclusion pattern for subfolder labels ("None" = the folder root).
+    /// "None" is the folder root.
     var excludedSubfolders: Set<String> = []
-    /// Review metadata facets use the same all-included-by-default exclusion
-    /// convention as the existing file/camera/lens facets.
     var excludedDecisionStates: Set<PhotoItemRatingState> = []
     var excludedStarStates: Set<PhotoItemStarRatingState> = []
     var excludedColorStates: Set<PhotoItemColorLabelState> = []
@@ -2239,8 +2154,7 @@ struct PhotoFilter: Equatable {
 
 }
 
-/// Expensive, filter-wide work (date bounds and query normalization) is done
-/// once before walking the photo list.
+/// Work shared by the whole list (date bounds, query) is done once.
 struct PreparedPhotoFilter {
     let excludedMediaKinds: Set<MediaKind>
     let excludedTypes: Set<String>
@@ -2251,7 +2165,7 @@ struct PreparedPhotoFilter {
     let excludedVideoCodecs: Set<String>
     let excludedSubfolders: Set<String>
     let excludedDecisionStates: Set<PhotoItemRatingState>
-    /// `excludedDecisionStates` as bits, so the decision-only path skips hashing.
+    /// As bits, so the decision-only path skips hashing.
     private let excludedDecisionBits: UInt8
     let excludedStarStates: Set<PhotoItemStarRatingState>
     let excludedColorStates: Set<PhotoItemColorLabelState>
@@ -2269,8 +2183,8 @@ struct PreparedPhotoFilter {
     let durationRange: ClosedRange<Double>?
     let videoFrameRateRange: ClosedRange<Double>?
     let searchTokens: [Substring]
-    /// UTF-8 bytes of every search token when all are non-empty printable
-    /// ASCII; nil sends every item through the general matcher.
+    /// UTF-8 bytes of every search token when all are printable ASCII. Nil sends
+    /// every item through the general matcher.
     private let printableASCIISearchTokens: [[UInt8]]?
 
     init(_ filter: PhotoFilter, calendar: Calendar = .current) {
@@ -2353,7 +2267,6 @@ struct PreparedPhotoFilter {
         if !excludedSubfolders.isEmpty, excludedSubfolders.contains(item.subfolderLabel) { return false }
         if let place, !place.matches(item) { return false }
         if !excludedStarStates.isEmpty || !excludedColorStates.isEmpty {
-            // Combined facets read one coherent snapshot per physical file.
             let metadata = item.metadataState
             if excludedDecisionStates.contains(metadata.decision) { return false }
             if excludedStarStates.contains(metadata.stars) { return false }
@@ -2400,9 +2313,8 @@ struct PreparedPhotoFilter {
         return matchesSearch(item.searchableText)
     }
 
-    /// Both sides are already search-folded. When the text and every token are
-    /// printable ASCII, each byte is one Character, so a byte-substring search
-    /// gives exactly the general matcher's answer; anything else uses it.
+    /// In printable ASCII each byte is one Character, so a byte search gives
+    /// exactly the general matcher's answer.
     func matchesSearch(_ text: String) -> Bool {
         if searchTokens.isEmpty { return true }
         if let printableASCIISearchTokens,
@@ -2471,20 +2383,18 @@ struct SessionEntry: Codable, Equatable, Sendable {
     var pairedFilename: String?
     var rating: String
     var ratedAt: Date?
-    /// Added in schema 5. Missing keys in schema 1–4 decode as nil, preserving
-    /// the distinction between an absent value and an explicit one-star mark.
+    /// Schema 5. Older files decode as nil.
     var stars: StarRating? = nil
     var starsChangedAt: Date? = nil
     var colorLabel: PhotoColorLabel? = nil
     var colorChangedAt: Date? = nil
-    /// Required by schema 4. Older sidecars remain readable for one-way
-    /// migration, but current ratings are restored only onto this exact
-    /// scanned physical file rather than whichever file now owns the path.
+    /// Required by schema 4: ratings return only to this exact physical file,
+    /// not to whichever file now owns the path.
     var fileIdentity: FileOperationJournal.FileIdentity? = nil
     /// Schema 7: SHA-256 of all bytes, captured against this exact identity.
     var contentSHA256: String? = nil
-    /// Added in schema 6. Exact relative parent-directory bytes captured
-    /// before Louppe first organizes this physical file.
+    /// Schema 6. Exact relative parent-directory bytes from before Louppe first
+    /// organized this file.
     var organizationOriginFolderPathBytes: Data? = nil
 
     /// Whether both write the same bytes into a session file. `==` alone calls
@@ -2511,8 +2421,8 @@ struct SessionEntry: Codable, Equatable, Sendable {
     }
 }
 
-/// Retain the old decision even after an explicit or verified restoration.
-/// Separate storage permits a new file to own the same path without erasing it.
+/// Keeps the old decision even after a restoration. A new file can own the same
+/// path without erasing it.
 struct SessionRecoveryEntry: Codable, Sendable, Identifiable {
     var id: UUID = UUID()
     var entry: SessionEntry
@@ -2528,13 +2438,11 @@ struct SessionFile: Codable, Sendable {
     var sourcePath: String
     var scannedAt: Date
     var entries: [SessionEntry]
-    /// Required by schema 3 and newer. Absent in legacy schema-1/2 snapshots
-    /// whose IDs were decoded paths. Keeping the marker optional preserves
-    /// legacy reads while making a downgrade fail safely.
+    /// Required by schema 3 and newer. Schemas 1 and 2 used decoded paths. The
+    /// marker makes a downgrade fail safely.
     var fileIDEncoding: FileIDEncoding? = nil
-    /// Actor-assigned durable ordering for current snapshots. Older sidecars
-    /// omit it and remain readable; once present, this counter is authoritative
-    /// over wall-clock timestamps when choosing between sidecar and backup.
+    /// Durable order of snapshots. Older sidecars omit it; once present it
+    /// outranks wall-clock dates when choosing between sidecar and backup.
     var snapshotGeneration: UInt64? = nil
     /// Schema 7: unresolved decisions and resolved history survive every save.
     var recoveryEntries: [SessionRecoveryEntry]? = nil
@@ -2553,9 +2461,8 @@ struct SessionFile: Codable, Sendable {
     }
 }
 
-/// Resolves sidecar ratings by byte-exact file ID, with a read-only fallback
-/// for sidecars written before IDs became percent-encoded. New saves always
-/// write the exact ID, so canonically equivalent filenames remain independent.
+/// Resolves sidecar ratings by byte-exact file ID. Sidecars from before
+/// percent-encoded IDs are read through a fallback and never written.
 final class SessionRatingIndex {
     /// A saved name compared and hashed by its exact bytes. Swift String
     /// equality folds NFC/NFD equivalents that can be distinct filesystem names.
@@ -2590,17 +2497,13 @@ final class SessionRatingIndex {
 
     struct Match: Equatable {
         let value: Value
-        /// Exact ID used by the loaded sidecar. It may differ from the live
-        /// file ID when the same verified physical file was renamed.
+        /// May differ from the live file ID when the same physical file was renamed.
         let persistedFileID: String
-        /// Byte spelling used for migration coverage.
         var persistedName: ExactName { ExactName(persistedFileID) }
     }
 
-    /// A missing sidecar entry and a same-path replacement have very
-    /// different safety consequences. The former is a new file; the latter
-    /// means an existing saved rating belongs to a different physical file
-    /// and the current sidecar must not be rewritten automatically.
+    /// A missing entry is a new file. A conflict means a saved rating belongs to a
+    /// different physical file, and the sidecar must not be rewritten automatically.
     enum Lookup: Equatable {
         case absent
         case match(Match)
@@ -2661,14 +2564,11 @@ final class SessionRatingIndex {
         for entry in session.entries {
             let value = Self.value(of: entry, version: session.version)
             if usesExactIDs {
-                // Exact IDs contain ASCII percent escapes, so Swift's
-                // canonical-equivalent String equality cannot merge them.
+                // Exact IDs are ASCII, so String equality can't merge them.
                 exactValues[entry.filename] = value
             } else {
-                // Legacy IDs are decoded paths. Preserve their underlying
-                // UTF-8 spellings: NFC and NFD filenames can coexist on a
-                // normalization-sensitive filesystem and need independent
-                // ratings.
+                // Decoded paths: NFC and NFD names can coexist and need
+                // independent ratings.
                 legacyValues[ExactName(entry.filename)] = value
             }
             if let pairedID = Self.pairedID(of: entry) {
@@ -2703,9 +2603,7 @@ final class SessionRatingIndex {
     }
 
     private static func value(of entry: SessionEntry, version: Int) -> Value {
-        // Schema 5 introduced stars and colors. Keep older schemas
-        // decision-only even if a hand-edited or downgraded document
-        // contains keys its declared version does not own.
+        // Ignore keys that the declared schema doesn't own.
         let supportsNativeMetadata = version >= 5
         return Value(
             rating: Rating(rawValue: entry.rating) ?? .undecided,
@@ -2726,8 +2624,8 @@ final class SessionRatingIndex {
         for entry in session.entries {
             guard let identity = entry.fileIdentity else { continue }
             let key = PersistedIdentityKey(identity)
-            // Hard-linked or corrupt duplicate identities are
-            // still safe by exact path, but never drive a rename.
+            // Hard links share an identity. They are safe by exact path, but
+            // never drive a rename.
             values[key] = values[key] == nil
                 ? .unique(Match(value: Self.value(of: entry, version: session.version), persistedFileID: entry.filename))
                 : .ambiguous
@@ -2799,11 +2697,8 @@ final class SessionRatingIndex {
         return match
     }
 
-    /// Persistence follows content identity across remounts. A stable volume
-    /// UUID supersedes the transient mount path and device number; filesystems
-    /// without one retain the conservative legacy volume checks. ctime is
-    /// deliberately ignored because moving a file can change it without
-    /// changing the photographed content.
+    /// A volume UUID supersedes mount path and device number. ctime is ignored
+    /// because moving a file can change it without changing its content.
     static func persistedIdentityMatches(
         expected: FileOperationJournal.FileIdentity,
         actual: FileOperationJournal.FileIdentity
@@ -2846,13 +2741,12 @@ struct MetadataField: Identifiable, Equatable {
     let id: String
     let label: String
     let value: String
-    /// Full-precision position behind the GPS readout. Only Info's explicit
-    /// Open in Maps action uses it; it is never logged or sent elsewhere.
+    /// Only Info's Open in Maps uses it; never logged or sent elsewhere.
     var coordinate: PhotoGPSCoordinate? = nil
 }
 
-/// A short, local failure report for Open With and Open in Maps. It never
-/// contains GPS coordinates; file names come from the session's own items.
+/// A failure report for Open With and Open in Maps. Never contains GPS
+/// coordinates.
 struct OriginalHandoffAlert: Equatable, Identifiable {
     let id = UUID()
     let title: String
@@ -2869,10 +2763,9 @@ struct PhotoGPSCoordinate: Equatable, Sendable {
     let latitude: Double
     let longitude: Double
 
-    /// Standard EXIF stores magnitudes plus N/S and E/W references. A valid
-    /// reference decides the sign (even for an already signed value); a
-    /// missing or malformed one keeps the number's own sign. 0,0 is valid
-    /// when both numbers are present; out-of-range or non-finite values fail.
+    /// EXIF stores magnitudes with N/S and E/W references. A valid reference
+    /// decides the sign; a missing one keeps the number's own sign. 0,0 is valid
+    /// when both numbers are present.
     init?(latitude rawLatitude: Double?, latitudeRef: String?,
           longitude rawLongitude: Double?, longitudeRef: String?) {
         guard let latitude = MediaNumeric.latitude(rawLatitude),
@@ -2897,7 +2790,6 @@ struct PhotoGPSCoordinate: Equatable, Sendable {
         return result == 0 ? 0 : result // Normalize -0.
     }
 
-    /// Info's readout: five decimals of magnitude with one compass letter.
     var displayString: String {
         String(format: "%.5f°%@, %.5f°%@",
                abs(latitude), latitude < 0 ? "S" : "N",
