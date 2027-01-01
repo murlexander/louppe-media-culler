@@ -139,6 +139,9 @@ enum ExportDestinationValidator {
     static func requireCollisionSafePublication(
         at binding: DurableFileIO.DirectoryBinding
     ) throws {
+        // First, so a drive that is gone reads as a changed destination and
+        // not as a failed open.
+        try binding.requireCurrentPath()
         let directory = try DurableFileIO.BoundDirectory(binding)
         var attributes = attrlist()
         attributes.bitmapcount = UInt16(ATTR_BIT_MAP_COUNT)
