@@ -16,7 +16,7 @@ final class SourceOperationPanelTests: XCTestCase {
     /// A real Rename through the real RootView, with the refresh after it
     /// held at its discovery stage: the Rename sheet really ends before the
     /// panel is announced (once), the panel shows over the scanning view and
-    /// stays, Undo and the ⌘Z reminder follow the change's own undo record,
+    /// stays, Undo follows the change's own undo record,
     /// and clicking the panel's Undo replaces it with the restore's panel.
     func testCleanRenameThroughRootViewAndUndoFromThePanel() async throws {
         let (store, photos, root) = try await openDisposableFolder()
@@ -32,7 +32,6 @@ final class SourceOperationPanelTests: XCTestCase {
         store.progressPanelMountDelay = .seconds(600)
         let gate = ScanGate()
         defer { gate.release.signal() }
-        let reminder = "Restore previous filenames with ⌘Z before closing this session."
 
         store.presentMetadataFileRenaming()
         try await waitUntil("rename sheet") { window.attachedSheet != nil }
@@ -50,14 +49,13 @@ final class SourceOperationPanelTests: XCTestCase {
         XCTAssertFalse(store.isRenamePresented)
         let notice = try XCTUnwrap(store.sourceOperationNotice)
         // Spoken once the sheet has left the window, still during the refresh;
-        // no Undo exists yet, so neither the line nor the speech has the reminder.
+        // no Undo exists yet, so the speech has no ⌘Z reminder.
         try await waitUntil("announcement during the held refresh") { !spoken.isEmpty }
         guard case .scanning = store.phase else { return XCTFail("Still refreshing") }
         XCTAssertNil(window.attachedSheet)
         XCTAssertEqual(spoken, ["Files renamed, 1 file renamed"])
         try await settleWindow(window)
         XCTAssertTrue(control(L10n.text("Close"), in: window), "The panel shows over the scanning view")
-        XCTAssertFalse(shows(reminder, in: window), "No ⌘Z line while Undo is unavailable")
         XCTAssertFalse(store.isNextUndo(of: notice))
         XCTAssertFalse(control(L10n.text("Undo"), in: window), "No Undo until the refresh lands the record")
 
@@ -70,9 +68,8 @@ final class SourceOperationPanelTests: XCTestCase {
         XCTAssertEqual(store.sourceOperationNotice?.id, notice.id, "The refresh keeps the panel")
         try await settleWindow(window)
         XCTAssertTrue(control(L10n.text("Undo"), in: window))
-        XCTAssertTrue(shows(reminder, in: window), "The ⌘Z line shows with Undo")
 
-        // A newer rating is the next step: Undo and the reminder hide, and the
+        // A newer rating is the next step: Undo hides, and the
         // panel's Undo entry point refuses to pop the rating.
         let ratedID = try XCTUnwrap(store.items.first?.id)
         store.rate(.yes, at: 0)
@@ -81,7 +78,6 @@ final class SourceOperationPanelTests: XCTestCase {
         XCTAssertEqual(store.items.first { $0.id == ratedID }?.rating, .yes, "The rating stays")
         try await settleWindow(window)
         XCTAssertFalse(control(L10n.text("Undo"), in: window))
-        XCTAssertFalse(shows(reminder, in: window), "The ⌘Z line hides with Undo")
         store.undo() // ⌘Z undoes the rating, the next step.
         XCTAssertTrue(store.isNextUndo(of: notice))
         try await settleWindow(window)
@@ -229,6 +225,7 @@ final class SourceOperationPanelTests: XCTestCase {
             saveTrailingDelay: 0.01, saveMaximumDelay: 0.02,
             operationJournalDirectory: root.appendingPathComponent("Journals"))
         store.announce = { _ in }
+        store.resultPanelVisibleDuration = .seconds(600)
         store.openFolder(photos)
         try await waitUntil("ready") { if case .ready = store.phase { return store.items.count == 2 }; return false }
         store.setIndex(0)
@@ -262,15 +259,6 @@ final class SourceOperationPanelTests: XCTestCase {
         window.contentView?.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(150))
         window.contentView?.layoutSubtreeIfNeeded()
-    }
-
-    /// Static text with this value in the window's content.
-    private func shows(_ text: String, in window: NSWindow) -> Bool {
-        SelectionInteractionFixture.elements(window.contentView!).contains {
-            $0.responds(to: NSSelectorFromString("accessibilityValue"))
-                && $0.value(forKey: "accessibilityValue") as? String == text
-                || SelectionInteractionFixture.label($0) == text
-        }
     }
 
     /// A control with this accessibility label in the window's content.
