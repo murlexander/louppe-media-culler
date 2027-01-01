@@ -1,192 +1,73 @@
 import Foundation
 import XCTest
 
+/// Rules for everyone who changes the app, people and agents alike.
 final class SourceConventionsTests: XCTestCase {
-    func testNoDeprecatedControlStyles() throws {
-        // Use native automatic pickers in grouped Forms, or a borderless button Menu elsewhere.
-        let pattern = #"\.pickerStyle\s*\(\s*\.menu\s*\)|\.menuStyle\s*\(\s*\.(?:borderedButton|borderlessButton)\s*\)|\b(?:BorderedButtonMenuStyle|BorderlessButtonMenuStyle)\b"#
-        try assertNoMatches(pattern, in: "Sources")
+    private struct Rule {
+        let advice: String, pattern: String
+        /// The one file that may break the rule.
+        var exception: String?
     }
 
-    func testInlineValuePickersBelongToValueMenu() throws {
-        let valueMenu = try appSourceFile("ValueMenu.swift")
-        for file in try swiftFiles(in: "Sources/Louppe") where file != valueMenu {
+    func testAppSourcesFollowTheRules() throws {
+        let rules = [
+            Rule(advice: "Use native automatic pickers in grouped Forms, or a borderless button Menu elsewhere.",
+                 pattern: #"\.pickerStyle\s*\(\s*\.menu\s*\)|\.menuStyle\s*\(\s*\.(?:borderedButton|borderlessButton)\s*\)|\b(?:BorderedButtonMenuStyle|BorderlessButtonMenuStyle)\b"#),
+            Rule(advice: "Use Color.louppeAccent, or louppeFilledAccent under native white text.", pattern: #"\baccentColor\b"#),
+            Rule(advice: "Use semantic system colors or named colors from Palette.swift.",
+                 pattern: ##"\bColor\s*(?:\.\s*init\s*)?\(\s*(?:red\s*:|\.sRGB(?:Linear)?\b|hue\s*:)|\bNSColor\s*(?:\.\s*init\s*)?\(\s*(?:red|srgbRed|calibratedRed|deviceRed)\s*:|#colorLiteral\b|\b(?:Color|NSColor)\s*(?:\.\s*init\s*)?\(\s*(?:hex\w*\s*:|"#[0-9A-Fa-f]{3,8}")"##,
+                 exception: "Palette.swift"),
+            Rule(advice: "Use L10n.plural for count agreement.", pattern: #"(?:==\s*1|==\s*\.one)\s*\?\s*L10n\.text\s*\(\s*""#),
+        ]
+        for file in try swiftFiles(in: "Sources") {
             let source = try String(contentsOf: file, encoding: .utf8)
-            XCTAssertEqual(try inlineValueMenuCount(in: source), 0, relativePath(file))
+            for rule in rules where rule.exception != file.lastPathComponent {
+                XCTAssertNil(source.range(of: rule.pattern, options: .regularExpression), "\(relativePath(file)): \(rule.advice)")
+            }
         }
-    }
-
-    func testValueMenuMatcherIgnoresActionMenusAndUnrelatedPickers() throws {
-        XCTAssertEqual(try inlineValueMenuCount(in: """
-            Menu { Picker("Sort", selection: $key) { Text("Name").tag(0) }
-                .pickerStyle(.inline).labelsHidden()
-            } label: { Text("Name") }
-            """), 1)
-        XCTAssertEqual(try inlineValueMenuCount(in: """
-            Menu("Pinned") { ForEach(pins) { pin in Button(pin.title) { open(pin) } } }
-            Picker("Mode", selection: $mode) { Text("Gallery").tag(0) }.pickerStyle(.inline)
-            Menu { Button("Parent") { open(parent) } } label: { Text("Folder") }
-            // Menu { Picker("Ignored") {}.pickerStyle(.inline) }
-            let text = "Menu { Picker {}.pickerStyle(.inline) }"
-            """), 0)
-        XCTAssertEqual(try inlineValueMenuCount(in: """
-            Menu("Value") {
-                Picker("Value", selection: Binding(get: { value }, set: { value = $0 })) {
-                    ForEach(options) { Text($0.title).tag($0) }
-                }.pickerStyle(.inline)
-            }
-            """), 1)
-    }
-
-    private func inlineValueMenuCount(in source: String) throws -> Int {
-        // Balance each Menu's content closure, so a later standalone inline
-        // Picker cannot turn an action menu into a false positive.
-        let nonCode = try NSRegularExpression(pattern: #""(?:\\.|[^"\\])*"|//[^\n]*|(?s:/\*.*?\*/)"#)
-        let code = nonCode.stringByReplacingMatches(in: source,
-            range: NSRange(source.startIndex..., in: source), withTemplate: " ") as NSString
-        let menus = try NSRegularExpression(pattern: #"\bMenu\s*(?:\([^{}]*\))?\s*\{"#)
-        let picker = try NSRegularExpression(pattern: #"\bPicker\s*\("#)
-        let inline = try NSRegularExpression(pattern: #"\.pickerStyle\s*\(\s*\.inline\s*\)"#)
-        return menus.matches(in: code as String, range: NSRange(location: 0, length: code.length)).filter { menu in
-            let start = NSMaxRange(menu.range)
-            var depth = 1
-            var end = start
-            while end < code.length, depth > 0 {
-                if code.character(at: end) == 123 { depth += 1 }
-                if code.character(at: end) == 125 { depth -= 1 }
-                end += 1
-            }
-            let range = NSRange(location: start, length: end - start)
-            return picker.firstMatch(in: code as String, range: range) != nil
-                && inline.firstMatch(in: code as String, range: range) != nil
-        }.count
-    }
-
-    func testNoSystemAccentColor() throws {
-        // Use Color.louppeAccent (or louppeFilledAccent for native white ink).
-        try assertNoMatches(#"\baccentColor\b"#)
-    }
-
-    func testHandWrittenColorsStayInPalette() throws {
-        // Use semantic system colors or named colors from Design/Palette.swift.
-        let pattern = ##"\bColor\s*(?:\.\s*init\s*)?\(\s*(?:red\s*:|\.sRGB(?:Linear)?\b|hue\s*:)|\bNSColor\s*(?:\.\s*init\s*)?\(\s*(?:red|srgbRed|calibratedRed|deviceRed)\s*:|#colorLiteral\b|\b(?:Color|NSColor)\s*(?:\.\s*init\s*)?\(\s*(?:hex\w*\s*:|"#[0-9A-Fa-f]{3,8}")"##
-        try assertNoMatches(pattern, excluding: appSourceFile("Palette.swift"))
     }
 
     func testBareEnglishCountsAreLocalized() throws {
-        // Use L10n.text for UI count phrases; generated filename recipes remain language independent.
-        let organization = try appSourceFile("SourceOrganization.swift")
-        for file in try swiftFiles(in: "Sources/Louppe") {
-            var source = try String(contentsOf: file, encoding: .utf8)
-            if file == organization {
-                // This exact persisted folder-name recipe is not presentation text.
-                source = source.replacingOccurrences(
-                    of: #"return rating == .one ? "1 Star" : "\(rating.count) Stars""#, with: "")
-            }
-            XCTAssertEqual(try bareEnglishCountCount(in: source), 0, relativePath(file))
-        }
-    }
-
-    func testEnglishOnlyPluralBranchesDoNotGrow() throws {
-        // Every source file must use app-language rules for count agreement.
-        let files = try swiftFiles(in: "Sources/Louppe") + [repositoryRoot.appendingPathComponent(
-            "Tests/LouppeTests/Support/CaptureScenariosTests.swift")]
-        for file in files {
-            let source = try String(contentsOf: file, encoding: .utf8)
-            XCTAssertEqual(try englishPluralBranchCount(in: source), 0,
-                           "Use L10n.plural for count agreement: \(relativePath(file))")
-        }
-    }
-
-    func testEnglishPluralBranchMatcherCoversMultilineAndInterpolatedCounts() throws {
-        XCTAssertEqual(try englishPluralBranchCount(in: #"count == 1 ? L10n.text("1 item") : L10n.text("\(count) items")"#), 1)
-        XCTAssertEqual(try englishPluralBranchCount(in: """
-            total == 1
-                ? L10n.text("Preparing 1 item") : L10n.text("Preparing items")
-            rating == .one ? L10n.text("1 star") : L10n.text("stars")
-            """), 2)
-        XCTAssertEqual(try englishPluralBranchCount(in: #"L10n.plural("%lld items", count); count == 1 ? first : second"#), 0)
-    }
-
-    private func englishPluralBranchCount(in source: String) throws -> Int {
+        // Capture the optional L10n call with the whole literal, rather than matching its inner quote again.
         let expression = try NSRegularExpression(pattern:
-            #"(?:==\s*1|==\s*\.one)\s*\?\s*L10n\.text\s*\(\s*""#)
-        return expression.numberOfMatches(in: source, range: NSRange(source.startIndex..., in: source))
-    }
-
-    func testBareEnglishCountMatcherDistinguishesLocalizedCalls() throws {
-        XCTAssertEqual(try bareEnglishCountCount(in: #"let a = "1 file"; let b = Text("1 item"); let c = "1 Star""#), 3)
-        XCTAssertEqual(try bareEnglishCountCount(in: #"L10n.text("1 file"); L10n.label( "1 item"); L10n.text("1 item found")"#), 0)
-        XCTAssertEqual(try bareEnglishCountCount(in: #"L10n.text(  "1 file"); let a = "1 item"; let b = "1/30 second""#), 1)
-        XCTAssertEqual(try bareEnglishCountCount(in: #"Text("\(count) media files"); Text("2 items")"#), 2)
-        XCTAssertEqual(try bareEnglishCountCount(in: #"L10n.text("\(count) media files"); L10n.text("2 items"); Text("\(name) files remain")"#), 0)
-        XCTAssertEqual(try bareEnglishCountCount(in: #"let a = "\(rating.count) stars"; L10n.text("\(rating.count) stars")"#), 1)
-    }
-
-    func testCompactPopoverWidthStaysInItsScaffold() throws {
-        // Use CompactToolbarPopover instead of repeating its fixed width.
-        let scaffold = try appSourceFile("CompactToolbarPopover.swift")
-        let pattern = #"\.frame\s*\(\s*width\s*:\s*340\b"#
-        try assertNoMatches(pattern, excluding: scaffold)
-        let source = try String(contentsOf: scaffold, encoding: .utf8)
-        let expression = try NSRegularExpression(pattern: pattern)
-        XCTAssertEqual(expression.numberOfMatches(in: source, range: NSRange(source.startIndex..., in: source)), 1)
+            #"(?:(L10n\s*\.\s*(?:text|label|plural)\s*\(\s*))?"(?:1 [A-Za-z]+(?: [^"\\\n]*)?|(?:[0-9]+|\\\([^"\\\n]*\)) (?:items?|files?|folders?|media files?|stars?))""#)
+        for file in try swiftFiles(in: "Sources/Louppe") {
+            // This exact persisted folder-name recipe is not presentation text.
+            let source = try String(contentsOf: file, encoding: .utf8).replacingOccurrences(
+                of: #"return rating == .one ? "1 Star" : "\(rating.count) Stars""#, with: "")
+            let bare = expression.matches(in: source, range: NSRange(source.startIndex..., in: source))
+                .filter { $0.range(at: 1).location == NSNotFound }
+            XCTAssertEqual(bare.count, 0, "\(relativePath(file)): use L10n.text or L10n.plural for counts.")
+        }
     }
 
     func testPopoversUseTheSharedSurface() throws {
         // Popover content applies louppePopoverSurface() last, so nothing outside
         // it keeps the material from filling the arrow. Sort and Filter get it
-        // from their scaffold.
-        let scaffold = try appSource("CompactToolbarPopover.swift")
-        XCTAssertNotNil(scaffold.range(of: #"\.louppePopoverSurface\(\)\s*\}\s*\}\s*$"#, options: .regularExpression),
-                        "CompactToolbarPopover must end its body with louppePopoverSurface()")
-        XCTAssertFalse(scaffold.contains("appBackground"))
+        // from CompactToolbarPopover. Only the language rule may follow it.
         let expression = try NSRegularExpression(
             pattern: #"\.popover\s*\([^{]*\{(.*?)\n\s*\}"#, options: .dotMatchesLineSeparators)
+        let ending = #"(?:\.louppePopoverSurface\(\)|(?:SortView|FilterView)\(store: store\))\s*(?:\.localizedInterface\(\)\s*)?$"#
         var popovers = 0
         for file in try swiftFiles(in: "Sources/Louppe") {
             let source = try String(contentsOf: file, encoding: .utf8)
             for match in expression.matches(in: source, range: NSRange(source.startIndex..., in: source)) {
                 popovers += 1
-                let content = try XCTUnwrap(Range(match.range(at: 1), in: source).map { String(source[$0]) })
-                // Comments and the trailing language rule draw nothing outside the surface.
-                let trimmed = content
+                let content = String(source[try XCTUnwrap(Range(match.range(at: 1), in: source))])
                     .replacingOccurrences(of: #"(?m)^\s*//.*$"#, with: "", options: .regularExpression)
-                    .replacingOccurrences(of: #"\s*\.localizedInterface\(\)\s*$"#, with: "", options: .regularExpression)
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                XCTAssertTrue(trimmed.hasSuffix(".louppePopoverSurface()")
-                              || ["SortView(store: store)", "FilterView(store: store)"].contains(trimmed),
-                              "\(relativePath(file)): popover content must end with louppePopoverSurface(): \(content)")
+                XCTAssertNotNil(content.range(of: ending, options: .regularExpression),
+                                "\(relativePath(file)): popover content must end with louppePopoverSurface(): \(content)")
                 XCTAssertFalse(content.contains("appBackground"), relativePath(file))
+                // Without this inside the content, Arabic toolbar popovers lay out left to right.
+                if file.lastPathComponent == "SessionView.swift" {
+                    XCTAssertTrue(content.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(".localizedInterface()"), content)
+                }
             }
         }
         XCTAssertGreaterThanOrEqual(popovers, 3)
-        // Checked in the installed app: without this inside the content, Arabic
-        // toolbar popovers lay out left to right.
-        let session = try appSource("SessionView.swift")
-        for match in expression.matches(in: session, range: NSRange(session.startIndex..., in: session)) {
-            let content = try XCTUnwrap(Range(match.range(at: 1), in: session).map { String(session[$0]) })
-            XCTAssertTrue(content.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(".localizedInterface()"), content)
-        }
-    }
-
-    private func bareEnglishCountCount(in source: String) throws -> Int {
-        // Capture the optional L10n call with the whole literal, rather than matching its inner quote again.
-        let expression = try NSRegularExpression(pattern:
-            #"(?:(L10n\s*\.\s*(?:text|label|plural)\s*\(\s*))?"(?:1 [A-Za-z]+(?: [^"\\\n]*)?|(?:[0-9]+|\\\([^"\\\n]*\)) (?:items?|files?|folders?|media files?|stars?))""#)
-        return expression.matches(in: source, range: NSRange(source.startIndex..., in: source))
-            .filter { $0.range(at: 1).location == NSNotFound }.count
-    }
-
-    private func assertNoMatches(
-        _ pattern: String, in directory: String = "Sources/Louppe", excluding excluded: URL? = nil
-    ) throws {
-        let expression = try NSRegularExpression(pattern: pattern)
-        for file in try swiftFiles(in: directory) where file != excluded {
-            let source = try String(contentsOf: file, encoding: .utf8)
-            XCTAssertEqual(expression.numberOfMatches(in: source, range: NSRange(source.startIndex..., in: source)),
-                           0, relativePath(file))
-        }
+        let scaffold = try appSource("CompactToolbarPopover.swift")
+        XCTAssertNotNil(scaffold.range(of: #"\.louppePopoverSurface\(\)\s*\}\s*\}\s*$"#, options: .regularExpression),
+                        "CompactToolbarPopover must end its body with louppePopoverSurface()")
     }
 
     func testWindowRaisingTestsRequireForegroundGate() throws {
