@@ -1,4 +1,3 @@
-import MapKit
 import SwiftUI
 
 /// The visible items on a map: the same filter, order, selection, decisions

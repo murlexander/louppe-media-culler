@@ -72,15 +72,15 @@ final class NeighbourMediaOwnershipTests: XCTestCase {
         let second = item("second.JPG")
         let pixels = NSImage(size: CGSize(width: 10, height: 10))
         var retained = ThumbnailImageState(revision: first.contentRevision, image: pixels)
-        XCTAssertFalse(retained.prepare(revision: first.contentRevision, cached: nil, hasVisualPreview: true))
+        XCTAssertFalse(retained.prepare(revision: first.contentRevision, hasVisualPreview: true))
         XCTAssertTrue(retained.image === pixels, "task re-entry after NSCache eviction must keep displayed pixels")
-        XCTAssertTrue(retained.prepare(revision: second.contentRevision, cached: nil, hasVisualPreview: true))
+        XCTAssertTrue(retained.prepare(revision: second.contentRevision, hasVisualPreview: true))
         XCTAssertNil(retained.image, "a new revision must not inherit the previous photo")
         retained.accept(pixels, revision: first.contentRevision)
         XCTAssertNil(retained.image, "late old-revision completion must be ignored")
         retained.accept(pixels, revision: second.contentRevision)
         XCTAssertTrue(retained.image === pixels)
-        XCTAssertFalse(retained.prepare(revision: second.contentRevision, cached: nil, hasVisualPreview: false))
+        XCTAssertFalse(retained.prepare(revision: second.contentRevision, hasVisualPreview: false))
         XCTAssertNil(retained.image)
     }
 

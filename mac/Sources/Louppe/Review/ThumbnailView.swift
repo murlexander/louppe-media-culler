@@ -318,12 +318,10 @@ struct ThumbnailImageState {
 
     /// Returns whether a decode is needed. Cache misses never erase matching
     /// retained pixels, including when a lazy cell's task restarts on re-entry.
-    mutating func prepare(revision: PhotoContentRevision, cached: NSImage?, hasVisualPreview: Bool) -> Bool {
+    mutating func prepare(revision: PhotoContentRevision, hasVisualPreview: Bool) -> Bool {
         if self.revision != revision {
             self.revision = revision
-            image = cached
-        } else if let cached {
-            image = cached
+            image = nil
         }
         if !hasVisualPreview { image = nil }
         return hasVisualPreview && image == nil

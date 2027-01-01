@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// The native drag source for originals. It allows only Copy in every
 /// context, so Finder copies even on the same volume and the Trash (which

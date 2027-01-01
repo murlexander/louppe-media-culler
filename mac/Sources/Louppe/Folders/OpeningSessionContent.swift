@@ -398,7 +398,7 @@ private struct OpeningPhotoView: View {
             guard canDecode else { return }
             let image = await ImagePipeline.shared.thumbnail(for: item, sourceAccess: sourceAccess)
             guard !Task.isCancelled else { return }
-            _ = thumbnail.prepare(revision: revision, cached: nil, hasVisualPreview: true)
+            _ = thumbnail.prepare(revision: revision, hasVisualPreview: true)
             thumbnail.accept(image, revision: revision)
         }
         .task(id: item.contentRevision) {
@@ -406,7 +406,7 @@ private struct OpeningPhotoView: View {
             guard canDecode else { return }
             let image = await ImagePipeline.shared.fullImage(for: item, sourceAccess: sourceAccess)
             guard !Task.isCancelled else { return }
-            _ = full.prepare(revision: revision, cached: nil, hasVisualPreview: true)
+            _ = full.prepare(revision: revision, hasVisualPreview: true)
             full.accept(image, revision: revision)
             finishedRevision = revision
         }
