@@ -6,67 +6,33 @@ private enum PlayerSourceAccessKey {
     nonisolated(unsafe) static var lease: UInt8 = 0
 }
 
-/// NotificationCenter's opaque observer token is not Sendable, while a
-/// main-actor class's deinitializer is nonisolated. Keep each token behind a
-/// lock-protected Sendable owner so cleanup is valid from either boundary.
-private final class NotificationObserverBox: @unchecked Sendable {
+/// Takes an observer away once, also from the nonisolated deinitializer of a
+/// main-actor class, where the observer's own token may not go.
+private final class ObserverBox: @unchecked Sendable {
     private let lock = NSLock()
-    private var token: NSObjectProtocol?
+    private var removal: (() -> Void)?
 
-    func replace(with newToken: NSObjectProtocol) {
-        lock.lock()
-        let oldToken = token
-        token = newToken
-        lock.unlock()
-        if let oldToken { NotificationCenter.default.removeObserver(oldToken) }
+    func replace(with newRemoval: (() -> Void)?) {
+        let oldRemoval = lock.withLock {
+            defer { removal = newRemoval }
+            return removal
+        }
+        oldRemoval?()
     }
 
-    func remove() {
-        lock.lock()
-        let oldToken = token
-        token = nil
-        lock.unlock()
-        if let oldToken { NotificationCenter.default.removeObserver(oldToken) }
+    func remove() { replace(with: nil) }
+
+    func observe(_ name: Notification.Name, of item: AVPlayerItem, _ handler: @escaping @Sendable (Notification) -> Void) {
+        let token = NotificationCenter.default.addObserver(forName: name, object: item, queue: .main, using: handler)
+        replace { NotificationCenter.default.removeObserver(token) }
     }
 
-    deinit {
-        if let token { NotificationCenter.default.removeObserver(token) }
-    }
+    deinit { removal?() }
 }
 
 @MainActor
 final class PlaybackClock: ObservableObject {
     @Published fileprivate(set) var seconds = 0.0
-}
-
-/// Owns AVPlayer's opaque periodic-time token outside main-actor isolation so
-/// it can always be removed safely during controller teardown.
-private final class PlayerTimeObserverBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private weak var player: AVPlayer?
-    private var token: Any?
-
-    func store(player: AVPlayer, token: Any) {
-        lock.lock()
-        let oldPlayer = self.player
-        let oldToken = self.token
-        self.player = player
-        self.token = token
-        lock.unlock()
-        if let oldToken { oldPlayer?.removeTimeObserver(oldToken) }
-    }
-
-    func remove() {
-        lock.lock()
-        let oldPlayer = player
-        let oldToken = token
-        player = nil
-        token = nil
-        lock.unlock()
-        if let oldToken { oldPlayer?.removeTimeObserver(oldToken) }
-    }
-
-    deinit { remove() }
 }
 
 /// Publishes only when playback starts or stops, or takes another file: all
@@ -114,11 +80,11 @@ final class VideoPlaybackController: ObservableObject {
         case unreadable
     }
 
-    private let endObserver = NotificationObserverBox()
-    private let failureObserver = NotificationObserverBox()
-    private let mediaSelectionObserver = NotificationObserverBox()
+    private let endObserver = ObserverBox()
+    private let failureObserver = ObserverBox()
+    private let mediaSelectionObserver = ObserverBox()
     private var audibleGroupTask: Task<Void, Never>?
-    private let periodicTimeObserver = PlayerTimeObserverBox()
+    private let periodicTimeObserver = ObserverBox()
     private var timeControlObservation: NSKeyValueObservation?
     private var rateObservation: NSKeyValueObservation?
     private var itemStatusObservation: NSKeyValueObservation?
@@ -164,7 +130,7 @@ final class VideoPlaybackController: ObservableObject {
                     : 0
             }
         }
-        periodicTimeObserver.store(player: player, token: token)
+        periodicTimeObserver.replace { [weak player] in player?.removeTimeObserver(token) }
     }
 
     deinit {
@@ -213,11 +179,7 @@ final class VideoPlaybackController: ObservableObject {
         if let resumePosition = resumePositions[requestedRevision]?.seconds,
            resumePosition > 0 {
             currentTimeSeconds = resumePosition
-            player.seek(
-                to: CMTime(seconds: resumePosition, preferredTimescale: 600),
-                toleranceBefore: .zero,
-                toleranceAfter: .zero
-            )
+            seekExactly(to: resumePosition)
         }
         observe(
             playerItem,
@@ -296,27 +258,7 @@ final class VideoPlaybackController: ObservableObject {
     /// clip remains paused while it is inspected frame by frame.
     @discardableResult
     func seek(_ item: PhotoItem, by offset: TimeInterval) -> Bool {
-        guard item.isPlayableMedia else { return false }
-        prepare(item)
-        guard player.currentItem != nil, errorMessage == nil else {
-            return false
-        }
-
-        let playerDuration = player.currentItem?.duration.seconds
-        let duration = item.duration ?? playerDuration
-        let target = Self.seekTarget(
-            from: player.currentTime().seconds,
-            by: offset,
-            duration: duration
-        )
-        player.seek(
-            to: CMTime(seconds: target, preferredTimescale: 600),
-            toleranceBefore: .zero,
-            toleranceAfter: .zero
-        )
-        currentTimeSeconds = target
-        remember(target, for: item.contentRevision, duration: duration)
-        return true
+        seek(item, by: offset, from: { self.player.currentTime().seconds })
     }
 
     /// Moves the Gallery scrubber to an exact point without changing whether
@@ -324,26 +266,23 @@ final class VideoPlaybackController: ObservableObject {
     /// resume-on-navigation behavior identical to keyboard seeking.
     @discardableResult
     func seek(_ item: PhotoItem, to seconds: TimeInterval) -> Bool {
+        seek(item, by: seconds, from: { 0 })
+    }
+
+    private func seek(_ item: PhotoItem, by offset: TimeInterval, from start: () -> TimeInterval) -> Bool {
         guard item.isPlayableMedia else { return false }
         prepare(item)
-        guard player.currentItem != nil, errorMessage == nil else {
-            return false
-        }
-        let playerDuration = player.currentItem?.duration.seconds
-        let duration = item.duration ?? playerDuration
-        let target = Self.seekTarget(
-            from: 0,
-            by: seconds,
-            duration: duration
-        )
-        player.seek(
-            to: CMTime(seconds: target, preferredTimescale: 600),
-            toleranceBefore: .zero,
-            toleranceAfter: .zero
-        )
+        guard player.currentItem != nil, errorMessage == nil else { return false }
+        let duration = item.duration ?? player.currentItem?.duration.seconds
+        let target = Self.seekTarget(from: start(), by: offset, duration: duration)
+        seekExactly(to: target)
         currentTimeSeconds = target
         remember(target, for: item.contentRevision, duration: duration)
         return true
+    }
+
+    private func seekExactly(to seconds: TimeInterval) {
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
     private var scrubTarget: TimeInterval?
@@ -396,8 +335,7 @@ final class VideoPlaybackController: ObservableObject {
                     self.seekToScrubTarget()
                 } else if self.isScrubbing {
                     // The pointer rests: the exact frame, unless it moves on first.
-                    self.player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
-                                     toleranceBefore: .zero, toleranceAfter: .zero)
+                    self.seekExactly(to: target)
                 }
             }
         }
@@ -468,42 +406,28 @@ final class VideoPlaybackController: ObservableObject {
         removeObservers()
         // The macOS 27 SDK deprecates the Swift string aliases. These names are
         // the same exported constants, available since macOS 10.7.
-        endObserver.replace(with: NotificationCenter.default.addObserver(
-            forName: AVPlayerItem.didPlayToEndTimeNotification,
-            object: playerItem,
-            queue: .main
-        ) { [weak self] _ in
+        endObserver.observe(AVPlayerItem.didPlayToEndTimeNotification, of: playerItem) { [weak self] _ in
             Task { @MainActor in
-                guard self?.playbackGeneration == observedGeneration,
-                      self?.contentRevision == observedRevision else { return }
-                self?.isPlaying = false
-                self?.currentTimeSeconds = 0
-                self?.forgetResumePosition(for: observedRevision)
+                guard let self, self.isCurrent(observedGeneration, observedRevision) else { return }
+                self.isPlaying = false
+                self.currentTimeSeconds = 0
+                self.forgetResumePosition(for: observedRevision)
             }
-        })
-        failureObserver.replace(with: NotificationCenter.default.addObserver(
-            forName: AVPlayerItem.failedToPlayToEndTimeNotification,
-            object: playerItem,
-            queue: .main
-        ) { [weak self] notification in
+        }
+        failureObserver.observe(AVPlayerItem.failedToPlayToEndTimeNotification, of: playerItem) { [weak self] notification in
             let message = (notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)?.localizedDescription
             Task { @MainActor in
-                guard self?.playbackGeneration == observedGeneration,
-                      self?.contentRevision == observedRevision else { return }
-                self?.isPlaying = false
-                self?.errorMessage = message ?? L10n.text("This media file couldn't be played.")
+                guard let self, self.isCurrent(observedGeneration, observedRevision) else { return }
+                self.isPlaying = false
+                self.errorMessage = message ?? L10n.text("This media file couldn't be played.")
             }
-        })
-        mediaSelectionObserver.replace(with: NotificationCenter.default.addObserver(
-            forName: AVPlayerItem.mediaSelectionDidChangeNotification,
-            object: playerItem,
-            queue: .main
-        ) { [weak self] _ in
+        }
+        mediaSelectionObserver.observe(AVPlayerItem.mediaSelectionDidChangeNotification, of: playerItem) { [weak self] _ in
             Task { @MainActor in
                 guard self?.playbackGeneration == observedGeneration else { return }
                 self?.refreshAudibleSelection()
             }
-        })
+        }
         audibleGroupTask = Task { @MainActor [weak self] in
             let group: AVMediaSelectionGroup?
             do {
@@ -527,29 +451,31 @@ final class VideoPlaybackController: ObservableObject {
                     let matches = await Task.detached(priority: .userInitiated) {
                         sourceRevision.matchesCurrentFile()
                     }.value
-                    guard self?.playbackGeneration == observedGeneration,
-                          self?.contentRevision == observedRevision else { return }
+                    guard let self, self.isCurrent(observedGeneration, observedRevision) else { return }
                     if !matches {
-                        self?.player.pause()
-                        self?.player.replaceCurrentItem(with: nil)
-                        self?.isPlaying = false
-                        self?.errorMessage = MediaSourceRevision.changedMessage
-                        self?.audibleSelection = .unreadable
+                        self.player.pause()
+                        self.player.replaceCurrentItem(with: nil)
+                        self.isPlaying = false
+                        self.errorMessage = MediaSourceRevision.changedMessage
+                        self.audibleSelection = .unreadable
                         return
                     }
-                    let duration = self?.player.currentItem?.duration.seconds ?? 0
-                    if duration.isFinite, duration > 0 { self?.playerItemDuration = duration }
+                    let duration = self.player.currentItem?.duration.seconds ?? 0
+                    if duration.isFinite, duration > 0 { self.playerItemDuration = duration }
                     // Automatic criteria apply once the item is ready.
-                    self?.refreshAudibleSelection()
+                    self.refreshAudibleSelection()
                     return
                 }
-                guard self?.playbackGeneration == observedGeneration,
-                      self?.contentRevision == observedRevision else { return }
-                self?.isPlaying = false
-                self?.errorMessage = message
-                self?.audibleSelection = .unreadable
+                guard let self, self.isCurrent(observedGeneration, observedRevision) else { return }
+                self.isPlaying = false
+                self.errorMessage = message
+                self.audibleSelection = .unreadable
             }
         }
+    }
+
+    private func isCurrent(_ generation: UInt64, _ revision: PhotoContentRevision) -> Bool {
+        playbackGeneration == generation && contentRevision == revision
     }
 
     private func removeObservers() {
