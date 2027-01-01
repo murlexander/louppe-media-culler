@@ -56,7 +56,7 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.ready(mode: .gallery)
             return Surface(view: AnyView(SessionView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
-        // Map view (Support/MapCapture.swift)
+        // Map view (Helpers/MapCapture.swift)
         Scenario(name: "session-map-trip", description: "Map fitted to a made-up trip: groups with counts, and items without a location.") { fixture in
             try fixture.map { _ in }
         },
