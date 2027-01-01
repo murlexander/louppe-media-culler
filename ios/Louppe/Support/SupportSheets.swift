@@ -143,7 +143,7 @@ struct AboutSheet: View {
                             Text("Hey, Alex here").font(.title2.bold()).accessibilityAddTraits(.isHeader)
                             Text("I’m a photographer, and I made Louppe to pick the good photos quickly when there are too many.")
                         }
-                        Text("Louppe is free. If it saves you time, you can support my work. A tip is paid once and unlocks nothing.")
+                        Text("Louppe is free. If it saves you time, you can support my work. A tip is paid once. It unlocks colors, for fun, and nothing else.")
                     }
                     switch tips.purchase {
                     case .none, .running: EmptyView()
@@ -169,6 +169,9 @@ struct AboutSheet: View {
                         }
                     }
                 }
+                Section {
+                    ColorRow().disabled(!tips.hasTipped)
+                } header: { Text("Color") } footer: { if !tips.hasTipped { Text("Any tip unlocks colors.").foregroundStyle(Color.quiet) } }
                 // Apple asks for the privacy policy in the app.
                 Section {
                     link("Website", "globe", "https://louppe.eu/")

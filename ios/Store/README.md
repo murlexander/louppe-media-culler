@@ -33,7 +33,7 @@ The Store text and the privacy page say that Photos may fetch an original from i
 2. **Agent.** Stop changing screens. Read `listing.py` and `review-notes.txt` against the app, run `listing.py`, `Tools/test.sh` and `Tools/archive.sh --check`, and commit.
 3. **Agent.** Take the pictures from that commit, as in [pictures.md](pictures.md).
 4. **Agent.** Run `Tools/archive.sh` and upload the build to TestFlight.
-5. **Alex.** With that build, leave a tip with Apple’s test account, and check that a tip left on the Mac is known on the phone. Record the screen for half a minute: plug in a camera, mark, import.
+5. **Alex.** With that build, leave a tip with Apple’s test account, and check that a tip left on the Mac unlocks the colors on the phone. Record the screen for half a minute: plug in a camera, mark, import.
 6. Done on 31 December 2026: the privacy page is published.
 7. **Alex.** Sign in to App Store Connect. It lasts about a day, so steps 8 and 9 follow at once.
 8. **Yes.** In App Store Connect:

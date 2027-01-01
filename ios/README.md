@@ -188,7 +188,7 @@ xcrun devicectl device copy from --device <name> --domain-type appDataContainer 
 
 ## Alex’s letter and tips
 
-“About and Support” at the end of the Home screen holds the tips, the links to the website and the source, the licenses and the version. The tips are three one-time App Store purchases that unlock nothing. They are the only way to pay, because the app comes only from the App Store.
+“About and Support” at the end of the Home screen holds the tips, the links to the website and the source, the licenses and the version. The tips are three App Store purchases, each paid once. A tip of any size unlocks colors, for fun, and nothing else. Tips are the only way to pay, because the app comes only from the App Store.
 
 A short letter from Alex leads there too. The rule is the one of the Mac app:
 
@@ -199,6 +199,8 @@ A short letter from Alex leads there too. The rule is the one of the Mac app:
 - If the app ever asks for a rating, keep that a week away from a letter and never in the same visit.
 
 The app shares the Mac app’s App Store record and its three tip products, so someone who tipped on the Mac isn’t asked again here. The two purchase tests find no products on the first run on a new simulator, and pass from the second run on. `POCKET_LETTER` (`first`, `again`) and `POCKET_TIPS` (`all`, `none`) show the letter and scripted prices in a test build.
+
+**Colors.** Under the tips stand seven colors and the system’s picker for any other. They are dimmed until a tip. The choice changes the color of everything that can be tapped, except Yes, No and the gray text, and is saved on the device. `Accent.swift` takes only the hue and the strength of a color. Its four shades are as light as the lavender ones, so contrast is never lower than with lavender. A tip is found again through the purchase history, also after a reinstall or on another device, so there is no Restore Purchases. A tip left on the Mac still has to be tried with a real account. Once known, it is kept on the device. A refund takes nothing away there.
 
 **Counts.** In the visit after the first Yes or No, Home asks once whether to share anonymous stats. A letter that is due then waits for the next visit. After Share the app sends five counts to `louppe-counts.alex-markin.com`, each at most once: the choice itself, the first mark, a mark on a later day within 30 days, the first import, album, share or deletion that finished whole, and the first camera or card. A request holds the count, `ios`, and a week. The switch is under About and Support. Only the App Store version sends: TestFlight, App Review and test builds never do (`Counts.swift`). `POCKET_COUNTS=1` shows the question in a test build.
 

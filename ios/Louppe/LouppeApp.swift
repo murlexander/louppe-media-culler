@@ -6,10 +6,11 @@ struct LouppeApp: App {
     @State private var support: Support
     @State private var tips: Tips
     @State private var counts: Counts
+    @State private var colors: Colors
 
     init() {
         LaunchLog.mark(.app)
-        let support = Self.support, counts = Self.counts, tips = Tips(shop: Self.shop, tipped: support.end)
+        let support = Self.support, counts = Self.counts, colors = Colors(defaults: Self.defaults), tips = Tips(shop: Self.shop, defaults: Self.defaults, tipped: support.end)
         // Nothing is read up to here, because iOS may do this much before the device is unlocked for the first time.
         let model = LouppeModel(file: Self.file, cards: Self.cards, isEarly: true)
         model.gaveMark = { support.sorted(); counts.happened(.firstMark) }
@@ -17,6 +18,7 @@ struct LouppeApp: App {
         Launch.whenOpened {
             // At once, while iOS still puts up the first screen. That screen would begin it more than a tenth of a second later.
             model.begin()
+            colors.recall()
             LaunchLog.mark(.model)
             Task {
                 // What the first frame does not show would only hold it up: cards and cameras, then the letter and the counts.
@@ -34,6 +36,7 @@ struct LouppeApp: App {
         _support = State(initialValue: support)
         _counts = State(initialValue: counts)
         _tips = State(initialValue: tips)
+        _colors = State(initialValue: colors)
     }
 
     /// Tests get no letter unless `POCKET_LETTER` asks for one: `first` or `again`.
@@ -65,6 +68,14 @@ struct LouppeApp: App {
         #else
         return Counts(defaults: .standard, send: CountServer.send)
         #endif
+    }
+
+    /// Tests start without a tip, and in lavender.
+    private static var defaults: UserDefaults? {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["POCKET_STORE"] != nil { return nil }
+        #endif
+        return .standard
     }
 
     private static var shop: any TipShop {
@@ -106,6 +117,7 @@ struct LouppeApp: App {
                 .environment(support)
                 .environment(tips)
                 .environment(counts)
+                .environment(colors)
                 .tint(.louppeAccent)
                 .onAppear { Launch.drew() }
         }

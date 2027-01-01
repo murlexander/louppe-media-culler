@@ -2,14 +2,15 @@ import SwiftUI
 import UIKit
 
 extension UIColor {
-    /// Louppe purple, with the Mac app's four variants.
+    /// Louppe lavender, or the color chosen after a tip. Views find it in their traits, so a new one reaches all of them at once.
     static let louppeAccent = UIColor { traits in
-        let strong = traits.accessibilityContrast == .high
-        return traits.userInterfaceStyle == .dark ? UIColor(hex: strong ? 0xCE99DA : 0xB980C6) : UIColor(hex: strong ? 0x794087 : 0x9853A6)
+        let accent = traits[AccentTrait.self], strong = traits.accessibilityContrast == .high
+        return UIColor(hex: traits.userInterfaceStyle == .dark ? (strong ? accent.strongDark : accent.dark) : (strong ? accent.strongLight : accent.light))
     }
     /// Under white ink.
     static let louppeFilledAccent = UIColor { traits in
-        UIColor(hex: traits.userInterfaceStyle == .light && traits.accessibilityContrast != .high ? 0x9853A6 : 0x794087)
+        let accent = traits[AccentTrait.self]
+        return UIColor(hex: traits.userInterfaceStyle == .light && traits.accessibilityContrast != .high ? accent.light : accent.strongLight)
     }
     /// Yes and No as text or a line. At least 4.5 to 1 against white, light gray and black.
     static let yes = verdict(light: 0x1A7533, strong: 0x0F5C26, dark: 0x30D158)

@@ -1,4 +1,4 @@
-Louppe helps people choose which of their photos and videos to keep, and which to import from a camera or card. It shares its App Store record with Louppe for Mac. No account or sign-in. Everything is free.
+Louppe helps people choose which of their photos and videos to keep, and which to import from a camera or card. It shares its App Store record with Louppe for Mac. No account or sign-in. Every function is free.
 
 NO CAMERA NEEDED
 1. Tap Continue and allow access to all photos.
@@ -23,4 +23,4 @@ NETWORK
 - Five anonymous usage counts, only after the user taps Share. Home asks once, on the visit after the first mark. Each count is sent once and holds its name, "ios" and a week: no photos, IDs or device details. The switch is under About and Support. In App Review and TestFlight the question appears, but nothing is sent.
 
 TIPS
-At the end of Home, tap About and Support. The three consumable tips are the ones in the Mac app. They unlock nothing. After at least two weeks of use, a short letter from the developer may mention them. The same page has the privacy policy, a contact address and the licenses.
+At the end of Home, tap About and Support. The three consumable tips are the ones in the Mac app. A tip of any size unlocks the colors under the tips, which change the color of the buttons, and nothing else. An earlier tip is found again without a button, because Transaction.all includes finished consumables (SKIncludeConsumableInAppPurchaseHistory). After at least two weeks of use, a short letter from the developer may mention them. The same page has the privacy policy, a contact address and the licenses.

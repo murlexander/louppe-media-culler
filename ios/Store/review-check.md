@@ -21,7 +21,7 @@ Read on 31 December 2026 against the [guidelines](https://developer.apple.com/ap
 ## No risk found
 
 - **Deletion.** No guideline speaks of deleting photos. Every deletion goes through PhotoKit, so iOS asks each time. “Delete No and Unmarked” has a question of the app before that.
-- **Tips.** 3.1.1 allows in-app purchases that tip the developer. They unlock nothing, and the page says so.
+- **Tips.** 3.1.1 allows in-app purchases that tip the developer. A tip of any size unlocks colors and nothing else, and the page says so. 3.1.1 also asks for a way to restore “any restorable in-app purchases”. Apple’s documentation does not count consumables among them, and [`sync()`](https://developer.apple.com/documentation/storekit/appstore/sync()) says that a new install has all transactions by itself. The app reads them, so it has no Restore Purchases button. If review asks for one, it calls `AppStore.sync()` after a tap.
 - **The question about counts.** 5.1.1(ii) asks for consent and an easy way to take it back. Share and Don’t Share have equal weight, and the switch is under About and Support. Nothing is sent in App Review.
 - **The letter.** It asks for a tip and never for a rating, so 5.6.1 does not apply.
 - **Minimum functionality, 4.2.** The app works without an account, a camera or the network.
