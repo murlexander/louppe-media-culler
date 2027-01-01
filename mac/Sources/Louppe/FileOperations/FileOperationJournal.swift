@@ -294,15 +294,16 @@ enum FileOperationJournal {
             }
         }
 
+        @discardableResult
         func requirePlannedIdentity(
             at index: Int,
             fileURL: URL,
             includeStatusChange: Bool = false
-        ) throws {
+        ) throws -> FileIdentity {
             guard plan.files.indices.contains(index) else {
                 throw JournalError.invalidFileIndex
             }
-            try FileOperationJournal.requireIdentity(
+            return try FileOperationJournal.requireIdentity(
                 plan.files[index].identity,
                 at: fileURL,
                 includeStatusChange: includeStatusChange

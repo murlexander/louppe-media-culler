@@ -161,6 +161,12 @@ enum CleanUpWorker {
             var attempted = 0
             for (localFileIndex, url) in urls.enumerated() {
                 let fileIndex = photoFileIndex + localFileIndex
+                /// Without its identity in the Trash a file can't be rolled back or
+                /// restored later. That is harmless only if it is still in its
+                /// place, which a same-named replacement doesn't prove.
+                func hasLeftItsPlace() -> Bool {
+                    (try? writer.requirePlannedIdentity(at: fileIndex, fileURL: url)) == nil
+                }
                 attempted += 1
                 do {
                     try writer.mark(.started, fileAt: fileIndex)
@@ -183,13 +189,10 @@ enum CleanUpWorker {
                         try syncPhotoDirectory(containing: url)
                     } catch {
                         if let landed = trashURL as URL?,
-                           fm.fileExists(atPath: landed.path),
-                           (try? writer.requirePlannedIdentity(
+                           let landedIdentity = try? writer.requirePlannedIdentity(
                             at: fileIndex,
                             fileURL: landed
-                           )) != nil,
-                           let landedIdentity = try? FileOperationJournal
-                            .captureIdentity(at: landed) {
+                           ) {
                             trashed.append(JournaledTrashedFile(
                                 file: TrashedFile(
                                     original: url,
@@ -199,55 +202,19 @@ enum CleanUpWorker {
                                 index: fileIndex
                             ))
                         } else if trashCallAttempted {
-                            // A file at the source path may be a same-named
-                            // replacement, so prove that it is the planned one.
-                            destinationUnknown =
-                                (try? writer.requirePlannedIdentity(
-                                    at: fileIndex,
-                                    fileURL: url
-                                )) == nil
+                            destinationUnknown = hasLeftItsPlace()
                         }
                         failed = true
                     }
                 }
                 reporter.advance()
                 guard !failed else { break }
-                guard let landed = trashURL as URL? else {
-                    // Without a Trash URL the file can't be rolled back or
-                    // restored later.
-                    destinationUnknown =
-                        (try? writer.requirePlannedIdentity(
-                            at: fileIndex,
-                            fileURL: url
-                        )) == nil
-                    failed = true
-                    break
-                }
-                do {
-                    try writer.requirePlannedIdentity(
+                guard let landed = trashURL as URL?,
+                      let landedIdentity = try? writer.requirePlannedIdentity(
                         at: fileIndex,
                         fileURL: landed
-                    )
-                } catch {
-                    destinationUnknown =
-                        (try? writer.requirePlannedIdentity(
-                            at: fileIndex,
-                            fileURL: url
-                        )) == nil
-                    failed = true
-                    break
-                }
-                let landedIdentity: FileOperationJournal.FileIdentity
-                do {
-                    landedIdentity = try FileOperationJournal.captureIdentity(
-                        at: landed
-                    )
-                } catch {
-                    destinationUnknown =
-                        (try? writer.requirePlannedIdentity(
-                            at: fileIndex,
-                            fileURL: url
-                        )) == nil
+                      ) else {
+                    destinationUnknown = hasLeftItsPlace()
                     failed = true
                     break
                 }
