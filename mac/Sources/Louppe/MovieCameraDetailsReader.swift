@@ -13,9 +13,11 @@ enum MovieCameraDetailsReader {
     private static let largestPart: UInt64 = 65_536
     private static let mostBytes = 1_048_576
 
-    /// A few small reads near the movie's header. Nil when the file holds none of it.
-    static func read(from url: URL, isCancelled: () -> Bool = { false }) -> MovieCameraDetails? {
-        guard let file = CameraFolder.Bytes(url), let end = file.count else { return nil }
+    /// A few small reads near the movie's header. Nil when the file holds none of it;
+    /// throws when it couldn't be read, so the two are never mistaken for each other.
+    static func read(from url: URL, isCancelled: @escaping () -> Bool = { false }) throws -> MovieCameraDetails? {
+        guard let file = CameraFolder.Bytes(url, isCancelled: isCancelled), let end = file.count else { throw CocoaError(.fileReadUnknown) }
+        var hasFailed = false
         var total = 0, start: UInt64 = 0
         var held: [UInt8] = []
         // Headers lie close together, so one read serves several of them.
@@ -27,6 +29,7 @@ enum MovieCameraDetailsReader {
                 total += wanted.count
                 guard total <= mostBytes, !isCancelled() else { return [] }
                 held = file.read(wanted).map { [UInt8]($0) } ?? []
+                if held.count < wanted.count { hasFailed = true }
                 start = wanted.lowerBound
             }
             let first = Int(range.lowerBound - start)
@@ -42,8 +45,9 @@ enum MovieCameraDetailsReader {
                 tracks(movie, &details, bytes)
             }
         }
-        guard !isCancelled(), details != MovieCameraDetails() else { return nil }
-        return details
+        if isCancelled() { throw CancellationError() }
+        if hasFailed { throw CocoaError(.fileReadUnknown) }
+        return details == MovieCameraDetails() ? nil : details
     }
 
     // MARK: - Boxes
@@ -491,9 +495,13 @@ enum MovieCameraDetailsReader {
         }
         let mark: [UInt8] = [0x17, 0xEE, 0x8C, 0x60, 0xF8, 0x4D, 0x11, 0xD9, 0x8C, 0xD6, 0x08, 0, 0x20, 0x0C, 0x9A, 0x66] + Array("MDPM".utf8)
         guard let found = stream.firstRange(of: mark) else { return }
-        // H.264 puts a 3 after two zeros. 255 records fit in the part kept.
-        var note: [UInt8] = []
-        for byte in stream[found.upperBound...].prefix(2_048) where !(byte == 3 && note.suffix(2) == [0, 0]) { note.append(byte) }
+        // H.264 puts a 3 after two zeros, then counts zeros anew. 255 records fit in the part kept.
+        var note: [UInt8] = [], zeros = 0
+        for byte in stream[found.upperBound...].prefix(2_048) {
+            if byte == 3, zeros == 2 { zeros = 0; continue }
+            zeros = byte == 0 ? zeros + 1 : 0
+            note.append(byte)
+        }
         guard let records = note.first else { return }
         var index = 1, last = -1, isSony = false
         var model: [UInt8] = []

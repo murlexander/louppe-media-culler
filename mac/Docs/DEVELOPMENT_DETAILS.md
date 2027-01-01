@@ -1662,7 +1662,7 @@ precedence over the remembered position; it keeps the opening's verified folder.
   a placemark item before, `openInMaps(launchOptions:completionHandler:)` on
   14.4+ and the synchronous call on 14.0–14.3. No geocoding or logging.
 - **Camera facts of movies.** The scan asks `MovieCameraDetailsReader` after AVFoundation, as a
-  bounded read of its own (`NativeMediaHeaderRead`). If it doesn't answer, the movie opens without
+  bounded read of its own (`NativeMediaHeaderRead`). If it doesn't answer or can't be read, the movie opens without
   these facts and isn't stored in the index, so the next opening asks again. Model, lens, aperture,
   shutter, ISO and film simulation go into the `PhotoFile` properties that photos use, so filters, sorts, groups,
   search, Rename and Organize need no movie code. Quality cues and capture bursts stay photo-only.

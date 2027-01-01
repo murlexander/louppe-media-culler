@@ -386,7 +386,6 @@ private struct InterruptedOperationRecoveryOverlay: View {
                 .font(.headline)
             Text(L10n.text("Checking files before opening the folder."))
                 .font(.callout)
-                .foregroundStyle(.secondary)
         }
         .padding(28)
         .modifier(FloatingControlSurface(

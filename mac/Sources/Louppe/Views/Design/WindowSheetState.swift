@@ -127,6 +127,7 @@ struct StatusNoticeLayer: View {
                                                       canUndo: store.canUndo) { store.undoSourceChange(recordID: source.undoRecordID) },
                 // Not before the folder is read again. ⌘Z still undoes it later.
                 closesAfter: isRefreshing ? nil : store.resultPanelVisibleDuration,
+                ownsEscape: isRefreshing,
                 dismiss: { store.dismissStatusNotice() }
             )
         }

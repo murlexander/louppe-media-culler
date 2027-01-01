@@ -128,7 +128,7 @@ private struct MapControls: View {
                 .help(L10n.text("Hide everything outside the map’s edges. Hold ⇧ and drag to choose a smaller area."))
             } else {
                 Button { store.showAllPlaces() } label: { label(L10n.text("Show All Places")) }
-                    .tint(Color.louppeAccent)
+                    .tint(Color.primary)
                     .fontWeight(.semibold)
             }
             if points.withoutLocation > 0 {

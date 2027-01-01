@@ -735,8 +735,8 @@ final class SessionStore: ObservableObject {
     private var sessionRecoveryEntryStorage: [SessionRecoveryEntry] = []
     var sessionRecoveryEntries: [SessionRecoveryEntry] { sessionRecoveryEntryStorage }
     /// What this Ready session included from other folders' sidecars; nil
-    /// when nothing contributed or the notice was dismissed.
-    @Announced var nestedSessionMergeSummary: NestedSessionMerge.Summary?
+    /// when nothing contributed. Never shown, so it must not redraw the window.
+    private(set) var nestedSessionMergeSummary: NestedSessionMerge.Summary?
     /// Never shown, so it must not redraw the window.
     private(set) var sessionContentCheck: SessionContentCheckState = .idle
 #if LOUPPE_TEST_SEAMS
@@ -1530,6 +1530,7 @@ final class SessionStore: ObservableObject {
     private var scanResumeIdentity: ScanResumeIdentity?
     private var nextScanResumeIdentityOverride: ScanResumeIdentity?
     private var deferredOrganizationUndo: SourceOrganizationUndoRecord?
+    var isHoldingUndoForRefresh: Bool { deferredOrganizationUndo != nil }
     /// Current file ID -> byte-exact parent path as it existed before Louppe
     /// first organized that physical file. Identity-based session restore
     /// remaps these keys after every organizer rescan.

@@ -246,13 +246,13 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
     }
 
     enum MissReason: String, Sendable, Hashable {
-        /// `priorSchema`: written before locations were read (2), while a date
-        /// with an offset was moved to the Mac's zone (3), or before the camera's
-        /// facts of movies were read (4). The rest is still right, so it is
-        /// reused and re-read after Ready like osBuild.
-        case hit, none, schema, zone, osBuild, priorSchema, identity
+        /// `noLocations`: written before locations were read (2). `priorSchema`:
+        /// while a date with an offset was moved to the Mac's zone (3), or before
+        /// the camera's facts of movies were read (4). The rest is still right, so
+        /// it is reused and re-read after Ready like osBuild.
+        case hit, none, schema, zone, osBuild, noLocations, priorSchema, identity
 
-        fileprivate var needsRecheck: Bool { self == .osBuild || self == .priorSchema }
+        fileprivate var needsRecheck: Bool { [.osBuild, .noLocations, .priorSchema].contains(self) }
     }
 
     private(set) var snapshotReason: MissReason = .none
@@ -269,7 +269,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
         guard old.count >= 2, new.count >= 2, old[1] == new[1] else { return .zone }
         // Only the stable four-field context is eligible; other layouts stay cold.
         guard old.count == 4, new.count == 4 else { return .schema }
-        return isPriorSchema ? .priorSchema : .osBuild
+        return !isPriorSchema ? .osBuild : old.first == "2" ? .noLocations : .priorSchema
     }
 
     let cacheURL: URL

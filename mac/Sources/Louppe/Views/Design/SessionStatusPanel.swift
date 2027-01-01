@@ -25,6 +25,8 @@ struct SessionStatusPanel: View {
     var action: Action? = nil
     /// Nil: the panel stays.
     var closesAfter: Duration? = nil
+    /// While no `SessionView` is there to handle Esc.
+    var ownsEscape = false
     let dismiss: () -> Void
 
     var body: some View {
@@ -56,6 +58,7 @@ struct SessionStatusPanel: View {
                         .focused($focusedControl, equals: .action)
                 }
                 RoundCloseButton(title: L10n.text("Close"), action: dismiss)
+                    .keyboardShortcut(ownsEscape ? .cancelAction : nil)
                     .focused($focusedControl, equals: .close)
             }
             .padding(.top, 4)

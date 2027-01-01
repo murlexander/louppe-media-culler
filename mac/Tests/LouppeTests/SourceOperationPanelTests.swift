@@ -13,6 +13,37 @@ final class SourceOperationPanelTests: XCTestCase {
         SourceOrganizationOutcome(movedFiles: moved, failedItems: failed, message: message, wasUndo: undo)
     }
 
+    /// The refresh after a Rename still holds its Undo, so Esc closes the panel
+    /// and never the folder: that would lose the Undo.
+    func testEscDuringTheRefreshKeepsTheFolderAndUndo() async throws {
+        let (store, photos, root) = try await openDisposableFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (window, close) = mountRootView(store)
+        defer { close() }
+        let gate = ScanGate()
+        defer { gate.release.signal() }
+        store.openingWorkerHooksForTesting = .init(willBeginStage: { stage in
+            if stage == .discovery { gate.enter() }
+        })
+        store.startSourceRename(try renamePlan(store))
+        try await waitUntil("refresh held with the panel published") { gate.entered && store.hasStatusNotice }
+        try await settleWindow(window)
+        func escape() throws {
+            _ = window.performKeyEquivalent(with: try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)))
+        }
+        try escape()
+        XCTAssertFalse(store.hasStatusNotice, "Esc closes the panel")
+        try await settleWindow(window)
+        try escape()
+        guard case .scanning = store.phase else { return XCTFail("Esc left the folder") }
+        gate.release.signal()
+        try await waitUntil("refreshed") { if case .ready = store.phase { return store.canUndo }; return false }
+        store.undo()
+        try await waitUntil("restored") { FileManager.default.fileExists(atPath: photos.appendingPathComponent("Original.png").path) }
+    }
+
     /// A real Rename through the real RootView, with the refresh after it
     /// held at its discovery stage: the Rename sheet really ends before the
     /// panel is announced (once), the panel shows over the scanning view and

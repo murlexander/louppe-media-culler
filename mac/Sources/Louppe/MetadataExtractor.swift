@@ -157,7 +157,7 @@ enum MetadataExtractor {
     }
 
     /// Full field list for the metadata panel.
-    static func fields(for item: PhotoItem) -> [MetadataField] {
+    static func fields(for item: PhotoItem, isCancelled: () -> Bool = { false }) -> [MetadataField] {
         if item.primaryFile.photosMedia != nil { return photosFields(for: item, details: nil) }
         if item.isText {
             return [
@@ -169,7 +169,7 @@ enum MetadataExtractor {
         if item.isVideo {
             let revision = MediaSourceRevision(item)
             guard revision.matchesCurrentFile() else { return changedFileFields(for: item) }
-            let details = VideoMetadataExtractor.details(for: item.primaryURL)
+            let details = VideoMetadataExtractor.details(for: item.primaryURL, isCancelled: isCancelled)
             guard revision.matchesCurrentFile() else { return changedFileFields(for: item) }
             return videoFields(for: item, details: details)
         }
@@ -539,7 +539,7 @@ enum MetadataExtractor {
 
 /// Info's EXIF detail reads. Each request owns one waiter and one operation.
 /// Navigation retires its waiter; a queued read that loses its waiter never
-/// starts. A running synchronous ImageIO read keeps its lane until it exits,
+/// starts, and a video's read stops. A running synchronous ImageIO read keeps its lane until it exits,
 /// so abandoned readers on slow media stay bounded by the lane width.
 /// One lane: on serialized slow media, the former unbounded detached reads
 /// filled every cooperative thread and delayed the final photo's fields ~3 s.
@@ -559,11 +559,11 @@ final class MetadataDetailPipeline: @unchecked Sendable {
     private let queue = OperationQueue()
     private let lock = NSLock()
     private var pending: [UUID: Pending] = [:]
-    private let reader: @Sendable (PhotoItem) -> [MetadataField]
+    private let reader: (@Sendable (PhotoItem) -> [MetadataField])?
 
     init(
         concurrency: Int = MetadataDetailPipeline.laneLimit,
-        reader: @escaping @Sendable (PhotoItem) -> [MetadataField] = { MetadataExtractor.fields(for: $0) }
+        reader: (@Sendable (PhotoItem) -> [MetadataField])? = nil
     ) {
         self.reader = reader
         queue.name = "louppe.metadata.detail"
@@ -589,7 +589,9 @@ final class MetadataDetailPipeline: @unchecked Sendable {
                 operation.addExecutionBlock { [weak self, weak operation] in
                     guard let self, let operation, !operation.isCancelled else { return }
                     defer { readAccess.finish() }
-                    let fields = autoreleasepool { self.reader(item) }
+                    let fields = autoreleasepool {
+                        self.reader?(item) ?? MetadataExtractor.fields(for: item, isCancelled: { operation.isCancelled })
+                    }
                     self.finish(id, result: fields)
                 }
                 pending[id] = Pending(continuation: continuation, operation: operation)

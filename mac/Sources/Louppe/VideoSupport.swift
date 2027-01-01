@@ -62,18 +62,20 @@ enum VideoMetadataExtractor {
     }
 
     /// For Info, off the main thread. What the file doesn't say stays nil.
-    static func details(for url: URL) -> VideoDetails {
+    static func details(for url: URL, isCancelled: () -> Bool) -> VideoDetails {
         #if LOUPPE_TEST_SEAMS
         if let details = detailsForTesting.withLock({ $0[url] }) { return details }
         #endif
-        var details = NativeMediaHeaderRead.run(
-            unavailable: VideoDetails(),
-            isCancelled: { false },
+        let read: VideoDetails? = NativeMediaHeaderRead.run(
+            unavailable: nil,
+            isCancelled: isCancelled,
             open: { CameraFolder.asset(url) },
             cancel: { $0.cancelLoading() },
             load: { await loadDetails(from: $0) }
         )
-        details.camera = cameraDetails(of: url, isCancelled: { false }).flatMap { $0 }
+        // A file that didn't answer isn't asked a second time.
+        guard var details = read else { return VideoDetails() }
+        details.camera = cameraDetails(of: url, isCancelled: isCancelled).flatMap { $0 }
         return details
     }
 
@@ -83,14 +85,27 @@ enum VideoMetadataExtractor {
     #endif
 
     /// A bounded read of its own, so a file that stops answering here costs only
-    /// the camera's facts. The outer nil means that it didn't answer.
+    /// the camera's facts. The outer nil means that it couldn't be read.
     private static func cameraDetails(of url: URL, isCancelled: () -> Bool) -> MovieCameraDetails?? {
-        NativeMediaHeaderRead.run(
+        let isStopped = OSAllocatedUnfairLock(initialState: false)
+        return NativeMediaHeaderRead.run(
             unavailable: .none,
             isCancelled: isCancelled,
             open: { url as NSURL },
-            cancel: { _ in },
-            load: { .some(MovieCameraDetailsReader.read(from: $0 as URL, isCancelled: { Task.isCancelled })) }
+            cancel: { _ in isStopped.withLock { $0 = true } },
+            load: { _ in
+                // These reads block, so never on Swift's few shared threads.
+                await withCheckedContinuation { continuation in
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        do {
+                            let camera = try MovieCameraDetailsReader.read(from: url, isCancelled: { isStopped.withLock { $0 } })
+                            continuation.resume(returning: .some(camera))
+                        } catch {
+                            continuation.resume(returning: .none)
+                        }
+                    }
+                }
+            }
         )
     }
 
