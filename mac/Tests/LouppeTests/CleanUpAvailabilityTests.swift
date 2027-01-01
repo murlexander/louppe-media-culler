@@ -216,6 +216,12 @@ final class CleanUpAvailabilityTests: XCTestCase {
         // removed and the surviving current photo has changed index.
         store.dismissCleanUpError()
         if !removed.isEmpty {
+            // While Metadata (XMP) runs, Undo waits and keeps its step.
+            store.presentXMPPublicationForTesting(.publishing(done: 0, total: 1))
+            XCTAssertFalse(store.canUndo)
+            store.undo()
+            store.presentXMPPublicationForTesting(.idle)
+            XCTAssertTrue(store.canUndo)
             store.undo()
             XCTAssertTrue(store.isCleaningUp)
             let restore = try XCTUnwrap(store.progressFlow)
