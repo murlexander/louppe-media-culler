@@ -145,7 +145,7 @@ extension Deletion {
 extension Removal {
     static let changed = "The photos have changed. Nothing was deleted."
 
-    var name: String { what == .no ? "Delete No" : "Delete No and Unmarked" }
+    var name: String { what == .no ? "Delete No" : no.isEmpty && !unmarked.isEmpty ? "Delete Unmarked" : "Delete No and Unmarked" }
 
     /// Why a photo he pointed at stays.
     var refusal: String? {

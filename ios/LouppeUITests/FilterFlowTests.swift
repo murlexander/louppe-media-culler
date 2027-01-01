@@ -1,6 +1,6 @@
 import XCTest
 
-/// Marks in the plain grid and the filters above it, on the test card of 45 shots and one video. Tools/make-card.swift makes it; POCKET_CARD_FOLDER says where it is.
+/// Marks in the plain grid and the filters, on the test card of 45 shots and one video. Tools/make-card.swift makes it; POCKET_CARD_FOLDER says where it is.
 @MainActor final class FilterFlowTests: XCTestCase {
     private let app = XCUIApplication()
 
@@ -23,24 +23,26 @@ import XCTest
     }
 
     private var tiles: XCUIElementQuery { app.cells.matching(identifier: "tile") }
-    private func filter(_ name: String) -> XCUIElement { app.buttons["filter \(name)"] }
     private func count(_ mark: String) -> Int { tiles.matching(NSPredicate(format: "value BEGINSWITH %@", mark)).count }
 
     private func shown() -> [XCUIApplication.Tile] { app.tilesInView() }
     private func tapCircle(_ frame: CGRect) {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.minX + frame.width * 0.86, dy: frame.minY + frame.height * 0.86)).tap()
     }
-    private func tap(_ name: String) { filter(name).tap() }
 
     /// The import brings every Yes, whatever the filter shows, and says so.
     func test4TheImportSaysWhatTheFilterHides() throws {
         try start()
         for place in shown().prefix(2) { tapCircle(place.frame) }
+        // The panel stays open from one choice to the next.
+        app.panel(isOpen: true); shot("09-panel")
+        let filter = app.control("filter type")
         for (what, value) in [("Videos", "Filter, Videos, 1"), ("All", "Filter, All, 46"), ("Videos", "Filter, Videos, 1")] {
-            tap("type"); sleep(1)
-            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", what)).firstMatch.tap(); sleep(1)
-            XCTAssertEqual(filter("type").label, value)
+            app.choice(what).tap()
+            XCTAssertTrue(filter.wait(for: \.label, toEqual: value, timeout: 5), filter.label)
         }
+        // On an iPhone the panel covers Import.
+        app.panel(isOpen: false)
         XCTAssertEqual(app.buttons["import picks"].firstMatch.label, "Import 2")
         app.buttons["import picks"].firstMatch.tap()
         let summary = app.descendants(matching: .any)["import summary"].firstMatch
@@ -71,8 +73,4 @@ import XCTest
         XCTAssertTrue(app.place.waitForNonExistence(timeout: 3))
         counts(2, 1, "a mark given in the viewer, on the photo after it")
     }
-}
-
-private extension CGRect {
-    @MainActor func tapped(in app: XCUIApplication) { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: midX, dy: minY + height * 0.3)).tap() }
 }

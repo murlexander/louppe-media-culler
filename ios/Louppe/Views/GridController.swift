@@ -64,6 +64,21 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     private var isBack = false
     /// The heights of what SwiftUI lays over the grid above and below. It does not tell a controller.
     var bars = UIEdgeInsets.zero { didSet { if bars != oldValue { additionalSafeAreaInsets = bars } } }
+    /// How much of its end the open panel covers. The grid stays where it is, and goes that much further.
+    var covered: CGFloat = 0 {
+        didSet {
+            guard covered != oldValue else { return }
+            isCovering = true
+            collectionView.contentInset.bottom = covered
+            isCovering = false
+            returnToEnd()
+        }
+    }
+    /// The panel has gone, and the grid had been scrolled as far as it allowed.
+    private func returnToEnd() {
+        if covered == 0, !collectionView.isTracking, collectionView.contentOffset.y > layout.end { collectionView.setContentOffset(CGPoint(x: 0, y: layout.end), animated: true) }
+    }
+    private var isCovering = false
     private var size = CGSize.zero
     private let impact = UIImpactFeedbackGenerator(style: .medium)
     private let lightImpact = UIImpactFeedbackGenerator(style: .light)
@@ -137,7 +152,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     }
 
     /// The height between the bars.
-    private var room: CGFloat { collectionView.bounds.height - collectionView.adjustedContentInset.top - collectionView.adjustedContentInset.bottom }
+    private var room: CGFloat { collectionView.bounds.height - collectionView.adjustedContentInset.top - collectionView.adjustedContentInset.bottom + covered }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
@@ -876,6 +891,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     }
     /// The bars come a moment after the grid, and one may come later. A grid at its end stays there, and one at its top too.
     override func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) {
+        guard !isCovering else { return }
         let top = -collectionView.adjustedContentInset.top, wasAtTop = collectionView.contentOffset.y <= restingTop + 1
         restingTop = top
         if isHeld { return takeInAtRest() }
@@ -888,7 +904,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         showDates()
     }
     override func scrollViewDidScrollToTop(_ scrollView: UIScrollView) { hasMoved = true; cameToRest() }
-    override func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { if !decelerate { rest(); cameToRest() } }
+    override func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { if !decelerate { returnToEnd(); rest(); cameToRest() } }
     override func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) { note(); showDates(); flash() }
     override func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { rest(); cameToRest() }
 

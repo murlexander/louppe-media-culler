@@ -107,6 +107,13 @@ import XCTest
     private var sheet: XCUIElement { app.otherElements["ActivityListView"].firstMatch }
     private var button: XCUIElement { app.buttons.matching(identifier: "share").allElementsBoundByIndex.last { $0.isHittable } ?? app.buttons["share"].firstMatch }
 
+    /// Share stands in the bar while only the photos marked Yes are shown.
+    private func openPicks(line: UInt = #line) {
+        app.control("post").tap()
+        XCTAssertTrue(app.buttons["share"].firstMatch.waitForExistence(timeout: 5), line: line)
+        sleep(1)
+    }
+
     private func waitForSheet(_ expected: [String], picture: String, line: UInt = #line) throws {
         XCTAssertTrue(sheet.waitForExistence(timeout: 20), "the sheet opens", line: line)
         sleep(2); shot(picture)
@@ -129,24 +136,21 @@ import XCTest
         let title = "Share \(UUID().uuidString.prefix(6))"
         try await add(6, album: title)
         openAlbum(title)
-        XCTAssertFalse(app.buttons["share"].exists, "nothing is marked")
         for tile in [2, 0, 4] { mark(tile) }
-        XCTAssertTrue(app.buttons["share"].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertEqual(button.label, "Share")
-        XCTAssertEqual(button.value as? String, "3 items")
-        XCTAssertEqual(app.buttons["post"].label, "Marked Yes, 3 items")
+        let post = app.control("post")
+        XCTAssertTrue(post.wait(for: \.label, toEqual: "Marked Yes, 3 items", timeout: 5), post.label)
+        XCTAssertFalse(app.buttons["share"].exists, "only beside the photos it takes")
         shot("1-grid")
-        let marks = app.tiles().map(\.value)
+        // The count shows only what is marked Yes, which is what Share takes.
+        let all = app.tiles(), marks = all.map(\.value)
+        openPicks(); shot("3-post")
+        XCTAssertEqual(app.tiles().map(\.label), [0, 2, 4].map { all[$0].label })
+        XCTAssertEqual(button.label, "Share, 3 items")
         button.tap()
         try waitForSheet(["IMG_7001.JPG", "IMG_7003.JPG", "IMG_7005.JPG"], picture: "2-sheet-picks")
         try closeSheet()
-        XCTAssertEqual(app.tiles().map(\.value), marks, "marks stay")
-
-        // The count shows only what is marked Yes, and a second tap brings the others back.
-        let all = app.tiles()
-        app.buttons["post"].tap(); sleep(1); shot("3-post")
-        XCTAssertEqual(app.tiles().map(\.label), [0, 2, 4].map { all[$0].label })
-        app.buttons["post"].tap(); sleep(1)
+        // A second tap brings the others back, and the marks stay.
+        post.tap(); sleep(1)
         XCTAssertEqual(app.tiles(), all)
 
         let frame = app.tilesInView()[1].frame
@@ -168,6 +172,7 @@ import XCTest
         try await add(2, album: title)
         openAlbum(title)
         mark(1)
+        openPicks()
         button.tap()
         XCTAssertTrue(sheet.waitForExistence(timeout: 20)); sleep(1)
         let save = app.cells["Save to Files"].firstMatch
@@ -210,13 +215,14 @@ import XCTest
         for tile in [0, 1, 2, 3] { mark(tile) }
         XCTAssertTrue(app.buttons["import picks"].firstMatch.waitForExistence(timeout: 5)); shot("7-card")
         XCTAssertEqual(app.buttons["import picks"].firstMatch.label, "Import 4")
-        XCTAssertEqual(button.value as? String, "4 items")
+        openPicks()
+        XCTAssertEqual(button.label, "Share, 4 items")
         button.tap()
-        let cancel = app.buttons.matching(NSPredicate(format: "identifier == 'share' AND label == 'Cancel sharing'")).firstMatch
+        let cancel = app.buttons.matching(NSPredicate(format: "identifier == 'share' AND label BEGINSWITH 'Cancel sharing'")).firstMatch
         XCTAssertTrue(cancel.waitForExistence(timeout: 5))
-        for _ in 0..<20 where (cancel.value as? String)?.hasPrefix("0") == true { usleep(200_000) }
+        for _ in 0..<20 where cancel.label.hasPrefix("Cancel sharing, 0") { usleep(200_000) }
         shot("8-card-progress")
-        XCTAssertTrue((cancel.value as? String)?.hasSuffix("of 4") == true, "\(cancel.value ?? "")")
+        XCTAssertTrue(cancel.label.hasSuffix("of 4"), cancel.label)
         cancel.tap()
         XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
         XCTAssertFalse(sheet.waitForExistence(timeout: 2))
@@ -224,7 +230,7 @@ import XCTest
 
         button.tap()
         XCTAssertTrue(cancel.waitForExistence(timeout: 5))
-        for _ in 0..<40 where (cancel.value as? String)?.hasPrefix("0") == true { usleep(200_000) }
+        for _ in 0..<40 where cancel.label.hasPrefix("Cancel sharing, 0") { usleep(200_000) }
         try FileManager.default.moveItem(at: XCTUnwrap(card), to: XCTUnwrap(away))
         let alert = app.alerts.firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 10)); shot("9-pulled")

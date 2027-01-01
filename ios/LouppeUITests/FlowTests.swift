@@ -157,8 +157,10 @@ import XCTest
         let singles = app.tilesInView().filter { !$0.label.hasPrefix("Group") }.prefix(3)
         XCTAssertEqual(singles.count, 3)
         for tile in singles { tapRing(tile.frame) }
-        let post = app.buttons["post"]
+        let post = app.control("post")
         XCTAssertTrue(post.wait(for: \.label, toEqual: "Marked Yes, 3 items", timeout: 5), post.label)
+        post.tap()
+        XCTAssertTrue(app.buttons["add to album"].waitForExistence(timeout: 5))
         app.buttons["add to album"].tap()
         let name = app.textFields["album name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))

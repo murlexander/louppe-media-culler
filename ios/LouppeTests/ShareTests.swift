@@ -101,13 +101,21 @@ private final class Asked: @unchecked Sendable {
         model.change { $0.mark([id("DSCF0010.RAF")], .yes) }
         model.change { $0.mark([CardPhoto.file(.raw, of: id("DSCF0001.JPG"))], .yes) }
         model.change { $0.mark([id("DSCF0009.MOV")], .yes) }
-        let shared = CardPost(session, model: model).shared
+        let shared = CardPost(session, model: model).shared()
         XCTAssertEqual(Set(shared), Set(model.decisions.picks(in: Set(session.shots.keys)).map { $0 == id("DSCF0001.JPG") ? CardPhoto.file(.raw, of: $0) : $0 }))
 
         let made = try await maker().make(shared.map { model.shareItem($0, pictures) }, in: folder) { _ in }
         XCTAssertEqual(names(made), ["DSCF0009.MOV", "DSCF0001.RAF", "DSCF0003.JPG", "DSCF0010.RAF"], "by the time they were taken")
         for url in made.files { XCTAssertEqual(try Data(contentsOf: url), files.first { $0.path.hasSuffix(url.lastPathComponent) }!.data, url.lastPathComponent) }
         XCTAssertEqual(model.decisions.picks(in: Set(session.shots.keys)).count, 4, "the marks stay")
+
+        // Only the RAWs are shown: Share takes those alone, and the import still brings every file marked Yes.
+        session.isSeparate = true
+        let scan = Scan(source: session.source, decisions: model.decisions), post = CardPost(session, model: model)
+        scan.filter.toggle(FileKind(hasRaw: true))
+        let raws = try await maker().make(post.shared(of: scan.picks(model.decisions)).map { model.shareItem($0, pictures) }, in: place.appending(path: "raws")) { _ in }
+        XCTAssertEqual(names(raws), ["DSCF0001.RAF", "DSCF0003.RAF", "DSCF0010.RAF"])
+        XCTAssertEqual(post.jobs().flatMap(\.files).map(\.name).sorted(), ["DSCF0001.RAF", "DSCF0003.JPG", "DSCF0003.RAF", "DSCF0009.MOV", "DSCF0010.RAF"])
 
         // Unplugged and never imported.
         session.disconnect()
@@ -132,22 +140,22 @@ private final class Asked: @unchecked Sendable {
             importer.close(session)
         }
         var post: CardPost { CardPost(session, model: model) }
-        XCTAssertEqual(post.shared, post.left)
-        XCTAssertEqual(post.shared.count, 3)
+        XCTAssertEqual(post.shared(), post.left)
+        XCTAssertEqual(post.shared().count, 3)
 
         await bring([ids[1]])
         XCTAssertEqual(post.left.count, 2)
         XCTAssertEqual(post.open.count, 2, "Import 2")
-        XCTAssertEqual(post.shared, post.left)
-        let made = try await maker().make(post.shared.map { model.shareItem($0, pictures) }, in: folder) { _ in }
+        XCTAssertEqual(post.shared(), post.left)
+        let made = try await maker().make(post.shared().map { model.shareItem($0, pictures) }, in: folder) { _ in }
         XCTAssertEqual(Set(names(made)), ["DSCF0001.JPG", "DSCF0003.JPG"])
 
-        // Now the bar says “3 imported”, and those are in the library.
+        // Nothing is left to import, and Share takes them from the library.
         await bring([ids[0], ids[2]])
         XCTAssertEqual(post.left, [])
         XCTAssertEqual(post.assets.count, 3)
-        XCTAssertEqual(post.shared, post.assets)
-        for id in post.shared { if case .library(let name) = model.shareItem(id, pictures) { XCTAssertEqual(name, id) } else { XCTFail("not from the library") } }
+        XCTAssertEqual(post.shared(), post.assets)
+        for id in post.shared() { if case .library(let name) = model.shareItem(id, pictures) { XCTAssertEqual(name, id) } else { XCTFail("not from the library") } }
     }
 
     func testAPulledCardIsCountedAndPhotosInTheLibraryStillCome() async throws {

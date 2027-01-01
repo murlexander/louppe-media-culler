@@ -19,8 +19,8 @@ struct ShareButton: View {
             }
         }
         .background { Anchor(sharing: model.sharing) }
-        .accessibilityLabel(shown == nil ? "Share" : "Cancel sharing")
-        .accessibilityValue(shown.map { "\(Int($0.done)) of \($0.total)" } ?? (count > 1 ? CardWords.count(count) : ""))
+        // A bar of iOS drops an accessibility value.
+        .accessibilityLabel(shown.map { "Cancel sharing, \(Int($0.done)) of \($0.total)" } ?? (count > 1 ? "Share, " + CardWords.count(count) : "Share"))
         .accessibilityIdentifier("share")
     }
 

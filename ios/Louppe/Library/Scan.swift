@@ -144,19 +144,14 @@ final class Scan {
         return Removal.choices(among: here, marks: marks, canDelete: canDelete, isWaiting: isWaiting)
     }
 
-    /// Whether `removals` has any. The bar asks each time it is drawn, so the first photo that could go is enough.
-    func hasRemovals(_ decisions: Decisions) -> Bool {
-        guard source.card == nil else { return false }
-        let marks = decisions.marks
-        return stacks.contains { $0.photos.contains { photo in
-            let id = photo.id
-            guard marks[id] != .yes, canDelete[id]?.isFree == true else { return false }
-            return !passing([photo], marks, (fresh[id] ?? readings[id]).map { [id: $0] } ?? [:]).isEmpty
-        } }
+    /// Those marked Yes among the chosen types, in the order of the grid. Share and an album take these.
+    func picks(_ decisions: Decisions) -> [String] {
+        let marks = Self.marks(of: ids, in: source, decisions)
+        return passing(source.photos.filter { marks[$0.id] == .yes }, marks, fresh.isEmpty ? readings : readings.merging(fresh) { $1 }, GridFilter(what: filter.what)).map(\.id)
     }
 
-    private func passing(_ photos: [Photo], _ marks: [String: Decision], _ known: [String: PhotoReading]) -> [Photo] {
-        Filtered(photos, filter, marks: marks, settled: marks, kinds: kinds, readings: known).shown
+    private func passing(_ photos: [Photo], _ marks: [String: Decision], _ known: [String: PhotoReading], _ other: GridFilter? = nil) -> [Photo] {
+        Filtered(photos, other ?? filter, marks: marks, settled: marks, kinds: kinds, readings: known).shown
     }
 
     /// How many photos Delete No would take now. The bar asks at every mark, so only those marked No are looked at.

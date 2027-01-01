@@ -145,7 +145,9 @@ final class GridLayout: UICollectionViewLayout {
     /// Where the grid ends: the newest photo stands above the lower bar. Where everything fits, that is the top.
     var end: CGFloat {
         guard let collectionView else { return 0 }
-        let insets = collectionView.adjustedContentInset
+        var insets = collectionView.adjustedContentInset
+        // The open panel covers the end without moving it.
+        insets.bottom -= collectionView.contentInset.bottom
         return max(-insets.top, height + insets.bottom - collectionView.bounds.height)
     }
 

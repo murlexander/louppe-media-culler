@@ -28,7 +28,7 @@ final class GridFilterTests: XCTestCase {
 
     func testAPhotoLeavesTheFilterOnlyWhenTheViewerIsLeft() {
         var decisions = Decisions()
-        let scan = Scan(source: source((0..<5).map { photo("\($0)", minutes: Double($0)) }), decisions: decisions)
+        let scan = Scan(source: source((0..<5).map { photo("\($0)", minutes: Double($0), $0 == 4 ? mov : nil) }), decisions: decisions)
         scan.filter.toggle(.unmarked)
         decisions.mark(["1"], .yes); scan.take(decisions)
         decisions.mark(["2"], .no); scan.take(decisions)
@@ -36,6 +36,11 @@ final class GridFilterTests: XCTestCase {
         XCTAssertEqual(scan.counts.matching, 3)
         scan.settle()
         XCTAssertEqual(shown(scan), ["0", "3", "4"])
+        // Share and an album take every pick of the chosen type, whichever marks are shown.
+        decisions.mark(["3", "4"], .yes)
+        XCTAssertEqual(scan.picks(decisions), ["1", "3", "4"])
+        scan.filter.toggle(.videos)
+        XCTAssertEqual(scan.picks(decisions), ["4"])
     }
 
     func testUndoReachesAPhotoTheFilterHides() {

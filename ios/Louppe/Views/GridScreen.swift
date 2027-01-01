@@ -3,6 +3,8 @@ import SwiftUI
 /// Lets SwiftUI ask the grid where things are, and the grid say which days are in view.
 @MainActor @Observable final class GridProxy {
     @ObservationIgnored weak var controller: GridController?
+    /// The open panel of the bar.
+    @ObservationIgnored weak var panel: UIViewController?
     /// Carries a photo between its tile and the viewer.
     @ObservationIgnored let flight = Flight()
     /// Nil at the end of the grid. Only `TitleLine` reads it, because it changes while the grid scrolls.
@@ -18,6 +20,7 @@ struct GridView: UIViewControllerRepresentable {
     let focus: String?
     var onCard: (String) -> GridCell.CardState? = { _ in nil }
     var bars = UIEdgeInsets.zero
+    let covered: CGFloat
     let isCovered: Bool
     let proxy: GridProxy
     @Binding var density: Int
@@ -35,6 +38,7 @@ struct GridView: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: GridController, context: Context) {
         controller.bars = bars
+        controller.covered = covered
         controller.isCovered = isCovered
         controller.act = act
         controller.chose = chose
@@ -59,8 +63,10 @@ struct GridScreen: View {
     @State private var proxy = GridProxy()
     @State private var viewing: Viewing?
     @State private var focus: String?
-    /// The filter there was before the bar showed only the photos marked Yes.
-    @State private var before: GridFilter?
+    /// Unmarked, where the grid showed those before one of the two sets in the bar.
+    @State private var before: GridFilter.Mark?
+    @State private var showsPanel = false
+    @State private var panelHeight: CGFloat = 0
     @State private var showsAlbums = false
     @State private var showsImport = false
     @State private var notice: String?
@@ -71,7 +77,9 @@ struct GridScreen: View {
     /// How many times it has looked for changes in the library, so that an older look does not undo a newer one.
     @State private var follows = 0
     /// What the buttons beside the title take of a bar.
-    private static let barButtons: CGFloat = 256
+    private static let barButtons: CGFloat = 150
+    /// Of the glass at the bottom, out of which the panel grows.
+    private static let barHeight: CGFloat = 48
 
     /// The tile to open at, after iOS had closed the app.
     private let start: Whereabouts.Tile?
@@ -90,14 +98,14 @@ struct GridScreen: View {
     private var session: CardSession? { source.card.flatMap(model.cards.session) }
     private var isOnCard: Bool { source.card != nil }
     private var isAlbum: Bool { if case .album = source.kind { true } else { false } }
-    /// Of a card, only those that still have to be imported.
-    private var picks: [String] { picks(post) }
-    private func picks(_ post: CardPost?) -> [String] { isOnCard ? post?.left ?? [] : scan.inOrder(model.picks(in: scan.ids)) }
-    /// Of a card, the picks that an import would bring now, and those in the library by their names there.
-    /// It goes over every shot and pick, so each part of the screen asks for it once.
+    /// It goes over every shot and pick of a card, so each part of the screen asks for it once.
     private var post: CardPost? { session.map { CardPost($0, model: model) } }
-    /// The photos that the bar counts.
-    private func shared(_ post: CardPost?) -> [String] { isOnCard ? post?.shared ?? [] : picks(post) }
+    /// What Share takes, which is what the bar counts: the photos marked Yes, of the chosen types.
+    private func shared(_ post: CardPost?) -> [String] {
+        isOnCard ? post?.shared(of: scan.filter.what == .all ? nil : scan.picks(model.decisions)) ?? [] : scan.picks(model.decisions)
+    }
+    /// The same for an album, which takes photos of a card once they are in the library.
+    private func forAlbum(_ post: CardPost?) -> [String] { post?.left.isEmpty == false ? [] : shared(post) }
     private var canUndo: Bool { !scan.isDeleting && model.decisions.canUndo(in: scan.ids) }
     private var isCovered: Bool { viewing != nil || showsAlbums || showsImport || asked != nil || scan.isDeleting }
 
@@ -112,7 +120,7 @@ struct GridScreen: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         // The choice itself is heard from its button. What came of it stands far above.
         .onChange(of: scan.filter) {
-            if scan.filter != Self.onlyYes { before = nil }
+            if ![.yes, .no].contains(scan.filter.mark) { before = nil }
             AccessibilityNotification.Announcement(title.wordings[0]).post()
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -132,6 +140,8 @@ struct GridScreen: View {
         } message: { Text($0.explanation(inAlbum: isAlbum)) }
         .onChange(of: model.decisions) { scan.take(model.decisions) }
         .onChange(of: isGrouped) { scan.isGrouped = isGrouped }
+        // The bar goes, and the panel with it.
+        .onChange(of: source.photos.isEmpty) { if source.photos.isEmpty { showsPanel = false } }
         // A sheet, an import or iOS's question about deleting: the held photo goes back, and nothing is chosen.
         .onChange(of: isCovered) { if isCovered { proxy.controller?.closeHold(.now) } }
         .onChange(of: model.revision) { Task { await follow() } }
@@ -225,16 +235,16 @@ struct GridScreen: View {
     /// A card's photos can go into an album once they are in the library.
     private var albumSheet: some View {
         let post = post
-        return AlbumSheet(picks: post?.assets ?? picks, suggestedName: post?.days ?? source.title) { words in
+        return AlbumSheet(picks: forAlbum(post), suggestedName: post?.days ?? source.title) { words in
             showsAlbums = false
             notice = words
         }
     }
 
     /// Photos keeps a pair as one item, so only a card has the choice. Tiles do not change under a finger.
-    private var pairs: FilterMenu.Pairs? {
+    private var pairs: FilterPanel.Pairs? {
         guard let still = session?.pairedWith else { return nil }
-        return FilterMenu.Pairs(still: still, isSeparate: Binding { model.cards.isSeparate } set: { new in
+        return FilterPanel.Pairs(still: still, isSeparate: Binding { model.cards.isSeparate } set: { new in
             scan.whenAtRest {
                 guard new != model.cards.isSeparate else { return }
                 isSeparate = new
@@ -252,7 +262,7 @@ struct GridScreen: View {
 
     @ViewBuilder private var grid: some View {
         ZStack {
-            GridView(scan: scan, decisions: model.decisions, focus: focus, onCard: onCard, bars: bars, isCovered: isCovered, proxy: proxy, density: $density, start: start,
+            GridView(scan: scan, decisions: model.decisions, focus: focus, onCard: onCard, bars: bars, covered: showsPanel ? max(0, panelHeight - Self.barHeight) : 0, isCovered: isCovered, proxy: proxy, density: $density, start: start,
                      focusLeft: { focus = nil }, act: act, chose: chose)
                 .modifier(BesideTheBar())
             ZStack {
@@ -281,12 +291,6 @@ struct GridScreen: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
                 if let session { ImportButton(session: session) { showsImport = true } }
-                let rejects = model.isWaitingForFile ? 0 : scan.countOfNo(model.decisions)
-                if !source.photos.isEmpty {
-                    let post = post, picks = picks(post)
-                    Tray(count: picks.count, isOnlyYes: scan.filter == Self.onlyYes, isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, shared: shared(post).count, isNarrow: width < 400, show: showYes, share: share, start: { showsImport = true }, album: { showsAlbums = true }, rejects: rejects, isAlbum: isAlbum, delete: deleteNo)
-                        .frame(maxWidth: 560)
-                }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bars.bottom = $0 }
         }
@@ -320,13 +324,7 @@ struct GridScreen: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        // Beside the way back.
-        if !source.photos.isEmpty {
-            ToolbarItem(placement: .topBarLeading) {
-                FilterMenu(counts: scan.counts, isOnCard: isOnCard, isListing: isListing, pairs: pairs, filter: Bindable(scan).filter, isGrouped: $isGrouped)
-            }
-            .staysInBar
-        }
+        if !source.photos.isEmpty { bar }
         // Only while there is something to undo: iOS takes a tap on a dimmed button for one on the bar, and scrolls
         // the grid to its start.
         if canUndo {
@@ -334,50 +332,68 @@ struct GridScreen: View {
                 Button("Undo", systemImage: "arrow.uturn.backward", action: undo).tint(.primary)
             }
         }
-        // The system's own menu takes in what a short or a vertical bar has no room for.
-        if hasMore {
-            if #available(iOS 27.0, *) {
-                ToolbarOverflowMenu { WhenOpened { more } }
-            } else {
-                ToolbarItem(placement: .topBarTrailing) { Menu("More", systemImage: "ellipsis") { WhenOpened { more } } }
+    }
+
+    private var bar: some ToolbarContent {
+        let post = post, yes = isOnCard || scan.filter.mark == .yes ? shared(post).count : 0
+        let toImport = post.flatMap { $0.left.isEmpty ? nil : $0.open.count }
+        return GridBar(counts: scan.counts, filter: scan.filter, toImport: toImport, shared: yes, toAlbum: toImport == nil ? yes : 0,
+                       rejects: scan.filter.mark != .no || model.isWaitingForFile ? 0 : scan.countOfNo(model.decisions), isAlbum: isAlbum, isOpen: $showsPanel,
+                       show: show, share: share, album: { leavePanel { showsAlbums = true } }, start: { leavePanel { showsImport = true } }, delete: deleteNo) { panel }
+    }
+
+    /// It stays open while he tries one choice after the other, scrolls and marks: touches beside it reach the grid.
+    private var panel: some View {
+        let content = FilterPanel(counts: scan.counts, filter: Bindable(scan).filter, isGrouped: $isGrouped, pairs: pairs, isOnCard: isOnCard, isListing: isListing, cleanup: cleanup)
+            .padding(.top, 12)
+        let pull = DragGesture(minimumDistance: 24).onEnded { if $0.translation.height > max(40, 2 * abs($0.translation.width)) { showsPanel = false } }
+        return VStack(alignment: .leading, spacing: 0) {
+            ViewThatFits(in: .vertical) {
+                content.contentShape(.rect).simultaneousGesture(pull)
+                ScrollView { content }.defaultScrollAnchor(.bottom)
             }
+            BarInPanel(counts: scan.counts, filter: scan.filter, hidesYes: isOnCard && post?.left.isEmpty == false, close: { showsPanel = false }, show: show)
+                .contentShape(.rect).simultaneousGesture(pull)
+        }
+            .frame(idealWidth: 372)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { panelHeight = $0 }
+            .background { Passing(proxy: proxy) }
+            .presentationCompactAdaptation(.popover)
+            // Or it would close as soon as the grid is scrolled.
+            .interactiveDismissDisabled()
+            .accessibilityAction(.escape) { showsPanel = false }
+    }
+
+    /// Nothing can be shown over the panel, so it goes first, and at once: of an animated way out UIKit says only
+    /// a second later that it has ended.
+    private func leavePanel(_ then: @escaping () -> Void) {
+        guard showsPanel, let panel = proxy.panel, panel.presentingViewController != nil else {
+            showsPanel = false
+            return then()
+        }
+        guard !panel.isBeingDismissed else { return }
+        panel.dismiss(animated: false) {
+            showsPanel = false
+            then()
         }
     }
 
-    /// Whether `more` holds anything, without making it. What can be imported again is marked Yes.
-    private var hasMore: Bool { model.decisions.hasMarks(in: scan.ids) || !model.isWaitingForFile && scan.hasRemovals(model.decisions) }
-
-    @ViewBuilder private var more: some View {
-        // Import stands beside the picks while something is left to import. After that, this way
-        // leads to the other file of a pair and to photos the library no longer shows.
-        if let post, !post.picks.isEmpty, post.left.isEmpty { Section { Button("Import", systemImage: "square.and.arrow.down") { showsImport = true } } }
-        let marked = model.decisions.marked(in: scan.ids)
-        let removals = model.isWaitingForFile ? [] : scan.removals(model.decisions)
+    /// The ways to clean up, in the panel. Delete No stands in the bar, and here only when it can't be done, to say why.
+    private var cleanup: [FilterPanel.Cleanup] {
+        var all: [FilterPanel.Cleanup] = []
+        for removal in model.isWaitingForFile ? [] : scan.removals(model.decisions) where removal.what != .no || removal.ids.isEmpty {
+            all.append(.init(title: removal.name, detail: removal.detail(inAlbum: isAlbum), role: .destructive, isOn: !removal.isWaiting && !removal.ids.isEmpty) { leavePanel { asked = removal } })
+        }
+        let marked = model.decisions.marked(in: scan.ids), yes = marked.count { model.decisions[$0] == .yes }
         // Not in red: it takes no photo away, and Undo brings the marks back.
-        if !marked.isEmpty {
-            Section {
-                Button(action: clear) {
-                    let yes = marked.count { model.decisions[$0] == .yes }
-                    Text("Clear All Marks")
-                    Text("\(yes) Yes, \(marked.count - yes) No")
-                    Image(systemName: "eraser")
-                }
-            }
-        }
-        if !removals.isEmpty {
-            Section {
-                ForEach(removals, id: \.what) { removal in
-                    Button(role: .destructive) { if removal.what == .no { delete(removal) } else { asked = removal } } label: {
-                        Text(removal.name)
-                        Text(removal.detail(inAlbum: isAlbum))
-                        Image(systemName: "trash")
-                    }
-                    // iOS 26 reads only the name.
-                    .accessibilityLabel("\(removal.name), \(removal.detail(inAlbum: isAlbum))")
-                    .disabled(removal.isWaiting || removal.ids.isEmpty)
-                }
-            }
-        }
+        if !marked.isEmpty { all.append(.init(title: "Clear All Marks", detail: "\(yes) Yes, \(marked.count - yes) No") {
+            showsPanel = false
+            clear()
+        }) }
+        // Import stands in the bar while something is left to import. After that, this way leads to the other file
+        // of a pair and to photos the library no longer shows.
+        if let post, !post.picks.isEmpty, post.left.isEmpty { all.append(.init(title: "Import") { leavePanel { showsImport = true } }) }
+        return all
     }
 
     // MARK: Actions
@@ -389,16 +405,21 @@ struct GridScreen: View {
         case .open:
             // Gone a moment ago, while its tile still stood in a grid that a finger holds.
             guard scan.stacks.contains(where: { $0.photos.contains { $0.id == shown } }) else { return }
-            focus = focus == nil ? nil : stack.id
-            scan.isTouched = true
-            // The picture sets off from its tile now, and the viewer is made under it.
-            proxy.flight.open(stack.cover(model.decisions), from: stack.id, at: proxy.controller?.handing)
-            withoutSlide { viewing = Viewing(viewer: Viewer(scenes: scan.stacks, photo: shown)) }
+            guard showsPanel else { return open(stack, shown) }
+            leavePanel { open(stack, shown) }
         case .yes: model.change { $0.mark([shown], .yes) }
         case .no: model.change { $0.mark([shown], .no) }
         case .clear: model.change { $0.mark([shown], nil) }
-        case .delete: delete(stack.cover(model.decisions))
+        case .delete: leavePanel { delete(stack.cover(model.decisions)) }
         }
+    }
+
+    private func open(_ stack: Stack, _ shown: String) {
+        focus = focus == nil ? nil : stack.id
+        scan.isTouched = true
+        // The picture sets off from its tile now, and the viewer is made under it.
+        proxy.flight.open(stack.cover(model.decisions), from: stack.id, at: proxy.controller?.handing)
+        withoutSlide { viewing = Viewing(viewer: Viewer(scenes: scan.stacks, photo: shown)) }
     }
 
     /// From the hold menu, about the photo its tile showed as it opened. Marks may have changed since, and with
@@ -409,7 +430,7 @@ struct GridScreen: View {
         // As the viewer's buttons: the mark that the photo has is taken away.
         case .yes: act(stack, model.decisions.isWhole(photo.id, .yes) ? .clear : .yes)
         case .no: act(stack, model.decisions.isWhole(photo.id, .no) ? .clear : .no)
-        case .delete: delete(photo)
+        case .delete: leavePanel { delete(photo) }
         }
     }
 
@@ -420,17 +441,23 @@ struct GridScreen: View {
             if let why = await Deletion().refusal(of: photo, dropping: false, in: scan) { return notice = why }
             let removal = Removal.of([photo], canDelete: scan.canDelete)
             if let words = await Deletion().run(removal, in: scan, model) { notice = words }
+            leaveEmptySet()
         }
     }
 
-    private static let onlyYes = GridFilter(mark: .yes)
-
-    /// The grid shows all photos marked Yes and nothing else. A second tap brings back what it showed before.
-    private func showYes() {
-        if scan.filter == Self.onlyYes { scan.filter = before ?? GridFilter() } else { (before, scan.filter) = (scan.filter, Self.onlyYes) }
+    /// The photos with this mark, of the chosen types. A second tap brings back what was shown before, at its place.
+    private func show(_ mark: GridFilter.Mark) {
+        if scan.filter.mark == mark { return scan.filter.mark = before }
+        if scan.filter.mark == .unmarked { before = .unmarked }
+        scan.filter.mark = mark
     }
 
-    private func share() { model.share(shared(post), from: .grid) }
+    /// The last photo with the mark that is shown was deleted, or its marks were cleared.
+    private func leaveEmptySet() {
+        if let mark = scan.filter.mark, mark != .unmarked, scan.counts.marks[mark] == nil { show(mark) }
+    }
+
+    private func share() { leavePanel { model.share(shared(post), from: .grid) } }
 
     private func close(at last: Stack) {
         model.sharing.leave(.viewer)
@@ -470,18 +497,27 @@ struct GridScreen: View {
     private func clear() {
         let marked = model.decisions.marked(in: scan.ids)
         model.clear(marked)
+        scan.take(model.decisions)
+        leaveEmptySet()
         notice = Decisions.cleared(marked.count)
     }
 
     /// The words under his finger were about these photos.
-    private func delete(_ removal: Removal) { Task { if let words = await Deletion().run(removal, in: scan, model) { notice = words } } }
+    private func delete(_ removal: Removal) {
+        Task {
+            if let words = await Deletion().run(removal, in: scan, model) { notice = words }
+            leaveEmptySet()
+        }
+    }
 
-    /// The button in the bar does what Delete No in the menu does.
-    private func deleteNo() { if let removal = scan.removals(model.decisions).first(where: { $0.what == .no }) { delete(removal) } }
+    private func deleteNo() { if let removal = scan.removals(model.decisions).first(where: { $0.what == .no }) { leavePanel { delete(removal) } } }
 
     /// iOS asks about everything thrown out in the viewer once that is closed.
     private func deleteDropped() {
-        if !scan.dropped.isEmpty { Task { if let words = await Deletion().runDropped(in: scan, model) { notice = words } } }
+        if !scan.dropped.isEmpty { Task {
+            if let words = await Deletion().runDropped(in: scan, model) { notice = words }
+            leaveEmptySet()
+        } }
     }
 
     private func undo() {
@@ -513,7 +549,7 @@ struct GridScreen: View {
     private var keys: [Key] {
         // Something to share or to put into an album. An import says itself what is left for it. A pick on a card
         // is either left to import or in the library, so one of them is enough to know.
-        let hasMarkedYes = isOnCard ? session.map { model.decisions.hasPick(of: $0.shots) } == true : !picks.isEmpty
+        let hasMarkedYes = isOnCard ? session.map { model.decisions.hasPick(of: $0.shots) } == true : scan.counts.marks[.yes] != nil
         return [
             // Held down, they would mark and clear the same photo in turn.
             Key("Mark Yes", "f", repeats: false, isOn: focus != nil) { toggle(.yes) },
@@ -523,8 +559,8 @@ struct GridScreen: View {
             Key("Undo", "z", isOn: canUndo) { undo() },
             Key("Undo", "z", .command, isOn: canUndo) { undo() },
             Key("Share…", "s", .command, repeats: false, isOn: hasMarkedYes) { share() },
-            isOnCard ? Key("Import…", "e", .command, repeats: false, isOn: hasMarkedYes) { showsImport = true }
-                : Key("Add to Album…", "e", .command, repeats: false, isOn: hasMarkedYes) { showsAlbums = true },
+            isOnCard ? Key("Import…", "e", .command, repeats: false, isOn: hasMarkedYes) { leavePanel { showsImport = true } }
+                : Key("Add to Album…", "e", .command, repeats: false, isOn: hasMarkedYes) { leavePanel { showsAlbums = true } },
             Key("Left", UIKeyCommand.inputLeftArrow) { move(.keyboardLeftArrow) },
             Key("Right", UIKeyCommand.inputRightArrow) { move(.keyboardRightArrow) },
             Key("Up", UIKeyCommand.inputUpArrow) { move(.keyboardUpArrow) },
@@ -542,13 +578,13 @@ struct GridScreen: View {
             Key("Photos", "p", isOn: scan.counts.photos > 0 || scan.filter.what == .photos, isChosen: scan.filter.what == .photos) { if scan.counts.photos > 0 || scan.filter.what == .photos { scan.filter.toggle(.photos) } },
             Key("Videos", "v", isOn: scan.counts.videos > 0 || scan.filter.what == .videos, isChosen: scan.filter.what == .videos) { if scan.counts.videos > 0 || scan.filter.what == .videos { scan.filter.toggle(.videos) } },
             Key("Unmarked", "u", isChosen: scan.filter.mark == .unmarked) { scan.filter.toggle(.unmarked) },
-            Key("Marked Yes", "y", isChosen: scan.filter.mark == .yes) { scan.filter.toggle(.yes) },
-            Key("Marked No", "n", isChosen: scan.filter.mark == .no) { scan.filter.toggle(.no) },
+            Key("Marked Yes", "y", isOn: scan.counts.marks[.yes] != nil || scan.filter.mark == .yes, isChosen: scan.filter.mark == .yes) { show(.yes) },
+            Key("Marked No", "n", isOn: scan.counts.marks[.no] != nil || scan.filter.mark == .no, isChosen: scan.filter.mark == .no) { show(.no) },
             Key("Group Similar", "g", repeats: false, isChosen: isGrouped) { isGrouped.toggle() },
             Key("Larger Tiles", "+", .command) { proxy.controller?.step(larger: true) },
             Key("Smaller Tiles", "-", .command) { proxy.controller?.step(larger: false) },
             // Held down, the one that closed the viewer would go on and leave the grid.
-            Key("Back", UIKeyCommand.inputEscape, repeats: false, action: back),
+            Key("Back", UIKeyCommand.inputEscape, repeats: false) { if showsPanel { showsPanel = false } else { back() } },
             Key("Back", "[", .command, repeats: false, action: back),
         ]
     }
@@ -600,20 +636,6 @@ private struct BesideTheBar: ViewModifier {
     }
 }
 
-private extension ToolbarContent {
-    /// Where the bar is short of room, iOS moves other buttons into its own menu before this one.
-    @MainActor @ToolbarContentBuilder var staysInBar: some ToolbarContent {
-        if #available(iOS 27.0, *) { visibilityPriority(.high) } else { self }
-    }
-}
-
-/// A menu makes what it is given at once, though nobody may open it. This is made when the menu needs it: its
-/// counts go over every photo.
-private struct WhenOpened<Content: View>: View {
-    @ViewBuilder let content: () -> Content
-    var body: some View { content() }
-}
-
 /// Stands apart so that the grid is not worked out again with every bit of an import.
 private struct ImportButton: View {
     @Environment(LouppeModel.self) private var model
@@ -659,4 +681,47 @@ private struct OpenViewer: View, @MainActor Equatable {
 struct Viewing: Identifiable {
     let id = UUID()
     let viewer: Viewer
+}
+
+private struct Passing: UIViewRepresentable {
+    let proxy: GridProxy
+
+    final class Seeker: UIView {
+        weak var proxy: GridProxy?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            pass()
+            // For a popover out of a bar, iOS puts the views of that bar there once it stands.
+            DispatchQueue.main.async { [self] in
+                pass()
+                panel?.transitionCoordinator?.animate(alongsideTransition: nil) { [weak self] _ in self?.pass() }
+            }
+        }
+
+        private var panel: UIViewController? {
+            var next: UIResponder? = self
+            while let one = next {
+                if let controller = one as? UIViewController, controller.presentingViewController != nil { return controller }
+                next = one.next
+            }
+            return nil
+        }
+
+        private func pass() {
+            guard let proxy, let panel, let all = proxy.controller?.view.window?.rootViewController?.view else { return }
+            proxy.panel = panel
+            panel.popoverPresentationController?.passthroughViews = [all]
+        }
+    }
+
+    func makeUIView(context: Context) -> Seeker {
+        let view = Seeker()
+        view.proxy = proxy
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: Seeker, context: Context) {}
 }

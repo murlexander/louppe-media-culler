@@ -53,6 +53,23 @@ extension XCUIApplication {
     /// The counter stands in the viewer and nowhere else.
     var place: XCUIElement { descendants(matching: .any)["position"].firstMatch }
 
+    /// Something in the bar or the panel. A toggle there need not count as a button.
+    func control(_ name: String) -> XCUIElement { descendants(matching: .any)[name].firstMatch }
+
+    /// A choice or a button in the panel. The line under the title can begin with the same words.
+    func choice(_ name: String) -> XCUIElement {
+        let types = [XCUIElement.ElementType.button, .switch, .toggle].map(\.rawValue)
+        return descendants(matching: .any).matching(NSPredicate(format: "elementType IN %@ AND (label == %@ OR label BEGINSWITH %@)", types, name, name + ",")).firstMatch
+    }
+
+    /// Opens or closes the panel with the filter button, unless it is so already.
+    func panel(isOpen: Bool, line: UInt = #line) {
+        let group = control("group")
+        if group.exists != isOpen { control("filter type").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        XCTAssertTrue(isOpen ? group.waitForExistence(timeout: 5) : group.waitForNonExistence(timeout: 5), line: line)
+        sleep(1)
+    }
+
     /// The grid opens at its newest photos. A tap on the clock leads to the oldest.
     func toTheOldest() {
         coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: 8)).tap()
