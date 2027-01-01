@@ -494,16 +494,6 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
 
     /// 100% recipes this pipeline started building; cache hits do not count.
     var recipeBuildsForTesting: Int { withStateLock { recipeBuilds } }
-
-    func forgetWholeImageZoomForTesting() { withStateLock { wholeImageZoomUsed = false } }
-
-    func waitForSourceWorkForTesting() async {
-        await withCheckedContinuation { continuation in
-            let barrier = BlockOperation { continuation.resume() }
-            for operation in renderQueue.operations { barrier.addDependency(operation) }
-            renderQueue.addOperation(barrier)
-        }
-    }
     #endif
 
     /// `queuePriority`: `.normal` for the margin around the viewport, so its
