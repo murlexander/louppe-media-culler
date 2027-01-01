@@ -89,11 +89,7 @@ enum ExportDestinationValidator {
             ) {
             throw ValidationError.sourceFolder
         }
-        var sourcePrefix = sourcePath
-        if sourcePrefix.count > 1 {
-            sourcePrefix.append(UInt8(ascii: "/"))
-        }
-        if destinationPath.starts(with: sourcePrefix) {
+        if XMPExactFileSystemPath.relativeBytes(of: destinationPath, under: sourcePath) != nil {
             throw ValidationError.insideSourceFolder
         }
 
@@ -109,10 +105,7 @@ enum ExportDestinationValidator {
             throw ValidationError.notWritable
         }
 
-        let required = items.reduce(Int64(0)) { partial, item in
-            let (sum, overflowed) = partial.addingReportingOverflow(item.totalFileSize)
-            return overflowed ? Int64.max : sum
-        }
+        let required = requiredCapacity(for: items)
         let canRenameWithinVolume = try mode == .move
             && volumeIdentifiersAllowAtomicMove(
                 source: cancellableSourceVolumeIdentifiers(for: items),
@@ -146,18 +139,7 @@ enum ExportDestinationValidator {
     static func requireCollisionSafePublication(
         at binding: DurableFileIO.DirectoryBinding
     ) throws {
-        try binding.requireCurrentPath()
-        let descriptor = binding.url.withUnsafeFileSystemRepresentation { path in
-            path.map { Darwin.open($0, O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW) } ?? -1
-        }
-        guard descriptor >= 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-        }
-        defer { Darwin.close(descriptor) }
-        var status = Darwin.stat()
-        guard Darwin.fstat(descriptor, &status) == 0, binding.matches(status) else {
-            throw DurableFileIO.DestinationChanged()
-        }
+        let directory = try DurableFileIO.BoundDirectory(binding)
         var attributes = attrlist()
         attributes.bitmapcount = UInt16(ATTR_BIT_MAP_COUNT)
         attributes.volattr = UInt32(ATTR_VOL_INFO) | UInt32(ATTR_VOL_CAPABILITIES)
@@ -165,7 +147,7 @@ enum ExportDestinationValidator {
         // four capability words, then four validity-mask words (all UInt32).
         var words = [UInt32](repeating: 0, count: 9)
         let result = words.withUnsafeMutableBytes { buffer in
-            Darwin.fgetattrlist(descriptor, &attributes, buffer.baseAddress!, buffer.count, 0)
+            Darwin.fgetattrlist(directory.descriptor, &attributes, buffer.baseAddress!, buffer.count, 0)
         }
         let interfaceIndex = Int(VOL_CAPABILITIES_INTERFACES)
         let unsupported = result == 0
@@ -254,18 +236,12 @@ enum ExportDestinationValidator {
         )
     }
 
-    private static func requiredCapacity(for items: [PhotoItem]) -> Int64 {
-        items.reduce(Int64(0)) { partial, item in
-            let (sum, overflowed) = partial.addingReportingOverflow(item.totalFileSize)
-            return overflowed ? Int64.max : sum
-        }
+    static func requiredCapacity(for items: [PhotoItem]) -> Int64 {
+        items.reduce(0) { $0.addingUpToMaximum($1.totalFileSize) }
     }
 
     static func combinedRequiredCapacity(_ requirements: [Int64]) -> Int64 {
-        requirements.reduce(Int64(0)) { partial, next in
-            let (sum, overflowed) = partial.addingReportingOverflow(next)
-            return overflowed ? Int64.max : sum
-        }
+        requirements.reduce(0) { $0.addingUpToMaximum($1) }
     }
 
     /// `volumeAvailableCapacityForImportantUsage` can report zero for a File
@@ -374,5 +350,12 @@ enum ExportDestinationValidator {
             return nil
         }
         return identifier as? AnyHashable
+    }
+}
+
+extension Int64 {
+    func addingUpToMaximum(_ other: Int64) -> Int64 {
+        let (sum, overflowed) = addingReportingOverflow(other)
+        return overflowed ? .max : sum
     }
 }

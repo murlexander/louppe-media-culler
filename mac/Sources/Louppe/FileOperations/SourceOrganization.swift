@@ -1142,9 +1142,9 @@ enum SourceOrganizationPlanner {
     ) throws -> Data {
         let rootBytes = try XMPExactFileSystemPath(url: root).bytes
         let parentBytes = try XMPExactFileSystemPath(url: file).parent.bytes
-        if let relative = relativePathBytes(
-            parent: parentBytes,
-            root: rootBytes
+        if let relative = XMPExactFileSystemPath.relativeBytes(
+            of: parentBytes,
+            under: rootBytes
         ) {
             return relative
         }
@@ -1164,26 +1164,13 @@ enum SourceOrganizationPlanner {
         let resolvedParentBytes = try XMPExactFileSystemPath(
             url: file.deletingLastPathComponent().resolvingSymlinksInPath()
         ).bytes
-        guard let relative = relativePathBytes(
-            parent: resolvedParentBytes,
-            root: resolvedRootBytes
+        guard let relative = XMPExactFileSystemPath.relativeBytes(
+            of: resolvedParentBytes,
+            under: resolvedRootBytes
         ) else {
             throw PlannerError.unsafeSourcePath(file)
         }
         return relative
-    }
-
-    private static func relativePathBytes(
-        parent: Data,
-        root: Data
-    ) -> Data? {
-        if parent == root { return Data() }
-        var prefix = root
-        if prefix.last != UInt8(ascii: "/") {
-            prefix.append(UInt8(ascii: "/"))
-        }
-        guard parent.starts(with: prefix) else { return nil }
-        return parent.dropFirst(prefix.count)
     }
 
     static func dateFolderLabel(
@@ -1338,14 +1325,8 @@ enum SourceOrganizationPlanner {
         _ bytes: Data,
         under root: Data
     ) -> String {
-        var prefix = root
-        if prefix.last != UInt8(ascii: "/") {
-            prefix.append(UInt8(ascii: "/"))
-        }
-        let relative = bytes.starts(with: prefix)
-            ? bytes.dropFirst(prefix.count)
-            : bytes[bytes.startIndex...]
-        return String(decoding: relative, as: UTF8.self)
+        let relative = XMPExactFileSystemPath.relativeBytes(of: bytes, under: root) ?? Data()
+        return String(decoding: relative.isEmpty ? bytes : relative, as: UTF8.self)
     }
 
     private static func extensionPacket(
@@ -1367,13 +1348,9 @@ enum SourceOrganizationPlanner {
         onPathTo directory: XMPExactFileSystemPath,
         under root: XMPExactFileSystemPath
     ) -> XMPExactFileSystemPath? {
-        if directory == root { return nil }
-        var prefix = root.bytes
-        if prefix.last != UInt8(ascii: "/") {
-            prefix.append(UInt8(ascii: "/"))
+        guard let relative = XMPExactFileSystemPath.relativeBytes(of: directory.bytes, under: root.bytes) else {
+            return directory
         }
-        guard directory.bytes.starts(with: prefix) else { return directory }
-        let relative = directory.bytes.dropFirst(prefix.count)
         let components = [UInt8](relative)
             .split(separator: UInt8(ascii: "/"))
         var current = root
@@ -1381,14 +1358,10 @@ enum SourceOrganizationPlanner {
             guard let next = try? current.appending(
                 componentBytes: Data(component)
             ) else { return current }
-            var status = Darwin.stat()
-            let result = next.withFileSystemRepresentation {
-                Darwin.lstat($0, &status)
-            }
             if !isScannerVisibleFolderName(String(decoding: component, as: UTF8.self)) {
                 return next
             }
-            if result == 0 {
+            if let status = try? DurableFileIO.status(of: next.url) {
                 let values = try? next.url.resourceValues(forKeys: [.isHiddenKey, .isPackageKey])
                 if (status.st_mode & mode_t(S_IFMT)) != mode_t(S_IFDIR)
                     || values?.isHidden == true || values?.isPackage == true {

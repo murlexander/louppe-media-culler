@@ -205,10 +205,7 @@ enum ExportWorker {
         var totalTransferBytes: Int64 {
             items.reduce(into: Int64(0)) { total, item in
                 for file in item.files {
-                    let (sum, overflowed) = total.addingReportingOverflow(
-                        file.transferByteCount
-                    )
-                    total = overflowed ? Int64.max : sum
+                    total = total.addingUpToMaximum(file.transferByteCount)
                 }
             }
         }
@@ -268,7 +265,7 @@ enum ExportWorker {
         mode: ExportMode = .copy,
         destinationBinding: DurableFileIO.DirectoryBinding? = nil,
         isCancelled: @Sendable () -> Bool = { false },
-        destinationEntryExists: (URL) -> Bool = pathEntryExists
+        destinationEntryExists: (URL) -> Bool = isVisible
     ) throws -> Plan {
         try Task.checkCancellation()
         if isCancelled() { throw CancellationError() }
@@ -661,10 +658,9 @@ enum ExportWorker {
             var bytes: Int64 = 0
             for file in item.files {
                 if file.preparedContents == nil {
-                    var status = Darwin.stat()
                     guard CameraFolder.containing(file.source) == nil,
                           let volume = DurableFileIO.apfsVolume(of: file.source),
-                          file.source.withUnsafeFileSystemRepresentation({ $0.map { lstat($0, &status) } ?? -1 }) == 0
+                          let status = try? DurableFileIO.status(of: file.source)
                     else { return nil }
                     if volume == batchVolume, DurableFileIO.isClonable(status) { continue }
                 }
@@ -814,7 +810,7 @@ enum ExportWorker {
                             // Preserve the record; never adopt a replacement.
                             job.files[position].location = .ambiguous
                         } else if case .none = job.files[position].location,
-                           pathEntryExists(temporary) {
+                           isVisible(temporary) {
                             // A failed copy may leave a partial file. Record
                             // its exact inode first, so that rollback removes
                             // only that and never a late file of this name.
@@ -1380,7 +1376,7 @@ enum ExportWorker {
                     }
                     if let preparedContents = file.preparedContents {
                         do {
-                            if pathEntryExists(file.source) {
+                            if isVisible(file.source) {
                                 try writer.requireUnchangedSource(at: fileIndex)
                             } else if file.expectedSourceDigest != nil {
                                 throw ExportWorkerError.copiedFileChanged
@@ -1399,7 +1395,7 @@ enum ExportWorker {
                             if case .none = job.files[position].location {
                                 do {
                                     try folders.temporary.requireCurrentPath()
-                                    if pathEntryExists(temporary) {
+                                    if isVisible(temporary) {
                                         let partialIdentity = try FileOperationJournal
                                             .captureIdentity(at: temporary)
                                         try writer.mark(
@@ -1951,9 +1947,9 @@ enum ExportWorker {
                 artifact,
                 quarantine
               ),
-              pathEntryExists(artifact),
-              pathEntryExists(source),
-              !pathEntryExists(quarantine) else {
+              isVisible(artifact),
+              isVisible(source),
+              !isVisible(quarantine) else {
             return false
         }
         do {
@@ -2014,7 +2010,7 @@ enum ExportWorker {
             )
             try DurableFileIO.unlinkRegularFile(at: quarantine)
             try DurableFileIO.syncRemoval(of: quarantine, fullSync: true)
-            return !pathEntryExists(artifact) && !pathEntryExists(quarantine)
+            return !isVisible(artifact) && !isVisible(quarantine)
         } catch {
             return false
         }
@@ -2029,8 +2025,8 @@ enum ExportWorker {
         artifactIdentity: FileOperationJournal.FileIdentity
     ) -> Bool {
         guard !FileOperationJournal.exactPathsEqual(artifact, quarantine),
-              pathEntryExists(artifact),
-              !pathEntryExists(quarantine) else {
+              isVisible(artifact),
+              !isVisible(quarantine) else {
             return false
         }
         do {
@@ -2058,7 +2054,7 @@ enum ExportWorker {
             )
             try DurableFileIO.unlinkRegularFile(at: quarantine)
             try DurableFileIO.syncRemoval(of: quarantine, fullSync: true)
-            return !pathEntryExists(artifact) && !pathEntryExists(quarantine)
+            return !isVisible(artifact) && !isVisible(quarantine)
         } catch {
             return false
         }
@@ -2122,8 +2118,8 @@ enum ExportWorker {
         renameStrategy: DurableFileIO.NoOverwriteRenameStrategy =
             .exclusivePOSIX
     ) -> Bool {
-        guard pathEntryExists(movedURL),
-              !pathEntryExists(source) else {
+        guard isVisible(movedURL),
+              !isVisible(source) else {
             return false
         }
         do {
@@ -2151,7 +2147,7 @@ enum ExportWorker {
                     includeStatusChange: false
                 )
             }
-            return !pathEntryExists(movedURL)
+            return !isVisible(movedURL)
         } catch {
             return false
         }
@@ -2259,12 +2255,10 @@ enum ExportWorker {
         return actual
     }
 
-    private static func pathEntryExists(_ url: URL) -> Bool {
-        var info = Darwin.stat()
-        return url.withUnsafeFileSystemRepresentation { path in
-            guard let path else { return false }
-            return Darwin.lstat(path, &info) == 0
-        }
+    /// A drive that has gone away answers with an error, and the wait for it
+    /// needs that to count as absent.
+    private static func isVisible(_ url: URL) -> Bool {
+        (try? DurableFileIO.status(of: url)) != nil
     }
 
     /// The photographer confirmed these exact names, so a taken name needs a new
@@ -2273,7 +2267,7 @@ enum ExportWorker {
         _ plan: Plan
     ) -> Bool {
         plan.items.allSatisfy { item in
-            item.files.allSatisfy { !pathEntryExists($0.target) }
+            item.files.allSatisfy { !isVisible($0.target) }
         }
     }
 
@@ -2294,14 +2288,14 @@ enum ExportWorker {
             return
         } catch {
             guard isTransientSourceError(error),
-                  !pathEntryExists(temporary) else {
+                  !isVisible(temporary) else {
                 throw error
             }
             // A missing individual file on a still-mounted volume is not a
             // remount delay (it may have been moved or replaced). Only wait
             // when the planned volume root itself disappeared. A source that
             // is still present may retry one transient read/I/O error now.
-            if !pathEntryExists(source),
+            if !isVisible(source),
                !plannedSourceVolumeIsUnavailable(
                     writer: writer,
                     fileIndex: fileIndex
@@ -2345,7 +2339,7 @@ enum ExportWorker {
             } catch {
                 lastError = error
                 // Present but not the scanned file: a replacement.
-                if pathEntryExists(source) { throw error }
+                if isVisible(source) { throw error }
                 // Missing from a mounted volume: a real change as well.
                 if !plannedSourceVolumeIsUnavailable(
                     writer: writer,
@@ -2373,7 +2367,7 @@ enum ExportWorker {
         guard let identity = try? writer.plannedIdentity(at: fileIndex) else {
             return false
         }
-        return !pathEntryExists(
+        return !isVisible(
             URL(fileURLWithPath: identity.volumeRootPath, isDirectory: true)
         )
     }
@@ -2530,7 +2524,7 @@ enum ExportWorker {
                     name,
                     to: source.deletingLastPathComponent()
                 )
-            if !pathEntryExists(candidate) { return candidate }
+            if !isVisible(candidate) { return candidate }
         }
         throw ExportWorkerError.couldNotReserveRetirementPath
     }
@@ -2571,15 +2565,13 @@ private final class ThrottledByteProgress {
     }
 
     private var visible: Int64 {
-        let (sum, overflowed) = completed.addingReportingOverflow(inFlight)
-        return min(overflowed ? Int64.max : sum, total)
+        min(completed.addingUpToMaximum(inFlight), total)
     }
 
     func advance(by amount: Int64) {
         let amount = max(0, amount)
         inFlight = 0
-        let (sum, overflowed) = completed.addingReportingOverflow(amount)
-        completed = min(overflowed ? Int64.max : sum, total)
+        completed = min(completed.addingUpToMaximum(amount), total)
         reportIfNeeded(force: completed == total)
     }
 

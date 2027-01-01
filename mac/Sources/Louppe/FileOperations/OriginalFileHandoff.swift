@@ -126,12 +126,7 @@ struct OriginalFileTargets: Equatable, Sendable {
         #if LOUPPE_TEST_SEAMS
         statCounterLock.withLock { statCallsForTesting += 1 }
         #endif
-        var status = Darwin.stat()
-        let result: Int32 = url.withUnsafeFileSystemRepresentation { path in
-            guard let path else { return -1 }
-            return Darwin.lstat(path, &status)
-        }
-        guard result == 0, (status.st_mode & S_IFMT) == S_IFREG else { return nil }
+        guard let status = try? DurableFileIO.status(of: url), (status.st_mode & S_IFMT) == S_IFREG else { return nil }
         return status
     }
 

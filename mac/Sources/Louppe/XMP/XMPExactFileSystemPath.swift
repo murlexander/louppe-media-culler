@@ -84,6 +84,14 @@ struct XMPExactFileSystemPath: Hashable, Sendable {
         return withFileSystemRepresentation { Darwin.lstat($0, &info) == 0 }
     }
 
+    /// The part of `path` below `root`, empty for `root` itself, or nil outside it.
+    static func relativeBytes(of path: Data, under root: Data) -> Data? {
+        if path == root { return Data() }
+        var prefix = root
+        if prefix.last != UInt8(ascii: "/") { prefix.append(UInt8(ascii: "/")) }
+        return path.starts(with: prefix) ? path.dropFirst(prefix.count) : nil
+    }
+
     func withFileSystemRepresentation<Result>(
         _ body: (UnsafePointer<CChar>) throws -> Result
     ) rethrows -> Result {
@@ -94,13 +102,13 @@ struct XMPExactFileSystemPath: Hashable, Sendable {
         }
     }
 
-    private static func captureBytes(_ url: URL) -> Data? {
+    static func captureBytes(_ url: URL) -> Data? {
         url.withUnsafeFileSystemRepresentation { pointer in
             pointer.map { Data(bytes: $0, count: strlen($0)) }
         }
     }
 
-    private static func makeURL(bytes: Data) throws -> URL {
+    static func makeURL(bytes: Data) throws -> URL {
         var terminated = bytes
         terminated.append(0)
         return try terminated.withUnsafeBytes { rawBuffer in

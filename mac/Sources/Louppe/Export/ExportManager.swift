@@ -712,7 +712,7 @@ final class ExportManager: ObservableObject {
         copyCancelFlag = cancelFlag
         copyOperationID = mode == .copy ? UUID() : nil
         let totalTransferBytes = preparedPlan?.totalTransferBytes
-            ?? totalBytes(for: selected)
+            ?? ExportDestinationValidator.requiredCapacity(for: selected)
         state = .working(
             mode: mode,
             completedBytes: 0,
@@ -904,15 +904,6 @@ final class ExportManager: ObservableObject {
     private enum WorkerResult: Sendable {
         case copy(ExportWorker.CopyResult)
         case move(ExportWorker.MoveResult)
-    }
-
-    private func totalBytes(for items: [PhotoItem]) -> Int64 {
-        items.reduce(into: Int64(0)) { total, item in
-            let (sum, overflowed) = total.addingReportingOverflow(
-                item.totalFileSize
-            )
-            total = overflowed ? Int64.max : sum
-        }
     }
 
     private func recordCopyResult(_ copy: ExportWorker.CopyResult) {

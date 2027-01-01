@@ -196,15 +196,9 @@ enum SourceOrganizationWorker {
         syncPolicy: DurableFileIO.DirectorySyncPolicy
     ) throws {
         let root = try XMPExactFileSystemPath(url: rootDirectory.binding.url)
-        if directory == root { return }
-        var prefix = root.bytes
-        if prefix.last != UInt8(ascii: "/") {
-            prefix.append(UInt8(ascii: "/"))
-        }
-        guard directory.bytes.starts(with: prefix) else {
+        guard let relative = XMPExactFileSystemPath.relativeBytes(of: directory.bytes, under: root.bytes) else {
             throw WorkerError.unsafeDestination(directory.url)
         }
-        let relative = directory.bytes.dropFirst(prefix.count)
         let components = relative.split(separator: UInt8(ascii: "/"))
         var current = rootDirectory
         for rawComponent in components {

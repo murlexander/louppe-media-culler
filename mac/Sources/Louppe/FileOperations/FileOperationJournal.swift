@@ -746,8 +746,8 @@ enum FileOperationJournal {
                     let bytes = try validatedPathBytes(for: url)
                     let resolved = try resolvedFileSystemPathBytes(bytes)
                     for (index, candidate) in roots.enumerated() {
-                        if pathIsEqualToOrDescendantOfRoot(path: bytes, root: candidate.1)
-                            || pathIsEqualToOrDescendantOfRoot(path: resolved, root: candidate.2) {
+                        if XMPExactFileSystemPath.relativeBytes(of: bytes, under: candidate.1) != nil
+                            || XMPExactFileSystemPath.relativeBytes(of: resolved, under: candidate.2) != nil {
                             referenced.insert(index)
                         }
                     }
@@ -1125,7 +1125,7 @@ enum FileOperationJournal {
             fileIndex: fileIndex,
             planVersion: planVersion
         )
-        let candidates = [temporary, destination].filter(pathEntryExists)
+        let candidates = [temporary, destination].filter(isOccupiedOrUnknown)
         guard candidates.count <= 1 else {
             throw RecoveryError.multipleRecoveryCandidates(destination)
         }
@@ -1194,7 +1194,7 @@ enum FileOperationJournal {
             fileIndex: fileIndex,
             planVersion: planVersion
         )
-        let candidates = [temporary, destination].filter(pathEntryExists)
+        let candidates = [temporary, destination].filter(isOccupiedOrUnknown)
         guard candidates.count <= 1 else {
             throw RecoveryError.multipleRecoveryCandidates(source)
         }
@@ -1314,8 +1314,8 @@ enum FileOperationJournal {
             fileIndex: fileIndex,
             planVersion: planVersion
         )
-        let sourceExists = pathEntryExists(source)
-        let candidates = [temporary, destination].filter(pathEntryExists)
+        let sourceExists = isOccupiedOrUnknown(source)
+        let candidates = [temporary, destination].filter(isOccupiedOrUnknown)
         guard candidates.count <= 1,
               !(sourceExists && !candidates.isEmpty) else {
             throw RecoveryError.multipleRecoveryCandidates(source)
@@ -1409,7 +1409,7 @@ enum FileOperationJournal {
                     .appendingPathComponent("steps", isDirectory: true)
                     .appendingPathComponent(String(format: "%08d.json", index))
                 let state = readState(at: operationURL, index: index)
-                if pathEntryExists(stateURL), state == nil {
+                if isOccupiedOrUnknown(stateURL), state == nil {
                     hasUnreadableState = true
                 }
                 states.append(state?.state)
@@ -1458,10 +1458,10 @@ enum FileOperationJournal {
             fileIndex: fileIndex,
             planVersion: planVersion
         )
-        if pathEntryExists(temporary) {
+        if isOccupiedOrUnknown(temporary) {
             existingCopies.append(temporary)
         }
-        if pathEntryExists(destination) {
+        if isOccupiedOrUnknown(destination) {
             existingCopies.append(destination)
         }
 
@@ -1581,22 +1581,19 @@ enum FileOperationJournal {
     /// `identity` is changed. Returns the lock it had.
     @discardableResult
     static func setLock(_ lock: UInt32, onCopy url: URL, identity: FileIdentity) throws -> UInt32 {
-        var named = Darwin.stat()
-        guard url.withUnsafeFileSystemRepresentation({ $0.map { lstat($0, &named) } ?? -1 }) == 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-        }
+        let named = try DurableFileIO.requiredStatus(of: url, operation: "inspect copy")
         guard named.st_flags & lockFlags != lock else { return lock }
         let descriptor = url.withUnsafeFileSystemRepresentation {
             $0.map { Darwin.open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC) } ?? -1
         }
-        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        guard descriptor >= 0 else { throw POSIXError.last }
         defer { Darwin.close(descriptor) }
         try requireIdentity(identity, at: url)
         var opened = Darwin.stat()
         guard fstat(descriptor, &opened) == 0, opened.st_dev == named.st_dev, opened.st_ino == named.st_ino,
               UInt64(opened.st_ino) == identity.fileNumber else { throw POSIXError(.ESTALE) }
         guard fchflags(descriptor, opened.st_flags & ~lockFlags | lock) == 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            throw POSIXError.last
         }
         return opened.st_flags & lockFlags
     }
@@ -1643,7 +1640,7 @@ enum FileOperationJournal {
         let quarantine = exactPathsEqual(copy, temporary)
             ? destination
             : temporary
-        guard !pathEntryExists(quarantine) else {
+        guard !isOccupiedOrUnknown(quarantine) else {
             throw RecoveryError.multipleRecoveryCandidates(copy)
         }
         try requireIdentity(
@@ -1674,7 +1671,7 @@ enum FileOperationJournal {
         )
         try DurableFileIO.unlinkRegularFile(at: quarantine)
         try DurableFileIO.syncRemoval(of: quarantine, fullSync: true)
-        guard !pathEntryExists(copy), !pathEntryExists(quarantine) else {
+        guard !isOccupiedOrUnknown(copy), !isOccupiedOrUnknown(quarantine) else {
             throw RecoveryError.unverifiedOwnedFile(quarantine)
         }
         var counts = RecoveredFileCounts()
@@ -1721,9 +1718,9 @@ enum FileOperationJournal {
                 role: .destination,
                 planVersion: planVersion
             )
-        let sourceExists = pathEntryExists(source)
-        let temporaryExists = temporary.map(pathEntryExists) ?? false
-        let destinationExists = destination.map(pathEntryExists) ?? false
+        let sourceExists = isOccupiedOrUnknown(source)
+        let temporaryExists = temporary.map(isOccupiedOrUnknown) ?? false
+        let destinationExists = destination.map(isOccupiedOrUnknown) ?? false
 
         var existingLocations: [(url: URL, isTemporary: Bool)] = []
         if temporaryExists, let temporary {
@@ -1944,8 +1941,8 @@ enum FileOperationJournal {
             role: .destination,
             planVersion: planVersion
         )
-        let sourceExists = pathEntryExists(source)
-        let trashExists = pathEntryExists(trash)
+        let sourceExists = isOccupiedOrUnknown(source)
+        let trashExists = isOccupiedOrUnknown(trash)
         if sourceExists && trashExists {
             throw RecoveryError.bothLocationsExist(source)
         }
@@ -2012,7 +2009,7 @@ enum FileOperationJournal {
             .exclusivePOSIX
     ) throws {
         let fm = FileManager()
-        guard !pathEntryExists(to) else {
+        guard !isOccupiedOrUnknown(to) else {
             throw RecoveryError.refusesOverwrite(to)
         }
         try fm.createDirectory(
@@ -2161,10 +2158,8 @@ enum FileOperationJournal {
         volumeRoot: URL? = nil,
         volumeUUIDString: String? = nil
     ) throws -> FileIdentity {
-        var info = Darwin.stat()
-        let status: Int32 = url.withUnsafeFileSystemRepresentation { path in
-            guard let path else { return Int32(-1) }
-            return Darwin.lstat(path, &info)
+        guard let info = try? DurableFileIO.status(of: url) else {
+            throw JournalError.missingFileIdentity(url)
         }
         // The scanner already knows both facts.
         let resourceValues: URLResourceValues?
@@ -2177,8 +2172,7 @@ enum FileOperationJournal {
             ])
         }
         // The mounted-volume scan needs a FileManager only as a last resort.
-        guard status == 0,
-              let volume = volumeRoot
+        guard let volume = volumeRoot
                 ?? resourceValues?.volume
                 ?? Self.volumeRoot(containing: url, fileManager: FileManager()) else {
             throw JournalError.missingFileIdentity(url)
@@ -2194,12 +2188,9 @@ enum FileOperationJournal {
     /// per-pass lookup memoized by device number. Produces the same identity
     /// as `captureIdentity(at:)`; a failed lookup falls back to it.
     static func captureIdentity(at url: URL, volumes: VolumeLookup) throws -> FileIdentity {
-        var info = Darwin.stat()
-        let status: Int32 = url.withUnsafeFileSystemRepresentation { path in
-            guard let path else { return Int32(-1) }
-            return Darwin.lstat(path, &info)
+        guard let info = try? DurableFileIO.status(of: url) else {
+            throw JournalError.missingFileIdentity(url)
         }
-        guard status == 0 else { throw JournalError.missingFileIdentity(url) }
         guard let volume = volumes.volume(device: info.st_dev, containing: url) else {
             return try captureIdentity(at: url)
         }
@@ -2280,40 +2271,14 @@ enum FileOperationJournal {
     }
 
     private static func requireRegularEntry(at url: URL) throws {
-        var info = Darwin.stat()
-        let result = url.withUnsafeFileSystemRepresentation { path in
-            path.map { Darwin.lstat($0, &info) } ?? -1
-        }
-        guard result == 0,
+        guard let info = try? DurableFileIO.status(of: url),
               info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else {
             throw JournalError.missingFileIdentity(url)
         }
     }
 
     private static func linkCount(at url: URL) throws -> UInt64 {
-        var info = Darwin.stat()
-        var status: Int32
-        var failure: Int32 = 0
-        status = url.withUnsafeFileSystemRepresentation { path in
-            guard let path else {
-                failure = EINVAL
-                return Int32(-1)
-            }
-            var result: Int32
-            repeat {
-                result = Darwin.lstat(path, &info)
-            } while result != 0 && errno == EINTR
-            if result != 0 { failure = errno }
-            return result
-        }
-        guard status == 0 else {
-            throw DurableFileIO.IOError.system(
-                operation: "read link count",
-                path: url.path,
-                code: failure
-            )
-        }
-        return UInt64(info.st_nlink)
+        UInt64(try DurableFileIO.requiredStatus(of: url, operation: "read link count").st_nlink)
     }
 
     private static func volumeRoot(
@@ -2382,24 +2347,15 @@ enum FileOperationJournal {
     }
 
     private static func validatedPathBytes(for url: URL) throws -> Data {
-        guard let bytes = fileSystemRepresentationBytes(for: url),
+        guard let bytes = XMPExactFileSystemPath.captureBytes(url),
               rawPathIsLexicallyAbsoluteAndCanonical(bytes),
               let roundTripped = try? exactURL(
                 fromFileSystemPathBytes: bytes
               ),
-              fileSystemRepresentationBytes(for: roundTripped) == bytes else {
+              XMPExactFileSystemPath.captureBytes(roundTripped) == bytes else {
             throw JournalError.invalidFileSystemPath
         }
         return bytes
-    }
-
-    private static func fileSystemRepresentationBytes(
-        for url: URL
-    ) -> Data? {
-        url.withUnsafeFileSystemRepresentation { pointer in
-            guard let pointer else { return nil }
-            return Data(bytes: pointer, count: strlen(pointer))
-        }
     }
 
     private static func exactURL(
@@ -2408,21 +2364,11 @@ enum FileOperationJournal {
         guard rawPathIsLexicallyAbsoluteAndCanonical(bytes) else {
             throw JournalError.invalidFileSystemPath
         }
-        var terminated = bytes
-        terminated.append(0)
-        let url = terminated.withUnsafeBytes { rawBuffer -> URL in
-            let pointer = rawBuffer.baseAddress!
-                .assumingMemoryBound(to: CChar.self)
-            return URL(
-                fileURLWithFileSystemRepresentation: pointer,
-                isDirectory: false,
-                relativeTo: nil
-            )
-        }
+        let url = try XMPExactFileSystemPath.makeURL(bytes: bytes)
         // Foundation cannot represent every byte sequence on every supported
         // filesystem. Never accept its U+FFFD replacement as authority for the
         // original raw name: leave such a journal retryable and untouched.
-        guard fileSystemRepresentationBytes(for: url) == bytes else {
+        guard XMPExactFileSystemPath.captureBytes(url) == bytes else {
             throw JournalError.invalidFileSystemPath
         }
         return url
@@ -2584,35 +2530,10 @@ enum FileOperationJournal {
         return (Data(bytes: pointer, count: strlen(pointer)), 0)
     }
 
-    private static func pathIsEqualToOrDescendantOfRoot(
-        path: Data,
-        root: Data
-    ) -> Bool {
-        if path == root { return true }
-        var prefix = root
-        if prefix.count > 1 { prefix.append(UInt8(ascii: "/")) }
-        return path.starts(with: prefix)
-    }
-
-    private static func pathEntryExists(_ url: URL) -> Bool {
-        var info = Darwin.stat()
-        var failure: Int32 = 0
-        let status: Int32 = url.withUnsafeFileSystemRepresentation { pointer in
-            guard let pointer else {
-                failure = EINVAL
-                return -1
-            }
-            var result: Int32
-            repeat {
-                result = Darwin.lstat(pointer, &info)
-            } while result != 0 && errno == EINTR
-            if result != 0 { failure = errno }
-            return result
-        }
-        if status == 0 { return true }
-        // Uncertainty must behave like an occupied entry so recovery never
-        // overwrites through a path it could not inspect.
-        return failure != ENOENT && failure != ENOTDIR
+    /// A path that can't be inspected counts as occupied, so that recovery never
+    /// writes over something it couldn't see.
+    static func isOccupiedOrUnknown(_ url: URL) -> Bool {
+        do { return try DurableFileIO.status(of: url) != nil } catch { return true }
     }
 
     /// Byte comparison that opens the exact URL representations instead of
@@ -2762,10 +2683,7 @@ enum FileOperationJournal {
             bytes: Data
         ) -> Bool {
             if plan.version >= 3 {
-                return pathIsEqualToOrDescendantOfRoot(
-                    path: bytes,
-                    root: journalRootBytes
-                )
+                return XMPExactFileSystemPath.relativeBytes(of: bytes, under: journalRootBytes) != nil
             }
             return path == journalRootPath
                 || path.hasPrefix(journalRootPath + "/")
@@ -2858,17 +2776,9 @@ enum FileOperationJournal {
 
             // Case aliases and hard links still resolve to different strings, so
             // reject a shared inode too: recovery could remove through either name.
-            var info = Darwin.stat()
-            var lstatError: Int32 = 0
-            let status: Int32 = url.withUnsafeFileSystemRepresentation { pointer in
-                guard let pointer else { return Int32(-1) }
-                let result = Darwin.lstat(pointer, &info)
-                if result != 0 {
-                    lstatError = errno
-                }
-                return result
-            }
-            if status == 0 {
+            let status: Darwin.stat?
+            do { status = try DurableFileIO.status(of: url) } catch { return false }
+            if let info = status {
                 guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else {
                     return false
                 }
@@ -2900,8 +2810,6 @@ enum FileOperationJournal {
                         return false
                     }
                 }
-            } else if lstatError != ENOENT && lstatError != ENOTDIR {
-                return false
             }
             if role == .owned {
                 ownedPathBytes.insert(registeredBytes)
@@ -3094,13 +3002,8 @@ enum FileOperationJournal {
     }
 
     private static func isDirectoryWithoutFollowingSymlink(_ url: URL) -> Bool {
-        var info = Darwin.stat()
-        let status: Int32 = url.withUnsafeFileSystemRepresentation { path in
-            guard let path else { return Int32(-1) }
-            return Darwin.lstat(path, &info)
-        }
-        return status == 0
-            && info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR)
+        guard let info = try? DurableFileIO.status(of: url) else { return false }
+        return info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR)
     }
 
     private enum RecoveryError: LocalizedError {

@@ -354,18 +354,10 @@ actor XMPMetadataStore {
     private func lstat(
         _ path: XMPExactFileSystemPath
     ) throws -> Darwin.stat? {
-        var info = Darwin.stat()
-        var failure: Int32 = 0
-        let status = path.withFileSystemRepresentation { pointer in
-            var result: Int32
-            repeat {
-                result = Darwin.lstat(pointer, &info)
-            } while result != 0 && errno == EINTR
-            if result != 0 { failure = errno }
-            return result
+        do {
+            return try DurableFileIO.status(of: path.url)
+        } catch DurableFileIO.IOError.system(_, _, let code) {
+            throw StoreError.couldNotInspect(code)
         }
-        if status == 0 { return info }
-        if failure == ENOENT || failure == ENOTDIR { return nil }
-        throw StoreError.couldNotInspect(failure)
     }
 }

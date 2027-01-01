@@ -266,8 +266,7 @@ struct XMPPublicationSourceValidation: Equatable, Sendable {
             }
         }
         for member in members {
-            var info = Darwin.stat()
-            guard member.path.withFileSystemRepresentation({ Darwin.lstat($0, &info) }) == 0,
+            guard let info = try? DurableFileIO.status(of: member.path.url),
                   info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
                   let live = try? FileOperationJournal.captureIdentity(
                     at: member.path.url,

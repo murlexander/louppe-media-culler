@@ -6,6 +6,11 @@ import Foundation
 @_silgen_name("flock")
 private func louppeFlock(_ descriptor: Int32, _ operation: Int32) -> Int32
 
+extension POSIXError {
+    /// What the last failed system call left in `errno`.
+    static var last: POSIXError { POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+}
+
 /// Foundation's `.atomic` option protects readers from partial JSON, but not
 /// from a power loss: that takes file sync, rename, directory sync, in order.
 enum DurableFileIO {
@@ -47,11 +52,7 @@ enum DurableFileIO {
         }
 
         func requireCurrentPath() throws {
-            var status = stat()
-            let result = url.withUnsafeFileSystemRepresentation {
-                $0.map { lstat($0, &status) } ?? -1
-            }
-            guard result == 0, matches(status) else {
+            guard let status = try? DurableFileIO.status(of: url), matches(status) else {
                 throw DestinationChanged()
             }
         }
@@ -108,7 +109,7 @@ enum DurableFileIO {
         let flags = copyfile_flags_t(COPYFILE_ALL)
         guard let progress else {
             guard fcopyfile(sourceFD, targetFD, nil, flags) == 0 else {
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                throw POSIXError.last
             }
             return
         }
@@ -121,7 +122,7 @@ enum DurableFileIO {
                   unsafeBitCast(copyProgressCallback, to: UnsafeRawPointer.self)) == 0,
               copyfile_state_set(state, UInt32(COPYFILE_STATE_STATUS_CTX),
                   UnsafeRawPointer(retained.toOpaque())) == 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            throw POSIXError.last
         }
         guard fcopyfile(sourceFD, targetFD, state, flags) == 0 else {
             let code = errno
@@ -148,7 +149,7 @@ enum DurableFileIO {
         _ = fsetattrlist(targetFD, &attributes, &created, MemoryLayout<timespec>.size, 0)
         guard fchmod(targetFD, 0o600) == 0,
               fcopyfile(sourceFD, targetFD, nil, copyfile_flags_t(COPYFILE_METADATA)) == 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            throw POSIXError.last
         }
     }
 
@@ -156,7 +157,7 @@ enum DurableFileIO {
     /// replaces a path component after our check. No polling or global lock.
     final class BoundDirectory: @unchecked Sendable {
         let binding: DirectoryBinding
-        private let descriptor: Int32
+        let descriptor: Int32
         private let ancestors: [DirectoryBinding]
         var pathBindings: [DirectoryBinding] { ancestors + [binding] }
 
@@ -212,13 +213,13 @@ enum DurableFileIO {
                     repeat { created = mkdirat(descriptor, name, 0o755) }
                     while created != 0 && errno == EINTR
                     guard created == 0 || errno == EEXIST else {
-                        throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                        throw POSIXError.last
                     }
                     if created == 0 { try sync(policy: syncPolicy) }
                     result = openChild()
                 }
                 guard result >= 0 else {
-                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                    throw POSIXError.last
                 }
                 return result
             }
@@ -240,9 +241,7 @@ enum DurableFileIO {
                 try requireCurrentPath()
                 return self
             }
-            var prefix = root.bytes
-            if prefix.last != UInt8(ascii: "/") { prefix.append(UInt8(ascii: "/")) }
-            guard target.bytes.starts(with: prefix) else {
+            guard let relative = XMPExactFileSystemPath.relativeBytes(of: target.bytes, under: root.bytes) else {
                 // Scanner URLs may use /private/var while the selected root
                 // uses /var. Resolve only that root, never target descendants,
                 // and prove the alternate root names the held directory.
@@ -257,13 +256,13 @@ enum DurableFileIO {
                 try requireCurrentPath()
                 let duplicate = fcntl(descriptor, F_DUPFD_CLOEXEC, 0)
                 guard duplicate >= 0 else {
-                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                    throw POSIXError.last
                 }
                 return try BoundDirectory(binding: alias, descriptor: duplicate,
                     ancestors: pathBindings).openDescendantDirectory(at: url)
             }
             var current = self
-            for component in target.bytes.dropFirst(prefix.count).split(separator: UInt8(ascii: "/")) {
+            for component in relative.split(separator: UInt8(ascii: "/")) {
                 current = try current.openChildDirectory(component: Data(component))
             }
             return current
@@ -289,7 +288,7 @@ enum DurableFileIO {
             let fd = try withName(url) {
                 openat(descriptor, $0, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
             }
-            guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            guard fd >= 0 else { throw POSIXError.last }
             return fd
         }
 
@@ -320,7 +319,7 @@ enum DurableFileIO {
             func requireOpenedSource() throws {
                 var status = stat()
                 guard fstat(sourceFD, &status) == 0 else {
-                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                    throw POSIXError.last
                 }
                 guard status.st_mode & S_IFMT == S_IFREG,
                       UInt64(status.st_dev) == volume.systemNumber,
@@ -371,7 +370,7 @@ enum DurableFileIO {
             let fd = try withName(temporary) {
                 openat(descriptor, $0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
             }
-            guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            guard fd >= 0 else { throw POSIXError.last }
             // A fresh clone still has its source's size and dates. Anything else
             // at this name isn't ours to change.
             var clone = stat()
@@ -408,9 +407,9 @@ enum DurableFileIO {
             guard copied == expectedSourceIdentity.logicalSize else { throw CameraError.incomplete }
             if let date = try requireSource().modificationTime {
                 let time = timespec(tv_sec: Int(date.seconds), tv_nsec: Int(date.nanoseconds))
-                guard futimens(targetFD, [time, time]) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+                guard futimens(targetFD, [time, time]) == 0 else { throw POSIXError.last }
             }
-            guard fchmod(targetFD, 0o644) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            guard fchmod(targetFD, 0o644) == 0 else { throw POSIXError.last }
             try syncNewFile(targetFD, path: temporary.path)
             try requireCurrentPath()
         }
@@ -456,7 +455,7 @@ enum DurableFileIO {
                     renameatx_np(descriptor, sourceName, descriptor, targetName, UInt32(RENAME_EXCL))
                 }
             }
-            guard result == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            guard result == 0 else { throw POSIXError.last }
             guard flushes else { return }
             try syncDescriptor(descriptor, path: binding.url.path, fullSync: true)
             try requireCurrentPath()
@@ -512,7 +511,7 @@ enum DurableFileIO {
                                  exclusive ? UInt32(RENAME_EXCL) : 0)
                 }
             }
-            guard result == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            guard result == 0 else { throw POSIXError.last }
             shouldRemoveTemporary = false
             try syncDescriptor(descriptor, path: binding.url.path, fullSync: true)
             try requireCurrentPath()
@@ -540,7 +539,7 @@ enum DurableFileIO {
                     }
                 }
                 guard result == 0 else {
-                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                    throw POSIXError.last
                 }
             case .foundation:
                 // ExFAT lacks RENAME_EXCL. Its probed Foundation fallback is
@@ -1130,38 +1129,49 @@ enum DurableFileIO {
     /// `FileManager.removeItem`, this can never recurse through a directory if
     /// a recovery candidate is swapped after it was first inspected.
     static func unlinkRegularFile(at url: URL) throws {
-        var info = Darwin.stat()
-        var status: Int32 = -1
-        var failure: Int32 = 0
-        url.withUnsafeFileSystemRepresentation { path in
-            guard let path else {
-                failure = EINVAL
-                return
+        let info = try requiredStatus(of: url, operation: "unlink regular file")
+        var failure: Int32 = info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) ? 0 : EFTYPE
+        if failure == 0 {
+            failure = url.withUnsafeFileSystemRepresentation { path in
+                guard let path else { return EINVAL }
+                while Darwin.unlink(path) != 0 {
+                    if errno != EINTR { return errno }
+                }
+                return 0
             }
-            repeat {
-                status = Darwin.lstat(path, &info)
-            } while status != 0 && errno == EINTR
-            if status != 0 {
-                failure = errno
-                return
-            }
-            guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else {
-                failure = EFTYPE
-                status = -1
-                return
-            }
-            repeat {
-                status = Darwin.unlink(path)
-            } while status != 0 && errno == EINTR
-            if status != 0 { failure = errno }
         }
-        guard status == 0 else {
+        guard failure == 0 else {
             throw IOError.system(
                 operation: "unlink regular file",
                 path: url.path,
                 code: failure
             )
         }
+    }
+
+    /// The entry itself, never what a symlink leads to. Nil only when nothing is
+    /// there; any other error means the path could not be inspected.
+    static func status(of url: URL) throws -> Darwin.stat? {
+        do {
+            return try requiredStatus(of: url, operation: "inspect")
+        } catch IOError.system(_, _, ENOENT), IOError.system(_, _, ENOTDIR) {
+            return nil
+        }
+    }
+
+    static func requiredStatus(of url: URL, operation: String) throws -> Darwin.stat {
+        var info = Darwin.stat()
+        let failure: Int32 = url.withUnsafeFileSystemRepresentation { path in
+            guard let path else { return EINVAL }
+            while Darwin.lstat(path, &info) != 0 {
+                if errno != EINTR { return errno }
+            }
+            return 0
+        }
+        guard failure == 0 else {
+            throw IOError.system(operation: operation, path: url.path, code: failure)
+        }
+        return info
     }
 
     private static func openFileForCreation(_ url: URL) throws -> Int32 {
@@ -1177,27 +1187,7 @@ enum DurableFileIO {
         at url: URL,
         expectedType: mode_t
     ) throws -> dev_t {
-        var info = Darwin.stat()
-        var failure: Int32 = 0
-        let result = url.withUnsafeFileSystemRepresentation { path in
-            guard let path else {
-                failure = EINVAL
-                return Int32(-1)
-            }
-            var value: Int32
-            repeat {
-                value = Darwin.lstat(path, &info)
-            } while value != 0 && errno == EINTR
-            if value != 0 { failure = errno }
-            return value
-        }
-        guard result == 0 else {
-            throw IOError.system(
-                operation: "inspect move volume",
-                path: url.path,
-                code: failure
-            )
-        }
+        let info = try requiredStatus(of: url, operation: "inspect move volume")
         guard info.st_mode & mode_t(S_IFMT) == expectedType else {
             throw IOError.system(
                 operation: "verify move entry type",
