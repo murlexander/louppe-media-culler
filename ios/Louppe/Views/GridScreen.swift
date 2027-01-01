@@ -73,10 +73,8 @@ struct GridScreen: View {
     @State private var width: CGFloat = 0
     /// How many times it has looked for changes in the library, so that an older look does not undo a newer one.
     @State private var follows = 0
-    /// The bar stands at a side of the screen, where the marks of the filter have no room.
-    @State private var isBarAtSide = false
-    /// What the buttons beside the title take of a bar, and what the marks of the filter take there.
-    private static let barButtons: CGFloat = 256, barMarks: CGFloat = 174
+    /// What the buttons beside the title take of a bar.
+    private static let barButtons: CGFloat = 256
 
     /// The tile to open at, after iOS had closed the app.
     private let start: Whereabouts.Tile?
@@ -108,8 +106,6 @@ struct GridScreen: View {
     /// the grid, with the bar of a phone. A large phone on its side has no height for that bar.
     private var isWide: Bool { widthClass == .regular && (width >= Self.wide || heightClass == .compact) }
     static let wide: CGFloat = 960
-    /// The marks of the filter stand in the bar too, beside its menu, and the photos have their line.
-    private var hasMarksInBar: Bool { width >= 700 && !textSize.isAccessibilitySize && !isBarAtSide }
     private var isCovered: Bool { viewing != nil || showsPost || showsAlbums || showsImport || asked != nil || scan.isDeleting }
 
     /// An import from this card that ended while its sheet was closed, as soon as nothing lies over the grid.
@@ -125,7 +121,7 @@ struct GridScreen: View {
         }
         .ignoresSafeArea(.keyboard)
         .navigationTitle(source.title)
-        .modifier(TitleLine(title: textSize.isAccessibilitySize ? nil : title, width: isWide ? .infinity : width - Self.barButtons - (hasMarksInBar ? Self.barMarks : 0), proxy: proxy))
+        .modifier(TitleLine(title: textSize.isAccessibilitySize ? nil : title, width: isWide ? .infinity : width - Self.barButtons, proxy: proxy))
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         // In a window that grew, the picks stand beside the grid already.
         .onChange(of: isWide && !showsAlbums && !showsImport) { if isWide, !showsAlbums, !showsImport { showsPost = false } }
@@ -290,7 +286,7 @@ struct GridScreen: View {
         ZStack {
             GridView(scan: scan, decisions: model.decisions, focus: focus, onCard: onCard, bars: bars, isCovered: isCovered, proxy: proxy, density: $density, start: start,
                      focusLeft: { focus = nil }, act: act, chose: chose)
-                .modifier(BesideTheBar(isAtSide: $isBarAtSide))
+                .modifier(BesideTheBar())
             ZStack {
                 if scan.stacks.isEmpty {
                     if let session, source.photos.isEmpty { CardEmpty(session: session, show: show) } else if scan.filter.isOn, !source.photos.isEmpty { FilterEmpty(filter: scan.filter, counts: scan.counts) { scan.filter = GridFilter() } } else { empty }
@@ -361,10 +357,9 @@ struct GridScreen: View {
         // Beside the way back.
         if !source.photos.isEmpty {
             ToolbarItem(placement: .topBarLeading) {
-                FilterMenu(counts: scan.counts, isOnCard: isOnCard, isListing: isListing, pairs: pairs, hasMarks: !hasMarksInBar, filter: Bindable(scan).filter, isGrouped: $isGrouped)
+                FilterMenu(counts: scan.counts, isOnCard: isOnCard, isListing: isListing, pairs: pairs, filter: Bindable(scan).filter, isGrouped: $isGrouped)
             }
             .staysInBar
-            if hasMarksInBar { ToolbarItem(placement: .topBarLeading) { FilterRow(counts: scan.counts, isWide: width >= Self.wide, filter: Bindable(scan).filter) }.sharedBackgroundVisibility(.hidden) }
         }
         // Only while there is something to undo: iOS takes a tap on a dimmed button for one on the bar, and scrolls
         // the grid to its start.
@@ -617,21 +612,17 @@ private struct TitleLine: ViewModifier {
 /// The grid goes from edge to edge. Where the bar stands at a side of the screen, as on a closed iPhone
 /// Duo, it ends beside it: under the bar the circles that mark could not be tapped.
 private struct BesideTheBar: ViewModifier {
-    @Binding var isAtSide: Bool
-
     func body(content: Content) -> some View {
-        if #available(iOS 27.1, *) { Known(isAtSide: $isAtSide, content: content) } else { content.ignoresSafeArea() }
+        if #available(iOS 27.1, *) { Known(content: content) } else { content.ignoresSafeArea() }
     }
 
     @available(iOS 27.1, *)
     private struct Known: View {
         @Environment(\.toolbarVerticalEdge) private var edge
-        @Binding var isAtSide: Bool
         let content: Content
 
         var body: some View {
             content.ignoresSafeArea(edges: edge == nil ? .all : .vertical)
-                .onChange(of: edge != nil, initial: true) { isAtSide = edge != nil }
         }
     }
 }

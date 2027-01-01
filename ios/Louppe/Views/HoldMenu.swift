@@ -36,6 +36,9 @@ struct HoldTouch {
     /// A finger that leaves its place sooner than this was on its way before he could see anything, as a thumb
     /// that rested and now scrolls. Nothing in that touch is a choice.
     static let early = 0.15
+    /// A slide this far to the side is No at the left and Yes at the right, wherever the elements stand. The grid
+    /// scrolls up and down only, so nothing else can be meant, and it counts from the first moment.
+    static let aside: CGFloat = 32
     /// Around an element, the finger is on it.
     static let margin: CGFloat = 14
     /// How far off its direction a slide may point, and how much further an element keeps a finger it has.
@@ -71,14 +74,16 @@ struct HoldTouch {
         last = point
         underneath.removeAll { !Self.isOn($0, point) }
         let way = CGVector(dx: point.x - origin.x, dy: point.y - origin.y), length = hypot(way.dx, way.dy)
-        if length > Self.still, !hasMoved { (hasMoved, wasOnItsWay) = (true, time < Self.early) }
-        guard hasMoved, !wasOnItsWay, time >= Self.blind else { return aimed = nil }
+        let isSideways = abs(way.dx) > abs(way.dy) * 1.2
+        if length > Self.still, !hasMoved { (hasMoved, wasOnItsWay) = (true, time < Self.early && !isSideways) }
+        guard hasMoved, !wasOnItsWay, time >= Self.blind || isSideways else { return aimed = nil }
         // On an element, whatever the way there was. Between two, the one it had keeps it.
-        let under = targets.filter { Self.isOn($0, point) && !underneath.contains($0) }.sorted { distance(point, $0) < distance(point, $1) }
+        let under = targets.filter { time >= Self.blind && Self.isOn($0, point) && !underneath.contains($0) }.sorted { distance(point, $0) < distance(point, $1) }
         if let nearest = under.first {
             if under.contains(where: { $0.choice == aimed }) && under.count > 1 && distance(point, under[1]) - distance(point, nearest) < Self.margin { return }
             if under.count == 1 || distance(point, under[1]) - distance(point, nearest) >= Self.margin / 2 { return aimed = nearest.choice }
         }
+        if isSideways, abs(way.dx) >= Self.aside { return aimed = way.dx < 0 ? .no : .yes }
         // Or heading for one: far enough, not past it, and plainly for that one and not its neighbour.
         // Never for Delete, which stands straight above or below a finger at the right edge: that one has to be reached.
         let angles = targets.map { target in (target: target, angle: Self.angle(way, CGVector(dx: target.frame.midX - origin.x, dy: target.frame.midY - origin.y))) }.sorted { $0.angle < $1.angle }
@@ -97,10 +102,7 @@ struct HoldTouch {
     mutating func look(after time: TimeInterval) { move(to: last, after: time) }
 
     /// What letting go does. Without a move everything stays open, for a tap.
-    func lift(after time: TimeInterval) -> Outcome {
-        if time >= Self.blind, !wasOnItsWay, let aimed { return .choose(aimed) }
-        return hasMoved ? .close : .stay
-    }
+    var lifted: Outcome { aimed.map { .choose($0) } ?? (hasMoved ? .close : .stay) }
 
     private func distance(_ point: CGPoint, _ target: Target) -> CGFloat { hypot(point.x - target.frame.midX, point.y - target.frame.midY) }
 
@@ -298,14 +300,14 @@ private struct HoldElement: ButtonStyle {
         grid.lift(stack.id, true)
 
         let isCalm = UIAccessibility.isReduceMotionEnabled
-        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { self.dim.alpha = 1 }
+        UIView.animate(withDuration: 0.15, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { self.dim.alpha = 1 }
         if isCalm {
             hero.frame = layout.photo
             hero.layer.cornerRadius = Self.corner
             hero.alpha = 0
             UIView.animate(withDuration: 0.2) { self.hero.alpha = 1 }
         } else {
-            moves = Self.fly(hero, to: layout.photo, corner: Self.corner, in: 0.3, damping: 0.78)
+            moves = Self.fly(hero, to: layout.photo, corner: Self.corner, in: 0.26, damping: 0.8)
         }
         // The glass comes a frame later. Putting it up can take many frames after the app has rested, and the
         // photo and the dark must not wait for it. It is laid out small, and grows from there in the frame after.
@@ -317,7 +319,7 @@ private struct HoldElement: ButtonStyle {
             UIAccessibility.post(notification: .screenChanged, argument: host.view)
             DispatchQueue.main.async { [weak self] in
                 guard let self, !isOver else { return }
-                withAnimation(isCalm ? .easeOut(duration: 0.2) : .spring(duration: 0.28, bounce: 0.32)) { face.isShown = true }
+                withAnimation(isCalm ? .easeOut(duration: 0.15) : .spring(duration: 0.2, bounce: 0.25)) { face.isShown = true }
                 shown = CACurrentMediaTime()
                 // A finger that went on its way during the first moment and rests since then would never be asked again.
                 DispatchQueue.main.asyncAfter(deadline: .now() + HoldTouch.blind + 0.01) { [weak self] in
@@ -369,7 +371,7 @@ private struct HoldElement: ButtonStyle {
     /// The finger is gone. Says what that meant.
     func lifted() -> HoldTouch.Outcome {
         guard !isOver, !face.takesTaps else { return .stay }
-        let outcome = touch.lift(after: age)
+        let outcome = touch.lifted
         if outcome == .stay { takeTaps() }
         return outcome
     }

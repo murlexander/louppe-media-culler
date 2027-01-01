@@ -31,7 +31,7 @@ struct GridTitle {
             let name = filter.name(besidePairs: counts.hasPairs)
             return ["\(name), \(counts.matching) of \(whole)\(going)", "\(name), \(counts.matching)\(going)"]
                 + (filter.chosen.count > 1 ? ["\(filter.chosen.count) types, \(counts.matching)\(going)"] : [])
-                // On a phone nothing else in the bar says which mark it is.
+                // Nothing else in the bar says which mark it is.
                 + (filter.mark.map { ["\(GridFilter.name($0)), \(counts.matching)\(going)"] } ?? [])
         }
     }

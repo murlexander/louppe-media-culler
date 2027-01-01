@@ -947,7 +947,7 @@ extension GridController: UIGestureRecognizerDelegate {
         guard let (index, frame) = aim(of: point) else { return false }
         pressed = (stacks[index].id, stacks[index].cover(decisions).id)
         // On the ring, a slow tap is still a tap.
-        press.minimumPressDuration = corner(of: frame)?.contains(point) == true ? 0.5 : 0.4
+        press.minimumPressDuration = corner(of: frame)?.contains(point) == true ? 0.4 : 0.25
         return true
     }
 }
