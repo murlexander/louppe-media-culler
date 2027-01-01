@@ -437,8 +437,8 @@ private extension [MetadataField] {
 /// Navigation retires its waiter; a queued read that loses its waiter never
 /// starts. A running synchronous ImageIO read keeps its lane until it exits,
 /// so abandoned readers on slow media stay bounded by the lane width.
-/// One lane: on serialized slow media, the former unbounded detached reads
-/// filled every cooperative thread and delayed the final photo's fields ~3 s.
+/// One lane: unbounded reads on slow media fill every cooperative thread and
+/// delay the visible photo's fields by seconds.
 final class MetadataDetailPipeline: @unchecked Sendable {
     static let shared = MetadataDetailPipeline()
     static let laneLimit = 1

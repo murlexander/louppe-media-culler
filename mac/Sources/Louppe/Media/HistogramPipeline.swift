@@ -336,7 +336,6 @@ final class HistogramPipeline: @unchecked Sendable {
         }
     }
 
-    /// Whole-image formats moved to v2 when their input became the Fit preview.
     private static func cacheKey(for item: PhotoItem) -> String {
         ImagePipeline.cacheKey(for: item)
             + "|" + (ImagePipeline.decodesWholeImage(item) ? wholeImageAnalysisVersion : analysisVersion)

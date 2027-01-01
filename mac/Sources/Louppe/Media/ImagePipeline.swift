@@ -61,7 +61,7 @@ final class MediaOperationReadAccess: @unchecked Sendable {
 /// with a measured gain leave `.bounded`: HEIC, JPEG XL, NEF previews and
 /// the rest decode no faster at native or exact scales.
 enum FitDecodeSizing: Hashable, Sendable {
-    /// The original request: long edge at most 4,096 pixels.
+    /// Long edge at most 4,096 pixels.
     case bounded
     /// JPEG decoder scales sized to cover this display tier.
     case exactScale(coverage: CGSize)
@@ -83,7 +83,7 @@ enum FitDecodeSizing: Hashable, Sendable {
         }
     }
 
-    /// The size tier in full-preview cache keys; `.bounded` keeps old keys.
+    /// The size tier in full-preview cache keys.
     var keySuffix: String {
         switch self {
         case .bounded: return ""
@@ -1577,7 +1577,7 @@ final class ImagePipeline: @unchecked Sendable {
         embeddedMaxPixel: CGFloat? = nil,
         embeddedAcceptancePixelSize: CGFloat? = nil
     ) -> CGImage? {
-        // Exact-scale Fit requests must not lower the old embedded-preview
+        // Exact-scale Fit requests must not lower the embedded-preview
         // acceptance threshold. The fallback still decodes at the exact scale.
         var target = max(maxPixel, embeddedAcceptancePixelSize ?? maxPixel)
         if let pixelSize {
@@ -1677,10 +1677,8 @@ final class ImagePipeline: @unchecked Sendable {
     /// independent of the live filesystem after scanning.
     static func cacheKey(for item: PhotoItem) -> String {
         // Relative IDs repeat across folders and survive same-folder rescans.
-        // v5 added the scan-time physical identity to byte-exact path, content
-        // timestamps, size, and kind so a replacement cannot share pixels.
-        // v6 lets a volume UUID replace the transient device number and mount
-        // root, so a remounted drive keeps its thumbnails.
+        // The key holds the scanned file's identity, so a replacement never
+        // shares its pixels.
         "\(item.contentRevision.cacheIdentity)|v6"
     }
 

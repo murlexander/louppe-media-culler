@@ -7,9 +7,6 @@ import ImageIO
 /// produces leads for a photographer to inspect; it never changes session
 /// metadata or touches a source file beyond reading it.
 enum DuplicateBurstAnalysis {
-    /// The review layouts supported by v1. Keeping the three explanations
-    /// separate avoids pretending that a visual match is as certain as a
-    /// byte-for-byte duplicate.
     enum ReviewMode: String, CaseIterable, Equatable, Hashable, Sendable {
         case off
         case exactDuplicates

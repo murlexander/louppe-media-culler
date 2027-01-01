@@ -470,8 +470,7 @@ enum FolderScanner {
         })
     }
 
-    /// Shared tail of both discovery implementations: global pairing and
-    /// lightweight items from the facts captured during traversal.
+    /// Global pairing and lightweight items from the facts of the walk.
     /// `facts[i]` belongs to `files[i]`. Each file's path, extension and IDs
     /// are computed once; lightweight records are built in parallel into
     /// fixed slots, so the result never depends on worker timing.
@@ -635,7 +634,7 @@ enum FolderScanner {
         if isCancelled() { throw CancellationError() }
         if metadataCommit?.commit(isCancelled: isCancelled) == true {
             // Optional cache I/O must not move the publication boundary ahead
-            // of a source replacement that happens while the JSON is written.
+            // of a source replacement that happens while the snapshot is written.
             try validateScannedIdentities(sorted, isCancelled: isCancelled)
             try validateDirectories(in: inventory, isCancelled: isCancelled)
         }
@@ -1078,7 +1077,7 @@ enum FolderScanner {
 
     /// A hidden JPEG needs only facts already returned by folder enumeration.
     /// Its EXIF remains unopened until the user asks to review the files
-    /// separately, keeping the common paired scan as fast as before.
+    /// separately.
     private static func lightweightFile(
         _ candidate: PairingCandidate,
         facts: FileFacts?,
@@ -1437,7 +1436,7 @@ enum FolderScanner {
     /// constructor, as `FileManager`'s enumerator uses. Swift's
     /// `URL(fileURLWithFileSystemRepresentation:)` leaves `;` unescaped where
     /// this writes `%3B`. File IDs, sidecar validation and nested-session keys
-    /// all derive their spelling here so they cannot diverge again.
+    /// all derive their spelling here so they cannot diverge.
     static func scannerURL(fileSystemRepresentation path: UnsafePointer<CChar>, isDirectory: Bool) -> URL {
         NSURL(fileURLWithFileSystemRepresentation: path, isDirectory: isDirectory, relativeTo: nil) as URL
     }
@@ -2130,7 +2129,7 @@ extension FolderScanner {
                     var info = stat()
                     // Never classify an uninspected entry: it could be a
                     // folder of originals. Only a vanished unrecognized name
-                    // is safe to skip; the rest fails visibly, as before.
+                    // is safe to skip; the rest fails visibly.
                     guard Self.lstat(childPath, &info) == 0 else {
                         let code = errno
                         if code == EACCES || code == EPERM { throw Self.entryFailure(code, path: childPath) }
@@ -2200,7 +2199,7 @@ extension FolderScanner {
             let volume = Volume(root: values?.volume, rootPath: values?.volume?.standardizedFileURL.path,
                                 uuid: values?.volumeUUIDString, finderInfo: Self.finderInfoStorage(at: url))
             // A failed lookup is not cached; captureIdentity then performs its
-            // own per-entry fallback exactly as before.
+            // own per-entry fallback.
             guard values?.volume != nil else { return volume }
             volumeLock.lock()
             defer { volumeLock.unlock() }

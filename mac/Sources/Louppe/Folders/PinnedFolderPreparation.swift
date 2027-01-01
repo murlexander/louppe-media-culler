@@ -62,7 +62,7 @@ enum PinnedFolderPreparationJob {
         var extractionLimit = 2_000
         var extractionDuration: Duration = .seconds(60)
         var extractionBatch = 32
-        /// Nil uses the app's metadata cache (and its one-time v1 migration).
+        /// Nil uses the app's metadata cache.
         var metadataCacheDirectory: URL? = nil
         var resources: @Sendable () -> QualityCueWorkPolicy.Resources = { .current }
         var scopeAccess: SecurityScopedResourceAccess = .live
