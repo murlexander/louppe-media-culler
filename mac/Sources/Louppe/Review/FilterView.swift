@@ -817,8 +817,8 @@ struct FilterView: View {
     private var apertureDraftIsValid: Bool {
         draftIsValid(
             available: store.facets.apertureRange,
-            currentFrom: store.filter.apertureFrom, currentTo: store.filter.apertureTo,
-            isEnabled: store.filter.apertureEnabled,
+            currentFrom: store.filter.aperture.from, currentTo: store.filter.aperture.to,
+            isEnabled: store.filter.aperture.isEnabled,
             fromText: apertureFromText, toText: apertureToText,
             fromField: .apertureFrom, toField: .apertureTo,
             parse: Self.parseAperture,
@@ -829,8 +829,8 @@ struct FilterView: View {
     private var shutterDraftIsValid: Bool {
         draftIsValid(
             available: store.facets.shutterRange,
-            currentFrom: store.filter.shutterFrom, currentTo: store.filter.shutterTo,
-            isEnabled: store.filter.shutterEnabled,
+            currentFrom: store.filter.shutter.from, currentTo: store.filter.shutter.to,
+            isEnabled: store.filter.shutter.isEnabled,
             fromText: shutterFromText, toText: shutterToText,
             fromField: .shutterFrom, toField: .shutterTo,
             parse: Self.parseShutter,
@@ -841,8 +841,8 @@ struct FilterView: View {
     private var isoDraftIsValid: Bool {
         draftIsValid(
             available: store.facets.isoRange,
-            currentFrom: store.filter.isoFrom, currentTo: store.filter.isoTo,
-            isEnabled: store.filter.isoEnabled,
+            currentFrom: store.filter.iso.from, currentTo: store.filter.iso.to,
+            isEnabled: store.filter.iso.isEnabled,
             fromText: isoFromText, toText: isoToText,
             fromField: .isoFrom, toField: .isoTo,
             parse: Self.parseISO,
@@ -853,8 +853,8 @@ struct FilterView: View {
     private var durationDraftIsValid: Bool {
         draftIsValid(
             available: store.facets.durationRange,
-            currentFrom: store.filter.durationFrom, currentTo: store.filter.durationTo,
-            isEnabled: store.filter.durationEnabled,
+            currentFrom: store.filter.duration.from, currentTo: store.filter.duration.to,
+            isEnabled: store.filter.duration.isEnabled,
             fromText: durationFromText, toText: durationToText,
             fromField: .durationFrom, toField: .durationTo,
             parse: Self.parseDuration,
@@ -865,8 +865,8 @@ struct FilterView: View {
     private var videoFrameRateDraftIsValid: Bool {
         draftIsValid(
             available: store.facets.videoFrameRateRange,
-            currentFrom: store.filter.videoFrameRateFrom, currentTo: store.filter.videoFrameRateTo,
-            isEnabled: store.filter.videoFrameRateEnabled,
+            currentFrom: store.filter.videoFrameRate.from, currentTo: store.filter.videoFrameRate.to,
+            isEnabled: store.filter.videoFrameRate.isEnabled,
             fromText: videoFrameRateFromText, toText: videoFrameRateToText,
             fromField: .videoFrameRateFrom, toField: .videoFrameRateTo,
             parse: Self.parseVideoFrameRate,
@@ -895,17 +895,17 @@ struct FilterView: View {
         guard let available = store.facets.apertureRange,
               let resolved = NumericFilterRangeDraft.resolve(
                 available: available,
-                currentFrom: filter.apertureFrom, currentTo: filter.apertureTo,
-                isEnabled: filter.apertureEnabled,
+                currentFrom: filter.aperture.from, currentTo: filter.aperture.to,
+                isEnabled: filter.aperture.isEnabled,
                 fromText: apertureFromText, toText: apertureToText,
                 editedFrom: editedSettingFields.contains(.apertureFrom),
                 editedTo: editedSettingFields.contains(.apertureTo),
                 parse: Self.parseAperture,
                 snap: { Self.snapAperture($0, toDisplayedBound: $1) }
               ) else { return }
-        filter.apertureFrom = resolved.from
-        filter.apertureTo = resolved.to
-        filter.apertureEnabled = resolved.from != available.lowerBound
+        filter.aperture.from = resolved.from
+        filter.aperture.to = resolved.to
+        filter.aperture.isEnabled = resolved.from != available.lowerBound
             || resolved.to != available.upperBound
         editedSettingFields.subtract([.apertureFrom, .apertureTo])
     }
@@ -914,17 +914,17 @@ struct FilterView: View {
         guard let available = store.facets.shutterRange,
               let resolved = NumericFilterRangeDraft.resolve(
                 available: available,
-                currentFrom: filter.shutterFrom, currentTo: filter.shutterTo,
-                isEnabled: filter.shutterEnabled,
+                currentFrom: filter.shutter.from, currentTo: filter.shutter.to,
+                isEnabled: filter.shutter.isEnabled,
                 fromText: shutterFromText, toText: shutterToText,
                 editedFrom: editedSettingFields.contains(.shutterFrom),
                 editedTo: editedSettingFields.contains(.shutterTo),
                 parse: Self.parseShutter,
                 snap: { Self.snapShutter($0, toDisplayedBound: $1) }
               ) else { return }
-        filter.shutterFrom = resolved.from
-        filter.shutterTo = resolved.to
-        filter.shutterEnabled = resolved.from != available.lowerBound
+        filter.shutter.from = resolved.from
+        filter.shutter.to = resolved.to
+        filter.shutter.isEnabled = resolved.from != available.lowerBound
             || resolved.to != available.upperBound
         editedSettingFields.subtract([.shutterFrom, .shutterTo])
     }
@@ -933,17 +933,17 @@ struct FilterView: View {
         guard let available = store.facets.isoRange,
               let resolved = NumericFilterRangeDraft.resolve(
                 available: available,
-                currentFrom: filter.isoFrom, currentTo: filter.isoTo,
-                isEnabled: filter.isoEnabled,
+                currentFrom: filter.iso.from, currentTo: filter.iso.to,
+                isEnabled: filter.iso.isEnabled,
                 fromText: isoFromText, toText: isoToText,
                 editedFrom: editedSettingFields.contains(.isoFrom),
                 editedTo: editedSettingFields.contains(.isoTo),
                 parse: Self.parseISO,
                 snap: { Self.snapISO($0, toDisplayedBound: $1) }
               ) else { return }
-        filter.isoFrom = resolved.from
-        filter.isoTo = resolved.to
-        filter.isoEnabled = resolved.from != available.lowerBound
+        filter.iso.from = resolved.from
+        filter.iso.to = resolved.to
+        filter.iso.isEnabled = resolved.from != available.lowerBound
             || resolved.to != available.upperBound
         editedSettingFields.subtract([.isoFrom, .isoTo])
     }
@@ -952,17 +952,17 @@ struct FilterView: View {
         guard let available = store.facets.durationRange,
               let resolved = NumericFilterRangeDraft.resolve(
                 available: available,
-                currentFrom: filter.durationFrom, currentTo: filter.durationTo,
-                isEnabled: filter.durationEnabled,
+                currentFrom: filter.duration.from, currentTo: filter.duration.to,
+                isEnabled: filter.duration.isEnabled,
                 fromText: durationFromText, toText: durationToText,
                 editedFrom: editedSettingFields.contains(.durationFrom),
                 editedTo: editedSettingFields.contains(.durationTo),
                 parse: Self.parseDuration,
                 snap: { Self.snapDuration($0, toDisplayedBound: $1) }
               ) else { return }
-        filter.durationFrom = resolved.from
-        filter.durationTo = resolved.to
-        filter.durationEnabled = resolved.from != available.lowerBound
+        filter.duration.from = resolved.from
+        filter.duration.to = resolved.to
+        filter.duration.isEnabled = resolved.from != available.lowerBound
             || resolved.to != available.upperBound
         editedSettingFields.subtract([.durationFrom, .durationTo])
     }
@@ -971,17 +971,17 @@ struct FilterView: View {
         guard let available = store.facets.videoFrameRateRange,
               let resolved = NumericFilterRangeDraft.resolve(
                 available: available,
-                currentFrom: filter.videoFrameRateFrom, currentTo: filter.videoFrameRateTo,
-                isEnabled: filter.videoFrameRateEnabled,
+                currentFrom: filter.videoFrameRate.from, currentTo: filter.videoFrameRate.to,
+                isEnabled: filter.videoFrameRate.isEnabled,
                 fromText: videoFrameRateFromText, toText: videoFrameRateToText,
                 editedFrom: editedSettingFields.contains(.videoFrameRateFrom),
                 editedTo: editedSettingFields.contains(.videoFrameRateTo),
                 parse: Self.parseVideoFrameRate,
                 snap: { Self.snapVideoFrameRate($0, toDisplayedBound: $1) }
               ) else { return }
-        filter.videoFrameRateFrom = resolved.from
-        filter.videoFrameRateTo = resolved.to
-        filter.videoFrameRateEnabled = resolved.from != available.lowerBound
+        filter.videoFrameRate.from = resolved.from
+        filter.videoFrameRate.to = resolved.to
+        filter.videoFrameRate.isEnabled = resolved.from != available.lowerBound
             || resolved.to != available.upperBound
         editedSettingFields.subtract([.videoFrameRateFrom, .videoFrameRateTo])
     }
@@ -989,34 +989,34 @@ struct FilterView: View {
     private func syncAllSettingDrafts() {
         editedSettingFields.removeAll()
         if let range = store.facets.apertureRange {
-            let from = store.filter.apertureFrom > 0 ? store.filter.apertureFrom : range.lowerBound
-            let to = store.filter.apertureTo > 0 ? store.filter.apertureTo : range.upperBound
+            let from = store.filter.aperture.from > 0 ? store.filter.aperture.from : range.lowerBound
+            let to = store.filter.aperture.to > 0 ? store.filter.aperture.to : range.upperBound
             apertureFromText = Self.formatDecimal(from)
             apertureToText = Self.formatDecimal(to)
         }
         if let range = store.facets.shutterRange {
-            let from = store.filter.shutterFrom > 0 ? store.filter.shutterFrom : range.lowerBound
-            let to = store.filter.shutterTo > 0 ? store.filter.shutterTo : range.upperBound
+            let from = store.filter.shutter.from > 0 ? store.filter.shutter.from : range.lowerBound
+            let to = store.filter.shutter.to > 0 ? store.filter.shutter.to : range.upperBound
             shutterFromText = Self.formatShutter(from)
             shutterToText = Self.formatShutter(to)
         }
         if let range = store.facets.isoRange {
-            let from = store.filter.isoFrom > 0 ? store.filter.isoFrom : range.lowerBound
-            let to = store.filter.isoTo > 0 ? store.filter.isoTo : range.upperBound
+            let from = store.filter.iso.from > 0 ? store.filter.iso.from : range.lowerBound
+            let to = store.filter.iso.to > 0 ? store.filter.iso.to : range.upperBound
             isoFromText = Self.formatISO(from)
             isoToText = Self.formatISO(to)
         }
         if let range = store.facets.durationRange {
-            let from = store.filter.durationEnabled ? store.filter.durationFrom : range.lowerBound
-            let to = store.filter.durationEnabled ? store.filter.durationTo : range.upperBound
+            let from = store.filter.duration.isEnabled ? store.filter.duration.from : range.lowerBound
+            let to = store.filter.duration.isEnabled ? store.filter.duration.to : range.upperBound
             durationFromText = Self.formatDuration(from)
             durationToText = Self.formatDuration(to)
         }
         if let range = store.facets.videoFrameRateRange {
-            let from = store.filter.videoFrameRateEnabled
-                ? store.filter.videoFrameRateFrom : range.lowerBound
-            let to = store.filter.videoFrameRateEnabled
-                ? store.filter.videoFrameRateTo : range.upperBound
+            let from = store.filter.videoFrameRate.isEnabled
+                ? store.filter.videoFrameRate.from : range.lowerBound
+            let to = store.filter.videoFrameRate.isEnabled
+                ? store.filter.videoFrameRate.to : range.upperBound
             videoFrameRateFromText = Self.formatVideoFrameRate(from)
             videoFrameRateToText = Self.formatVideoFrameRate(to)
         }
@@ -1053,28 +1053,28 @@ struct FilterView: View {
     private func restoreInvalidDraft(for field: SettingField) {
         switch field {
         case .apertureFrom where !apertureDraftIsValid:
-            apertureFromText = Self.formatDecimal(store.filter.apertureFrom)
+            apertureFromText = Self.formatDecimal(store.filter.aperture.from)
         case .apertureTo where !apertureDraftIsValid:
-            apertureToText = Self.formatDecimal(store.filter.apertureTo)
+            apertureToText = Self.formatDecimal(store.filter.aperture.to)
         case .shutterFrom where !shutterDraftIsValid:
-            shutterFromText = Self.formatShutter(store.filter.shutterFrom)
+            shutterFromText = Self.formatShutter(store.filter.shutter.from)
         case .shutterTo where !shutterDraftIsValid:
-            shutterToText = Self.formatShutter(store.filter.shutterTo)
+            shutterToText = Self.formatShutter(store.filter.shutter.to)
         case .isoFrom where !isoDraftIsValid:
-            isoFromText = Self.formatISO(store.filter.isoFrom)
+            isoFromText = Self.formatISO(store.filter.iso.from)
         case .isoTo where !isoDraftIsValid:
-            isoToText = Self.formatISO(store.filter.isoTo)
+            isoToText = Self.formatISO(store.filter.iso.to)
         case .durationFrom where !durationDraftIsValid:
-            durationFromText = Self.formatDuration(store.filter.durationFrom)
+            durationFromText = Self.formatDuration(store.filter.duration.from)
         case .durationTo where !durationDraftIsValid:
-            durationToText = Self.formatDuration(store.filter.durationTo)
+            durationToText = Self.formatDuration(store.filter.duration.to)
         case .videoFrameRateFrom where !videoFrameRateDraftIsValid:
             videoFrameRateFromText = Self.formatVideoFrameRate(
-                store.filter.videoFrameRateFrom
+                store.filter.videoFrameRate.from
             )
         case .videoFrameRateTo where !videoFrameRateDraftIsValid:
             videoFrameRateToText = Self.formatVideoFrameRate(
-                store.filter.videoFrameRateTo
+                store.filter.videoFrameRate.to
             )
         default:
             return

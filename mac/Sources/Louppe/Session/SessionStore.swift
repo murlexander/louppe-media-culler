@@ -3098,59 +3098,18 @@ final class SessionStore: ObservableObject {
             }
         }
         normalizeDateFilter(&updated)
-
-        let aperture = Self.synchronizedNumericRange(
-            from: updated.apertureFrom,
-            to: updated.apertureTo,
-            wasActive: updated.apertureEnabled,
-            available: facets.apertureRange
-        )
-        updated.apertureFrom = aperture.from
-        updated.apertureTo = aperture.to
-        updated.apertureEnabled = aperture.isActive
-
-        let shutter = Self.synchronizedNumericRange(
-            from: updated.shutterFrom,
-            to: updated.shutterTo,
-            wasActive: updated.shutterEnabled,
-            available: facets.shutterRange
-        )
-        updated.shutterFrom = shutter.from
-        updated.shutterTo = shutter.to
-        updated.shutterEnabled = shutter.isActive
-
-        let iso = Self.synchronizedNumericRange(
-            from: updated.isoFrom,
-            to: updated.isoTo,
-            wasActive: updated.isoEnabled,
-            available: facets.isoRange
-        )
-        updated.isoFrom = iso.from
-        updated.isoTo = iso.to
-        updated.isoEnabled = iso.isActive
-
-        let duration = Self.synchronizedNumericRange(
-            from: updated.durationFrom,
-            to: updated.durationTo,
-            wasActive: updated.durationEnabled,
-            available: facets.durationRange
-        )
-        updated.durationFrom = duration.from
-        updated.durationTo = duration.to
-        updated.durationEnabled = duration.isActive
-
-        let videoFrameRate = Self.synchronizedNumericRange(
-            from: updated.videoFrameRateFrom,
-            to: updated.videoFrameRateTo,
-            wasActive: updated.videoFrameRateEnabled,
-            available: facets.videoFrameRateRange
-        )
-        updated.videoFrameRateFrom = videoFrameRate.from
-        updated.videoFrameRateTo = videoFrameRate.to
-        updated.videoFrameRateEnabled = videoFrameRate.isActive
+        fitNumericRanges(of: &updated)
 
         // Assigning a changed filter applies it.
         if updated != filter { filter = updated } else { applyFilter() }
+    }
+
+    private func fitNumericRanges(of filter: inout PhotoFilter) {
+        filter.aperture.fit(to: facets.apertureRange)
+        filter.shutter.fit(to: facets.shutterRange)
+        filter.iso.fit(to: facets.isoRange)
+        filter.duration.fit(to: facets.durationRange)
+        filter.videoFrameRate.fit(to: facets.videoFrameRateRange)
     }
 
     /// After files left or came back: what derives from `items`, then the save.
@@ -3170,26 +3129,7 @@ final class SessionStore: ObservableObject {
             reset.dateFrom = available.lowerBound
             reset.dateTo = available.upperBound
         }
-        if let available = facets.apertureRange {
-            reset.apertureFrom = available.lowerBound
-            reset.apertureTo = available.upperBound
-        }
-        if let available = facets.shutterRange {
-            reset.shutterFrom = available.lowerBound
-            reset.shutterTo = available.upperBound
-        }
-        if let available = facets.isoRange {
-            reset.isoFrom = available.lowerBound
-            reset.isoTo = available.upperBound
-        }
-        if let available = facets.durationRange {
-            reset.durationFrom = available.lowerBound
-            reset.durationTo = available.upperBound
-        }
-        if let available = facets.videoFrameRateRange {
-            reset.videoFrameRateFrom = available.lowerBound
-            reset.videoFrameRateTo = available.upperBound
-        }
+        fitNumericRanges(of: &reset)
         filter = reset
     }
 
@@ -3243,23 +3183,6 @@ final class SessionStore: ObservableObject {
             return !candidate.excludedDates.isEmpty
                 || (facets.unknownDateCount > 0 && candidate.excludesUnknownDate)
         }
-    }
-
-    private static func synchronizedNumericRange(
-        from: Double,
-        to: Double,
-        wasActive: Bool,
-        available: ClosedRange<Double>?
-    ) -> (from: Double, to: Double, isActive: Bool) {
-        guard let available else { return (0, 0, false) }
-        guard wasActive else { return (available.lowerBound, available.upperBound, false) }
-        let from = clamp(from, to: available)
-        let to = clamp(to, to: available)
-        return (
-            from,
-            to,
-            from != available.lowerBound || to != available.upperBound
-        )
     }
 
     private static func clamp<Value: Comparable>(_ value: Value, to range: ClosedRange<Value>) -> Value {

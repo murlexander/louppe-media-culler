@@ -1779,6 +1779,29 @@ enum QualityCueKind: String, CaseIterable, Hashable, Sendable {
 }
 
 
+/// One number range, such as the aperture. `isEnabled` becomes true only when the
+/// range is narrower than what the folder offers; it is not a UI toggle.
+struct NumericRangeFilter: Equatable {
+    var isEnabled = false
+    var from = 0.0
+    var to = 0.0
+
+    /// An untouched range grows to the new span; a narrowed one survives a rescan,
+    /// clamped to it.
+    mutating func fit(to available: ClosedRange<Double>?) {
+        guard let available else { self = NumericRangeFilter(); return }
+        from = isEnabled ? min(max(from, available.lowerBound), available.upperBound) : available.lowerBound
+        to = isEnabled ? min(max(to, available.lowerBound), available.upperBound) : available.upperBound
+        isEnabled = from != available.lowerBound || to != available.upperBound
+    }
+
+    /// Nil accepts everything.
+    func accepted(allowingZero: Bool = false) -> ClosedRange<Double>? {
+        guard isEnabled, from.isFinite, to.isFinite, allowingZero ? from >= 0 : from > 0, from <= to else { return nil }
+        return from...to
+    }
+}
+
 struct PhotoFilter: Equatable {
     /// Any selected cue matches; the result intersects every other facet.
     var selectedQualityCues: Set<QualityCueKind> = []
@@ -1797,21 +1820,11 @@ struct PhotoFilter: Equatable {
     /// Kept while another mode is active, so a refresh clamps the Range bounds
     /// instead of resetting them. `SessionStore.normalizeDateFilter` maintains it.
     var dateRangeIsNarrowed = false
-    var apertureEnabled = false
-    var apertureFrom = 0.0
-    var apertureTo = 0.0
-    var shutterEnabled = false
-    var shutterFrom = 0.0
-    var shutterTo = 0.0
-    var isoEnabled = false
-    var isoFrom = 0.0
-    var isoTo = 0.0
-    var durationEnabled = false
-    var durationFrom = 0.0
-    var durationTo = 0.0
-    var videoFrameRateEnabled = false
-    var videoFrameRateFrom = 0.0
-    var videoFrameRateTo = 0.0
+    var aperture = NumericRangeFilter()
+    var shutter = NumericRangeFilter()
+    var iso = NumericRangeFilter()
+    var duration = NumericRangeFilter()
+    var videoFrameRate = NumericRangeFilter()
     var excludedMediaKinds: Set<MediaKind> = []
     var excludedTypes: Set<String> = []
     var excludedCameras: Set<String> = []
@@ -1831,11 +1844,8 @@ struct PhotoFilter: Equatable {
     var isActive: Bool {
         !selectedQualityCues.isEmpty || !searchText.trimmingCharacters(in: .whitespaces).isEmpty
             || dateEnabled
-            || apertureEnabled
-            || shutterEnabled
-            || isoEnabled
-            || durationEnabled
-            || videoFrameRateEnabled
+            || aperture.isEnabled || shutter.isEnabled || iso.isEnabled
+            || duration.isEnabled || videoFrameRate.isEnabled
             || excludesAnyFacet
             || place != nil
     }
@@ -1879,32 +1889,11 @@ struct PreparedPhotoFilter {
         } else {
             dateRange = nil
         }
-        apertureRange = Self.validRange(
-            enabled: filter.apertureEnabled,
-            from: filter.apertureFrom,
-            to: filter.apertureTo
-        )
-        shutterRange = Self.validRange(
-            enabled: filter.shutterEnabled,
-            from: filter.shutterFrom,
-            to: filter.shutterTo
-        )
-        isoRange = Self.validRange(
-            enabled: filter.isoEnabled,
-            from: filter.isoFrom,
-            to: filter.isoTo
-        )
-        durationRange = Self.validRange(
-            enabled: filter.durationEnabled,
-            from: filter.durationFrom,
-            to: filter.durationTo,
-            allowsZero: true
-        )
-        videoFrameRateRange = Self.validRange(
-            enabled: filter.videoFrameRateEnabled,
-            from: filter.videoFrameRateFrom,
-            to: filter.videoFrameRateTo
-        )
+        apertureRange = filter.aperture.accepted()
+        shutterRange = filter.shutter.accepted()
+        isoRange = filter.iso.accepted()
+        durationRange = filter.duration.accepted(allowingZero: true)
+        videoFrameRateRange = filter.videoFrameRate.accepted()
         let query = PhotoItem.normalizeForSearch(filter.searchText.trimmingCharacters(in: .whitespaces))
         searchTokens = query.split(whereSeparator: \.isWhitespace)
         printableASCIISearchTokens = Self.printableASCIIBytes(of: searchTokens)
@@ -2027,18 +2016,6 @@ struct PreparedPhotoFilter {
     @inline(__always)
     private static func isPrintableASCII(_ byte: UInt8) -> Bool {
         byte &- 0x20 < 0x5F
-    }
-
-    private static func validRange(
-        enabled: Bool,
-        from: Double,
-        to: Double,
-        allowsZero: Bool = false
-    ) -> ClosedRange<Double>? {
-        guard enabled, from.isFinite, to.isFinite,
-              (allowsZero ? from >= 0 : from > 0),
-              from <= to else { return nil }
-        return from...to
     }
 }
 
