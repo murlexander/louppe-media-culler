@@ -127,7 +127,7 @@ final class LouppeSpeedReviewRetentionTests: XCTestCase {
         let report = SpeedReport(suite: "undo-retention")
         let cycles = Int(ProcessInfo.processInfo.environment["LOUPPE_UNDO_CYCLES"] ?? "") ?? 5
         var rows: [[String: Any]] = []
-        let changeStride = SessionStore.undoMetadataChangeStrideForTesting
+        let changeStride = MemoryLayout<PhotoFileMetadataSnapshot>.stride
         for count in SpeedBenchmark.sizes {
             autoreleasepool {}
             let footprintBefore = Self.footprint()
@@ -158,8 +158,8 @@ final class LouppeSpeedReviewRetentionTests: XCTestCase {
                 step { store.setColorLabel(cycle.isMultiple(of: 2) ? .red : .purple) }
                 step { store.clearAllRatings() }
             }
-            let steps = store.undoStepCountForTesting
-            let changes = store.undoRetainedMetadataChangesForTesting
+            let steps = store.undoHistory.steps.count
+            let changes = store.undoHistory.steps.reduce(0) { $0 + $1.retainedImages }
             // A byte budget may retain only the newest steps.
             XCTAssertLessThanOrEqual(steps, cycles * 5)
             XCTAssertGreaterThan(steps, 0)

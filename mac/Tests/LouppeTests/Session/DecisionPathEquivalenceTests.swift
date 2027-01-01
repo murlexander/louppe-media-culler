@@ -405,7 +405,7 @@ final class DecisionPathEquivalenceTests: XCTestCase {
                 let folder = ["", "A", "B", "A/C"][random.next(4)]
                 let fastGeneral = fast.generalDecisionPublicationsForTesting
                 for store in [fast, reference] {
-                    let stepsBefore = store.undoStepCountForTesting
+                    let stepsBefore = store.undoHistory.steps.count
                     let before = store.items.map(\.metadataSnapshots)
                     switch operation {
                     case 0, 1, 2:
@@ -431,7 +431,7 @@ final class DecisionPathEquivalenceTests: XCTestCase {
                     default: store.setSelection([])
                     }
                     let id = ObjectIdentifier(store)
-                    let stepsAfter = store.undoStepCountForTesting
+                    let stepsAfter = store.undoHistory.steps.count
                     if stepsAfter == stepsBefore + 1 {
                         snapshotsBeforeStep[id, default: []].append(before)
                     } else if stepsAfter == stepsBefore - 1 {

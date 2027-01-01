@@ -1041,49 +1041,7 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// One undo step can hold several photo changes (e.g. "clear all"),
-    /// so a single ⌘Z restores the whole batch.
-    private struct MetadataChange {
-        /// A full before-image; the step's `MetadataDimension` says what undo restores.
-        let previous: PhotoFileMetadataSnapshot
-    }
-    /// Where a cleaned-up photo was in `items` and where its files are now.
-    private struct RemovedPhoto: Sendable {
-        let index: Int
-        let item: PhotoItem
-        let trashedFiles: [TrashedFile]
-    }
-    private enum UndoStep {
-        case metadata(
-            MetadataDimension,
-            [MetadataChange],
-            previousFileID: String?
-        )
-        case cleanUp(
-            [RemovedPhoto],
-            previousItemID: String?,
-            previousIndex: Int,
-            pairComponents: Bool
-        )
-        case organization(SourceOrganizationUndoRecord)
-    }
-    private var undoStack: [UndoStep] = []
-    static let undoStepLimit = 500
-    /// Before-images take 72 bytes per file: 500 whole-folder batches of 100k
-    /// RAW+JPEG pairs would retain 6.7 GiB. So history also has a byte budget,
-    /// charged by reserved capacity: 256 MiB up to 16 GB of memory, then about 2%
-    /// of it, at most 2 GiB.
-    nonisolated static let undoMetadataByteBudgetFloor = 256 << 20
-    nonisolated static let undoMetadataByteBudgetCap = 2 << 30
-    nonisolated static func undoMetadataByteBudgetLimit(physicalMemory: UInt64) -> Int {
-        guard physicalMemory > 16 << 30 else { return undoMetadataByteBudgetFloor }
-        let scaled = physicalMemory / 50
-        return Int(min(UInt64(undoMetadataByteBudgetCap),
-                       max(UInt64(undoMetadataByteBudgetFloor), scaled)))
-    }
-    static let undoMetadataByteBudgetDefault = undoMetadataByteBudgetLimit(
-        physicalMemory: ProcessInfo.processInfo.physicalMemory)
-    var undoMetadataByteBudget = SessionStore.undoMetadataByteBudgetDefault
+    var undoHistory = UndoHistory()
     private var saveDebounce: DispatchWorkItem?
     private var foregroundDeferredSaveTask: Task<Void, Never>?
     private var saveDeadline: DispatchWorkItem?
@@ -1707,7 +1665,7 @@ final class SessionStore: ObservableObject {
     /// Puts a Clean Up below later marks, to prove that an unavailable restore
     /// is kept instead of popped.
     func pushCleanUpUndoForTesting() {
-        pushUndo(.cleanUp(
+        undoHistory.push(.cleanUp(
             [],
             previousItemID: currentItemID,
             previousIndex: currentIndex,
@@ -1783,21 +1741,6 @@ final class SessionStore: ObservableObject {
             }
         }
         return mismatches
-    }
-
-    var undoStepCountForTesting: Int { undoStack.count }
-    var undoRetainedMetadataChangesForTesting: Int {
-        undoStack.reduce(0) { total, step in
-            guard case .metadata(_, let changes, _) = step else { return total }
-            return total + changes.count
-        }
-    }
-    static var undoMetadataChangeStrideForTesting: Int {
-        MemoryLayout<MetadataChange>.stride
-    }
-    /// Bytes charged against the budget: reserved capacity, not element count.
-    var undoRetainedMetadataBytesForTesting: Int {
-        undoStack.reduce(0) { $0 + Self.retainedUndoBytes($1) }
     }
 #endif
 
@@ -3955,7 +3898,7 @@ final class SessionStore: ObservableObject {
             mapReview.reset()
             if !preservesReviewPreferences { applyReviewDefaults() }
         }
-        undoStack = []
+        undoHistory.removeAll()
         isClearAllRatingsConfirmationPresented = false
         isClearStarsAndLabelsConfirmationPresented = false
         pendingCleanUp = nil
@@ -4716,7 +4659,7 @@ final class SessionStore: ObservableObject {
         startSessionContentChecks()
         if !loaded.isEmpty, let organizationUndo = deferredOrganizationUndo {
             deferredOrganizationUndo = nil
-            pushUndo(.organization(organizationUndo))
+            undoHistory.push(.organization(organizationUndo))
         }
         if loaded.isEmpty {
             scanError = camera.map { $0.unusableNotice ?? CameraSession.emptyNotice($0.name) } ?? (fileSelection == nil
@@ -5096,7 +5039,7 @@ final class SessionStore: ObservableObject {
     /// `before` must have been read in this main-actor turn.
     private func applyRating(_ rating: Rating, before: DecisionBeforeImages) {
         let items = self.items
-        pushUndo(.metadata(.decision, before.changes, previousFileID: currentItemID))
+        undoHistory.push(.metadata(.decision, before.changes, previousFileID: currentItemID))
         let now = Date()
         let marked: PhotoItemRatingState = switch rating {
         case .yes: .yes
@@ -5110,7 +5053,7 @@ final class SessionStore: ObservableObject {
             tally.move(from: previousState, to: marked)
         }
         if rating != .undecided { userDidMark() }
-        publishMetadataMutation(.decision, affectedFileIDs: before.changes.map { $0.previous.fileID },
+        publishMetadataMutation(.decision, affectedFileIDs: before.changes.map(\.fileID),
                                 knownDecisions: KnownDecisions(itemIndices: before.targets, state: marked),
                                 keepsDecisionFilterMembership: keepsDecisionFilterMembership(from: before.states, to: marked))
         scheduleSave()
@@ -5119,7 +5062,7 @@ final class SessionStore: ObservableObject {
     /// Undo's before-images and each target's decision from the same locked read.
     private struct DecisionBeforeImages {
         let targets: [Int]
-        let changes: [MetadataChange]
+        let changes: [PhotoFileMetadataSnapshot]
         let states: [PhotoItemRatingState]
     }
 
@@ -5127,39 +5070,35 @@ final class SessionStore: ObservableObject {
         let valid = targets.filter { items.indices.contains($0) }
         guard !valid.isEmpty else { return nil }
         // One slot per photo; pairs grow it. Undo charges the actual capacity.
-        var changes: [MetadataChange] = []
+        var changes: [PhotoFileMetadataSnapshot] = []
         changes.reserveCapacity(valid.count)
         var states: [PhotoItemRatingState] = []
         states.reserveCapacity(valid.count)
         for index in valid {
             let primary = items[index].primaryFile.metadataSnapshot
             let paired = items[index].pairedFile?.metadataSnapshot
-            changes.append(MetadataChange(previous: primary))
-            if let paired { changes.append(MetadataChange(previous: paired)) }
+            changes.append(primary)
+            if let paired { changes.append(paired) }
             states.append(PhotoItemMetadataState(primary: primary, paired: paired).decision)
         }
         return DecisionBeforeImages(targets: valid, changes: changes, states: states)
     }
 
-    private static func metadataChanges(for indices: [Int], in items: [PhotoItem]) -> [MetadataChange] {
+    private static func metadataChanges(for indices: [Int], in items: [PhotoItem]) -> [PhotoFileMetadataSnapshot] {
         // One slot per photo; pairs grow it. Undo charges the actual capacity.
-        var changes: [MetadataChange] = []
+        var changes: [PhotoFileMetadataSnapshot] = []
         changes.reserveCapacity(indices.count)
         for index in indices {
-            changes.append(MetadataChange(previous: items[index].primaryFile.metadataSnapshot))
-            if let paired = items[index].pairedFile {
-                changes.append(MetadataChange(previous: paired.metadataSnapshot))
-            }
+            changes.append(items[index].primaryFile.metadataSnapshot)
+            if let paired = items[index].pairedFile { changes.append(paired.metadataSnapshot) }
         }
         return changes
     }
 
     private func setRating(_ rating: Rating, atIndex index: Int) {
         guard items.indices.contains(index) else { return }
-        let changes = items[index].metadataSnapshots.map {
-            MetadataChange(previous: $0)
-        }
-        pushUndo(.metadata(.decision, changes, previousFileID: currentItemID))
+        let changes = items[index].metadataSnapshots
+        undoHistory.push(.metadata(.decision, changes, previousFileID: currentItemID))
         let previousState = items[index].ratingState
         items[index].setRating(rating, ratedAt: Date())
         if rating != .undecided { userDidMark() }
@@ -5193,14 +5132,14 @@ final class SessionStore: ObservableObject {
         let valid = targets.filter { items.indices.contains($0) }
         guard !valid.isEmpty else { return }
         let changes = Self.metadataChanges(for: valid, in: items)
-        pushUndo(.metadata(.stars, changes, previousFileID: currentItemID))
+        undoHistory.push(.metadata(.stars, changes, previousFileID: currentItemID))
         let now = Date()
         for index in valid {
             let previousState = items[index].starRatingState
             items[index].setStars(rating, changedAt: now)
             tally.move(from: previousState, to: items[index].starRatingState)
         }
-        publishMetadataMutation(.stars, affectedFileIDs: changes.map { $0.previous.fileID })
+        publishMetadataMutation(.stars, affectedFileIDs: changes.map(\.fileID))
         scheduleSave()
     }
 
@@ -5225,14 +5164,14 @@ final class SessionStore: ObservableObject {
         let valid = targets.filter { items.indices.contains($0) }
         guard !valid.isEmpty else { return }
         let changes = Self.metadataChanges(for: valid, in: items)
-        pushUndo(.metadata(.color, changes, previousFileID: currentItemID))
+        undoHistory.push(.metadata(.color, changes, previousFileID: currentItemID))
         let now = Date()
         for index in valid {
             let previousState = items[index].colorLabelState
             items[index].setColor(label, changedAt: now)
             tally.move(from: previousState, to: items[index].colorLabelState)
         }
-        publishMetadataMutation(.color, affectedFileIDs: changes.map { $0.previous.fileID })
+        publishMetadataMutation(.color, affectedFileIDs: changes.map(\.fileID))
         scheduleSave()
     }
 
@@ -5256,15 +5195,12 @@ final class SessionStore: ObservableObject {
         isClearAllRatingsConfirmationPresented = false
         let items = self.items
         let scoped = archiveActionIndices.map { items[$0] }
-        let changes = scoped.flatMap { item -> [MetadataChange] in
+        let changes = scoped.flatMap { item -> [PhotoFileMetadataSnapshot] in
             guard item.hasAnyRating else { return [] }
-            return item.metadataSnapshots.compactMap {
-                guard $0.rating != .undecided else { return nil }
-                return MetadataChange(previous: $0)
-            }
+            return item.metadataSnapshots.filter { $0.rating != .undecided }
         }
         guard !changes.isEmpty else { return }
-        pushUndo(.metadata(.decision, changes, previousFileID: currentItemID))
+        undoHistory.push(.metadata(.decision, changes, previousFileID: currentItemID))
         let now = Date()
         // A deliberate clear is newer review work. Undecided files and their dates
         // stay alone.
@@ -5277,7 +5213,7 @@ final class SessionStore: ObservableObject {
             if let oldState { tally.move(from: oldState, to: item.ratingState) }
         }
         if !isFolderScoped { tally.clearDecisions() }
-        publishMetadataMutation(.decision, affectedFileIDs: changes.map { $0.previous.fileID })
+        publishMetadataMutation(.decision, affectedFileIDs: changes.map(\.fileID))
         scheduleSave()
     }
 
@@ -5311,17 +5247,17 @@ final class SessionStore: ObservableObject {
         guard !isFileOperationRunning else { return }
         isClearStarsAndLabelsConfirmationPresented = false
         let items = self.items
-        var changes: [MetadataChange] = []
+        var changes: [PhotoFileMetadataSnapshot] = []
         var affected: [Int] = []
         for index in archiveActionIndices where items[index].hasStarsOrColorLabel {
             affected.append(index)
             for snapshot in items[index].metadataSnapshots
                 where snapshot.starRating != nil || snapshot.colorLabel != nil {
-                changes.append(MetadataChange(previous: snapshot))
+                changes.append(snapshot)
             }
         }
         guard !changes.isEmpty else { return }
-        pushUndo(.metadata(.starsAndColor, changes, previousFileID: currentItemID))
+        undoHistory.push(.metadata(.starsAndColor, changes, previousFileID: currentItemID))
         let now = Date()
         for index in affected {
             let previousState = items[index].metadataState
@@ -5332,7 +5268,7 @@ final class SessionStore: ObservableObject {
             }
             tally.move(from: previousState, to: items[index].metadataState)
         }
-        publishMetadataMutation(.starsAndColor, affectedFileIDs: changes.map { $0.previous.fileID })
+        publishMetadataMutation(.starsAndColor, affectedFileIDs: changes.map(\.fileID))
         scheduleSave()
     }
 
@@ -5342,7 +5278,7 @@ final class SessionStore: ObservableObject {
     }
 
     private var hasUndoStep: Bool {
-        switch undoStack.last {
+        switch undoHistory.steps.last {
         case nil: false
         case .metadata: !isFileOperationRunning
         // Moves files, so it also waits for recovery and for Metadata (XMP).
@@ -5350,39 +5286,17 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    private func pushUndo(_ step: UndoStep) {
-        undoStack.append(step)
-        if undoStack.count > Self.undoStepLimit { undoStack.removeFirst() }
-        // The oldest metadata steps go first. The newest always survives, and file
-        // operation steps follow only the step limit.
-        var retained = undoStack.reduce(0) { $0 + Self.retainedUndoBytes($1) }
-        while retained > undoMetadataByteBudget,
-              let oldest = undoStack.indices.dropLast().first(where: {
-                  if case .metadata = undoStack[$0] { return true }
-                  return false
-              }) {
-            retained -= Self.retainedUndoBytes(undoStack.remove(at: oldest))
-        }
-    }
-
-    private static func retainedUndoBytes(_ step: UndoStep) -> Int {
-        guard case .metadata(_, let changes, _) = step else { return 0 }
-        return changes.capacity * MemoryLayout<MetadataChange>.stride
-    }
-
     func undo() {
-        guard canUndo, let step = undoStack.popLast() else { return }
+        guard canUndo, let step = undoHistory.popLast() else { return }
         // The selection would no longer mean what it was made for.
         setSelectionIndices([])
         switch step {
         case .metadata(let dimension, let changes, let previousFileID):
             let items = self.items
-            let indexedChanges: [(index: Int, change: MetadataChange)] =
-                changes.compactMap { change in
-                    guard let index = itemIndexByFileID[change.previous.fileID],
-                          items.indices.contains(index) else { return nil }
-                    return (index: index, change: change)
-                }
+            let indexedChanges: [(index: Int, previous: PhotoFileMetadataSnapshot)] = changes.compactMap {
+                guard let index = itemIndexByFileID[$0.fileID], items.indices.contains(index) else { return nil }
+                return (index, $0)
+            }
             // States before this Undo. Dense marks avoid three hashed maps per file.
             var isAffected = [Bool](repeating: false, count: items.count)
             var affected: [(index: Int, state: PhotoItemMetadataState)] = []
@@ -5390,8 +5304,8 @@ final class SessionStore: ObservableObject {
                 isAffected[index] = true
                 affected.append((index, items[index].metadataState))
             }
-            for (index, change) in indexedChanges {
-                items[index].restoreMetadata(change.previous, dimension)
+            for (index, previous) in indexedChanges {
+                items[index].restoreMetadata(previous, dimension)
             }
             // Each item's decision as just read back; the counts below reuse it.
             var restoredDecisions: [PhotoItemRatingState] = []
@@ -5414,7 +5328,7 @@ final class SessionStore: ObservableObject {
                 fallbackIndex: currentIndex
             )
             if !indexedChanges.isEmpty {
-                let changedIDs = indexedChanges.map { $0.change.previous.fileID }
+                let changedIDs = indexedChanges.map(\.previous.fileID)
                 for id in changedIDs {
                     // Only files with recovery history need the untouched check.
                     guard let records = sessionRecoveryRecordIndicesByFileID[id],
@@ -6142,13 +6056,13 @@ final class SessionStore: ObservableObject {
                 fallbackIndex: previousIndex - removedBefore
             )
             if camera == nil {
-                pushUndo(.cleanUp(
+                undoHistory.push(.cleanUp(
                     removed,
                     previousItemID: previousItemID,
                     previousIndex: previousIndex,
                     pairComponents: isPairComponentCleanUp
                 ))
-            } else { undoStack.removeAll() } // As after Move: nothing goes back to a camera.
+            } else { undoHistory.removeAll() } // As after Move: nothing goes back to a camera.
             if !synchronizeFilterRangesWithAvailableData() { applyFilter() }
             markSessionChanged()
             saveSession()
@@ -6222,10 +6136,7 @@ final class SessionStore: ObservableObject {
         emptySessionReason = items.isEmpty ? .deletedFromPhotos : nil
         rebuildDerivedData(physicalPairs: [], openingFacets: facets, openingIndex: index, openingSort: sort)
         restoreCurrentItem(itemID: previousItemID, fallbackIndex: previousIndex - removedBefore)
-        undoStack.removeAll {
-            guard case .metadata(_, let changes, _) = $0 else { return false }
-            return !changes.contains { itemIndexByFileID[$0.previous.fileID] != nil }
-        }
+        undoHistory.keepMarks(ofFiles: { itemIndexByFileID[$0] != nil })
         if !synchronizeFilterRangesWithAvailableData() { applyFilter() }
         markSessionChanged()
         saveSession()
@@ -6380,7 +6291,7 @@ final class SessionStore: ObservableObject {
         if result.lostPhotos > 0 {
             // Some photos are gone for good (Trash emptied?). Older steps' indices no
             // longer fit `items` and could restore a mark onto the wrong photo.
-            undoStack.removeAll()
+            undoHistory.removeAll()
             cleanUpError = L10n.plural("%lld items couldn't be restored from the Trash — they may have been deleted there.", result.lostPhotos)
             if result.inconsistentPhotos > 0 {
                 cleanUpError? += L10n.text(" For \(L10n.number(result.inconsistentPhotos)), rollback also failed; check both the source folder and Trash.")
@@ -6970,7 +6881,7 @@ final class SessionStore: ObservableObject {
         #if LOUPPE_TEST_SEAMS
         if treatsNoticeAsNextUndoForTesting { return true }
         #endif
-        guard case .organization(let record)? = undoStack.last else { return false }
+        guard case .organization(let record)? = undoHistory.steps.last else { return false }
         return record.id == recordID
     }
 
@@ -7016,7 +6927,7 @@ final class SessionStore: ObservableObject {
             guard self.currentSessionIsDurable else {
                 // Nothing moved: the step stays next for ⌘Z.
                 self.activeFileOperation = nil
-                self.pushUndo(.organization(record))
+                self.undoHistory.push(.organization(record))
                 self.sourceRestoreSaveFailure = SourceRestoreSaveFailure(kind: record.changeKind, recordID: record.id)
                 return
             }
@@ -7229,9 +7140,9 @@ final class SessionStore: ObservableObject {
         }
 
         let previousFileID = currentItemID
-        pushUndo(.metadata(
+        undoHistory.push(.metadata(
             .all,
-            pending.map { MetadataChange(previous: $0.previous) },
+            pending.map(\.previous),
             previousFileID: previousFileID
         ))
         let affectedIndices = Set(pending.map(\.itemIndex))
@@ -7506,7 +7417,7 @@ final class SessionStore: ObservableObject {
         setSelectionIndices([])
         items = items.filter { !ids.contains($0.id) }
         emptySessionReason = items.isEmpty ? .movedOut : nil
-        undoStack.removeAll()
+        undoHistory.removeAll()
         rebuildDerivedData()
         restoreCurrentItem(
             itemID: previousItemID,
@@ -9181,7 +9092,7 @@ final class SessionStore: ObservableObject {
             photosBatch = nil
             Task { await self.photosLibrary.remove(batch) }
         }
-        undoStack = []
+        undoHistory.removeAll()
         setSelectionIndices([])
         isClearAllRatingsConfirmationPresented = false
         isClearStarsAndLabelsConfirmationPresented = false

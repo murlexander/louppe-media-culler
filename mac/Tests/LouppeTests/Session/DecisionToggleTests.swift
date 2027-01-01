@@ -216,10 +216,10 @@ final class DecisionToggleTests: XCTestCase {
         let plain = file("PLAIN.JPG", rating: .no, ratedAt: ratedAt)
         let store = readyStore([], extra: [PhotoItem(primaryFile: raw, pairedFile: jpeg), PhotoItem(primaryFile: plain)])
         XCTAssertTrue(store.canClearArchiveStarsAndLabels)
-        let depth = store.undoStepCountForTesting
+        let depth = store.undoHistory.steps.count
         store.requestClearStarsAndLabels()
         XCTAssertFalse(store.isClearStarsAndLabelsConfirmationPresented, "up to 15 items clear at once")
-        XCTAssertEqual(store.undoStepCountForTesting, depth + 1, "one Undo step")
+        XCTAssertEqual(store.undoHistory.steps.count, depth + 1, "one Undo step")
         XCTAssertNil(raw.starRating); XCTAssertNil(jpeg.colorLabel)
         XCTAssertNotNil(raw.starsChangedAt); XCTAssertNotEqual(raw.starsChangedAt, starsAt)
         XCTAssertNil(raw.colorChangedAt, "an empty field keeps its date")

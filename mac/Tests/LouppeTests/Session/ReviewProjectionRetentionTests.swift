@@ -31,7 +31,7 @@ final class ReviewProjectionRetentionTests: XCTestCase {
         step { store.setColorLabel(.red) }
         step { store.rate(.no, at: 7) }
         step { store.clearAllRatings() }
-        XCTAssertEqual(store.undoStepCountForTesting, history.count)
+        XCTAssertEqual(store.undoHistory.steps.count, history.count)
         while let expected = history.popLast() {
             store.undo()
             XCTAssertEqual(store.items.flatMap(\.metadataSnapshots), expected)
@@ -46,7 +46,7 @@ final class ReviewProjectionRetentionTests: XCTestCase {
         var generator = SplitMix(seed: 0x5EED)
         let (store, cleanup) = makeStore(items: pairedFixture(count: 50, generator: &generator))
         defer { cleanup() }
-        let stride = SessionStore.undoMetadataChangeStrideForTesting
+        let stride = MemoryLayout<PhotoFileMetadataSnapshot>.stride
         let filesPerBatch = store.items.reduce(0) { $0 + $1.individualFiles.count }
         store.pushCleanUpUndoForTesting()
         var states: [[PhotoFileMetadataSnapshot]] = []
@@ -54,9 +54,9 @@ final class ReviewProjectionRetentionTests: XCTestCase {
         store.selectAllVisible()
         store.rate(.yes)
         // Budget charges reserved storage, which covers every retained change.
-        let batchBytes = store.undoRetainedMetadataBytesForTesting
+        let batchBytes = store.undoHistory.retainedBytes
         XCTAssertGreaterThanOrEqual(batchBytes, filesPerBatch * stride)
-        store.undoMetadataByteBudget = batchBytes * 2 + stride
+        store.undoHistory.byteBudget = batchBytes * 2 + stride
         for rating in [Rating.no, .yes, .no, .yes] {
             states.append(store.items.flatMap(\.metadataSnapshots))
             store.selectAllVisible()
@@ -64,38 +64,38 @@ final class ReviewProjectionRetentionTests: XCTestCase {
         }
         // Two whole batches fit; the oldest three were evicted, the file
         // operation step at the bottom survives metadata pressure.
-        XCTAssertEqual(store.undoStepCountForTesting, 3)
-        XCTAssertEqual(store.undoRetainedMetadataChangesForTesting, filesPerBatch * 2)
-        XCTAssertLessThanOrEqual(store.undoRetainedMetadataBytesForTesting, store.undoMetadataByteBudget)
+        XCTAssertEqual(store.undoHistory.steps.count, 3)
+        XCTAssertEqual(store.undoHistory.steps.reduce(0) { $0 + $1.retainedImages }, filesPerBatch * 2)
+        XCTAssertLessThanOrEqual(store.undoHistory.retainedBytes, store.undoHistory.byteBudget)
         store.undo()
         XCTAssertEqual(store.items.flatMap(\.metadataSnapshots), states[4])
         store.undo()
         XCTAssertEqual(store.items.flatMap(\.metadataSnapshots), states[3])
-        XCTAssertEqual(store.undoStepCountForTesting, 1, "Only the Clean Up restore remains.")
+        XCTAssertEqual(store.undoHistory.steps.count, 1, "Only the Clean Up restore remains.")
         assertTallies(store)
 
         // A step larger than the whole budget is still kept as the newest one.
-        store.undoMetadataByteBudget = stride
+        store.undoHistory.byteBudget = stride
         store.selectAllVisible()
         store.setStarRating(.one)
-        XCTAssertEqual(store.undoStepCountForTesting, 2)
-        XCTAssertEqual(store.undoRetainedMetadataChangesForTesting, filesPerBatch)
+        XCTAssertEqual(store.undoHistory.steps.count, 2)
+        XCTAssertEqual(store.undoHistory.steps.reduce(0) { $0 + $1.retainedImages }, filesPerBatch)
         store.selectAllVisible()
         store.setStarRating(.two)
-        XCTAssertEqual(store.undoStepCountForTesting, 2)
-        XCTAssertEqual(store.undoRetainedMetadataChangesForTesting, filesPerBatch)
+        XCTAssertEqual(store.undoHistory.steps.count, 2)
+        XCTAssertEqual(store.undoHistory.steps.reduce(0) { $0 + $1.retainedImages }, filesPerBatch)
 
         // Single-photo steps still follow the 500-step limit, not the budget.
-        store.undoMetadataByteBudget = SessionStore.undoMetadataByteBudgetDefault
+        store.undoHistory.byteBudget = UndoHistory.defaultByteBudget
         store.clearSelection()
-        for offset in 0..<(SessionStore.undoStepLimit + 5) {
+        for offset in 0..<(UndoHistory.stepLimit + 5) {
             store.setColorLabel(offset.isMultiple(of: 2) ? .red : .blue, at: offset % store.items.count)
         }
-        XCTAssertEqual(store.undoStepCountForTesting, SessionStore.undoStepLimit)
+        XCTAssertEqual(store.undoHistory.steps.count, UndoHistory.stepLimit)
     }
 
     func testUndoChargesReservedStorageForUnpairedAndPairedBatches() {
-        let stride = SessionStore.undoMetadataChangeStrideForTesting
+        let stride = MemoryLayout<PhotoFileMetadataSnapshot>.stride
         for paired in [false, true] {
             let count = 64
             let items = (0..<count).map { i -> PhotoItem in
@@ -111,18 +111,18 @@ final class ReviewProjectionRetentionTests: XCTestCase {
             let files = paired ? count * 2 : count
             store.selectAllVisible()
             store.rate(.yes)
-            let bytes = store.undoRetainedMetadataBytesForTesting
-            XCTAssertEqual(store.undoRetainedMetadataChangesForTesting, files)
+            let bytes = store.undoHistory.retainedBytes
+            XCTAssertEqual(store.undoHistory.steps.reduce(0) { $0 + $1.retainedImages }, files)
             XCTAssertGreaterThanOrEqual(bytes, files * stride, "Charges cover every retained change.")
             // Unpaired batches no longer reserve two slots per photo.
             XCTAssertLessThan(bytes, files * stride * 3 / 2, "paired: \(paired)")
             // Budget checks use the same charge: a budget of exactly one
             // batch keeps one batch and evicts the older one.
-            store.undoMetadataByteBudget = bytes
+            store.undoHistory.byteBudget = bytes
             store.selectAllVisible()
             store.rate(.no)
-            XCTAssertEqual(store.undoStepCountForTesting, 1)
-            XCTAssertEqual(store.undoRetainedMetadataBytesForTesting, bytes)
+            XCTAssertEqual(store.undoHistory.steps.count, 1)
+            XCTAssertEqual(store.undoHistory.retainedBytes, bytes)
             cleanup()
         }
     }
@@ -433,5 +433,12 @@ final class ReviewProjectionRetentionTests: XCTestCase {
         let deadline = ContinuousClock.now.advanced(by: .seconds(20))
         while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
         XCTAssertTrue(condition(), file: file, line: line)
+    }
+}
+
+extension UndoStep {
+    var retainedImages: Int {
+        guard case .metadata(_, let previous, _) = self else { return 0 }
+        return previous.count
     }
 }
