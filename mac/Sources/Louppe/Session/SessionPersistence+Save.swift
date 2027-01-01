@@ -241,6 +241,8 @@ extension SessionPersistence {
 
     private func finishFailedSidecarWrite(_ save: inout SaveTransaction, error: Error) throws -> SaveResult {
         var sidecarFailure = Self.failureReason(for: error)
+        // True only while this check can throw: for a folder that is gone,
+        // `saveWhileHoldingLock` then saves to the backup and needs to know.
         save.sidecarMayBeNew = true
         try requireFolder(of: save)
         save.sidecarMayBeNew = false
