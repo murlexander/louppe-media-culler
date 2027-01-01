@@ -4,6 +4,5 @@ LouppeUITests/FilterFlowTests/test9Keyboard only an iPad has a keyboard here
 LouppeUITests/SortingFlowTests/testThumbsOnASidewaysPad only an iPad
 LouppeUITests/SortingFlowTests/testTheStrip another layout under the thumbs
 LouppeUITests/FlowTests/testMarkingUndoAndRelaunch the app as a whole
-LouppeUITests/FlowTests/testPicksBecomeAnAlbum the picks lie over the grid, and the keyboard comes late
-LouppeUITests/CardFlowTests/test2PulledWhileBrowsingAndBack the list lies over the grid
+LouppeUITests/FlowTests/testPicksBecomeAnAlbum the keyboard comes late
 LouppeUITests/ShareFlowTests/testSharingFromThePicksAndTheViewer a popover instead of a sheet

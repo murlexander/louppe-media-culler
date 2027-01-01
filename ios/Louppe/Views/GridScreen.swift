@@ -47,11 +47,9 @@ struct GridView: UIViewControllerRepresentable {
     }
 }
 
-/// One source: the grid, and the post growing under or beside it.
+/// One source: the grid, and under it what becomes of the photos marked in it.
 struct GridScreen: View {
     @Environment(LouppeModel.self) private var model
-    @Environment(\.horizontalSizeClass) private var widthClass
-    @Environment(\.verticalSizeClass) private var heightClass
     @Environment(\.dynamicTypeSize) private var textSize
     /// Not “tiles”, whose numbers meant other steps.
     @AppStorage("tile size") private var density = GridController.usualDensity
@@ -61,9 +59,8 @@ struct GridScreen: View {
     @State private var proxy = GridProxy()
     @State private var viewing: Viewing?
     @State private var focus: String?
-    @State private var showsPost = false
-    /// More picks than one row holds open at full height.
-    @State private var postHeight = PresentationDetent.medium
+    /// The filter there was before the bar showed only the photos marked Yes.
+    @State private var before: GridFilter?
     @State private var showsAlbums = false
     @State private var showsImport = false
     @State private var notice: String?
@@ -99,34 +96,25 @@ struct GridScreen: View {
     /// Of a card, the picks that an import would bring now, and those in the library by their names there.
     /// It goes over every shot and pick, so each part of the screen asks for it once.
     private var post: CardPost? { session.map { CardPost($0, model: model) } }
-    /// The photos that the bar and the list show.
+    /// The photos that the bar counts.
     private func shared(_ post: CardPost?) -> [String] { isOnCard ? post?.shared ?? [] : picks(post) }
     private var canUndo: Bool { !scan.isDeleting && model.decisions.canUndo(in: scan.ids) }
-    /// Room for the picks beside the grid. Most upright iPads and a narrow window keep the whole width for
-    /// the grid, with the bar of a phone. A large phone on its side has no height for that bar.
-    private var isWide: Bool { widthClass == .regular && (width >= Self.wide || heightClass == .compact) }
-    static let wide: CGFloat = 960
-    private var isCovered: Bool { viewing != nil || showsPost || showsAlbums || showsImport || asked != nil || scan.isDeleting }
+    private var isCovered: Bool { viewing != nil || showsAlbums || showsImport || asked != nil || scan.isDeleting }
 
     /// An import from this card that ended while its sheet was closed, as soon as nothing lies over the grid.
     private var ending: Importer.Outcome? { isCovered ? nil : session.flatMap { model.cards.importer.untold(of: $0) } }
 
     private var page: some View {
-        HStack(spacing: 0) {
-            grid
-            if isWide {
-                Divider().ignoresSafeArea()
-                panel.background(Color(uiColor: .systemBackground)).frame(width: 300)
-            }
-        }
+        grid
         .ignoresSafeArea(.keyboard)
         .navigationTitle(source.title)
-        .modifier(TitleLine(title: textSize.isAccessibilitySize ? nil : title, width: isWide ? .infinity : width - Self.barButtons, proxy: proxy))
+        .modifier(TitleLine(title: textSize.isAccessibilitySize ? nil : title, width: width - Self.barButtons, proxy: proxy))
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        // In a window that grew, the picks stand beside the grid already.
-        .onChange(of: isWide && !showsAlbums && !showsImport) { if isWide, !showsAlbums, !showsImport { showsPost = false } }
         // The choice itself is heard from its button. What came of it stands far above.
-        .onChange(of: scan.filter) { AccessibilityNotification.Announcement(title.wordings[0]).post() }
+        .onChange(of: scan.filter) {
+            if scan.filter != Self.onlyYes { before = nil }
+            AccessibilityNotification.Announcement(title.wordings[0]).post()
+        }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .background { GridKeys(proxy: proxy, isCovered: isCovered, keys: keys) }
@@ -152,20 +140,8 @@ struct GridScreen: View {
                 .equatable()
                 .presentationBackground(.clear)
         }
-        .sheet(isPresented: $showsPost) {
-            NavigationStack {
-                panel
-                    .navigationTitle(isOnCard ? "To Import" : "Marked Yes").navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { showsPost = false }.keyboardShortcut(.cancelAction) } }
-                    .sheet(isPresented: Binding(get: { showsAlbums && showsPost }, set: { showsAlbums = $0 })) { albumSheet }
-                    .sheet(isPresented: Binding(get: { showsImport && showsPost }, set: { showsImport = $0 })) { importSheet }
-            }
-            .presentationDetents([.medium, .large], selection: $postHeight)
-        }
-        .sheet(isPresented: Binding(get: { showsImport && !showsPost }, set: { showsImport = $0 })) { importSheet }
-        // With everything imported, the list of what to import has nothing left to show.
-        .onChange(of: showsImport) { if !showsImport, isOnCard, picks.isEmpty { showsPost = false } }
-        .sheet(isPresented: Binding(get: { showsAlbums && !showsPost }, set: { showsAlbums = $0 })) { albumSheet }
+        .sheet(isPresented: $showsImport) { importSheet }
+        .sheet(isPresented: $showsAlbums) { albumSheet }
         .onChange(of: ending, initial: true) {
             guard let ending, let session else { return }
             notice = CardWords.ending(ending, device: UIDevice.current.model).line
@@ -208,18 +184,11 @@ struct GridScreen: View {
 
     private struct CardReading: Equatable { var state: CardSession.State?, isGrouped: Bool }
 
-    private var panel: some View {
-        let post = post
-        return PostPanel(picks: picks(post), source: source, isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, shared: shared(post).count, share: share, album: { showsAlbums = true }) {
-            if isOnCard { showsImport = true } else { showsAlbums = true }
-        }
-    }
-
     /// An import brings every photo marked Yes, so the sheet says which of them the filter hides.
     @ViewBuilder private var importSheet: some View {
         if let session {
-            ImportSheet(session: session, shown: scan.filter.isOn ? Set(scan.stacks.flatMap(\.photos).map(\.id)) : nil, cleared: { notice = Decisions.cleared($0); showsPost = false }) { other in
-                (showsImport, showsPost) = (false, false)
+            ImportSheet(session: session, shown: scan.filter.isOn ? Set(scan.stacks.flatMap(\.photos).map(\.id)) : nil, cleared: { notice = Decisions.cleared($0) }) { other in
+                showsImport = false
                 show(other)
             }
         }
@@ -257,8 +226,7 @@ struct GridScreen: View {
     private var albumSheet: some View {
         let post = post
         return AlbumSheet(picks: post?.assets ?? picks, suggestedName: post?.days ?? source.title) { words in
-            // He may have closed it while Photos was still at work, and opened the picks again.
-            if showsAlbums { (showsAlbums, showsPost) = (false, false) }
+            showsAlbums = false
             notice = words
         }
     }
@@ -314,11 +282,9 @@ struct GridScreen: View {
             VStack(spacing: 0) {
                 if let session { ImportButton(session: session) { showsImport = true } }
                 let rejects = model.isWaitingForFile ? 0 : scan.countOfNo(model.decisions)
-                if isWide {
-                    Tray(picks: [], open: {}, rejects: rejects, isAlbum: isAlbum, delete: deleteNo, isBesidePicks: true)
-                } else if !source.photos.isEmpty {
+                if !source.photos.isEmpty {
                     let post = post, picks = picks(post)
-                    Tray(picks: picks, isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, shared: shared(post).count, share: share, open: { postHeight = picks.count > 3 ? .large : .medium; showsPost = true }, start: { showsImport = true }, album: { showsAlbums = true }, rejects: rejects, isAlbum: isAlbum, delete: deleteNo)
+                    Tray(count: picks.count, isOnlyYes: scan.filter == Self.onlyYes, isImport: isOnCard, importCount: post?.open.count ?? 0, imported: post?.assets.count ?? 0, shared: shared(post).count, isNarrow: width < 400, show: showYes, share: share, start: { showsImport = true }, album: { showsAlbums = true }, rejects: rejects, isAlbum: isAlbum, delete: deleteNo)
                         .frame(maxWidth: 560)
                 }
             }
@@ -455,6 +421,13 @@ struct GridScreen: View {
             let removal = Removal.of([photo], canDelete: scan.canDelete)
             if let words = await Deletion().run(removal, in: scan, model) { notice = words }
         }
+    }
+
+    private static let onlyYes = GridFilter(mark: .yes)
+
+    /// The grid shows all photos marked Yes and nothing else. A second tap brings back what it showed before.
+    private func showYes() {
+        if scan.filter == Self.onlyYes { scan.filter = before ?? GridFilter() } else { (before, scan.filter) = (scan.filter, Self.onlyYes) }
     }
 
     private func share() { model.share(shared(post), from: .grid) }

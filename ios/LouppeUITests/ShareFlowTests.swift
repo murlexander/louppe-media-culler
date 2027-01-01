@@ -134,7 +134,7 @@ import XCTest
         XCTAssertTrue(app.buttons["share"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertEqual(button.label, "Share")
         XCTAssertEqual(button.value as? String, "3 items")
-        if app.buttons["post"].exists { XCTAssertEqual(app.buttons["post"].label, "Marked Yes, 3 items") }
+        XCTAssertEqual(app.buttons["post"].label, "Marked Yes, 3 items")
         shot("1-grid")
         let marks = app.tiles().map(\.value)
         button.tap()
@@ -142,14 +142,12 @@ import XCTest
         try closeSheet()
         XCTAssertEqual(app.tiles().map(\.value), marks, "marks stay")
 
-        // The list of picks, where it is a screen of its own.
-        if app.buttons["post"].exists {
-            app.buttons["post"].tap(); shot("3-post")
-            button.tap()
-            try waitForSheet(["IMG_7001.JPG", "IMG_7003.JPG", "IMG_7005.JPG"], picture: "4-sheet-post")
-            try closeSheet()
-            app.navigationBars.buttons["Close"].firstMatch.tap(); sleep(1)
-        }
+        // The count shows only what is marked Yes, and a second tap brings the others back.
+        let all = app.tiles()
+        app.buttons["post"].tap(); sleep(1); shot("3-post")
+        XCTAssertEqual(app.tiles().map(\.label), [0, 2, 4].map { all[$0].label })
+        app.buttons["post"].tap(); sleep(1)
+        XCTAssertEqual(app.tiles(), all)
 
         let frame = app.tilesInView()[1].frame
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()

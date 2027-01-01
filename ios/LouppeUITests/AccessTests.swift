@@ -60,8 +60,8 @@ import XCTest
         XCTAssertTrue(tile.waitForExistence(timeout: 10))
         sleep(2)
         tile.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.86)).tap()
-        if app.buttons["post"].waitForExistence(timeout: 2) { app.buttons["post"].tap() }
-        app.buttons["Add to Album"].tap()
+        XCTAssertTrue(app.buttons["add to album"].waitForExistence(timeout: 5))
+        app.buttons["add to album"].tap()
         XCTAssertTrue(app.staticTexts["Albums Need Full Access"].waitForExistence(timeout: 5))
         shot("23-limited-album")
     }

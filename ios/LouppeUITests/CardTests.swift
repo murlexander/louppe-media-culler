@@ -53,7 +53,6 @@ import XCTest
 
     private var row: XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'X-T50'")).firstMatch }
     private var tiles: XCUIElementQuery { app.cells.matching(identifier: "tile") }
-    private var hasPanel: Bool { app.windows.firstMatch.frame.width >= 960 }
     private func text(_ part: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch }
     private func button(_ start: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
 
@@ -78,16 +77,8 @@ import XCTest
 
     private func tapPhoto(_ frame: CGRect) { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap() }
 
-    /// Straight from the grid, or by way of the list of picks.
-    private func openImport(byList: Bool = false) {
-        if byList, !hasPanel {
-            app.buttons["post"].tap(); XCTAssertTrue(app.collectionViews["picks"].waitForExistence(timeout: 5)); sleep(1)
-            // On an iPad the list lies over the grid, and the button of the grid is still there behind it.
-            let inReach = app.buttons.matching(identifier: "import picks").allElementsBoundByIndex.first { $0.isHittable }
-            XCTAssertNotNil(inReach, "the list has a way to the import"); inReach?.tap()
-        } else {
-            app.buttons["import picks"].firstMatch.tap()
-        }
+    private func openImport() {
+        app.buttons["import picks"].firstMatch.tap()
         XCTAssertTrue(app.buttons["import"].waitForExistence(timeout: 5))
     }
 
@@ -166,7 +157,7 @@ import XCTest
         XCTAssertTrue(text("Disconnected. Your marks are kept").waitForExistence(timeout: 10))
         shot("07-disconnected")
         XCTAssertEqual(tiles.matching(NSPredicate(format: "value BEGINSWITH 'Yes' OR value CONTAINS 'marked Yes'")).count, 2)
-        openImport(byList: true)
+        openImport()
         XCTAssertFalse(app.buttons["import"].isEnabled)
         XCTAssertTrue(text("X-T50 is disconnected. Your marks are kept").exists)
         shot("12-import-disconnected")
@@ -174,8 +165,6 @@ import XCTest
         XCTAssertTrue(app.buttons["import"].wait(for: \.isEnabled, toEqual: true, timeout: 20), "the open sheet goes on when it is back")
         app.buttons["import"].tap()
         XCTAssertEqual(ending, "2 Imported")
-        app.buttons["Done"].tap(); sleep(1)
-        XCTAssertFalse(app.buttons["Done"].exists || app.collectionViews["picks"].exists, "the empty list of picks closes with the import")
     }
 
     func test3PulledWhileImporting() throws {

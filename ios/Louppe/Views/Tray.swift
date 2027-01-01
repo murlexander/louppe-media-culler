@@ -1,53 +1,55 @@
 import SwiftUI
 
-/// The photos marked Yes, and the way to delete those marked No, within reach of the thumb.
+/// How many photos are marked Yes and what can be done with them, and the way to delete those marked No,
+/// within reach of the thumb.
 struct Tray: View {
-    let picks: [String]
-    var isImport = false
+    /// The photos marked Yes, and of a card those that are left to import.
+    let count: Int
+    /// The grid shows them and nothing else.
+    let isOnlyYes: Bool
+    let isImport: Bool
     /// On a card: how many picks an import would bring now, and how many are in the library already.
-    var importCount = 0
-    var imported = 0
-    /// How many photos Share takes, which are those shown here.
-    var shared = 0
-    var share: () -> Void = {}
-    let open: () -> Void
-    /// On a card: straight to the import, and to an album for what is imported.
-    var start: () -> Void = {}
-    var album: () -> Void = {}
+    let importCount: Int
+    let imported: Int
+    /// How many photos Share takes.
+    let shared: Int
+    /// As wide as a small iPhone.
+    let isNarrow: Bool
+    let show: () -> Void
+    let share: () -> Void
+    /// On a card: straight to the import.
+    let start: () -> Void
+    let album: () -> Void
     /// Not on a card: how many photos Delete No would take.
-    var rejects = 0
-    var isAlbum = false
-    var delete: () -> Void = {}
-    /// The picks stand beside the grid, and the bar has nothing but the photos marked No.
-    var isBesidePicks = false
+    let rejects: Int
+    let isAlbum: Bool
+    let delete: () -> Void
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        Group { if !isBesidePicks || rejects > 0 { bar } }
-            // The first mark brings the bar and each next one its picture.
-            .moves(with: picks).moves(with: imported).moves(with: rejects)
+        bar
+            .moves(with: count).moves(with: imported).moves(with: rejects).moves(with: isOnlyYes)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     private var bar: some View {
         GlassEffectContainer(spacing: 8) {
             HStack(spacing: 8) {
-                if picks.isEmpty, imported > 0 {
+                // The way back stays when the last mark is taken off in there.
+                if count > 0 || isOnlyYes { yesButton }
+                if count == 0, imported > 0 {
                     done
                     shareButton
-                } else if picks.isEmpty {
+                } else {
                     // The place is kept, so that the bar never comes over the last photos. Until then they are seen and tapped through it.
                     Color.clear.frame(height: 56).allowsHitTesting(false)
-                } else {
-                    Button(action: open) { strip }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel((isImport ? "To import, " : "Marked Yes, ") + CardWords.count(picks.count))
-                        .accessibilityIdentifier("post")
-                    shareButton
-                    if isImport { importButton }
+                    if count > 0 {
+                        if !isImport { albumButton }
+                        shareButton
+                        if isImport { importButton }
+                    }
                 }
-                // Made anew with the first pick. SwiftUI would go on telling VoiceOver that it fills the whole bar.
-                if rejects > 0 { deleteButton.id(picks.isEmpty) }
+                if rejects > 0 { deleteButton }
             }
         }
         .padding(.horizontal, 16)
@@ -55,43 +57,39 @@ struct Tray: View {
         .padding(.top, 8)
     }
 
-    private var strip: some View {
-        HStack(spacing: 10) {
-            ScrollView(.horizontal) {
-                // Of a card there may be a thousand.
-                LazyHStack(spacing: 3) {
-                    ForEach(picks, id: \.self) { id in
-                        LibraryImage(id: id, size: .tile(200)).frame(width: 40, height: 44).clipShape(.rect(cornerRadius: 6))
-                    }
-                }
-                .frame(height: 44)
+    /// Shows them in the grid, where they can be looked at and marked as anywhere else.
+    private var yesButton: some View {
+        Button(action: show) {
+            HStack(spacing: 5) {
+                Image(systemName: "checkmark").foregroundStyle(isOnlyYes ? Color.white : .yes)
+                // On a card Import carries the number.
+                if !isImport { Text("\(count)").rolls(with: count).foregroundStyle(isOnlyYes ? Color.white : .primary) }
             }
-            .scrollIndicators(.hidden)
-            .defaultScrollAnchor(.trailing)
-            .defaultScrollAnchor(.leading, for: .alignment)
-            .clipShape(.rect(cornerRadius: 8))
-            .allowsHitTesting(false)
-            // On a card the button beside the row carries the count.
-            if !isImport {
-                HStack(spacing: 4) {
-                    Image(systemName: "checkmark").foregroundStyle(Color.yes)
-                    Text("\(picks.count)").rolls(with: picks.count)
-                }
-                .font(.headline).fixedSize()
-            }
+            .font(.headline)
+            .lineLimit(1).minimumScaleFactor(0.6)
+            .padding(.horizontal, isImport ? 0 : 18)
+            .frame(minWidth: 56, minHeight: 56)
+            .contentShape(.capsule)
+            .glassEffect(.regular.tint(isOnlyYes ? .yesFill : nil).interactive(), in: .capsule)
+            // It goes where it stands too. By itself it would fly into the button beside it.
+            .glassEffectTransition(.materialize)
+            .pointed(.capsule)
         }
-        .padding(.leading, 14).padding(.trailing, 18)
-        .frame(minHeight: 56)
-        .contentShape(.capsule)
-        .glassEffect(.regular.interactive(), in: .capsule)
-        // It goes where it stands too. By itself it would fly into Delete beside it, over that word.
-        .glassEffectTransition(.materialize)
-        .pointed(.capsule)
+        .buttonStyle(.plain)
+        .accessibilityLabel((isImport ? "To import, " : "Marked Yes, ") + CardWords.count(count))
+        .accessibilityAddTraits(isOnlyYes ? .isSelected : [])
+        .accessibilityIdentifier("post")
     }
 }
 
 extension Tray {
-    /// The largest text leaves no room for it beside Import. It is in the list of picks too.
+    private var albumButton: some View {
+        Button("Add to Album", systemImage: "rectangle.stack.badge.plus", action: album)
+            .buttonStyle(TrayCircle())
+            .accessibilityIdentifier("add to album")
+    }
+
+    /// The largest text leaves no room for it beside Import.
     @ViewBuilder private var shareButton: some View {
         if !isImport || !textSize.isAccessibilitySize {
             ShareButton(count: shared, action: share).buttonStyle(TrayCircle())
@@ -120,14 +118,15 @@ extension Tray {
 
     /// iOS asks before anything goes. It is not filled, because the picks beside it come first.
     private var deleteButton: some View {
-        Button(action: delete) {
+        let isShort = textSize.isAccessibilitySize || isNarrow && "\(count)\(rejects)".count > 4
+        return Button(action: delete) {
             HStack(spacing: 6) {
-                if textSize.isAccessibilitySize { Image(systemName: "trash") }
-                Text(textSize.isAccessibilitySize ? "\(rejects)" : "Delete \(rejects)").rolls(with: rejects)
+                if isShort { Image(systemName: "trash") }
+                Text(isShort ? "\(rejects)" : "Delete \(rejects)").rolls(with: rejects)
             }
             .font(.headline)
             .foregroundStyle(Color.no)
-            .lineLimit(1).fixedSize()
+            .lineLimit(1).minimumScaleFactor(0.6)
             .padding(.horizontal, 20)
             .frame(minHeight: 56)
             .contentShape(.capsule)

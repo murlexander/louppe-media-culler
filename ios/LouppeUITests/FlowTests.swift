@@ -15,7 +15,6 @@ import XCTest
         app.launch()
     }
 
-    var hasPanel: Bool { app.windows.firstMatch.frame.width >= 960 }
     var tiles: XCUIElementQuery { app.cells.matching(identifier: "tile") }
     var stacks: XCUIElementQuery { tiles.matching(NSPredicate(format: "label BEGINSWITH 'Group'")) }
 
@@ -158,14 +157,9 @@ import XCTest
         let singles = app.tilesInView().filter { !$0.label.hasPrefix("Group") }.prefix(3)
         XCTAssertEqual(singles.count, 3)
         for tile in singles { tapRing(tile.frame) }
-        if !hasPanel {
-            let post = app.buttons["post"]
-            XCTAssertTrue(post.wait(for: \.label, toEqual: "Marked Yes, 3 items", timeout: 5), post.label)
-            post.tap()
-        }
-        let pick = app.descendants(matching: .any).matching(identifier: "pick")
-        XCTAssertTrue(pick.element(boundBy: 2).waitForExistence(timeout: 5))
-        app.buttons["Add to Album"].tap()
+        let post = app.buttons["post"]
+        XCTAssertTrue(post.wait(for: \.label, toEqual: "Marked Yes, 3 items", timeout: 5), post.label)
+        app.buttons["add to album"].tap()
         let name = app.textFields["album name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         // A tap selects the suggested name, so what he types takes its place, and Return adds.
@@ -175,7 +169,6 @@ import XCTest
         shot(added ? "22-album-added" : "22-album-not-added")
         XCTAssertTrue(added)
         XCTAssertTrue(name.waitForNonExistence(timeout: 5)); sleep(1)
-        XCTAssertFalse(app.collectionViews["picks"].exists && !hasPanel, "both sheets are closed")
         app.navigationBars.buttons.firstMatch.tap()
 
         XCTAssertTrue(app.buttons["trip"].firstMatch.waitForExistence(timeout: 5))
