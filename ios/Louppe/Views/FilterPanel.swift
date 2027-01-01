@@ -27,6 +27,8 @@ struct FilterPanel: View {
     var isOnCard = false
     var isListing = false
     var cleanup: [Cleanup] = []
+    /// Whether anything in the grid is marked, also what a filter hides. So Yes and No don't come and go with the filter.
+    var hasMarks = false
     let show: (GridFilter.Mark) -> Void
     @Environment(\.dynamicTypeSize) private var textSize
 
@@ -42,10 +44,13 @@ struct FilterPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !cleanup.isEmpty {
-                ForEach(cleanup) { row($0) }
-                line
+            VStack(alignment: .leading, spacing: 0) {
+                if !cleanup.isEmpty {
+                    ForEach(cleanup) { row($0) }
+                    line
+                }
             }
+            .growing(from: .bottom)
             switches
             line
             VStack(alignment: .leading, spacing: 8) {
@@ -56,19 +61,27 @@ struct FilterPanel: View {
                         choice("Videos", counts.videos, isOn: filter.what == .videos) { filter.toggle(.videos) }
                     }
                 }
-                pair {
-                    choice("All", nil, isOn: !filter.isOn) { filter = GridFilter() }
-                    choice("Unmarked", counts.marks[.unmarked, default: 0], isOn: filter.mark == .unmarked) { filter.toggle(.unmarked) }
-                }
-                if marked(.yes) || marked(.no) {
+            }
+            .padding(.bottom, kinds.isEmpty && !offersMedia ? 0 : 8)
+            .growing(from: .top)
+            .toggleStyle(ChipStyle())
+            .padding(.top, 8)
+            pair {
+                choice("All", nil, isOn: !filter.isOn) { filter = GridFilter() }
+                choice("Unmarked", counts.marks[.unmarked, default: 0], isOn: filter.mark == .unmarked) { filter.toggle(.unmarked) }
+            }
+            .toggleStyle(ChipStyle())
+            VStack(spacing: 0) {
+                if hasMarks {
                     pair {
                         choice("Yes", counts.marks[.yes, default: 0], isOn: filter.mark == .yes) { show(.yes) }
                         choice("No", counts.marks[.no, default: 0], isOn: filter.mark == .no) { show(.no) }
                     }
+                    .padding(.top, 8)
                 }
             }
+            .growing(from: .top)
             .toggleStyle(ChipStyle())
-            .padding(.top, 8)
         }
         .foregroundStyle(.primary)
         .padding(.horizontal, 16)
@@ -105,12 +118,18 @@ struct FilterPanel: View {
     // MARK: Switches
 
     @ViewBuilder private var switches: some View {
-        if let pairs { toggle("RAW + \(pairs.still) as One Photo", Binding { !pairs.isSeparate } set: { pairs.isSeparate = !$0 }) }
-        toggle("Group Similar", $isGrouped).accessibilityIdentifier("group")
-        if counts.hiddenCount > 0 {
-            // They come among all others, each at its time and whatever it is marked.
-            toggle("Show \(counts.hiddenCount) Hidden", Binding { filter.what == .everything } set: { filter.what = $0 ? .everything : .all })
+        VStack(spacing: 0) {
+            if let pairs { toggle("RAW + \(pairs.still) as One Photo", Binding { !pairs.isSeparate } set: { pairs.isSeparate = !$0 }) }
         }
+        .growing(from: .bottom)
+        toggle("Group Similar", $isGrouped).accessibilityIdentifier("group")
+        VStack(spacing: 0) {
+            if counts.hiddenCount > 0 {
+                // They come among all others, each at its time and whatever it is marked.
+                toggle("Show \(counts.hiddenCount) Hidden", Binding { filter.what == .everything } set: { filter.what = $0 ? .everything : .all })
+            }
+        }
+        .growing(from: .top)
     }
 
     private func toggle(_ name: String, _ isOn: Binding<Bool>) -> some View {
@@ -118,8 +137,6 @@ struct FilterPanel: View {
     }
 
     // MARK: Choices
-
-    private func marked(_ mark: GridFilter.Mark) -> Bool { counts.marks[mark, default: 0] > 0 || filter.mark == mark }
 
     /// Two of one kind share the width. The largest text needs a line for each.
     private func pair(@ViewBuilder _ two: () -> some View) -> some View {
@@ -147,6 +164,45 @@ struct FilterPanel: View {
     }
 }
 
+extension View {
+    /// For a part whose rows come and go while the panel is open: the panel grows and shrinks with it in one
+    /// movement. What is there already stays at this edge, and a new row is uncovered at the other.
+    func growing(from edge: VerticalAlignment) -> some View { modifier(Growing(edge: edge)) }
+}
+
+private struct Growing: ViewModifier {
+    let edge: VerticalAlignment
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// What it needs. Nil until the panel stands, which opens at its full height.
+    @State private var height: CGFloat?
+
+    func body(content: Content) -> some View {
+        content
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { new in
+                withAnimation(height == nil || reduceMotion ? nil : .default) { height = new }
+            }
+            .modifier(Room(height: height, edge: edge))
+    }
+}
+
+/// Laid out anew for each frame. A popover takes only the final size of an animated frame, and jumps to it.
+private struct Room: ViewModifier, Animatable {
+    var height: CGFloat?
+    let edge: VerticalAlignment
+
+    nonisolated var animatableData: CGFloat {
+        get { height ?? 0 }
+        set { if height != nil { height = newValue } }
+    }
+
+    func body(content: Content) -> some View {
+        content.frame(height: height, alignment: Alignment(horizontal: .leading, vertical: edge))
+            // A switch is drawn a little wider than its place, so only what is above and below is cut off.
+            .padding(.horizontal, 16).clipped().padding(.horizontal, -16)
+    }
+}
+
 private extension EnvironmentValues {
     @Entry var fillsWidth = false
 }
@@ -168,6 +224,8 @@ private struct ChipStyle: ToggleStyle {
                 .contentShape(.capsule)
                 .pointed(.capsule)
                 .opacity(isEnabled ? 1 : 0.4)
+                // A number that rolls would else glide to the button's new place by itself.
+                .geometryGroup()
         }
         .buttonStyle(Pressed())
         .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
