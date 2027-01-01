@@ -1356,15 +1356,16 @@ final class SessionDurabilityTests: XCTestCase {
         XCTAssertEqual(try backups(), [originalName])
 
         // Versions without this lookup started a new backup at generation 1.
-        // It holds the later decisions, so it wins over the earlier file.
+        // The current date's name wins, even if the other file is newer.
         let separate = fixture.root.appendingPathComponent("Separate")
         let third = await SessionPersistence(backupDirectory: separate)
             .save(session(.yes), for: fixture.photos, sequence: 1)
         XCTAssertEqual(third, onlyBackup)
         let newName = try XCTUnwrap(FileManager.default.contentsOfDirectory(atPath: separate.path).first)
         XCTAssertNotEqual(newName, originalName)
-        try FileManager.default.moveItem(at: separate.appendingPathComponent(newName),
-                                         to: fixture.backup.appendingPathComponent(newName))
+        let current = fixture.backup.appendingPathComponent(newName)
+        try FileManager.default.moveItem(at: separate.appendingPathComponent(newName), to: current)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 0)], ofItemAtPath: current.path)
         let both = await reopened(fixture.backup)
         XCTAssertEqual(both.session?.entries.first?.rating, Rating.yes.rawValue)
         XCTAssertEqual(try backups(), [originalName, newName].sorted())
