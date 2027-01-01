@@ -4717,9 +4717,7 @@ final class SessionStore: ObservableObject {
             .all: items.count, .filtered: visibleIndices.count, .selected: effectiveSelection.count]
         photosOrganizationModel.selectionLabel = selectedIndices.isEmpty
             ? L10n.text("Current item") : L10n.text("Selected")
-        photosOrganizationModel.hierarchy = []
-        photosOrganizationModel.choices = .empty
-        photosOrganizationModel.hierarchyError = nil
+        showPhotosHierarchy([], choices: .empty)
         photosOrganizationModel.canCreateTopLevelAlbum = false
         isPhotosOrganizationPresented = true
         reloadPhotosOrganization()
@@ -4749,21 +4747,24 @@ final class SessionStore: ObservableObject {
                 } onCancel: { preparation.cancel() }
                 guard !Task.isCancelled, self.photosOrganizationGeneration == generation,
                       self.isPhotosOrganizationPresented, self.photosOrganizationContextIsCurrent(context) else { return }
-                self.photosOrganizationModel.hierarchy = hierarchy
-                self.photosOrganizationModel.choices = choices
-                self.photosOrganizationModel.canCreateTopLevelAlbum = true
-                self.photosOrganizationModel.hierarchyError = nil
+                self.showPhotosHierarchy(hierarchy, choices: choices)
             } catch {
                 guard !Task.isCancelled, self.photosOrganizationGeneration == generation,
                       self.isPhotosOrganizationPresented, self.photosOrganizationContextIsCurrent(context) else { return }
-                self.photosOrganizationModel.hierarchy = []
-                self.photosOrganizationModel.choices = .empty
-                self.photosOrganizationModel.canCreateTopLevelAlbum = false
-                self.photosOrganizationModel.hierarchyError = PhotosOrganizationPresentation.error(error)
+                self.showPhotosHierarchy([], choices: .empty, error: PhotosOrganizationPresentation.error(error))
             }
             self.photosOrganizationModel.phase = .choosing
             self.photosOrganizationLoadTask = nil
         }
+    }
+
+    private func showPhotosHierarchy(
+        _ hierarchy: [PhotosOrganizationCollection], choices: PhotosOrganizationChoices, error: String? = nil
+    ) {
+        photosOrganizationModel.hierarchy = hierarchy
+        photosOrganizationModel.choices = choices
+        photosOrganizationModel.canCreateTopLevelAlbum = error == nil
+        photosOrganizationModel.hierarchyError = error
     }
 
     func dismissPhotosOrganization() {
@@ -4806,18 +4807,19 @@ final class SessionStore: ObservableObject {
     func confirmPhotosOrganization(_ draft: PhotosOrganizationDraft) {
         guard isPhotosOrganizationPresented else { return }
         let count = photosOrganizationModel.scopeCounts[draft.scope] ?? 0
+        let model = photosOrganizationModel
+        func fail(_ message: String) {
+            model.phase = .finished(PhotosOrganizationPresentation.failure(requested: count, message: message))
+        }
+        let reviewChanged = L10n.text("The Photos review changed. Close this window and choose the items again.")
         guard canAddToPhotosAlbum, let context = photosOrganizationContext,
               photosOrganizationContextIsCurrent(context),
               case .choosing = photosOrganizationModel.phase else {
-            photosOrganizationModel.phase = .finished(PhotosOrganizationPresentation.failure(
-                requested: count, message: L10n.text("The Photos review changed. Close this window and choose the items again.")))
-            return
+            return fail(reviewChanged)
         }
         let indices = context.indices(for: draft.scope)
         guard !indices.isEmpty, indices.count == count else {
-            photosOrganizationModel.phase = .finished(PhotosOrganizationPresentation.failure(
-                requested: count, message: L10n.text("No items in this scope.")))
-            return
+            return fail(L10n.text("No items in this scope."))
         }
         let destination: PhotosOrganizationDestination
         switch draft.destination {
@@ -4859,16 +4861,10 @@ final class SessionStore: ObservableObject {
             }
             let saved = await self.persistCurrentSessionIfNeededBeforeDiscard()
             guard saved?.canDiscardInMemoryState != false else {
-                self.photosOrganizationModel.phase = .finished(PhotosOrganizationPresentation.failure(
-                    requested: count, message: self.persistenceWarning
-                        ?? L10n.text("Your latest ratings are not saved. Retry before closing Louppe.")))
-                return
+                return fail(self.persistenceWarning
+                    ?? L10n.text("Your latest ratings are not saved. Retry before closing Louppe."))
             }
-            guard self.photosOrganizationContextIsCurrent(context) else {
-                self.photosOrganizationModel.phase = .finished(PhotosOrganizationPresentation.failure(
-                    requested: count, message: L10n.text("The Photos review changed. Close this window and choose the items again.")))
-                return
-            }
+            guard self.photosOrganizationContextIsCurrent(context) else { return fail(reviewChanged) }
             // Identifiers only: no images, originals or filenames are requested.
             let identifiers = await Task.detached(priority: .userInitiated) { () -> [String]? in
                 var result: [String] = []
@@ -4882,9 +4878,7 @@ final class SessionStore: ObservableObject {
                 return result
             }.value
             guard let identifiers else {
-                self.photosOrganizationModel.phase = .finished(PhotosOrganizationPresentation.failure(
-                    requested: count, message: L10n.text("The Photos selection could not be validated.")))
-                return
+                return fail(L10n.text("The Photos selection could not be validated."))
             }
             guard self.photosOrganizationGeneration == generation, self.isPhotosOrganizationPresented else { return }
             // The sheet hands the job to the panel. Its dismissal finds the job
@@ -4974,16 +4968,13 @@ final class SessionStore: ObservableObject {
     func sourceOrganizationPlanningSnapshot(
         scope: SourceOrganizationScope
     ) -> SourceOrganizationPlanningSnapshot? {
-        guard let sourceFolder, case .ready = phase else { return nil }
+        guard case .ready = phase else { return nil }
         flushPendingFilter()
-        return SourceOrganizationPlanningSnapshot(
-            sourceFolder: sourceFolder,
-            selectedItems: indices(for: scope).compactMap { items.indices.contains($0) ? items[$0] : nil },
-            familyContextItems: items,
-            pairedFiles: sourceOrganizationPairedFiles,
-            knownOriginFolderPathBytesByFileID:
-                organizationOriginFolderPathBytesByFileID
-        )
+        return planningSnapshot(of: items(in: scope))
+    }
+
+    private func items(in scope: SourceOrganizationScope) -> [PhotoItem] {
+        indices(for: scope).compactMap { items.indices.contains($0) ? items[$0] : nil }
     }
 
     func sourceFileRenamingPlanningSnapshot(
@@ -4991,9 +4982,7 @@ final class SessionStore: ObservableObject {
     ) -> SourceOrganizationPlanningSnapshot? {
         guard case .ready = phase else { return nil }
         flushPendingFilter()
-        return fileRenamingPlanningSnapshot(of: indices(for: scope).compactMap {
-            items.indices.contains($0) ? items[$0] : nil
-        })
+        return planningSnapshot(of: withWholeFamilies(items(in: scope)))
     }
 
     /// Always the displayed filename, whatever is selected elsewhere.
@@ -5002,56 +4991,34 @@ final class SessionStore: ObservableObject {
     ) -> SourceOrganizationPlanningSnapshot? {
         guard case .ready = phase else { return nil }
         flushPendingFilter()
-        guard let target = items.first(where: { $0.id == itemID }) else {
-            return nil
-        }
-        return fileRenamingPlanningSnapshot(of: [target])
+        guard let target = items.first(where: { $0.id == itemID }) else { return nil }
+        return planningSnapshot(of: withWholeFamilies([target]))
     }
 
-    private func fileRenamingPlanningSnapshot(
-        of scopedItems: [PhotoItem]
-    ) -> SourceOrganizationPlanningSnapshot? {
+    private func planningSnapshot(of selectedItems: [PhotoItem]) -> SourceOrganizationPlanningSnapshot? {
         guard let sourceFolder else { return nil }
         return SourceOrganizationPlanningSnapshot(
             sourceFolder: sourceFolder,
-            selectedItems: expandingRAWJPEGPairMembers(in: scopedItems),
+            selectedItems: selectedItems,
             familyContextItems: items,
-            pairedFiles: sourceOrganizationPairedFiles,
-            knownOriginFolderPathBytesByFileID:
-                organizationOriginFolderPathBytesByFileID
+            pairedFiles: rawJPEGPairs.map {
+                SourceOrganizationPairedFiles(rawFileID: $0.raw.id, jpegFileID: $0.jpeg.id)
+            },
+            knownOriginFolderPathBytesByFileID: organizationOriginFolderPathBytesByFileID
         )
-    }
-
-    private var sourceOrganizationPairedFiles:
-        [SourceOrganizationPairedFiles] {
-        rawJPEGPairs.map {
-            SourceOrganizationPairedFiles(
-                rawFileID: $0.raw.id,
-                jpegFileID: $0.jpeg.id
-            )
-        }
     }
 
     /// A rename takes the whole RAW+JPEG family, even when filtering or the review
     /// mode shows one member.
-    private func expandingRAWJPEGPairMembers(
-        in scopedItems: [PhotoItem]
-    ) -> [PhotoItem] {
-        var selectedItemIDs = Set(scopedItems.map(\.id))
-        let scopedFileIDs = Set(scopedItems.flatMap(\.individualFiles).map(\.id))
-        for pair in rawJPEGPairs
-        where scopedFileIDs.contains(pair.raw.id)
-            || scopedFileIDs.contains(pair.jpeg.id) {
-            if let index = itemIndexByFileID[pair.raw.id],
-               items.indices.contains(index) {
-                selectedItemIDs.insert(items[index].id)
-            }
-            if let index = itemIndexByFileID[pair.jpeg.id],
-               items.indices.contains(index) {
-                selectedItemIDs.insert(items[index].id)
+    private func withWholeFamilies(_ scopedItems: [PhotoItem]) -> [PhotoItem] {
+        var itemIDs = Set(scopedItems.map(\.id))
+        let fileIDs = Set(scopedItems.flatMap(\.individualFiles).map(\.id))
+        for pair in rawJPEGPairs where fileIDs.contains(pair.raw.id) || fileIDs.contains(pair.jpeg.id) {
+            for file in [pair.raw, pair.jpeg] {
+                if let index = itemIndexByFileID[file.id], items.indices.contains(index) { itemIDs.insert(items[index].id) }
             }
         }
-        return items.filter { selectedItemIDs.contains($0.id) }
+        return items.filter { itemIDs.contains($0.id) }
     }
 
     func startSourceOrganization(_ plan: SourceOrganizationPlan) {
@@ -5211,20 +5178,13 @@ final class SessionStore: ObservableObject {
         }
 
         let movedItemIDs = Set(result.movedItemIDs)
-        let currentDestinationID = currentItemID.flatMap {
-            movedItemIDs.contains($0)
-                ? (plan.destinationItemIDBySourceItemID[$0] ?? $0)
-                : $0
+        func destination(of id: String) -> String {
+            movedItemIDs.contains(id) ? plan.destinationItemIDBySourceItemID[id] ?? id : id
         }
-        let selectedDestinationIDs = Set(selectionState.itemIDs.map {
-            movedItemIDs.contains($0)
-                ? (plan.destinationItemIDBySourceItemID[$0] ?? $0)
-                : $0
-        })
         nextScanResumeIdentityOverride = ScanResumeIdentity(
             folder: folder.standardizedFileURL,
-            currentItemID: currentDestinationID,
-            selectedItemIDs: selectedDestinationIDs
+            currentItemID: currentItemID.map(destination),
+            selectedItemIDs: Set(selectionState.itemIDs.map(destination))
         )
         deferredOrganizationUndo = result.undoRecord
         scanAgain(folder)
@@ -5825,8 +5785,7 @@ final class SessionStore: ObservableObject {
         let columns = max(gridColumnCount, 1)
         let row = position / columns
         let column = position % columns
-        let target: Int?
-
+        var target: Int?
         if delta < 0 {
             if row > 0 {
                 target = group[min((row - 1) * columns + column, group.count - 1)]
@@ -5834,8 +5793,6 @@ final class SessionStore: ObservableObject {
                 let previous = visibleGroups[groupIndex - 1].indices
                 let lastRowStart = (previous.count - 1) / columns * columns
                 target = previous[min(lastRowStart + column, previous.count - 1)]
-            } else {
-                target = nil
             }
         } else if delta > 0 {
             let nextRowStart = (row + 1) * columns
@@ -5844,16 +5801,9 @@ final class SessionStore: ObservableObject {
             } else if groupIndex + 1 < visibleGroups.count {
                 let next = visibleGroups[groupIndex + 1].indices
                 target = next[min(column, next.count - 1)]
-            } else {
-                target = nil
             }
-        } else {
-            target = nil
         }
-
-        if let target {
-            setIndex(target)
-        }
+        if let target { setIndex(target) }
     }
 
     func setGridColumnCount(_ count: Int) {
