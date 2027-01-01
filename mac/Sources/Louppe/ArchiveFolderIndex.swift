@@ -258,8 +258,9 @@ struct ArchiveFolderIndex: Sendable {
         let sameVolume = left.volumeUUIDString.map { right.volumeUUIDString == $0 }
             ?? (right.volumeUUIDString == nil && left.systemNumber == right.systemNumber
                 && left.volumeRootPath == right.volumeRootPath)
+        guard let leftDate = left.birthTime, let rightDate = right.birthTime else { return false }
         return sameVolume && left.fileNumber == right.fileNumber
-            && left.birthTime != nil && left.birthTime == right.birthTime
+            && leftDate.isSameFolderCreationDate(as: rightDate)
     }
 
     /// The folder with this directory identity: `id` if it still is, else the
