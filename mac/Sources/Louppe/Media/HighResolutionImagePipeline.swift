@@ -196,7 +196,7 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
     }
 
     func source(for item: PhotoItem, decoder: AppleRawDecoder = .appleDefault, sourceAccess: MediaReadAccess? = nil) async -> ZoomImageSource? {
-        if ImagePipeline.decodesWholeImage(item) { withStateLock { wholeImageZoomUsed = true } }
+        if ImagePipeline.decodesWholeImage(item) { lock.withLock { wholeImageZoomUsed = true } }
         let result = await source(
             for: item,
             decoder: decoder,
@@ -271,7 +271,7 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
                     guard let self, let operation, !operation.isCancelled else { return }
                     defer { readAccess.finish() }
                     #if LOUPPE_TEST_SEAMS
-                    self.withStateLock { self.recipeBuilds += 1 }
+                    self.lock.withLock { self.recipeBuilds += 1 }
                     #endif
                     let source = autoreleasepool {
                         revision.read {
@@ -307,7 +307,7 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
 
     /// Identity-checked under the state lock, as in `ImagePipeline.submit`.
     private func submitSource(key: String, operation: BlockOperation) {
-        let admitted = withStateLock {
+        let admitted = lock.withLock {
             guard let pending = sourceInFlight[key], pending.operation === operation,
                   !pending.submitted, !operation.isCancelled else { return false }
             pending.admissionTask = nil
@@ -324,7 +324,7 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
     }
 
     private func prefetchSourceExited(_ operation: ObjectIdentifier) {
-        let next = withStateLock { prefetchLane.release(operation, isLive: isLivePrefetchLocked) }
+        let next = lock.withLock { prefetchLane.release(operation, isLive: isLivePrefetchLocked) }
         if let next {
             submitSource(key: next.0, operation: next.1)
         }
@@ -337,9 +337,9 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
     /// one only after 100% has shown such a photo in this process.
     func warmSource(for item: PhotoItem, decoder: AppleRawDecoder = .appleDefault, sourceAccess: MediaReadAccess? = nil) async {
         guard item.mediaKind == .photo, item.isSupported else { return }
-        if ImagePipeline.decodesWholeImage(item), !withStateLock({ wholeImageZoomUsed }) { return }
+        if ImagePipeline.decodesWholeImage(item), !lock.withLock({ wholeImageZoomUsed }) { return }
         // On screen now, whatever its place in the last 100% window.
-        withStateLock { touchSource(Self.sourceKey(for: item, decoder: decoder)) }
+        lock.withLock { touchSource(Self.sourceKey(for: item, decoder: decoder)) }
         _ = await source(for: item, decoder: decoder, qualityOfService: .utility, queuePriority: .low,
                          sourceAccess: sourceAccess, waitsForAdmission: false)
     }
@@ -362,7 +362,7 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
             if neighbours.count == Self.sourceCacheLimit - 1 { break }
         }
         // Older photos make room, then this window from its end.
-        withStateLock {
+        lock.withLock {
             sourceCacheOrder.removeAll { sourceCache[$0] == nil }
             window.reversed().forEach(touchSource)
         }
@@ -378,7 +378,7 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
     /// Whether a photo fits when the four before it in the window have recipes.
     /// Until its own size is known it counts as the largest of them, as in one shoot.
     private func hasRoom(for item: PhotoItem, in window: [String], decoder: AppleRawDecoder) -> Bool {
-        withStateLock {
+        lock.withLock {
             let key = Self.sourceKey(for: item, decoder: decoder)
             guard sourceCache[key] == nil else { return true }
             let held = window.prefix { $0 != key }.compactMap { sourceCache[$0]?.decodedByteCount }
@@ -394,7 +394,7 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
     func pixelSize(for item: PhotoItem, decoder: AppleRawDecoder = .appleDefault, sourceAccess: MediaReadAccess? = nil) async -> CGSize? {
         guard !Task.isCancelled else { return nil }
         let key = Self.sourceKey(for: item, decoder: decoder)
-        let known: CGSize? = withStateLock { sourceCache[key]?.pixelSize ?? pixelSizeCache[key] }
+        let known: CGSize? = lock.withLock { sourceCache[key]?.pixelSize ?? pixelSizeCache[key] }
         if let known { return known }
         let ext = item.primaryURL.pathExtension.lowercased()
         if FolderScanner.rawExtensions.contains(ext), !Self.headerSizedRawExtensions.contains(ext) {
@@ -416,7 +416,7 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
                         }
                     }
                     if let size {
-                        withStateLock {
+                        lock.withLock {
                             if pixelSizeCache.count >= Self.pixelSizeCacheLimit { pixelSizeCache.removeAll(keepingCapacity: true) }
                             pixelSizeCache[key] = size
                         }
@@ -480,17 +480,17 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
 
     #if LOUPPE_TEST_SEAMS
     func sourceWaiterCountForTesting(for item: PhotoItem, decoder: AppleRawDecoder = .appleDefault) -> Int {
-        withStateLock { sourceInFlight[Self.sourceKey(for: item, decoder: decoder)]?.waiters.count ?? 0 }
+        lock.withLock { sourceInFlight[Self.sourceKey(for: item, decoder: decoder)]?.waiters.count ?? 0 }
     }
 
     func sourceIsCachedForTesting(for item: PhotoItem, decoder: AppleRawDecoder = .appleDefault) -> Bool {
-        withStateLock { sourceCache[Self.sourceKey(for: item, decoder: decoder)] != nil }
+        lock.withLock { sourceCache[Self.sourceKey(for: item, decoder: decoder)] != nil }
     }
 
     /// 100% recipes this pipeline started building; cache hits do not count.
-    var recipeBuildsForTesting: Int { withStateLock { recipeBuilds } }
+    var recipeBuildsForTesting: Int { lock.withLock { recipeBuilds } }
 
-    func forgetWholeImageZoomForTesting() { withStateLock { wholeImageZoomUsed = false } }
+    func forgetWholeImageZoomForTesting() { lock.withLock { wholeImageZoomUsed = false } }
 
     func waitForSourceWorkForTesting() async {
         await withCheckedContinuation { continuation in
@@ -582,7 +582,7 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
                 || key.showsFocusPeaking != showsFocusPeaking
                 || !coordinates.contains(key.coordinate)
         }
-        withStateLock {
+        lock.withLock {
             for (key, pending) in tileInFlight {
                 pending.operation.queuePriority = visible.contains(key.coordinate) ? .veryHigh : .normal
             }
@@ -595,14 +595,14 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
 
     #if LOUPPE_TEST_SEAMS
     var cachedTileCost: Int {
-        withStateLock { tileCacheCost }
+        lock.withLock { tileCacheCost }
     }
     #endif
 
     /// The folder closed: nothing zooms into its photos any more. A recipe
     /// still being built stays out of the cache, unless someone asks again.
     func releaseSourcesAndTiles() {
-        let released = withStateLock {
+        let released = lock.withLock {
             releasedSources += 1
             defer { sourceCache = [:]; sourceCacheOrder = []; tileCache = [:]; tileCacheCost = 0 }
             return (sourceCache, tileCache)
@@ -619,8 +619,9 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
     private func makeSource(revision: MediaSourceRevision, key: String, decoder: AppleRawDecoder) -> ZoomImageSource? {
         let url = revision.url
         let ext = url.pathExtension.lowercased()
+        let isRAW = FolderScanner.rawExtensions.contains(ext)
         let original: CIImage?
-        if FolderScanner.rawExtensions.contains(ext) {
+        if isRAW {
             original = RawImageRendering.image(url: url, decoder: decoder)
         } else {
             original = (try? CameraFolder.readable(url)).flatMap {
@@ -642,8 +643,8 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
             image: normalized,
             pixelSize: extent.size,
             sourceRevision: revision,
-            decoder: FolderScanner.rawExtensions.contains(ext) ? decoder : .appleDefault,
-            decodedByteCount: FolderScanner.rawExtensions.contains(ext)
+            decoder: isRAW ? decoder : .appleDefault,
+            decodedByteCount: isRAW
                 ? 0
                 : Self.decodedByteCount(extent.size, depth: original.properties[kCGImagePropertyDepth as String] as? Int, ext: ext)
         )
@@ -853,11 +854,5 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
                 waiter.resume(returning: nil)
             }
         }
-    }
-
-    private func withStateLock<Result>(_ body: () -> Result) -> Result {
-        lock.lock()
-        defer { lock.unlock() }
-        return body()
     }
 }
