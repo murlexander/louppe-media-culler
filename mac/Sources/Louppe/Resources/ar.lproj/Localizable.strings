@@ -1540,8 +1540,6 @@
 "Original EXIF, size and quality checks unavailable during preview review." = "لا تتوفر بيانات EXIF الأصلية والحجم وفحوص الجودة أثناء مراجعة المعاينات.";
 "This item is in iCloud. Turn on Download from iCloud in Settings → Permissions, then try again." = "هذا العنصر في iCloud. فعّل «التنزيل من iCloud» في الإعدادات ← الأذونات، ثم أعد المحاولة.";
 "Original staging exceeds the 5 GB limit. Close original detail or choose a smaller item, then retry." = "تتجاوز الأصول المؤقتة حد 5 غيغابايت. أغلق تفاصيل الأصل أو اختر عنصراً أصغر ثم أعد المحاولة.";
-"Photos couldn't provide this review image. Check access or retry." = "تعذر على الصور توفير صورة المراجعة. تحقق من الوصول أو أعد المحاولة.";
-"Photos is busy. Retry this item." = "الصور مشغول. أعد محاولة هذا العنصر.";
 "Capture grouping uses Photos dates. Exact and similar-file analysis require local originals." = "يستخدم تجميع الالتقاط تواريخ الصور. يتطلب تحليل الملفات المتطابقة والمتشابهة أصولاً محلية.";
 "Original quality checks are unavailable during Photos preview review." = "لا تتوفر فحوص جودة الأصل أثناء مراجعة معاينات الصور.";
 "Download from iCloud" = "التنزيل من iCloud";
@@ -1563,19 +1561,13 @@
 "Folders, drives and cameras" = "المجلدات والأقراص والكاميرات";
 "Files & Folders" = "الملفات والمجلدات";
 "macOS asks the first time Louppe opens a camera, card or external drive. You can change your answer in System Settings." = "يسألك macOS في المرة الأولى التي يفتح فيها Louppe كاميرا أو بطاقة أو قرصًا خارجيًا. يمكنك تغيير إجابتك في إعدادات النظام.";
-"Loading review image" = "جارٍ تحميل صورة المراجعة";
-"Original file" = "الملف الأصلي";
-"Use Review Preview" = "استخدام معاينة المراجعة";
-"Load Original Video" = "تحميل الفيديو الأصلي";
-"Open Original Detail" = "فتح تفاصيل الأصل";
-"Loading original detail…" = "جارٍ تحميل تفاصيل الأصل…";
-"Original detail unavailable" = "تفاصيل الأصل غير متوفرة";
-"Downloading review image: {0}%" = "جارٍ تنزيل صورة المراجعة: {0}%";
-"Review image unavailable" = "صورة المراجعة غير متوفرة";
-"Retry Original" = "إعادة محاولة الأصل";
-"Original detail requested · review preview hidden" = "طُلبت تفاصيل الأصل · معاينة المراجعة مخفية";
-"Unadjusted review preview · {0} × {1} pixels · not original detail" = "معاينة مراجعة دون تعديلات · {0} × {1} بكسل · ليست تفاصيل الأصل";
-"Unadjusted review preview · not original detail" = "معاينة مراجعة دون تعديلات · ليست تفاصيل الأصل";
+"This photo is in iCloud." = "هذه الصورة في iCloud.";
+"This video is in iCloud." = "هذا الفيديو في iCloud.";
+"Downloading from iCloud" = "جارٍ التنزيل من iCloud";
+"Louppe can’t reach iCloud. Check your internet connection." = "يتعذر على Louppe الوصول إلى iCloud. تحقق من اتصالك بالإنترنت.";
+"This photo couldn’t be loaded." = "تعذر تحميل هذه الصورة.";
+"This video couldn’t be loaded." = "تعذر تحميل هذا الفيديو.";
+"This file is too large to open here. The limit is 5 GB." = "هذا الملف أكبر من أن يُفتح هنا. الحد الأقصى 5 غيغابايت.";
 "Availability" = "التوفر";
 /* Settings pages. */
 "General" = "عام";

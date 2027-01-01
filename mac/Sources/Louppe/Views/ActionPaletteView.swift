@@ -11,7 +11,7 @@ struct ActionPaletteView: View {
 
     private func shortcut(_ action: ReviewShortcutAction) -> String {
         let context = ReviewShortcutContext(viewMode: store.viewMode, mediaKind: store.currentItem?.mediaKind,
-                                            isPlayable: store.currentItem?.isPlayableMedia == true)
+                                            isPlayable: store.currentItemPlaysInView)
         return ReviewShortcutPreferences.decode(shortcutSettings)
             .compactHints(for: action, context: context)
             .joined(separator: " / ")

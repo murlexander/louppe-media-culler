@@ -139,6 +139,36 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "session-photos-portrait", description: "Exact rotated Photos original through production acquisition and Gallery playback.") { fixture in
             try await fixture.photosPortrait()
         },
+        Scenario(name: "session-photos-item-fit", description: "Apple Photos photo at Fit, like a file.") { fixture in
+            try await fixture.photosItem(.fit)
+        },
+        Scenario(name: "session-photos-item-zoom-loading", description: "Apple Photos photo at 100% while its file downloads: the picture stands in.") { fixture in
+            try await fixture.photosItem(.zoomLoading)
+        },
+        Scenario(name: "session-photos-item-zoom", description: "Apple Photos photo at 100% with its file loaded.") { fixture in
+            try await fixture.photosItem(.zoom)
+        },
+        Scenario(name: "session-photos-item-icloud", description: "Apple Photos photo at 100%, in iCloud without the permission.") { fixture in
+            try await fixture.photosItem(.zoomInICloud)
+        },
+        Scenario(name: "session-photos-item-icloud-narrow", description: "The same notice in the smallest window.") { fixture in
+            try await fixture.photosItem(.zoomInICloud, size: CGSize(width: 900, height: 640))
+        },
+        Scenario(name: "session-photos-item-offline-narrow", description: "The longest notice: iCloud can't be reached, in the smallest window.") { fixture in
+            try await fixture.photosItem(.offline, size: CGSize(width: 900, height: 640))
+        },
+        Scenario(name: "session-photos-item-icloud-missing", description: "Apple Photos photo that has no picture on this Mac, without the permission.") { fixture in
+            try await fixture.photosItem(.missing)
+        },
+        Scenario(name: "session-photos-item-icloud-grid", description: "Grid tiles of Apple Photos items, every second one in iCloud without the permission.") { fixture in
+            try await fixture.photosItem(.grid)
+        },
+        Scenario(name: "session-photos-item-video", description: "Apple Photos video: its still and Play.") { fixture in
+            try await fixture.photosItem(.video)
+        },
+        Scenario(name: "session-photos-item-video-loading", description: "The same video while its file downloads.") { fixture in
+            try await fixture.photosItem(.videoLoading)
+        },
         Scenario(name: "session-gallery-video", description: "Landscape video in Gallery, paused at 0.5 s on a white frame: corner buttons and transport over a bright frame.") { fixture in
             try fixture.brightVideo()
         },
@@ -1032,8 +1062,10 @@ final class CaptureScenariosTests: XCTestCase {
                 } else {
                     try await OffscreenCapture.capture(controller, size: surface.size, title: scenario.name,
                         appearance: appearance, to: output.appendingPathComponent(file), requiresToolbar: surface.requiresToolbar,
-                        usesWindowServer: scenario.name.hasPrefix("session-map-")) { controller in
+                        usesWindowServer: scenario.name.hasPrefix("session-map-") || scenario.name.hasPrefix("session-photos-item-")) { controller in
                         try prepare(controller)
+                        // A download shows its progress only when it is slow.
+                        if scenario.name.hasPrefix("session-photos-item-") { try await Task.sleep(for: .seconds(1)) }
                         if scenario.name.hasPrefix("session-map-") {
                             try await MapCapture.compose(fixture.store, scenario: scenario.name)
                         }
@@ -1043,6 +1075,7 @@ final class CaptureScenariosTests: XCTestCase {
                     await fixture.closePortrait()
                 }
                 if scenario.name.hasPrefix("session-gallery-video") { fixture.store.videoPlayback.stop() }
+                await fixture.photosItemSession?.stop()
 
                 entries.append((file, scenario.name, scenario.description, appearance.rawValue))
             }
@@ -1200,6 +1233,7 @@ final class CaptureScenariosTests: XCTestCase {
         var drives: ConnectedDrivesStore?
         var portraitFixture: PhotosVideoFixture?
         private var photosFixture: LazyPhotosFixture?
+        var photosItemSession: PhotosMediaSession?
         var portraitLease: PhotosOriginalLease?
         private var measuringHosts: [NSView] = []
         #if !APP_STORE
@@ -1307,6 +1341,36 @@ final class CaptureScenariosTests: XCTestCase {
             ready(mode: .gallery)
             return Surface(view: AnyView(SessionView(store: store)),
                 size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        }
+
+        enum PhotosItemState { case fit, zoomLoading, zoom, zoomInICloud, offline, missing, grid, video, videoLoading }
+
+        /// Made-up Apple Photos items from a provider that never asks Photos.
+        func photosItem(_ state: PhotosItemState, size: CGSize = CGSize(width: 1280, height: 800)) async throws -> Surface {
+            let allowed = ![.zoomInICloud, .missing, .grid].contains(state)
+            let provider = CapturePhotosMedia(missing: state == .missing ? [0] : state == .grid ? [1, 3, 5, 7] : [],
+                                              holdsOriginals: state == .zoomLoading || state == .videoLoading,
+                                              isOffline: state == .offline)
+            let session = PhotosMediaSession(provider: provider, folder: root.appendingPathComponent("Photos"))
+            photosItemSession = session
+            await session.setNetwork(allowed)
+            store.setPhotosDownloads(allowed: allowed)
+            let isVideo = state == .video || state == .videoLoading
+            items = (0..<9).map { index in
+                let name = isVideo && index == 0 ? "IMG_0001.MOV" : String(format: "IMG_%04d.JPG", index + 1)
+                return PhotoItem(primaryFile: PhotoFile(id: "asset-\(index)", url: media.appendingPathComponent(name),
+                    captureDate: Date(timeIntervalSince1970: 1_792_440_000 + Double(index) * 60),
+                    cameraModel: nil, lensModel: nil, mediaKind: isVideo && index == 0 ? .video : .photo, fileSize: 0,
+                    photosMedia: PhotosMediaReference(assetID: "asset-\(index)", session: session)))
+            }
+            ready(mode: state == .grid ? .grid : .gallery)
+            store.setIndex(0)
+            switch state {
+            case .zoomLoading, .zoom, .zoomInICloud, .offline: store.zoomToActual(at: NormalizedImagePosition(x: 0.4, y: 0.6))
+            case .videoLoading: store.photosVideoToPlay = store.currentItem?.contentRevision
+            default: break
+            }
+            return Surface(view: AnyView(SessionView(store: store)), size: size, requiresToolbar: true)
         }
 
         /// A white 640 × 360 movie selected in Gallery, before the fixture photos.
@@ -1790,6 +1854,60 @@ final class CaptureScenariosTests: XCTestCase {
             let bitmap = try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(image.tiffRepresentation)))
             return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
         }
+    }
+}
+
+/// Painted 4,500 × 3,000 photos: small pictures at once, files on request.
+private actor CapturePhotosMedia: PhotosMediaProvider {
+    private let missing: Set<Int>
+    private let holdsOriginals: Bool
+    private let isOffline: Bool
+    init(missing: Set<Int>, holdsOriginals: Bool, isOffline: Bool) {
+        (self.missing, self.holdsOriginals, self.isOffline) = (missing, holdsOriginals, isOffline)
+    }
+
+    func pixelSize(assetID: String) -> CGSize? { CGSize(width: 4_500, height: 3_000) }
+    func image(assetID: String, pixels: Int, network: Bool,
+               progress: @escaping @Sendable (Double) -> Void) throws -> PhotosReviewImage {
+        let index = Int(assetID.dropFirst(6)) ?? 0
+        guard network || !missing.contains(index) else { throw PhotosRepresentationError.cloud }
+        let image = try Self.paint(index, width: pixels)
+        return PhotosReviewImage(image: NSImage(cgImage: image, size: .zero), pixels: CGSize(width: image.width, height: image.height))
+    }
+    func original(assetID: String, destination: URL, maximumBytes: Int64, network: Bool,
+                  progress: @escaping @Sendable (Double) -> Void) async throws -> Int64 {
+        guard network, !isOffline else { throw PhotosLibraryError.iCloudDownloadRequired }
+        if holdsOriginals {
+            progress(0.4)
+            try await Task.sleep(for: .seconds(60))
+        }
+        let image = try Self.paint(Int(assetID.dropFirst(6)) ?? 0, width: 4_500)
+        let output = try XCTUnwrap(CGImageDestinationCreateWithURL(destination as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(output, image, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(output))
+        return Int64(try destination.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+    }
+    func preheat(assetIDs: [String]) {}
+    func stop() {}
+
+    /// Hills under a sky, with reeds thin enough to blur in a small picture.
+    private static func paint(_ index: Int, width: Int) throws -> CGImage {
+        let scale = CGFloat(width) / 4_500, hue = CGFloat(index) * 0.03
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: width * 2 / 3, bitsPerComponent: 8, bytesPerRow: 0,
+            space: XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.scaleBy(x: scale, y: scale)
+        context.setFillColor(NSColor(colorSpace: .sRGB, hue: 0.52 + hue, saturation: 0.3, brightness: 0.85, alpha: 1).cgColor)
+        context.fill(CGRect(x: 0, y: 0, width: 4_500, height: 3_000))
+        context.setFillColor(NSColor(colorSpace: .sRGB, hue: 0.25 + hue, saturation: 0.4, brightness: 0.45, alpha: 1).cgColor)
+        context.addLines(between: [CGPoint(x: 0, y: 0), CGPoint(x: 0, y: 1_500), CGPoint(x: 1_500, y: 2_200),
+                                   CGPoint(x: 2_900, y: 900), CGPoint(x: 3_700, y: 1_700), CGPoint(x: 4_500, y: 0)])
+        context.fillPath()
+        context.setFillColor(NSColor(colorSpace: .sRGB, hue: 0.13, saturation: 0.35, brightness: 0.9, alpha: 1).cgColor)
+        for reed in 0..<220 {
+            let x = CGFloat(reed) * 20 + CGFloat(reed * 7 % 11)
+            context.fill(CGRect(x: x, y: 300, width: 3, height: 700 + CGFloat(reed * 37 % 300)))
+        }
+        return try XCTUnwrap(context.makeImage())
     }
 }
 

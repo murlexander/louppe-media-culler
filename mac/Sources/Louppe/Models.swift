@@ -1061,6 +1061,9 @@ struct PhotoItem: Identifiable, Equatable, Sendable {
         }
     }
 
+    /// A video in the Photos library plays from a file that Gallery loads first.
+    var isPhotosVideo: Bool { isVideo && primaryFile.photosMedia != nil }
+
     var hasVisualPreview: Bool {
         switch mediaKind {
         case .photo: return isSupported

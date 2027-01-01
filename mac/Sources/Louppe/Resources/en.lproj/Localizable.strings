@@ -1540,8 +1540,6 @@
 "Original EXIF, size and quality checks unavailable during preview review." = "Original EXIF, size and quality checks unavailable during preview review.";
 "This item is in iCloud. Turn on Download from iCloud in Settings → Permissions, then try again." = "This item is in iCloud. Turn on Download from iCloud in Settings → Permissions, then try again.";
 "Original staging exceeds the 5 GB limit. Close original detail or choose a smaller item, then retry." = "Original staging exceeds the 5 GB limit. Close original detail or choose a smaller item, then retry.";
-"Photos couldn't provide this review image. Check access or retry." = "Photos couldn't provide this review image. Check access or retry.";
-"Photos is busy. Retry this item." = "Photos is busy. Retry this item.";
 "Capture grouping uses Photos dates. Exact and similar-file analysis require local originals." = "Capture grouping uses Photos dates. Exact and similar-file analysis require local originals.";
 "Original quality checks are unavailable during Photos preview review." = "Original quality checks are unavailable during Photos preview review.";
 "Download from iCloud" = "Download from iCloud";
@@ -1563,19 +1561,13 @@
 "Folders, drives and cameras" = "Folders, drives and cameras";
 "Files & Folders" = "Files & Folders";
 "macOS asks the first time Louppe opens a camera, card or external drive. You can change your answer in System Settings." = "macOS asks the first time Louppe opens a camera, card or external drive. You can change your answer in System Settings.";
-"Loading review image" = "Loading review image";
-"Original file" = "Original file";
-"Use Review Preview" = "Use Review Preview";
-"Load Original Video" = "Load Original Video";
-"Open Original Detail" = "Open Original Detail";
-"Loading original detail…" = "Loading original detail…";
-"Original detail unavailable" = "Original detail unavailable";
-"Downloading review image: {0}%" = "Downloading review image: {0}%";
-"Review image unavailable" = "Review image unavailable";
-"Retry Original" = "Retry Original";
-"Original detail requested · review preview hidden" = "Original detail requested · review preview hidden";
-"Unadjusted review preview · {0} × {1} pixels · not original detail" = "Unadjusted review preview · {0} × {1} pixels · not original detail";
-"Unadjusted review preview · not original detail" = "Unadjusted review preview · not original detail";
+"This photo is in iCloud." = "This photo is in iCloud.";
+"This video is in iCloud." = "This video is in iCloud.";
+"Downloading from iCloud" = "Downloading from iCloud";
+"Louppe can’t reach iCloud. Check your internet connection." = "Louppe can’t reach iCloud. Check your internet connection.";
+"This photo couldn’t be loaded." = "This photo couldn’t be loaded.";
+"This video couldn’t be loaded." = "This video couldn’t be loaded.";
+"This file is too large to open here. The limit is 5 GB." = "This file is too large to open here. The limit is 5 GB.";
 "Availability" = "Availability";
 /* Settings pages. */
 "General" = "General";

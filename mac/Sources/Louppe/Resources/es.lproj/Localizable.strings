@@ -1540,8 +1540,6 @@
 "Original EXIF, size and quality checks unavailable during preview review." = "EXIF, tamaño y controles de calidad del original no disponibles al revisar vistas previas.";
 "This item is in iCloud. Turn on Download from iCloud in Settings → Permissions, then try again." = "Este elemento está en iCloud. Activa Descargar de iCloud en Ajustes → Permisos y vuelve a intentarlo.";
 "Original staging exceeds the 5 GB limit. Close original detail or choose a smaller item, then retry." = "Los originales temporales superan el límite de 5 GB. Cierra el detalle original o elige un elemento menor e inténtalo de nuevo.";
-"Photos couldn't provide this review image. Check access or retry." = "Fotos no pudo proporcionar esta imagen de revisión. Comprueba el acceso o reintenta.";
-"Photos is busy. Retry this item." = "Fotos está ocupado. Vuelve a intentar este elemento.";
 "Capture grouping uses Photos dates. Exact and similar-file analysis require local originals." = "La agrupación usa las fechas de Fotos. El análisis de archivos idénticos y similares requiere originales locales.";
 "Original quality checks are unavailable during Photos preview review." = "Los controles de calidad del original no están disponibles al revisar vistas previas de Fotos.";
 "Download from iCloud" = "Descargar de iCloud";
@@ -1563,19 +1561,13 @@
 "Folders, drives and cameras" = "Carpetas, unidades y cámaras";
 "Files & Folders" = "Archivos y carpetas";
 "macOS asks the first time Louppe opens a camera, card or external drive. You can change your answer in System Settings." = "macOS pregunta la primera vez que Louppe abre una cámara, una tarjeta o una unidad externa. Puedes cambiar la respuesta en Ajustes del Sistema.";
-"Loading review image" = "Cargando imagen de revisión";
-"Original file" = "Archivo original";
-"Use Review Preview" = "Usar vista previa de revisión";
-"Load Original Video" = "Cargar vídeo original";
-"Open Original Detail" = "Abrir detalle original";
-"Loading original detail…" = "Cargando detalle original…";
-"Original detail unavailable" = "Detalle original no disponible";
-"Downloading review image: {0}%" = "Descargando imagen de revisión: {0}%";
-"Review image unavailable" = "Imagen de revisión no disponible";
-"Retry Original" = "Reintentar original";
-"Original detail requested · review preview hidden" = "Detalle original solicitado · vista previa oculta";
-"Unadjusted review preview · {0} × {1} pixels · not original detail" = "Vista previa sin ajustes · {0} × {1} píxeles · sin detalle original";
-"Unadjusted review preview · not original detail" = "Vista previa sin ajustes · sin detalle original";
+"This photo is in iCloud." = "Esta foto está en iCloud.";
+"This video is in iCloud." = "Este vídeo está en iCloud.";
+"Downloading from iCloud" = "Descargando de iCloud";
+"Louppe can’t reach iCloud. Check your internet connection." = "Louppe no puede conectar con iCloud. Comprueba tu conexión a internet.";
+"This photo couldn’t be loaded." = "No se pudo cargar esta foto.";
+"This video couldn’t be loaded." = "No se pudo cargar este vídeo.";
+"This file is too large to open here. The limit is 5 GB." = "Este archivo es demasiado grande para abrirlo aquí. El límite es 5 GB.";
 "Availability" = "Disponibilidad";
 /* Settings pages. */
 "General" = "General";

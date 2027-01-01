@@ -14,6 +14,9 @@ struct PhotoZoomControl: View {
     /// off in between interrupts its knob and draws the whole pill twice.
     @State private var lastScale: CGFloat?
 
+    static let height: CGFloat = 36 // The native macOS toolbar glass groups' height.
+    static let bottomMargin: CGFloat = 16
+
     private let minimum = 0.30
     private let maximum = Double(ActualSizeGeometry.maximumZoom)
 
@@ -49,7 +52,7 @@ struct PhotoZoomControl: View {
     private func pill(_ look: Look) -> some View {
         controls(look)
             .padding(.horizontal, 12)
-            .frame(height: 36) // Match the native macOS toolbar glass groups.
+            .frame(height: Self.height)
             .modifier(FloatingControlSurface(shape: Capsule(), reduceTransparency: look.reduceTransparency, contrast: look.contrast))
             .contentShape(Capsule())
             .background(ZoomFitDoubleClickSurface { store.zoomToFit() })

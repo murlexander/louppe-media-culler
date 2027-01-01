@@ -1544,8 +1544,6 @@
 "Original EXIF, size and quality checks unavailable during preview review." = "预览审阅时无法获取原片 EXIF、大小和质量检查。";
 "This item is in iCloud. Turn on Download from iCloud in Settings → Permissions, then try again." = "此项目在 iCloud 中。请在“设置 → 权限”中打开“从 iCloud 下载”，然后重试。";
 "Original staging exceeds the 5 GB limit. Close original detail or choose a smaller item, then retry." = "原片暂存超出 5 GB 上限。请关闭原片细节或选择较小的项目，然后重试。";
-"Photos couldn't provide this review image. Check access or retry." = "“照片”无法提供此审阅图像。请检查访问权限或重试。";
-"Photos is busy. Retry this item." = "“照片”正忙。请重试此项目。";
 "Capture grouping uses Photos dates. Exact and similar-file analysis require local originals." = "拍摄分组使用“照片”的日期。完全相同和相似文件分析需要本地原片。";
 "Original quality checks are unavailable during Photos preview review." = "照片预览审阅时无法检查原片质量。";
 "Download from iCloud" = "从 iCloud 下载";
@@ -1567,19 +1565,13 @@
 "Folders, drives and cameras" = "文件夹、驱动器和相机";
 "Files & Folders" = "文件与文件夹";
 "macOS asks the first time Louppe opens a camera, card or external drive. You can change your answer in System Settings." = "Louppe 首次打开相机、存储卡或外置驱动器时，macOS 会询问你。你可以在“系统设置”中更改你的选择。";
-"Loading review image" = "正在载入审阅图像";
-"Original file" = "原始文件";
-"Use Review Preview" = "使用审阅预览";
-"Load Original Video" = "载入原始视频";
-"Open Original Detail" = "打开原片细节";
-"Loading original detail…" = "正在载入原片细节…";
-"Original detail unavailable" = "原片细节不可用";
-"Downloading review image: {0}%" = "正在下载审阅图像：{0}%";
-"Review image unavailable" = "审阅图像不可用";
-"Retry Original" = "重试原片";
-"Original detail requested · review preview hidden" = "已请求原片细节 · 审阅预览已隐藏";
-"Unadjusted review preview · {0} × {1} pixels · not original detail" = "未调整的审阅预览 · {0} × {1} 像素 · 非原片细节";
-"Unadjusted review preview · not original detail" = "未调整的审阅预览 · 非原片细节";
+"This photo is in iCloud." = "此照片在 iCloud 中。";
+"This video is in iCloud." = "此视频在 iCloud 中。";
+"Downloading from iCloud" = "正在从 iCloud 下载";
+"Louppe can’t reach iCloud. Check your internet connection." = "Louppe 无法连接 iCloud。请检查互联网连接。";
+"This photo couldn’t be loaded." = "无法载入此照片。";
+"This video couldn’t be loaded." = "无法载入此视频。";
+"This file is too large to open here. The limit is 5 GB." = "此文件太大，无法在这里打开。上限为 5 GB。";
 "Availability" = "可用性";
 /* Settings pages. */
 "General" = "通用";

@@ -22,6 +22,11 @@ struct ActualSizeImageView: NSViewRepresentable {
     var retryGeneration: UInt64 = 0
     var onRenderingFailure: (Bool) -> Void = { _ in }
     var onRepresentation: (PhotoRepresentation) -> Void = { _ in }
+    /// The photo's size when it is known before its file is read. The preview
+    /// then takes the photo's place at once, and sharp tiles cover it later.
+    var standInPixels: CGSize? = nil
+    /// The file isn't on this Mac yet, so there is nothing to read.
+    var awaitsFile = false
 
     func makeNSView(context: Context) -> ActualSizeScrollView {
         ActualSizeScrollView()
@@ -47,7 +52,9 @@ struct ActualSizeImageView: NSViewRepresentable {
             retryGeneration: retryGeneration,
             onRenderingFailure: onRenderingFailure,
             onRepresentation: onRepresentation,
-            sourceAccess: mediaReadAccess
+            sourceAccess: mediaReadAccess,
+            standInPixels: standInPixels,
+            awaitsFile: awaitsFile
         )
     }
 
@@ -160,7 +167,9 @@ final class ActualSizeScrollView: NSScrollView {
         retryGeneration: UInt64 = 0,
         onRenderingFailure: @escaping (Bool) -> Void = { _ in },
         onRepresentation: @escaping (PhotoRepresentation) -> Void = { _ in },
-        sourceAccess: MediaReadAccess? = nil
+        sourceAccess: MediaReadAccess? = nil,
+        standInPixels: CGSize? = nil,
+        awaitsFile: Bool = false
     ) {
         self.viewport = viewport
         self.onLoading = onLoading
@@ -224,7 +233,7 @@ final class ActualSizeScrollView: NSScrollView {
             sourceTask?.cancel()
             canvas.beginItem(key: "\(sourceKey)|retry-\(retryGeneration)")
             tilePipeline.cancelAllTileRequests()
-            sourceTask = Task { @MainActor [weak self] in
+            sourceTask = awaitsFile ? nil : Task { @MainActor [weak self] in
                 guard let self else { return }
                 let source: ZoomImageSource?
                 if let sourceLoader = self.sourceLoader {
@@ -242,6 +251,15 @@ final class ActualSizeScrollView: NSScrollView {
             }
         }
 
+        if canvas.setStandInPixels(standInPixels) {
+            let retained = viewport.position
+            isApplyingViewport = true
+            updateBackingScale()
+            updateDocumentGeometry()
+            scrollToViewportPosition(retained)
+            isApplyingViewport = false
+        }
+
         let requestedScale = ActualSizeGeometry.clampedZoom(zoomScale)
         let positionRequestChanged =
             appliedPositionRequestGeneration
@@ -256,7 +274,7 @@ final class ActualSizeScrollView: NSScrollView {
             if !itemChanged,
                positionRequestChanged,
                requestedScale == 1,
-               canvas.source != nil,
+               canvas.pixelSize != nil,
                !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
                 appliedPositionRequestGeneration = viewport.positionRequestGeneration
                 pendingPlacement = nil
@@ -374,7 +392,7 @@ final class ActualSizeScrollView: NSScrollView {
     /// magnification maps it into the flipped document's scroll coordinates.
     /// NSClipView constrains the result to the actual photo bounds.
     func beginPhotoPan(at windowPoint: CGPoint) -> Bool {
-        guard canvas.source != nil,
+        guard canvas.pixelSize != nil,
               !isNativeMagnifying,
               canvas.frame.width > contentView.bounds.width + 1
                 || canvas.frame.height > contentView.bounds.height + 1
@@ -504,6 +522,8 @@ final class ActualSizeScrollView: NSScrollView {
         }
         scrollToViewportPosition(retained)
         isApplyingViewport = false
+        // Asked for before this view had a size.
+        if pendingPlacement != nil { applyViewportPosition() }
         canvas.updateVisibleRect(contentView.documentVisibleRect)
     }
 
@@ -549,9 +569,9 @@ final class ActualSizeScrollView: NSScrollView {
         // stays in screen points while NSScrollView is magnified, which would
         // miscenter photos and restore the wrong normalized position below 100%.
         let viewportSize = contentView.bounds.size
-        let imageSize = canvas.source.map {
+        let imageSize = canvas.pixelSize.map {
             ActualSizeGeometry.documentSize(
-                sourcePixels: $0.pixelSize,
+                sourcePixels: $0,
                 backingScale: backingScale
             )
         } ?? .zero
@@ -566,7 +586,7 @@ final class ActualSizeScrollView: NSScrollView {
     }
 
     private func applyViewportPosition() {
-        guard canvas.source != nil else { return }
+        guard canvas.pixelSize != nil, !contentView.bounds.isEmpty else { return }
         if let placement = pendingPlacement {
             let offset = ActualSizeGeometry.anchoredOffset(
                 imagePosition: placement.position,
@@ -588,7 +608,7 @@ final class ActualSizeScrollView: NSScrollView {
     private func scrollToViewportPosition(
         _ position: NormalizedImagePosition
     ) {
-        guard canvas.source != nil else { return }
+        guard canvas.pixelSize != nil else { return }
         let offset = ActualSizeGeometry.contentOffset(
             for: position,
             documentSize: canvas.imageSize,
@@ -602,7 +622,7 @@ final class ActualSizeScrollView: NSScrollView {
     }
 
     private func captureViewport() {
-        guard let viewport, canvas.source != nil else { return }
+        guard let viewport, canvas.pixelSize != nil else { return }
         let position = ActualSizeGeometry.normalizedPosition(
             contentOffset: contentView.bounds.origin,
             documentSize: canvas.imageSize,
@@ -623,6 +643,9 @@ private final class ActualSizeCanvasView: NSView {
     override var isFlipped: Bool { true }
 
     private(set) var source: ZoomImageSource?
+    private var standInPixels: CGSize?
+    /// Nil while the photo's place isn't known; the preview is then fitted.
+    var pixelSize: CGSize? { source?.pixelSize ?? standInPixels }
     private(set) var imageSize: CGSize = .zero
     var onTileActivityChanged: (Bool) -> Void = { _ in }
     var onDoubleClick: () -> Void = {}
@@ -638,7 +661,7 @@ private final class ActualSizeCanvasView: NSView {
         // photo's double-tap action needs a bridge from its pointer handler.
         touchActions.doubleTap = { [weak self] point in
             guard let self else { return }
-            let displayedFrame = self.source == nil ? self.fittedPreviewFrame() : self.imageFrame
+            let displayedFrame = self.pixelSize == nil ? self.fittedPreviewFrame() : self.imageFrame
             if displayedFrame.contains(point) { self.onDoubleClick() }
         }
         touchActions.install(on: self)
@@ -677,6 +700,7 @@ private final class ActualSizeCanvasView: NSView {
         visibleCoordinates = []
         failedCoordinates = []
         source = nil
+        standInPixels = nil
         tiles = [:]
         pending = [:]
         wanted = []
@@ -684,6 +708,14 @@ private final class ActualSizeCanvasView: NSView {
         imageFrame = bounds
         generation &+= 1
         needsDisplay = true
+    }
+
+    /// True when it changed where the photo lies.
+    func setStandInPixels(_ size: CGSize?) -> Bool {
+        guard standInPixels != size else { return false }
+        standInPixels = size
+        needsDisplay = true
+        return source == nil
     }
 
     func setPreview(_ preview: NSImage?) {
@@ -858,7 +890,7 @@ private final class ActualSizeCanvasView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        let displayedFrame = source == nil ? fittedPreviewFrame() : imageFrame
+        let displayedFrame = pixelSize == nil ? fittedPreviewFrame() : imageFrame
         if event.clickCount == 2, displayedFrame.contains(point) {
             onDoubleClick()
             return
@@ -896,7 +928,7 @@ private final class ActualSizeCanvasView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        if source == nil {
+        if pixelSize == nil {
             drawPreviewFitted()
             return
         }

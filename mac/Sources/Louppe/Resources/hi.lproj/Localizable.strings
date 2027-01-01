@@ -1540,8 +1540,6 @@
 "Original EXIF, size and quality checks unavailable during preview review." = "पूर्वावलोकन समीक्षा में मूल EXIF, आकार और गुणवत्ता जाँच उपलब्ध नहीं हैं।";
 "This item is in iCloud. Turn on Download from iCloud in Settings → Permissions, then try again." = "यह आइटम iCloud में है। सेटिंग्स → अनुमतियाँ में “iCloud से डाउनलोड करें” चालू करें, फिर दोबारा कोशिश करें।";
 "Original staging exceeds the 5 GB limit. Close original detail or choose a smaller item, then retry." = "मूल की अस्थायी फ़ाइलें 5 GB सीमा से अधिक हैं। मूल विवरण बंद करें या छोटा आइटम चुनें, फिर पुनः प्रयास करें।";
-"Photos couldn't provide this review image. Check access or retry." = "Photos यह समीक्षा छवि नहीं दे सका। पहुँच जाँचें या पुनः प्रयास करें।";
-"Photos is busy. Retry this item." = "Photos व्यस्त है। इस आइटम को पुनः आज़माएँ।";
 "Capture grouping uses Photos dates. Exact and similar-file analysis require local originals." = "कैप्चर समूहीकरण Photos की तारीखें उपयोग करता है। समान और मिलती-जुलती फ़ाइलों के विश्लेषण के लिए स्थानीय मूल चाहिए।";
 "Original quality checks are unavailable during Photos preview review." = "Photos पूर्वावलोकन समीक्षा में मूल गुणवत्ता जाँच उपलब्ध नहीं हैं।";
 "Download from iCloud" = "iCloud से डाउनलोड करें";
@@ -1563,19 +1561,13 @@
 "Folders, drives and cameras" = "फ़ोल्डर, ड्राइव और कैमरे";
 "Files & Folders" = "फ़ाइलें और फ़ोल्डर";
 "macOS asks the first time Louppe opens a camera, card or external drive. You can change your answer in System Settings." = "जब Louppe पहली बार कोई कैमरा, कार्ड या बाहरी ड्राइव खोलता है, तो macOS पूछता है। आप अपना जवाब सिस्टम सेटिंग्स में बदल सकते हैं।";
-"Loading review image" = "समीक्षा छवि लोड हो रही है";
-"Original file" = "मूल फ़ाइल";
-"Use Review Preview" = "समीक्षा पूर्वावलोकन उपयोग करें";
-"Load Original Video" = "मूल वीडियो लोड करें";
-"Open Original Detail" = "मूल विवरण खोलें";
-"Loading original detail…" = "मूल विवरण लोड हो रहा है…";
-"Original detail unavailable" = "मूल विवरण अनुपलब्ध";
-"Downloading review image: {0}%" = "समीक्षा छवि डाउनलोड हो रही है: {0}%";
-"Review image unavailable" = "समीक्षा छवि अनुपलब्ध";
-"Retry Original" = "मूल पुनः आज़माएँ";
-"Original detail requested · review preview hidden" = "मूल विवरण माँगा गया · समीक्षा पूर्वावलोकन छिपा है";
-"Unadjusted review preview · {0} × {1} pixels · not original detail" = "असमायोजित समीक्षा पूर्वावलोकन · {0} × {1} पिक्सेल · मूल विवरण नहीं";
-"Unadjusted review preview · not original detail" = "असमायोजित समीक्षा पूर्वावलोकन · मूल विवरण नहीं";
+"This photo is in iCloud." = "यह फ़ोटो iCloud में है।";
+"This video is in iCloud." = "यह वीडियो iCloud में है।";
+"Downloading from iCloud" = "iCloud से डाउनलोड हो रहा है";
+"Louppe can’t reach iCloud. Check your internet connection." = "Louppe iCloud से कनेक्ट नहीं हो पा रहा। अपना इंटरनेट कनेक्शन जाँचें।";
+"This photo couldn’t be loaded." = "यह फ़ोटो लोड नहीं हो सकी।";
+"This video couldn’t be loaded." = "यह वीडियो लोड नहीं हो सका।";
+"This file is too large to open here. The limit is 5 GB." = "यह फ़ाइल यहाँ खोलने के लिए बहुत बड़ी है। सीमा 5 GB है।";
 "Availability" = "उपलब्धता";
 /* Settings pages. */
 "General" = "सामान्य";

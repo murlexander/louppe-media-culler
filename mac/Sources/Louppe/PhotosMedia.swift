@@ -14,6 +14,8 @@ struct PhotosMediaReference: Equatable, Sendable {
 struct PhotosReviewImage: @unchecked Sendable {
     let image: NSImage
     let pixels: CGSize
+    /// Smaller than asked for: all this Mac has of a photo that is in iCloud.
+    var isFallback = false
     /// One decoded result; cache hits return the same identity, a new decode
     /// a new one, even for the same asset and pixel size.
     let id = UUID()
@@ -24,9 +26,8 @@ enum PhotosRepresentationError: LocalizedError {
     case cloud, unavailable, busy, retired
     var errorDescription: String? {
         switch self {
-        case .cloud: return L10n.text("This item is in iCloud. Turn on Download from iCloud in Settings → Permissions, then try again.")
-        case .unavailable: return L10n.text("Photos couldn't provide this review image. Check access or retry.")
-        case .busy: return L10n.text("Photos is busy. Retry this item.")
+        case .cloud: return L10n.text("This photo is in iCloud.")
+        case .unavailable, .busy: return L10n.text("This photo couldn’t be loaded.")
         case .retired: return L10n.text("This Photos selection is closed. Open it again.")
         }
     }
@@ -40,12 +41,15 @@ protocol PhotosMediaProvider: Sendable {
                   progress: @escaping @Sendable (Double) -> Void) async throws -> Int64
     /// Resource metadata is resolved only on an explicit original request.
     func originalFilename(assetID: String) async throws -> String?
+    /// The size of the unedited photo, known without a download.
+    func pixelSize(assetID: String) async -> CGSize?
     func preheat(assetIDs: [String]) async
     func stop() async
 }
 
 extension PhotosMediaProvider {
     func originalFilename(assetID: String) async throws -> String? { nil }
+    func pixelSize(assetID: String) async -> CGSize? { nil }
 }
 
 /// Cancellation-aware admission, including a bounded pending queue. A cancelled
@@ -117,6 +121,7 @@ actor PhotosMediaSession {
     private let originalGate = PhotosRequestGate(limit: 1, pendingLimit: 8)
     private var stopped = false
     private var network: Bool
+    var allowsImageDownloads: Bool { network }
     private var cancellation: [UUID: @Sendable () -> Void] = [:]
     private var originalRequestCount = 0
     private var originalDrainWaiters: [CheckedContinuation<Void, Never>] = []
@@ -153,15 +158,29 @@ actor PhotosMediaSession {
         await access.changed()
     }
 
+    /// Requests come in steps, so a resize asks for few sizes.
+    static func requestedPixels(_ pixels: Int) -> Int {
+        pixels <= thumbnailPixels ? thumbnailPixels : min(maximumPreviewPixels, max(512, ((pixels + 255) / 256) * 256))
+    }
+
+    /// The largest picture already in memory, for a photo whose own is on its way.
+    func cachedImage(assetID: String) -> PhotosReviewImage? {
+        cache.filter { $0.key.assetID == assetID }.max { $0.value.0.cost < $1.value.0.cost }?.value.0
+    }
+
+    func pixelSize(assetID: String) async -> CGSize? {
+        stopped ? nil : await provider.pixelSize(assetID: assetID)
+    }
+
     func image(assetID: String, pixels: Int,
                progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> PhotosReviewImage {
         guard !stopped else { throw PhotosRepresentationError.retired }
         try Task.checkCancellation()
-        let size = pixels <= Self.thumbnailPixels ? Self.thumbnailPixels
-            : min(Self.maximumPreviewPixels, max(512, ((pixels + 255) / 256) * 256))
+        let size = Self.requestedPixels(pixels)
         let key = ImageKey(assetID: assetID, pixels: size)
         clock &+= 1
-        if let hit = cache[key] { cache[key] = (hit.0, clock); return hit.0 }
+        // With downloads allowed, a smaller stand-in is asked for again.
+        if let hit = cache[key], !(hit.0.isFallback && network) { cache[key] = (hit.0, clock); return hit.0 }
         // A realized view owns each waiter; cancellation doesn't cancel other
         // views of the same item. The small gate bounds even rapid scrolling.
         guard cancellation.count < 76 else { throw PhotosRepresentationError.busy }
@@ -326,7 +345,7 @@ final class ApplePhotosMediaProvider: PhotosMediaProvider, @unchecked Sendable {
                progress: @escaping @Sendable (Double) -> Void) async throws -> PhotosReviewImage {
         try authorize()
         let asset = try asset(assetID)
-        let image = try await reviewImage(asset: asset, pixels: pixels, network: network, progress: progress)
+        let (image, isFallback) = try await reviewImage(asset: asset, pixels: pixels, network: network, progress: progress)
         // PhotoKit may return a larger cached image. Normalize before admitting
         // it to our explicitly byte-bounded cache.
         guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
@@ -334,33 +353,49 @@ final class ApplePhotosMediaProvider: PhotosMediaProvider, @unchecked Sendable {
         }
         let scale = min(1, Double(pixels) / Double(max(cg.width, cg.height)))
         let width = max(1, Int(Double(cg.width) * scale)), height = max(1, Int(Double(cg.height) * scale))
-        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
-            bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+        // The photo's own colors, so nothing shifts when its file takes over.
+        let own = cg.colorSpace.flatMap { space in
+            space.model == .rgb && space.name != CGColorSpaceCreateDeviceRGB().name && space.supportsOutput
+                && !CGColorSpaceUsesExtendedRange(space) && !CGColorSpaceUsesITUR_2100TF(space) ? space : nil
+        }
+        guard let space = own ?? CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+            bytesPerRow: width * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
             throw PhotosRepresentationError.unavailable
         }
         context.interpolationQuality = .high
         context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
         guard let bounded = context.makeImage() else { throw PhotosRepresentationError.unavailable }
-        return PhotosReviewImage(image: NSImage(cgImage: bounded, size: .zero), pixels: CGSize(width: width, height: height))
+        return PhotosReviewImage(image: NSImage(cgImage: bounded, size: .zero), pixels: CGSize(width: width, height: height),
+                                 // The whole of a small photo is not a stand-in.
+                                 isFallback: isFallback && max(width, height) < min(pixels, max(asset.pixelWidth, asset.pixelHeight)))
+    }
+    func pixelSize(assetID: String) async -> CGSize? {
+        guard (try? authorize()) != nil, let asset = try? asset(assetID) else { return nil }
+        // An edited asset reports its edited size. Louppe shows it unedited.
+        if asset.hasAdjustments, let resource = try? originalResource(assetID: assetID), resource.pixelWidth > 0, resource.pixelHeight > 0 {
+            return CGSize(width: resource.pixelWidth, height: resource.pixelHeight)
+        }
+        return CGSize(width: asset.pixelWidth, height: asset.pixelHeight)
     }
     private func reviewImage(asset: PHAsset, pixels: Int, network: Bool,
-                             progress: @escaping @Sendable (Double) -> Void) async throws -> NSImage {
+                             progress: @escaping @Sendable (Double) -> Void) async throws -> (NSImage, isFallback: Bool) {
         do {
             // Always consult on-device representations before using consent.
-            return try await request(asset: asset, pixels: pixels, network: false, progress: progress)
+            return (try await request(asset: asset, pixels: pixels, network: false, progress: progress), false)
         } catch {
             try Task.checkCancellation()
             let localFailure = error
             if network {
-                do { return try await request(asset: asset, pixels: pixels, network: true, progress: progress) }
+                do { return (try await request(asset: asset, pixels: pixels, network: true, progress: progress), false) }
                 catch {
                     try Task.checkCancellation()
                     let networkFailure = error
-                    do { return try await request(asset: asset, pixels: pixels, network: false, fast: true, progress: progress) }
+                    do { return (try await request(asset: asset, pixels: pixels, network: false, fast: true, progress: progress), true) }
                     catch { try Task.checkCancellation(); throw networkFailure }
                 }
             }
-            do { return try await request(asset: asset, pixels: pixels, network: false, fast: true, progress: progress) }
+            do { return (try await request(asset: asset, pixels: pixels, network: false, fast: true, progress: progress), true) }
             catch { try Task.checkCancellation(); throw localFailure }
         }
     }

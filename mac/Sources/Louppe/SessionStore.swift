@@ -393,7 +393,7 @@ final class SessionStore: ObservableObject {
 
     private var windowFrame: WindowFrame {
         let item = visibleItem(at: followed.unfollowedIndex), counts = archiveReviewCounts
-        return WindowFrame(mediaKind: item?.mediaKind, isPlayable: item?.isPlayableMedia == true,
+        return WindowFrame(mediaKind: item?.mediaKind, isPlayable: playsInView(item),
                            canUndo: hasUndoStep, hasDecisions: counts.yes + counts.no + counts.mixed > 0)
     }
 
@@ -3645,7 +3645,7 @@ final class SessionStore: ObservableObject {
         videoFrameRateRange = facets.videoFrameRateRange
         if let activeID = videoPlayback.itemID,
            let activeItem = items.first(where: { $0.id == activeID }) {
-            if !videoPlayback.represents(activeItem) {
+            if !videoPlayback.represents(activeItem), photosVideoFile.map(videoPlayback.represents) != true {
                 videoPlayback.stop()
             }
         } else if videoPlayback.itemID != nil {
@@ -8235,21 +8235,42 @@ final class SessionStore: ObservableObject {
         !isFileOperationRunning
             && viewMode == .gallery
             && currentItem?.isVideo == true
-            && currentItem?.videoIsPlayable == true
+            && currentPlayerItem != nil
     }
 
     func seekCurrentVideo(by offset: TimeInterval) {
-        guard canSeekCurrentVideo, let item = currentItem else { return }
+        guard canSeekCurrentVideo, let item = currentPlayerItem else { return }
         videoPlayback.seek(item, by: offset)
     }
 
+    /// The Apple Photos video someone asked to play. Gallery loads its file.
+    @Announced var photosVideoToPlay: PhotoContentRevision?
+    /// That file, for as long as Gallery holds it.
+    @Announced var photosVideoFile: PhotoItem?
+
+    /// What the player takes for the current item.
+    private var currentPlayerItem: PhotoItem? {
+        guard let item = currentItem else { return nil }
+        if item.isPlayableMedia { return item }
+        guard let file = photosVideoFile, file.id == item.id, file.isPlayableMedia else { return nil }
+        return file
+    }
+
+    /// An Apple Photos video plays in Gallery only. Grid tiles show its still.
+    private func playsInView(_ item: PhotoItem?) -> Bool {
+        guard let item else { return false }
+        return item.isPlayableMedia || (item.isPhotosVideo && viewMode == .gallery)
+    }
+    var currentItemPlaysInView: Bool { playsInView(currentItem) }
+
     var canToggleCurrentPlayableMedia: Bool {
-        !isFileOperationRunning && currentItem?.isPlayableMedia == true
+        guard !isFileOperationRunning, let item = currentItem else { return false }
+        return currentPlayerItem != nil || (item.isPhotosVideo && viewMode != .grid && photosVideoFile == nil)
     }
 
     var canSetCurrentPlayableMediaPlaybackRate: Bool {
         !isFileOperationRunning
-            && currentItem?.isPlayableMedia == true
+            && currentPlayerItem != nil
     }
 
     func setCurrentPlayableMediaPlaybackRate(_ rate: Double) {
@@ -8268,7 +8289,12 @@ final class SessionStore: ObservableObject {
         guard canToggleCurrentPlayableMedia, let item = currentItem else {
             return false
         }
-        videoPlayback.toggle(item)
+        if let player = currentPlayerItem {
+            videoPlayback.toggle(player)
+        } else {
+            // A second press stops the download.
+            photosVideoToPlay = photosVideoToPlay == item.contentRevision ? nil : item.contentRevision
+        }
         return true
     }
 
