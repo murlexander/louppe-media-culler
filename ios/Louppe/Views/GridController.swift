@@ -497,10 +497,6 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         return index(ofPhoto: id, near: date).map { stacks[$0].id }
     }
 
-    func frameOnScreen(of id: String) -> CGRect? {
-        index(of: id).map { collectionView.convert(layout.frame(at: $0), to: nil) }
-    }
-
     // MARK: For the flight between a tile and the viewer
 
     private func cell(of id: String) -> GridCell? { index(of: id).flatMap { collectionView.cellForItem(at: IndexPath(item: $0, section: 0)) as? GridCell } }

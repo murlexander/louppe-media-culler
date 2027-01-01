@@ -339,7 +339,7 @@ final class Scan {
         let stacks: [Stack]
         if isGrouped {
             let files = source.isSeparate ? Dictionary(grouping: photos) { CardPhoto.shot(of: $0.id) } : [:]
-            // A video is no shot of a scene, and stands alone unless he joins it to one.
+            // A video is no shot of a scene, and stands alone unless it was joined to one by hand.
             var groups = groups
             let shots = source.isSeparate ? Self.shots(photos) : photos
             for video in photos where video.isVideo && groups[video.id] == nil { groups[video.id] = "video " + video.id }

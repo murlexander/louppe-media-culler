@@ -90,11 +90,10 @@ extension View {
     }
 }
 
-/// A square or free picture from the library.
+/// A picture from the library that fills its place.
 struct LibraryImage: View {
     let id: String
     var size: ImageLoader.Size = .tile(300)
-    var fill = true
     /// A cover on Home, which is remembered for the next start.
     var cover: CoverShape?
     @State private var image: UIImage?
@@ -103,7 +102,7 @@ struct LibraryImage: View {
         let picture = image ?? cover.flatMap { CoverPack.shared.picture(for: id, $0) } ?? ImageLoader.shared.ready(id)
         Color(uiColor: .secondarySystemFill)
             .overlay {
-                if let picture { Image(uiImage: picture).resizable().aspectRatio(contentMode: fill ? .fill : .fit) }
+                if let picture { Image(uiImage: picture).resizable().aspectRatio(contentMode: .fill) }
             }
             // One that had to be read fades in. One at hand is there with the rest of the screen.
             .animation(.easeOut(duration: 0.15), value: picture == nil)

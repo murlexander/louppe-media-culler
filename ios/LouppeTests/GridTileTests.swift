@@ -51,10 +51,10 @@ import XCTest
         grid.update(stacks: stacks(from: 403), decisions: Decisions(), focus: nil)
         for place in [nil, 500] {
             if let place { grid.reveal(photos[place].id, animated: false); grid.collectionView.layoutIfNeeded() }
-            let tile = try XCTUnwrap(grid.collectionView.indexPathsForVisibleItems.max()), id = grid.stacks[tile.item].id, frame = try XCTUnwrap(grid.frameOnScreen(of: id))
+            let tile = try XCTUnwrap(grid.collectionView.indexPathsForVisibleItems.max()), id = grid.stacks[tile.item].id, frame = try XCTUnwrap(grid.tileInView(id)).frame
             for first in place == nil ? [402, 311] : [310, 0] {
                 grid.update(stacks: stacks(from: first), decisions: Decisions(), focus: nil)
-                let now = try XCTUnwrap(grid.frameOnScreen(of: id))
+                let now = try XCTUnwrap(grid.tileInView(id)).frame
                 XCTAssertEqual(now.minX, frame.minX, accuracy: 0.5, "with the photos from \(first) on")
                 XCTAssertEqual(now.minY, frame.minY, accuracy: 0.5, "with the photos from \(first) on")
             }
