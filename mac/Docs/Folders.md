@@ -35,7 +35,8 @@ early, pins, drives and the folder tree. Read this before changing
 - The only exception is a name that isn't valid Unicode, which macOS can't open. Louppe
   leaves it out and names it for as long as the folder is open. Only the bytes of the
   name decide: a folder with a valid name that can't be read still fails the scan, and
-  so does an opened folder with nothing else to show.
+  so does an opened folder with nothing else to show. Such an entry of unknown type that
+  can't be inspected counts as a folder, because it may hold originals.
 
 While a folder is left out:
 
@@ -45,6 +46,8 @@ While a folder is left out:
   the files may be inside.
 - The folder above it stays in the tree, and a `CaptureOne` folder holding it isn't
   skipped as a cache.
+- A JPEG inside it can't make a RAW's match ambiguous, so a pair may form that separates
+  once the folder is renamed.
 - Show such names on one line, without control or direction characters.
 
 ## Pairing

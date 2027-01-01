@@ -51,6 +51,8 @@ Store](APP_STORE.md), [Homebrew](HOMEBREW.md), [XMP parser](XMP_TOOLKIT_INTEGRAT
   session and don't trust an older note.
 - While the screen is locked, window queries return only the application, and clicks
   miss. Check the lock before suspecting code.
+- Posted events reset the system's idle timer, so idle time doesn't show whether the
+  owner is back.
 - Driving the live app takes the desktop. Do it only after the owner handed it over,
   with Louppe in front and owning the point you click. Use the toolbar's view buttons,
   not Tab. Close every menu and sheet you opened.
