@@ -86,7 +86,7 @@ private struct AudioLoudnessChannelRow: View {
     private var levelLabel: String {
         guard isMetering else { return L10n.text("Paused") }
         guard let decibels else { return "−∞ dBFS" }
-        let value = String(format: "%.1f", decibels)
+        let value = decibels.formatted(.number.precision(.fractionLength(1)).locale(L10n.locale))
         return L10n.text("\(value) dBFS")
     }
 
