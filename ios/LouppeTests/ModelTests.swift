@@ -136,6 +136,13 @@ final class DecisionTests: XCTestCase {
         XCTAssertEqual(decisions["new-c"], .no)
         XCTAssertEqual(decisions.groups, ["new-a": "g", "new-c": "g"], "a stack he made in an earlier version")
         XCTAssertEqual(decisions.cloud, ["new-a": "cloud-a", "new-c": "cloud-c"])
+
+        // Marked here before the old names were found. Twenty, because which of two came last was chance.
+        let ids = (0..<20).map(String.init)
+        decisions.mark(ids.map { "old" + $0 }, .no)
+        decisions.mark(ids.map { "new" + $0 }, .yes)
+        decisions.rename(Dictionary(uniqueKeysWithValues: ids.map { ("old" + $0, "new" + $0) }))
+        XCTAssertTrue(ids.allSatisfy { decisions["new" + $0] == .yes }, "Delete No would take a photo marked Yes")
     }
 
     func testUndoRestoresAPickToItsPlace() {

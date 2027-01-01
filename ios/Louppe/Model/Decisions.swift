@@ -297,11 +297,14 @@ struct Decisions: Equatable, Sendable {
     /// Photos known here under other names, as after moving to a new phone.
     mutating func rename(_ names: [String: String]) {
         func new(_ id: String) -> String { names[id] ?? id }
-        marks = Dictionary(marks.map { (new($0.key), $0.value) }) { $1 }
-        cloud = Dictionary(cloud.map { (new($0.key), $0.value) }) { $1 }
-        groups = Dictionary(groups.map { (new($0.key), $0.value) }) { $1 }
+        // What stands under the new name already was decided here, and stays.
+        func moved<Value>(_ all: [String: Value]) -> [String: Value] {
+            let coming = all.filter { names[$0.key] != nil }.sorted { $0.key < $1.key }.map { (new($0.key), $0.value) }
+            return all.filter { names[$0.key] == nil }.merging(coming) { first, _ in first }
+        }
+        (marks, cloud, groups) = (moved(marks), moved(cloud), moved(groups))
         var seen = Set<String>()
-        order = order.map(new).filter { seen.insert($0).inserted }
+        order = order.map(new).filter { marks[$0] == .yes && seen.insert($0).inserted }
         history = []
     }
 
