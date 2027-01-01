@@ -51,6 +51,7 @@ struct SessionStatusPanel: View {
                 if let action {
                     Button(action.title, action: action.run)
                         .buttonStyle(.bordered)
+                        .tint(.primary)
                         .disabled(!action.isEnabled)
                         .focused($focusedControl, equals: .action)
                 }
