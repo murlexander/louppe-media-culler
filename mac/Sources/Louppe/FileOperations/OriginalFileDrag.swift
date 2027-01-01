@@ -335,15 +335,8 @@ struct OriginalFileDragProvider {
     let plan: @MainActor (_ mediaFrame: CGRect, _ leaderImage: NSImage?) -> OriginalFileDragPlan?
 }
 
-private struct OriginalFileDragProviderKey: EnvironmentKey {
-    static let defaultValue: OriginalFileDragProvider? = nil
-}
-
 extension EnvironmentValues {
-    var originalFileDragProvider: OriginalFileDragProvider? {
-        get { self[OriginalFileDragProviderKey.self] }
-        set { self[OriginalFileDragProviderKey.self] = newValue }
-    }
+    @Entry var originalFileDragProvider: OriginalFileDragProvider?
 }
 
 extension SessionStore {

@@ -294,22 +294,12 @@ private struct OpeningCollection: View {
                 // Read before the callbacks: mounting records its own viewport.
                 let start = state.startingViewport(for: surface)
                 controller.onViewportChange = { receipt in
-                    state.recordViewport(OpeningViewportReceipt(surface: surface,
-                        physicalFileID: receipt.physicalFileID, topOffset: Double(receipt.topOffset)), userInitiated: false)
+                    state.recordViewport(OpeningViewportReceipt(receipt, on: surface), userInitiated: false)
                 }
                 controller.onUserViewportChange = { receipt in
-                    state.recordViewport(OpeningViewportReceipt(surface: surface,
-                        physicalFileID: receipt.physicalFileID, topOffset: Double(receipt.topOffset)))
+                    state.recordViewport(OpeningViewportReceipt(receipt, on: surface))
                 }
-                // As in Ready's Grid and Browser: restoring doesn't follow, but
-                // the current tile still needs tracking for later resizes.
-                controller.currentID = state.currentItem?.id
-                if let start {
-                    controller.restoreViewport(ReviewCollectionViewportReceipt(
-                        physicalFileID: start.physicalFileID, topOffset: CGFloat(start.topOffset)))
-                } else if let id = state.currentItem?.id {
-                    controller.follow(id: id)
-                }
+                controller.mount(at: start.map(ReviewCollectionViewportReceipt.init), currentID: state.currentItem?.id)
                 updateColumns(width: geometry.size.width)
             }
             .onChange(of: geometry.size.width) { _, width in updateColumns(width: width) }

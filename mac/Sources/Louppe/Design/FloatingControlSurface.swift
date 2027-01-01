@@ -18,9 +18,9 @@ struct FloatingControlSurface<Surface: InsettableShape>: ViewModifier {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     let shape: Surface
-    let reduceTransparency: Bool
-    let contrast: ColorSchemeContrast
     var role: Role = .controls
 
     @ViewBuilder

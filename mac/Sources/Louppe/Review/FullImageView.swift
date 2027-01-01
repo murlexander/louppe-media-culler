@@ -28,8 +28,6 @@ struct FullImageView: View {
     }
     #endif
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
     @AppStorage(RawDisplayMode.preferenceKey) private var rawDisplayMode = RawDisplayMode.fast
     @AppStorage(AppleRawDecoder.preferenceKey) private var rawDecoder = AppleRawDecoder.appleDefault
 
@@ -429,12 +427,7 @@ struct FullImageView: View {
                     .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 420)
-                    .modifier(FloatingControlSurface(
-                        shape: RoundedRectangle(cornerRadius: 12),
-                        reduceTransparency: reduceTransparency,
-                        contrast: contrast,
-                        role: .message
-                    ))
+                    .modifier(FloatingControlSurface(shape: RoundedRectangle(cornerRadius: 12), role: .message))
                     .padding(12)
             }
         }

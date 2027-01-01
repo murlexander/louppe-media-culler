@@ -7,8 +7,6 @@ struct PhotoZoomControl: View {
     @ObservedObject var store: SessionStore
     /// Fitted detail and fitted scale publish here, not on the store.
     @ObservedObject private var activity: GalleryActivity
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
     /// The last scale shown, which stands in while a photo has none yet: Fit
     /// and Phone report theirs after layout, and a slider reset and switched
     /// off in between interrupts its knob and draws the whole pill twice.
@@ -27,15 +25,13 @@ struct PhotoZoomControl: View {
 
     private struct Look: Equatable {
         let isFit: Bool, scale: CGFloat?
-        let reduceTransparency: Bool, contrast: ColorSchemeContrast
 
         var label: String { scale.map { "\(Int(($0 * 100).rounded()))%" } ?? "…" }
     }
 
     var body: some View {
         let scale = store.displayedPhotoZoomScale
-        DrawnOnce(store: store, look: Look(isFit: store.zoomMode == .fit, scale: scale ?? lastScale,
-                                           reduceTransparency: reduceTransparency, contrast: contrast)) { pill($0) }
+        DrawnOnce(store: store, look: Look(isFit: store.zoomMode == .fit, scale: scale ?? lastScale)) { pill($0) }
             .equatable()
             .onChange(of: scale, initial: true) { _, scale in
                 if let scale { lastScale = scale }
@@ -53,7 +49,7 @@ struct PhotoZoomControl: View {
         controls(look)
             .padding(.horizontal, 12)
             .frame(height: Self.height)
-            .modifier(FloatingControlSurface(shape: Capsule(), reduceTransparency: look.reduceTransparency, contrast: look.contrast))
+            .modifier(FloatingControlSurface(shape: Capsule()))
             .contentShape(Capsule())
             .background(ZoomFitDoubleClickSurface { store.zoomToFit() })
             .help(L10n.text("Double-click to fit"))

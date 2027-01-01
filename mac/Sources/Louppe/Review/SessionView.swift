@@ -482,9 +482,8 @@ struct SessionView: View {
                             GalleryView(store: store)
                         case .grid:
                             GridView(store: store,
-                                initialViewportReceipt: store.pendingOpeningViewportReceipt(for: .grid).map {
-                                    ReviewCollectionViewportReceipt(physicalFileID: $0.physicalFileID, topOffset: CGFloat($0.topOffset))
-                                },
+                                initialViewportReceipt: store.pendingOpeningViewportReceipt(for: .grid)
+                                    .map(ReviewCollectionViewportReceipt.init),
                                 onViewportRestored: { _ in store.consumeOpeningViewportReceipt(for: .grid) })
                                 .id(store.archiveViewportGeneration)
                         case .map:

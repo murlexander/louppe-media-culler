@@ -114,8 +114,6 @@ private struct MapControls: View {
     @ObservedObject var store: SessionStore
     @ObservedObject var state: MapReviewState
     let points: MapPointSet
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         HStack(spacing: 4) {
@@ -154,7 +152,7 @@ private struct MapControls: View {
         }
         .buttonStyle(.borderless)
         .padding(.horizontal, 8)
-        .modifier(FloatingControlSurface(shape: Capsule(), reduceTransparency: reduceTransparency, contrast: contrast))
+        .modifier(FloatingControlSurface(shape: Capsule()))
         .padding(.bottom, 16)
         .disabled(store.isFileOperationRunning)
         .accessibilityElement(children: .contain)
@@ -196,16 +194,13 @@ struct MapSettingsSection: View {
 }
 
 private struct MapOfflineNotice: View {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         Label(L10n.text("Apple’s map can’t load. Photos keep their places."), systemImage: "wifi.slash")
             .font(.callout)
             .padding(.horizontal, 14)
             .frame(minHeight: 36)
-            .modifier(FloatingControlSurface(shape: Capsule(), reduceTransparency: reduceTransparency,
-                                             contrast: contrast, role: .panel))
+            .modifier(FloatingControlSurface(shape: Capsule(), role: .panel))
             .accessibilityElement(children: .combine)
     }
 }

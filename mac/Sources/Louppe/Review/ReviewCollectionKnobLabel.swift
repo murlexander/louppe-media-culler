@@ -249,8 +249,6 @@ final class ReviewCollectionKnobLabelOverlay: NSView {
 }
 
 struct ReviewCollectionKnobLabelContent: View {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
     let text: String
 
     var body: some View {
@@ -261,8 +259,7 @@ struct ReviewCollectionKnobLabelContent: View {
             .truncationMode(.middle)
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
-            .modifier(FloatingControlSurface(shape: Capsule(), reduceTransparency: reduceTransparency,
-                                             contrast: contrast, role: .panel))
+            .modifier(FloatingControlSurface(shape: Capsule(), role: .panel))
             .accessibilityHidden(true)
     }
 }

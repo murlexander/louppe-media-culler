@@ -107,16 +107,12 @@ struct GalleryVideoCornerControls: View {
     var style = GalleryVideoCornerButton.Style.native
     let togglePictureInPicture: () -> Void
     let toggleFullScreen: () -> Void
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         if style == .capsule {
             buttons
                 .padding(.horizontal, 4)
-                .modifier(FloatingControlSurface(
-                    shape: Capsule(), reduceTransparency: reduceTransparency, contrast: contrast
-                ))
+                .modifier(FloatingControlSurface(shape: Capsule()))
                 .padding(12)
         } else {
             // 36-point slots: 4 + 8 points keep the visible circles about
@@ -201,8 +197,6 @@ struct GalleryMediaTransportView: View {
     @Binding var volume: Double
     @Binding var isMuted: Bool
     let compact: Bool
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         Group {
@@ -213,10 +207,7 @@ struct GalleryMediaTransportView: View {
                     wideTransport
                         .frame(minWidth: 460)
                     stackedTransport
-                        .modifier(FloatingControlSurface(
-                            shape: RoundedRectangle(cornerRadius: 14),
-                            reduceTransparency: reduceTransparency, contrast: contrast
-                        ))
+                        .modifier(FloatingControlSurface(shape: RoundedRectangle(cornerRadius: 14)))
                 }
             }
         }
@@ -230,9 +221,7 @@ struct GalleryMediaTransportView: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 48)
-        .modifier(FloatingControlSurface(
-            shape: Capsule(), reduceTransparency: reduceTransparency, contrast: contrast
-        ))
+        .modifier(FloatingControlSurface(shape: Capsule()))
     }
 
     private var stackedTransport: some View {

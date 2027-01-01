@@ -43,14 +43,7 @@ struct BrowserView: View {
                     guard archiveGeneration == store.archiveViewportGeneration else { return }
                     onViewportRestored?(receipt)
                 }
-                // A restored receipt positions the viewport without following;
-                // the current tile still needs tracking for later reorders.
-                collectionController.currentID = store.currentItem?.id
-                if let initialViewportReceipt {
-                    collectionController.restoreViewport(initialViewportReceipt)
-                } else if let id = store.currentItem?.id {
-                    collectionController.follow(id: id)
-                }
+                collectionController.mount(at: initialViewportReceipt, currentID: store.currentItem?.id)
             }
             .onChange(of: initialViewportReceipt) { _, receipt in
                 if let receipt { collectionController.restoreViewport(receipt) }

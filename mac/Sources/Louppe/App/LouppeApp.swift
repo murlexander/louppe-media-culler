@@ -637,15 +637,8 @@ private struct FocusedLouppeSessionCommands: Commands {
     }
 }
 
-private struct LouppeSessionStoreFocusedValueKey: FocusedValueKey {
-    typealias Value = SessionStore
-}
-
 extension FocusedValues {
-    var louppeSessionStore: SessionStore? {
-        get { self[LouppeSessionStoreFocusedValueKey.self] }
-        set { self[LouppeSessionStoreFocusedValueKey.self] = newValue }
-    }
+    @Entry var louppeSessionStore: SessionStore?
 }
 
 /// Keep the process alive until file operations are safe and the newest rating

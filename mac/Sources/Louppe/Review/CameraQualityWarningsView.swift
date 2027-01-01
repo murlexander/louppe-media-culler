@@ -157,64 +157,20 @@ struct CameraQualityWarningsSettingsView: View {
             }
 
             Section {
-                HStack(spacing: 10) {
-                    cueToggle(L10n.text("High ISO"), isOn: $isHighISOEnabled)
-                    CameraQualityThresholdField(
-                        kind: .highISO, value: $highISOThreshold,
-                        resetGeneration: $highISOResetGeneration
-                    )
-                    .disabled(!isHighISOEnabled)
-                    cueDetail(L10n.text("ISO or above"))
-                    resetButton(L10n.text("High ISO")) {
-                        highISOResetGeneration &+= 1
-                        highISOThreshold = CameraQualityWarningPreferences.defaultHighISOThreshold
-                        isHighISOEnabled = true
-                    }
-                }
-                HStack(spacing: 10) {
-                    cueToggle(L10n.text("Slow shutter"), isOn: $isSlowShutterEnabled)
-                    CameraQualityThresholdField(
-                        kind: .slowShutter, value: $slowShutterThreshold,
-                        resetGeneration: $slowShutterResetGeneration
-                    )
-                    .disabled(!isSlowShutterEnabled)
-                    cueDetail(L10n.text("s or slower"))
-                    resetButton(L10n.text("Slow shutter")) {
-                        slowShutterResetGeneration &+= 1
-                        slowShutterThreshold = CameraQualityWarningPreferences.defaultSlowShutterThreshold
-                        isSlowShutterEnabled = true
-                    }
-                }
-                HStack(spacing: 10) {
-                    cueToggle(L10n.text("Near-white area"), isOn: $isHighlightClippingEnabled)
-                    CameraQualityThresholdField(
-                        kind: .clipping, value: $highlightPercentageThreshold,
-                        resetGeneration: $highlightResetGeneration,
-                        accessibilityName: L10n.text("Near-white area threshold in percent")
-                    )
-                    .disabled(!isHighlightClippingEnabled)
-                    cueDetail(L10n.text("% or above"))
-                    resetButton(L10n.text("Near-white area")) {
-                        highlightResetGeneration &+= 1
-                        highlightPercentageThreshold = CameraQualityWarningPreferences.defaultClippingPercentageThreshold
-                        isHighlightClippingEnabled = true
-                    }
-                }
-                HStack(spacing: 10) {
-                    cueToggle(L10n.text("Near-black area"), isOn: $isShadowClippingEnabled)
-                    CameraQualityThresholdField(
-                        kind: .clipping, value: $shadowPercentageThreshold,
-                        resetGeneration: $shadowResetGeneration,
-                        accessibilityName: L10n.text("Near-black area threshold in percent")
-                    )
-                    .disabled(!isShadowClippingEnabled)
-                    cueDetail(L10n.text("% or above"))
-                    resetButton(L10n.text("Near-black area")) {
-                        shadowResetGeneration &+= 1
-                        shadowPercentageThreshold = CameraQualityWarningPreferences.defaultClippingPercentageThreshold
-                        isShadowClippingEnabled = true
-                    }
-                }
+                cueRow(L10n.text("High ISO"), isOn: $isHighISOEnabled, kind: .highISO, value: $highISOThreshold,
+                       resetGeneration: $highISOResetGeneration, detail: L10n.text("ISO or above"),
+                       defaultValue: CameraQualityWarningPreferences.defaultHighISOThreshold)
+                cueRow(L10n.text("Slow shutter"), isOn: $isSlowShutterEnabled, kind: .slowShutter, value: $slowShutterThreshold,
+                       resetGeneration: $slowShutterResetGeneration, detail: L10n.text("s or slower"),
+                       defaultValue: CameraQualityWarningPreferences.defaultSlowShutterThreshold)
+                cueRow(L10n.text("Near-white area"), isOn: $isHighlightClippingEnabled, kind: .clipping, value: $highlightPercentageThreshold,
+                       resetGeneration: $highlightResetGeneration, detail: L10n.text("% or above"),
+                       defaultValue: CameraQualityWarningPreferences.defaultClippingPercentageThreshold,
+                       accessibilityName: L10n.text("Near-white area threshold in percent"))
+                cueRow(L10n.text("Near-black area"), isOn: $isShadowClippingEnabled, kind: .clipping, value: $shadowPercentageThreshold,
+                       resetGeneration: $shadowResetGeneration, detail: L10n.text("% or above"),
+                       defaultValue: CameraQualityWarningPreferences.defaultClippingPercentageThreshold,
+                       accessibilityName: L10n.text("Near-black area threshold in percent"))
             }
             .disabled(!isEnabled)
 
@@ -222,26 +178,27 @@ struct CameraQualityWarningsSettingsView: View {
         .tint(Color.louppeAccent)
     }
 
-    private func resetButton(_ title: String, action: @escaping () -> Void) -> some View {
-        RoundAccessoryButton(
-            symbol: "arrow.counterclockwise",
-            title: L10n.text("Restore defaults for \(title)"),
-            action: action
-        )
-        .help(L10n.text("Restore defaults for \(title)"))
-    }
-
-    private func cueDetail(_ text: String) -> some View {
-        Text(text)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func cueToggle(_ title: String, isOn: Binding<Bool>) -> some View {
-        Toggle(title, isOn: isOn)
-            .toggleStyle(LouppeToggleStyle(.checkbox))
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(width: 148, alignment: .leading)
+    private func cueRow(_ title: String, isOn: Binding<Bool>, kind: CameraQualityThresholdInput, value: Binding<Double>,
+                        resetGeneration: Binding<Int>, detail: String, defaultValue: Double,
+                        accessibilityName: String? = nil) -> some View {
+        HStack(spacing: 10) {
+            Toggle(title, isOn: isOn)
+                .toggleStyle(LouppeToggleStyle(.checkbox))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: 148, alignment: .leading)
+            CameraQualityThresholdField(kind: kind, value: value, resetGeneration: resetGeneration,
+                                        accessibilityName: accessibilityName)
+                .disabled(!isOn.wrappedValue)
+            Text(detail)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            RoundAccessoryButton(symbol: "arrow.counterclockwise", title: L10n.text("Restore defaults for \(title)")) {
+                resetGeneration.wrappedValue &+= 1
+                value.wrappedValue = defaultValue
+                isOn.wrappedValue = true
+            }
+            .help(L10n.text("Restore defaults for \(title)"))
+        }
     }
 }
 

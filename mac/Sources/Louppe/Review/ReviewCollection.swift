@@ -29,6 +29,18 @@ final class ReviewCollectionController {
         document?.applyPendingPosition()
     }
 
+    /// Starts a new mount, once the callbacks are set. A restored receipt
+    /// positions the viewport without following; the current tile still needs
+    /// tracking for later reorders and resizes.
+    func mount(at receipt: ReviewCollectionViewportReceipt?, currentID: String?) {
+        self.currentID = currentID
+        if let receipt {
+            restoreViewport(receipt)
+        } else if let currentID {
+            follow(id: currentID)
+        }
+    }
+
     func snapshotViewport() -> ReviewCollectionViewportReceipt? { document?.snapshotViewport() }
 }
 

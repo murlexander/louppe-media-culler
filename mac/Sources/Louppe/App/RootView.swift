@@ -358,8 +358,6 @@ struct RootView: View {
 }
 
 private struct FolderDropTargetOverlay: View {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         RoundedRectangle(cornerRadius: 8)
@@ -369,12 +367,7 @@ private struct FolderDropTargetOverlay: View {
                 Label(L10n.text("Release to open in Louppe"), systemImage: "folder.badge.plus")
                     .font(.headline)
                     .padding(14)
-                    .modifier(FloatingControlSurface(
-                        shape: RoundedRectangle(cornerRadius: 10),
-                        reduceTransparency: reduceTransparency,
-                        contrast: contrast,
-                        role: .panel
-                    ))
+                    .modifier(FloatingControlSurface(shape: RoundedRectangle(cornerRadius: 10), role: .panel))
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -382,8 +375,6 @@ private struct FolderDropTargetOverlay: View {
 }
 
 private struct InterruptedOperationRecoveryOverlay: View {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
     @AccessibilityFocusState private var isAccessibilityFocused: Bool
 
     var body: some View {
@@ -398,12 +389,7 @@ private struct InterruptedOperationRecoveryOverlay: View {
                 .foregroundStyle(.secondary)
         }
         .padding(28)
-        .modifier(FloatingControlSurface(
-            shape: RoundedRectangle(cornerRadius: 14),
-            reduceTransparency: reduceTransparency,
-            contrast: contrast,
-            role: .panel
-        ))
+        .modifier(FloatingControlSurface(shape: RoundedRectangle(cornerRadius: 14), role: .panel))
         .shadow(radius: 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black.opacity(0.18))

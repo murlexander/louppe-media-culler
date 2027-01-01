@@ -31,9 +31,8 @@ struct ArchiveLeadingPaneView: View {
                 .disabled(store.isFileOperationRunning || store.isSessionTransitioning || store.isPreparingForTermination || store.isSessionCommandPresentationActive)
             } else {
                 BrowserView(store: store,
-                    initialViewportReceipt: store.pendingOpeningViewportReceipt(for: .browser).map {
-                        ReviewCollectionViewportReceipt(physicalFileID: $0.physicalFileID, topOffset: CGFloat($0.topOffset))
-                    },
+                    initialViewportReceipt: store.pendingOpeningViewportReceipt(for: .browser)
+                        .map(ReviewCollectionViewportReceipt.init),
                     onViewportRestored: { _ in store.consumeOpeningViewportReceipt(for: .browser) })
                     .id(store.archiveViewportGeneration)
             }

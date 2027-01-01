@@ -86,6 +86,18 @@ struct ReviewCollectionViewportReceipt: Equatable {
     let topOffset: CGFloat
 }
 
+extension ReviewCollectionViewportReceipt {
+    init(_ receipt: OpeningViewportReceipt) {
+        self.init(physicalFileID: receipt.physicalFileID, topOffset: CGFloat(receipt.topOffset))
+    }
+}
+
+extension OpeningViewportReceipt {
+    init(_ receipt: ReviewCollectionViewportReceipt, on surface: OpeningViewportSurface) {
+        self.init(surface: surface, physicalFileID: receipt.physicalFileID, topOffset: Double(receipt.topOffset))
+    }
+}
+
 enum ReviewCollectionStyle: Equatable {
     case browser
     case grid(thumbnailSize: CGFloat)

@@ -1,18 +1,11 @@
 import AppKit
 import SwiftUI
 
-private struct CoveredByProgressPanelKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
 extension EnvironmentValues {
     /// True while the progress panel shows over this content. SwiftUI hides
     /// covered SwiftUI views itself; AppKit-hosted ones (the review
     /// collection, the inspector's own hosting view) read this.
-    var isCoveredByProgressPanel: Bool {
-        get { self[CoveredByProgressPanelKey.self] }
-        set { self[CoveredByProgressPanelKey.self] = newValue }
-    }
+    @Entry var isCoveredByProgressPanel = false
 }
 
 /// A running job's glass panel over the window (`SessionStore.progressFlow`),

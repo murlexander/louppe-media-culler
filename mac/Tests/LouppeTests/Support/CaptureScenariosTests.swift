@@ -200,7 +200,9 @@ final class CaptureScenariosTests: XCTestCase {
             Surface(view: AnyView(HStack {
                 Button(L10n.text("Fit")) {}.buttonStyle(.borderless)
                 Slider(value: .constant(0.5), in: 0...1).frame(width: 120)
-            }.padding(12).modifier(FloatingControlSurface(shape: Capsule(), reduceTransparency: true, contrast: .increased))),
+            }.padding(12).modifier(FloatingControlSurface(shape: Capsule()))
+                .environment(\._accessibilityReduceTransparency, true)
+                .environment(\._colorSchemeContrast, .increased)),
                     size: CGSize(width: 340, height: 100))
         },
         Scenario(name: "session-grid-filter-empty", description: "Grid when no file matches the filter.") { fixture in

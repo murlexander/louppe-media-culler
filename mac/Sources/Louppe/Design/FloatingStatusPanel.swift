@@ -16,8 +16,6 @@ enum FloatingStatusPanelMetrics {
 struct FloatingStatusPanel<Content: View>: View {
     typealias Metrics = FloatingStatusPanelMetrics
 
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -29,12 +27,7 @@ struct FloatingStatusPanel<Content: View>: View {
         .foregroundStyle(Color.primary, Color.primary.opacity(0.75))
         .frame(width: Metrics.width)
         .padding(Metrics.padding)
-        .modifier(FloatingControlSurface(
-            shape: RoundedRectangle(cornerRadius: Metrics.cornerRadius),
-            reduceTransparency: reduceTransparency,
-            contrast: contrast,
-            role: .panel
-        ))
+        .modifier(FloatingControlSurface(shape: RoundedRectangle(cornerRadius: Metrics.cornerRadius), role: .panel))
     }
 }
 
