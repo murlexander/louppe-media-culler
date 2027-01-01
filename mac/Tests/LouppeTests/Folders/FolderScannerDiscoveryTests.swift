@@ -6,7 +6,7 @@ import XCTest
 /// What a walk must find in folders whose contents each test lists itself:
 /// saved decisions key on these IDs, URLs and identities, so any drift would
 /// silently detach a photographer's ratings.
-final class FolderScannerDiscoveryEquivalenceTests: XCTestCase {
+final class FolderScannerDiscoveryTests: XCTestCase {
     private var roots: [URL] = []
 
     override func tearDownWithError() throws {
