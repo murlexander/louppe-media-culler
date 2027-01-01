@@ -199,7 +199,7 @@ extension SessionStore {
                 familyContextItems: items,
                 sessionGeneration: scanGeneration,
                 sourceFolder: sourceFolder,
-                sourceFolderIdentity: persistenceAccess?.folderIdentity,
+                sourceFolderIdentity: durability.access?.folderIdentity,
                 profile: profile,
                 visibleDecisionKeywords: visibleDecisionKeywords,
                 allowExternalLabelReplacement: allowExternalLabelReplacement

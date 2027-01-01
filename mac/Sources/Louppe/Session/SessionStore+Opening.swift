@@ -135,9 +135,7 @@ extension SessionStore {
         #endif
         resetSessionRecovery()
         cancelScheduledSave()
-        persistenceGenerationAccessID = nil
-        durableSessionChangeGeneration = nil
-        sessionChangeGeneration = 0
+        durability.reset()
         legacyMigration = nil
         pendingLegacySidecarRelocationAuthorization = nil
         canOpenMismatchedSessionAnyway = false
@@ -175,7 +173,6 @@ extension SessionStore {
         persistenceRejectedInvalidSnapshot = false
         retrySaveRequest = nil
         retrySaveIsOptionalSidecarRepair = false
-        persistenceAccess = nil
         if !isSameFolder {
             retainedMissingSessionEntries = []
             organizationOriginFolderPathBytesByFileID = [:]

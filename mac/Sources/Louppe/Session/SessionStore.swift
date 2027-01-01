@@ -694,11 +694,7 @@ final class SessionStore: ObservableObject {
     /// A backup-only success can be retried to repair the folder's sidecar, but
     /// Close and Quit must not wait for it: the decisions are already durable.
     var retrySaveIsOptionalSidecarRepair = false
-    /// Rises within one opened folder. A completed older save makes durable only
-    /// the generation it captured, never a newer mark.
-    var sessionChangeGeneration: UInt64 = 0
-    var durableSessionChangeGeneration: UInt64?
-    var persistenceGenerationAccessID: UUID?
+    var durability = SessionDurability()
     let saveActivity = SaveActivity()
     var activePersistenceSaveCount: Int {
         get { saveActivity.activeSaves }
@@ -758,7 +754,6 @@ final class SessionStore: ObservableObject {
     var recoveryDestinationAccesses: [SecurityScopedFolderAccess] = []
     var saveSequence: UInt64 = 0
     var latestReportedSaveSequence: UInt64 = 0
-    var persistenceAccess: SessionPersistence.AccessContext?
     var scanGeneration: UInt64 = 0
     var folderOpenGeneration: UInt64 = 0
     var cleanUpGeneration: UInt64 = 0

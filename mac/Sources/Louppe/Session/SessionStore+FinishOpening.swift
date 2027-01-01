@@ -60,12 +60,7 @@ extension SessionStore {
             scanError = L10n.text("Couldn't prepare safe saving for this folder. Nothing was saved; open it again.")
             return
         }
-        persistenceAccess = access
-        persistenceGenerationAccessID = access.id
-        // What was just read is the discard-safe baseline; creating or repairing
-        // its sidecar is optional until something changes.
-        durableSessionChangeGeneration = 0
-        sessionChangeGeneration = 0
+        durability.attach(access)
         let loaded = restoration.items
         objectWillChange.send()
         sessionRecoveryEntryStorage = restoration.sessionRecoveryEntries

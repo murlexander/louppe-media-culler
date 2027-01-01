@@ -229,11 +229,8 @@ extension SessionStore {
             persistenceWarning = nil
             persistenceRejectedInvalidSnapshot = false
         }
-        persistenceAccess = nil
+        durability.reset()
         Task { [persistence] in await persistence.releaseKeptSnapshot() }
-        persistenceGenerationAccessID = nil
-        durableSessionChangeGeneration = nil
-        sessionChangeGeneration = 0
         legacyMigration = nil
         items = []
         emptySessionReason = nil

@@ -4,19 +4,19 @@ import AppKit
 extension SessionStore {
     var currentPinnedFolderID: UUID? {
         guard photosBatch == nil, fileSelection == nil,
-              let identity = persistenceAccess?.folderIdentity else { return nil }
+              let identity = durability.access?.folderIdentity else { return nil }
         return pinnedFolders.folders.first { $0.identity.matches(identity) }?.id
     }
 
     var canPinCurrentFolder: Bool {
         guard case .ready = phase else { return false }
-        return photosBatch == nil && camera == nil && fileSelection == nil && sourceFolder != nil && persistenceAccess != nil
+        return photosBatch == nil && camera == nil && fileSelection == nil && sourceFolder != nil && durability.access != nil
             && !isFileOperationRunning && !isSessionTransitioning && !isPreparingForTermination
     }
 
     func toggleCurrentFolderPin() {
         guard canPinCurrentFolder, let folder = sourceFolder,
-              let source = persistenceAccess?.folderIdentity else { return }
+              let source = durability.access?.folderIdentity else { return }
         let identity = PinnedFolderIdentity(source: source)
         let id = currentPinnedFolderID
         let authorityURL = sourceFolderAccess?.makeReadAuthority().authorizedURL ?? folder
@@ -79,7 +79,7 @@ extension SessionStore {
 
     func capturePinnedPosition() {
         guard case .ready = phase, !itemStructureNeedsRebuild, photosBatch == nil,
-              currentPinnedFolderID != nil, let source = persistenceAccess?.folderIdentity,
+              currentPinnedFolderID != nil, let source = durability.access?.folderIdentity,
               let item = currentItem, let identity = item.primaryFile.scannedIdentity else { return }
         let folderIdentity = PinnedFolderIdentity(source: source)
         let position = PinnedFolderPosition(

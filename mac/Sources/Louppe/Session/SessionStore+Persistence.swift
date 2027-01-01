@@ -5,7 +5,7 @@ extension SessionStore {
     var canRetryPersistence: Bool {
         let hasLiveSession: Bool
         if sourceFolder != nil,
-           persistenceAccess != nil,
+           durability.access != nil,
            case .ready = phase,
            !isLegacySessionMigrationConfirmationPresented {
             hasLiveSession = true
@@ -25,18 +25,16 @@ extension SessionStore {
     var sessionSaveStatus: String {
         if isLegacySessionMigrationConfirmationPresented { return L10n.text("Not saved") }
         if persistenceWarning != nil {
-            if sessionChangeGeneration == 0 { return L10n.text("Check saving") }
-            return currentSessionIsDurable ? L10n.text("Saved · see notice") : L10n.text("Not saved")
+            if durability.changeGeneration == 0 { return L10n.text("Check saving") }
+            return durability.isDurable ? L10n.text("Saved · see notice") : L10n.text("Not saved")
         }
         if activePersistenceSaveCount > 0 { return L10n.text("Saving…") }
-        if sessionChangeGeneration == 0 { return L10n.text("Saved") }
-        return currentSessionIsDurable ? L10n.text("Saved") : L10n.text("Saving…")
+        if durability.changeGeneration == 0 { return L10n.text("Saved") }
+        return durability.isDurable ? L10n.text("Saved") : L10n.text("Saving…")
     }
 
     func markSessionChanged() {
-        if sessionChangeGeneration < UInt64.max {
-            sessionChangeGeneration += 1
-        }
+        durability.changed()
         // A sidecar-repair warning describes the previous generation. The
         // scheduled save warns again only if the newer snapshot fails.
         if retrySaveIsOptionalSidecarRepair {
@@ -189,7 +187,7 @@ extension SessionStore {
             return .rejectedInvalidSnapshot
         }
 
-        if currentSessionIsDurable {
+        if durability.isDurable {
             // Still write fingerprints proven since the last snapshot. Their
             // failure never blocks the transition.
             if contentCheckpointPending || contentResultsNeedCheckpoint, let request = makeSaveRequest() {
@@ -333,30 +331,30 @@ extension SessionStore {
             return
         }
         let appliesToLiveSession =
-            persistenceGenerationAccessID == request.access.id
-        let appliesToRetainedRetry = persistenceGenerationAccessID == nil
+            durability.generationAccessID == request.access.id
+        let appliesToRetainedRetry = durability.generationAccessID == nil
             && sourceFolder == nil
             && retrySaveRequest?.access.id == request.access.id
         guard appliesToLiveSession || appliesToRetainedRetry else { return }
         guard result != .superseded else { return }
         latestReportedSaveSequence = request.sequence
         let liveRequestWasAlreadyDurable = appliesToLiveSession
-            && durableSessionChangeGeneration.map {
+            && durability.durableGeneration.map {
                 $0 >= request.changeGeneration
             } == true
         let requestWasAlreadyDurable = liveRequestWasAlreadyDurable || (
             appliesToRetainedRetry && retrySaveIsOptionalSidecarRepair
         )
         let liveSessionHasNewerChanges = appliesToLiveSession
-            && sessionChangeGeneration > request.changeGeneration
+            && durability.changeGeneration > request.changeGeneration
 
         switch result {
         case .savedToSidecar:
-            recordDurableGeneration(for: request)
+            durability.saved(request.changeGeneration, with: request.access)
             retrySaveRequest = nil
             retrySaveIsOptionalSidecarRepair = false
         case .savedToBackup:
-            recordDurableGeneration(for: request)
+            durability.saved(request.changeGeneration, with: request.access)
             retrySaveRequest = request
             retrySaveIsOptionalSidecarRepair = true
         case .failed, .sourceFolderChanged, .sidecarChanged:
@@ -372,21 +370,6 @@ extension SessionStore {
         persistenceWarning = result.warning(isRepair: requestWasAlreadyDurable, hasNewerChanges: liveSessionHasNewerChanges)
     }
 
-    private func recordDurableGeneration(for request: SaveRequest) {
-        guard persistenceGenerationAccessID == request.access.id else { return }
-        durableSessionChangeGeneration = max(
-            durableSessionChangeGeneration ?? 0,
-            request.changeGeneration
-        )
-    }
-
-    var currentSessionIsDurable: Bool {
-        guard let access = persistenceAccess,
-              persistenceGenerationAccessID == access.id,
-              let durableSessionChangeGeneration else { return false }
-        return durableSessionChangeGeneration >= sessionChangeGeneration
-    }
-
     /// The same snapshot as a newer write.
     private func refreshedSaveRequest(from request: SaveRequest) -> SaveRequest {
         saveSequence &+= 1
@@ -399,7 +382,7 @@ extension SessionStore {
     /// off the main actor, and this exact generation stays for a retry.
     private func makeSaveRequest() -> SaveRequest? {
         guard let folder = sourceFolder,
-              let access = persistenceAccess,
+              let access = durability.access,
               !isLegacySessionMigrationConfirmationPresented,
               case .ready = phase else { return nil }
         let capture = SessionSnapshotCapture(
@@ -419,7 +402,7 @@ extension SessionStore {
             capture: capture,
             sequence: saveSequence,
             access: access,
-            changeGeneration: sessionChangeGeneration,
+            changeGeneration: durability.changeGeneration,
             photosDecisions: photosBatch.map { batch in
                 var decisions: [String: PhotosReviewDecision] = [:]
                 for item in items {

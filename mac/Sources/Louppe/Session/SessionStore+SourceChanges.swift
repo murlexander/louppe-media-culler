@@ -165,7 +165,7 @@ extension SessionStore {
             guard self.organizationGeneration == generation,
                   self.isChangingSourceFiles else { return }
             // A failed save stays in the setup sheet.
-            guard self.currentSessionIsDurable else {
+            guard self.durability.isDurable else {
                 self.activeFileOperation = nil
                 self.organizationError = plan.changeKind == .rename
                     ? L10n.text("Louppe could not save the current ratings safely. Retry Saving before renaming files.")
@@ -351,7 +351,7 @@ extension SessionStore {
             _ = await self.persistCurrentSessionIfNeededBeforeDiscard()
             guard self.organizationGeneration == generation,
                   self.isChangingSourceFiles else { return }
-            guard self.currentSessionIsDurable else {
+            guard self.durability.isDurable else {
                 // Nothing moved: the step stays next for ⌘Z.
                 self.activeFileOperation = nil
                 self.undoHistory.push(.organization(record))

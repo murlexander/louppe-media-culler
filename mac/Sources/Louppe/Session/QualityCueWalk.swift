@@ -502,7 +502,7 @@ final class QualityCueWalk {
             hasRestoredEvidence = true
             return true
         }
-        let identity = store.persistenceAccess?.folderIdentity
+        let identity = store.durability.access?.folderIdentity
         let directory = cacheDirectory
         let existing = evidenceCache
         let items = store.items

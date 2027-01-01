@@ -139,7 +139,7 @@ extension SessionStore {
         // The folder may have changed since the last capture: never keep its target.
         recoveryRescanTarget = nil
         guard let folder = sourceFolder,
-           let identity = persistenceAccess?.folderIdentity
+           let identity = durability.access?.folderIdentity
                 ?? (try? SessionPersistence.SourceFolderIdentity.capture(
                     at: folder
                 )) else {
