@@ -304,7 +304,7 @@ final class DurableFileIOTests: XCTestCase {
         ))
     }
 
-    func testFoundationRenameRefusesCollisionAndPreservesIdentity() throws {
+    func testRenameRefusesCollisionAndPreservesIdentity() throws {
         let root = try makeTemporaryDirectory(named: "FoundationRename")
         defer { try? FileManager.default.removeItem(at: root) }
         let source = root.appendingPathComponent("source.jpg")
@@ -317,6 +317,9 @@ final class DurableFileIOTests: XCTestCase {
             at: source
         )
 
+        XCTAssertThrowsError(try DurableFileIO.atomicExclusiveRename(from: source, to: destination)) {
+            XCTAssertEqual(($0 as? POSIXError)?.code, .EEXIST)
+        }
         XCTAssertThrowsError(
             try DurableFileIO.renameWithoutOverwrite(
                 from: source,

@@ -1419,6 +1419,405 @@ final class FileOperationJournalTests: XCTestCase {
         }
     }
 
+    func testInterruptedCopyBlocksNewWorkUntilRecoveryKeepsIt() throws {
+        let fixture = try makeFixture(named: "InterruptedCopy")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let writer = try completedTransfer(.exportCopy, fixture)
+
+        XCTAssertTrue(FileOperationJournal.recoverPendingOperations(directory: fixture.journals)
+            .operationLockUnavailable, "a running operation keeps its lock")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.destination.path))
+
+        leaveInterrupted(writer)
+        XCTAssertThrowsError(try start(.exportCopy, from: fixture.source,
+                                       to: fixture.root.appendingPathComponent("SECOND.JPG"), fixture)) {
+            guard case FileOperationJournal.JournalError.recoveryRequired = $0 else {
+                return XCTFail("expected recoveryRequired, got \($0)")
+            }
+        }
+        let report = FileOperationJournal.recoverPendingOperations(directory: fixture.journals)
+        XCTAssertEqual(report.restoredOperations, 1)
+        XCTAssertEqual(report.preservedCopies, 1)
+        XCTAssertEqual(try Data(contentsOf: fixture.source), Data("source".utf8))
+        XCTAssertEqual(try Data(contentsOf: fixture.destination), Data("source".utf8))
+        XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: fixture.journals))
+        XCTAssertEqual(FileOperationJournal.recoverPendingOperations(directory: fixture.journals)
+            .discoveredOperations, 0, "a second recovery has nothing to do")
+    }
+
+    func testUnreadableJournalFolderNeedsAttention() throws {
+        let fixture = try makeFixture(named: "UnreadableJournals")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        try Data("not a directory".utf8).write(to: fixture.journals)
+        XCTAssertTrue(FileOperationJournal.hasPendingOperations(directory: fixture.journals))
+        XCTAssertTrue(FileOperationJournal.recoverPendingOperations(directory: fixture.journals).hasUnresolvedFiles)
+    }
+
+    func testCompletedCopyRecoveryIgnoresAChangedOriginal() throws {
+        for replacesFile in [true, false] {
+            let fixture = try makeFixture(named: "CopyChangedOriginal")
+            defer { try? FileManager.default.removeItem(at: fixture.root) }
+            let writer = try completedTransfer(.exportCopy, fixture)
+            // As many bytes as before, so size alone can't tell them apart.
+            let changed = Data("change".utf8)
+            if replacesFile {
+                try FileManager.default.removeItem(at: fixture.source)
+                try changed.write(to: fixture.source)
+            } else {
+                let handle = try FileHandle(forWritingTo: fixture.source)
+                try handle.truncate(atOffset: 0)
+                try handle.write(contentsOf: changed)
+                try handle.close()
+            }
+            leaveInterrupted(writer)
+
+            let report = FileOperationJournal.recoverPendingOperations(directory: fixture.journals)
+            XCTAssertEqual(report.unresolvedFiles, 0)
+            XCTAssertEqual(report.preservedCopies, 1)
+            XCTAssertEqual(try Data(contentsOf: fixture.source), changed)
+            XCTAssertEqual(try Data(contentsOf: fixture.destination), Data("source".utf8))
+            XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: fixture.journals))
+        }
+    }
+
+    func testRecoveryLeavesAReplacedCopyAlone() throws {
+        let fixture = try makeFixture(named: "ReplacedCopy")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let writer = try completedTransfer(.exportCopy, fixture)
+        let replacement = fixture.root.appendingPathComponent("REPLACEMENT.JPG")
+        try Data("replacement".utf8).write(to: replacement)
+        try FileManager.default.removeItem(at: fixture.destination)
+        try FileManager.default.moveItem(at: replacement, to: fixture.destination)
+        leaveInterrupted(writer)
+
+        XCTAssertEqual(FileOperationJournal.recoverPendingOperations(directory: fixture.journals).unresolvedFiles, 1)
+        XCTAssertEqual(try Data(contentsOf: fixture.destination), Data("replacement".utf8))
+        XCTAssertTrue(FileOperationJournal.hasPendingOperations(directory: fixture.journals))
+    }
+
+    func testRecoveryRestoresAMoveWhoseFinalCheckpointIsMissing() throws {
+        for changesInode in [false, true] {
+            let fixture = try makeFixture(named: "MoveWithoutCheckpoint")
+            defer { try? FileManager.default.removeItem(at: fixture.root) }
+            let writer = try start(.exportMove, from: fixture.source, to: fixture.destination, fixture)
+            let temporary = try XCTUnwrap(writer.temporaryURL(at: 0))
+            try writer.mark(.started, fileAt: 0)
+            if changesInode {
+                // A move between volumes is a copy with a new inode.
+                try FileManager.default.copyItem(at: fixture.source, to: temporary)
+                XCTAssertNotEqual(try FileOperationJournal.captureIdentity(at: temporary).fileNumber,
+                                  try FileOperationJournal.captureIdentity(at: fixture.source).fileNumber)
+                try writer.mark(.staged, fileAt: 0, identityAt: temporary)
+                try FileManager.default.removeItem(at: fixture.source)
+            } else {
+                try FileManager.default.moveItem(at: fixture.source, to: temporary)
+                try writer.mark(.staged, fileAt: 0, identityAt: temporary)
+            }
+            try FileManager.default.moveItem(at: temporary, to: fixture.destination)
+            leaveInterrupted(writer)
+
+            XCTAssertEqual(FileOperationJournal.recoverPendingOperations(directory: fixture.journals).restoredFiles, 1)
+            XCTAssertEqual(try Data(contentsOf: fixture.source), Data("source".utf8))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.destination.path))
+            XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: fixture.journals))
+        }
+    }
+
+    func testRecoveryNeverTouchesAMovedOriginalWhoseOldPathWasReused() throws {
+        let fixture = try makeFixture(named: "MoveReusedPath")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let writer = try completedTransfer(.exportMove, fixture)
+        try Data("replacement".utf8).write(to: fixture.source)
+        leaveInterrupted(writer)
+
+        XCTAssertEqual(FileOperationJournal.recoverPendingOperations(directory: fixture.journals).unresolvedFiles, 1)
+        XCTAssertEqual(try Data(contentsOf: fixture.source), Data("replacement".utf8))
+        XCTAssertEqual(try Data(contentsOf: fixture.destination), Data("source".utf8))
+        XCTAssertTrue(FileOperationJournal.hasPendingOperations(directory: fixture.journals))
+    }
+
+    func testRecoveryLeavesTrashAndAReusedOriginalPathAlone() throws {
+        let fixture = try makeFixture(named: "TrashReusedPath")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let trash = fixture.root.appendingPathComponent("TRASHED.JPG")
+        let writer = try start(.moveToTrash, from: fixture.source, to: nil, fixture)
+        try writer.mark(.started, fileAt: 0)
+        try FileManager.default.moveItem(at: fixture.source, to: trash)
+        try writer.mark(.completed, fileAt: 0, resolvedDestination: trash, identityAt: trash)
+        try Data("replacement".utf8).write(to: fixture.source)
+        leaveInterrupted(writer)
+
+        let report = FileOperationJournal.recoverPendingOperations(directory: fixture.journals)
+        XCTAssertEqual(report.restoredOperations, 1)
+        XCTAssertEqual(report.restoredFiles, 0)
+        XCTAssertEqual(report.unresolvedFiles, 0)
+        XCTAssertEqual(try Data(contentsOf: fixture.source), Data("replacement".utf8))
+        XCTAssertEqual(try Data(contentsOf: trash), Data("source".utf8))
+        XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: fixture.journals))
+    }
+
+    /// The rollback itself succeeded. The process died before or after the
+    /// `.rolledBack` checkpoint, and neither may leave a false problem.
+    func testRecoveryAcceptsAFinishedRollback() throws {
+        for kind in [FileOperationJournal.Kind.exportMove, .moveToTrash] {
+            for hasCheckpoint in [true, false] {
+                let fixture = try makeFixture(named: "FinishedRollback")
+                defer { try? FileManager.default.removeItem(at: fixture.root) }
+                let trash = fixture.root.appendingPathComponent("TRASHED.JPG")
+                let writer = try start(kind, from: fixture.source,
+                                       to: kind == .exportMove ? fixture.destination : nil, fixture)
+                let moved = try kind == .exportMove ? XCTUnwrap(writer.temporaryURL(at: 0)) : trash
+                try writer.mark(.started, fileAt: 0)
+                try FileManager.default.moveItem(at: fixture.source, to: moved)
+                if kind == .exportMove {
+                    try writer.mark(.staged, fileAt: 0, identityAt: moved)
+                } else {
+                    try writer.mark(.completed, fileAt: 0, resolvedDestination: moved, identityAt: moved)
+                }
+                try FileManager.default.moveItem(at: moved, to: fixture.source)
+                if hasCheckpoint { try writer.mark(.rolledBack, fileAt: 0) }
+                leaveInterrupted(writer)
+
+                let report = FileOperationJournal.recoverPendingOperations(directory: fixture.journals)
+                XCTAssertEqual(report.restoredOperations, 1, "\(kind), checkpoint \(hasCheckpoint)")
+                XCTAssertEqual(report.unresolvedFiles, 0, "\(kind), checkpoint \(hasCheckpoint)")
+                XCTAssertEqual(try Data(contentsOf: fixture.source), Data("source".utf8))
+                XCTAssertFalse(FileManager.default.fileExists(atPath: moved.path))
+                XCTAssertFalse(FileManager.default.fileExists(atPath: fixture.destination.path))
+                XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: fixture.journals))
+            }
+        }
+    }
+
+    func testRecoveryAcceptsAFinishedTrashUndoWithoutItsCheckpoint() throws {
+        let fixture = try makeFixture(named: "FinishedTrashUndo")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let trash = fixture.root.appendingPathComponent("TRASHED.JPG")
+        try FileManager.default.moveItem(at: fixture.source, to: trash)
+        let writer = try FileOperationJournal.start(
+            kind: .restoreFromTrash,
+            seeds: [.init(itemID: "SOURCE.JPG", source: fixture.source, destination: trash, identityURL: trash)],
+            directory: fixture.journals)
+        try writer.mark(.started, fileAt: 0)
+        try FileManager.default.moveItem(at: trash, to: fixture.source)
+        leaveInterrupted(writer)
+
+        let report = FileOperationJournal.recoverPendingOperations(directory: fixture.journals)
+        XCTAssertEqual(report.restoredOperations, 1)
+        XCTAssertEqual(try Data(contentsOf: fixture.source), Data("source".utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: trash.path))
+    }
+
+    func testOnlyAnExactCommitMarkerRetiresAJournal() throws {
+        for isTampered in [false, true] {
+            let fixture = try makeFixture(named: "CommitMarker")
+            defer { try? FileManager.default.removeItem(at: fixture.root) }
+            let writer = try completedTransfer(.exportCopy, fixture)
+            try writer.markCommitted()
+            if isTampered {
+                try Data("tampered".utf8).write(to: writer.token.directory.appendingPathComponent("committed"),
+                                                options: .atomic)
+            }
+            leaveInterrupted(writer)
+
+            let report = FileOperationJournal.recoverPendingOperations(directory: fixture.journals)
+            XCTAssertEqual(report.committedOperations, isTampered ? 0 : 1)
+            XCTAssertEqual(report.hasUnresolvedFiles, isTampered)
+            XCTAssertEqual(FileOperationJournal.hasPendingOperations(directory: fixture.journals), isTampered)
+            XCTAssertEqual(try Data(contentsOf: fixture.source), Data("source".utf8))
+            XCTAssertEqual(try Data(contentsOf: fixture.destination), Data("source".utf8))
+        }
+    }
+
+    /// The first journal format had fewer identity keys and a plain-text marker.
+    func testCommittedVersionOneJournalsAreRetired() throws {
+        let fixture = try makeFixture(named: "VersionOneCommit")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        // That version standardized its paths, so /private/tmp aliases must go.
+        let root = fixture.root.resolvingSymlinksInPath().standardizedFileURL
+        let source = root.appendingPathComponent("SOURCE.JPG")
+        let destination = root.appendingPathComponent("COPY.JPG")
+        let writer = try completedTransfer(.exportCopy, (root, source, destination, fixture.journals))
+        let encoded = try encodePlan(.init(version: 1, operationID: writer.plan.operationID, kind: writer.plan.kind,
+                                           createdAt: writer.plan.createdAt, files: writer.plan.files))
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        var files = try XCTUnwrap(object["files"] as? [[String: Any]])
+        var identity = try XCTUnwrap(files[0]["identity"] as? [String: Any])
+        for key in ["logicalSize", "modificationTime", "statusChangeTime", "birthTime"] { identity[key] = nil }
+        files[0]["identity"] = identity
+        object["files"] = files
+        try JSONSerialization.data(withJSONObject: object, options: .sortedKeys)
+            .write(to: writer.token.directory.appendingPathComponent("plan.json"), options: .atomic)
+        let marker = Data("committed\n".utf8)
+        try marker.write(to: writer.token.directory.appendingPathComponent("committed"), options: .atomic)
+        leaveInterrupted(writer)
+
+        var report = FileOperationJournal.recoverPendingOperations(directory: fixture.journals)
+        XCTAssertEqual(report.committedOperations, 1)
+        XCTAssertFalse(report.hasUnresolvedFiles)
+        XCTAssertEqual(try Data(contentsOf: source), Data("source".utf8))
+        XCTAssertEqual(try Data(contentsOf: destination), Data("source".utf8))
+        XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: fixture.journals))
+
+        // An operation that had no files left the same record.
+        let id = UUID().uuidString.lowercased()
+        let empty = fixture.journals.appendingPathComponent("\(id).operation", isDirectory: true)
+        try FileManager.default.createDirectory(at: empty.appendingPathComponent("steps", isDirectory: true),
+                                                withIntermediateDirectories: true)
+        try encodePlan(.init(version: 1, operationID: id, kind: .exportCopy,
+                             createdAt: Date(timeIntervalSince1970: 1), files: []))
+            .write(to: empty.appendingPathComponent("plan.json"), options: .atomic)
+        try marker.write(to: empty.appendingPathComponent("committed"), options: .atomic)
+        report = FileOperationJournal.recoverPendingOperations(directory: fixture.journals)
+        XCTAssertEqual(report.committedOperations, 1)
+        XCTAssertFalse(report.hasUnresolvedFiles)
+    }
+
+    func testJournalRejectsOwnedPathsThatReachAnOriginal() throws {
+        let fixture = try makeFixture(named: "OwnedPathCollision")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let hardLink = fixture.root.appendingPathComponent("HARD-LINK.JPG")
+        try FileManager.default.linkItem(at: fixture.source, to: hardLink)
+        let alias = fixture.root.appendingPathComponent("ALIAS", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: fixture.root)
+        let second = fixture.root.appendingPathComponent("SECOND.JPG")
+        try Data("second".utf8).write(to: second)
+        let plans: [(String, [FileOperationJournal.Seed])] = [
+            ("a hard link to the source", [.init(itemID: "a", source: fixture.source, destination: hardLink)]),
+            ("the source through a symbolic link", [.init(itemID: "a", source: fixture.source,
+                destination: alias.appendingPathComponent("SOURCE.JPG"))]),
+            ("another file's source", [
+                .init(itemID: "a", source: fixture.source, destination: fixture.destination),
+                .init(itemID: "b", source: second, destination: fixture.source),
+            ]),
+            ("its own source", [.init(itemID: "a", source: fixture.source, destination: fixture.source)]),
+            ("journal storage", [.init(itemID: "a", source: fixture.source,
+                destination: fixture.journals.appendingPathComponent("OWNED.JPG"))]),
+        ]
+        for (path, seeds) in plans {
+            XCTAssertThrowsError(try FileOperationJournal.start(kind: .exportCopy, seeds: seeds,
+                                                                directory: fixture.journals), path) {
+                guard case FileOperationJournal.JournalError.unsafePlan = $0 else {
+                    return XCTFail("\(path): expected unsafePlan, got \($0)")
+                }
+            }
+        }
+    }
+
+    func testHardLinkedOriginalsCanBeCopiedButNeverMoved() throws {
+        let fixture = try makeFixture(named: "HardLinkedPair")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let fm = FileManager.default
+        let partner = fixture.root.appendingPathComponent("PARTNER.JPG")
+        try fm.linkItem(at: fixture.source, to: partner)
+        func exist(_ urls: URL...) -> Bool { urls.allSatisfy { fm.fileExists(atPath: $0.path) } }
+
+        leaveInterrupted(try FileOperationJournal.start(kind: .exportCopy, seeds: [
+            .init(itemID: "a", source: fixture.source, destination: fixture.destination),
+            .init(itemID: "b", source: partner, destination: fixture.root.appendingPathComponent("PARTNER-COPY.JPG")),
+        ], directory: fixture.journals))
+        let report = FileOperationJournal.recoverPendingOperations(directory: fixture.journals)
+        XCTAssertEqual(report.restoredOperations, 1)
+        XCTAssertFalse(report.hasUnresolvedFiles)
+        XCTAssertTrue(exist(fixture.source, partner))
+
+        func pair(_ primary: URL, _ paired: URL) -> PhotoItem {
+            PhotoItem(id: primary.lastPathComponent, primaryURL: primary, pairedURL: paired, captureDate: nil,
+                      cameraModel: nil, lensModel: nil, fileSize: 1, pairedFileSize: 1)
+        }
+        let linked = pair(fixture.source, partner)
+        let copies = fixture.root.appendingPathComponent("Copies", isDirectory: true)
+        let moves = fixture.root.appendingPathComponent("Moves", isDirectory: true)
+        for folder in [copies, moves] { try fm.createDirectory(at: folder, withIntermediateDirectories: false) }
+
+        let copied = ExportWorker.copy([linked], to: copies, journalDirectory: fixture.journals) { _, _ in }
+        XCTAssertEqual(copied.copiedFiles, 2)
+        XCTAssertEqual(copied.failedPhotos, 0)
+        XCTAssertFalse(copied.journalFailure)
+        XCTAssertTrue(exist(copies.appendingPathComponent("SOURCE.JPG"), copies.appendingPathComponent("PARTNER.JPG")))
+
+        let moved = ExportWorker.move([linked], to: moves, journalDirectory: fixture.journals) { _, _ in }
+        XCTAssertEqual(moved.movedFiles, 0)
+        XCTAssertEqual(moved.failedPhotos, 1)
+        XCTAssertTrue(moved.journalFailure)
+        XCTAssertFalse(moved.requiresRecovery)
+        XCTAssertTrue(exist(fixture.source, partner))
+
+        let trashed = CleanUpWorker.moveToTrash([CleanUpPhotoSnapshot(index: 0, item: linked)],
+                                                journalDirectory: fixture.journals) { _, _ in }
+        XCTAssertTrue(trashed.succeeded.isEmpty)
+        XCTAssertEqual(trashed.failedPhotos, 1)
+        XCTAssertTrue(trashed.journalFailure)
+        XCTAssertFalse(trashed.requiresRecovery)
+        XCTAssertTrue(exist(fixture.source, partner))
+
+        let originals = ["RESTORE-A.JPG", "RESTORE-B.JPG"].map(fixture.root.appendingPathComponent)
+        let inTrash = ["TRASH-A.JPG", "TRASH-B.JPG"].map(fixture.root.appendingPathComponent)
+        try Data("trashed".utf8).write(to: inTrash[0])
+        try fm.linkItem(at: inTrash[0], to: inTrash[1])
+        let restored = CleanUpWorker.restore([TrashedPhotoSnapshot(
+            index: 0, item: pair(originals[0], originals[1]),
+            files: zip(originals, inTrash).map { TrashedFile(original: $0, trash: $1) }
+        )], journalDirectory: fixture.journals) { _, _ in }
+        XCTAssertTrue(restored.restored.isEmpty)
+        XCTAssertEqual(restored.lostPhotos, 1)
+        XCTAssertTrue(restored.journalFailure)
+        XCTAssertFalse(restored.requiresRecovery)
+        XCTAssertTrue(exist(inTrash[0], inTrash[1]))
+        XCTAssertFalse(exist(originals[0]) || exist(originals[1]))
+    }
+
+    func testPlanThatOwnsItsOriginalNeverRemovesIt() throws {
+        let fixture = try makeFixture(named: "PlanOwnsOriginal")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let writer = try start(.exportCopy, from: fixture.source, to: fixture.destination, fixture)
+        try writer.mark(.completed, fileAt: 0, identityAt: fixture.source)
+        let file = writer.plan.files[0]
+        let temporary = fixture.source.deletingLastPathComponent()
+            .appendingPathComponent(".louppe-\(writer.plan.operationID)-0.partial").standardizedFileURL.path
+        try encodePlan(.init(version: writer.plan.version, operationID: writer.plan.operationID,
+                             kind: writer.plan.kind, createdAt: writer.plan.createdAt, files: [
+            .init(itemID: file.itemID, sourcePath: file.sourcePath, destinationPath: file.sourcePath,
+                  temporaryPath: temporary, identity: file.identity),
+        ])).write(to: writer.token.directory.appendingPathComponent("plan.json"), options: .atomic)
+        leaveInterrupted(writer)
+
+        XCTAssertTrue(FileOperationJournal.recoverPendingOperations(directory: fixture.journals).hasUnresolvedFiles)
+        XCTAssertEqual(try Data(contentsOf: fixture.source), Data("source".utf8))
+        XCTAssertTrue(FileOperationJournal.hasPendingOperations(directory: fixture.journals))
+    }
+
+    private typealias Fixture = (root: URL, source: URL, destination: URL, journals: URL)
+
+    private func start(_ kind: FileOperationJournal.Kind, from source: URL, to destination: URL?,
+                       _ fixture: Fixture) throws -> FileOperationJournal.Writer {
+        try FileOperationJournal.start(kind: kind, seeds: [
+            .init(itemID: "SOURCE.JPG", source: source, destination: destination),
+        ], directory: fixture.journals)
+    }
+
+    /// A one-file Copy or Move with every checkpoint up to `.completed`.
+    private func completedTransfer(_ kind: FileOperationJournal.Kind,
+                                   _ fixture: Fixture) throws -> FileOperationJournal.Writer {
+        let writer = try start(kind, from: fixture.source, to: fixture.destination, fixture)
+        let temporary = try XCTUnwrap(writer.temporaryURL(at: 0))
+        try writer.mark(.started, fileAt: 0)
+        if kind == .exportCopy {
+            try FileManager.default.copyItem(at: fixture.source, to: temporary)
+        } else {
+            try FileManager.default.moveItem(at: fixture.source, to: temporary)
+        }
+        try writer.mark(.staged, fileAt: 0, identityAt: temporary)
+        try FileManager.default.moveItem(at: temporary, to: fixture.destination)
+        try writer.mark(.completed, fileAt: 0, identityAt: fixture.destination)
+        return writer
+    }
+
+    /// What a dead process leaves: the journal stays, its lock is gone.
+    private func leaveInterrupted(_ writer: FileOperationJournal.Writer) {
+        XCTAssertTrue(FileOperationJournal.finalize(writer, operationIsConsistent: false))
+    }
+
     private func rawChildURL(
         in directory: URL,
         nameBytes: [UInt8]
@@ -1475,7 +1874,7 @@ final class FileOperationJournalTests: XCTestCase {
 
     private func makeFixture(
         named name: String
-    ) throws -> (root: URL, source: URL, destination: URL, journals: URL) {
+    ) throws -> Fixture {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(
             "LouppeJournalTests-\(name)-\(UUID().uuidString)",
             isDirectory: true

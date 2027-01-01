@@ -3788,6 +3788,102 @@ final class SessionDurabilityTests: XCTestCase {
         XCTAssertEqual(try readSidecar(in: folder)?.entries.first?.rating, Rating.no.rawValue)
     }
 
+    func testLateSaveCannotReplaceANewerOneAndAnEmptySessionCan() async throws {
+        let fixture = try makeFixture(named: "SaveOrder")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let source = fixture.photos.appendingPathComponent("A.png")
+        let persistence = SessionPersistence(backupDirectory: fixture.backup)
+        func save(_ session: SessionFile, _ sequence: UInt64) async -> SessionFile? {
+            _ = await persistence.save(session, for: fixture.photos, sequence: sequence)
+            return await persistence.read(for: fixture.photos).session
+        }
+        _ = await save(currentSession(folder: fixture.photos, file: source, rating: .yes), 2)
+        let late = await save(currentSession(folder: fixture.photos, file: source, rating: .no), 1)
+        XCTAssertEqual(late?.entries.first?.rating, Rating.yes.rawValue)
+
+        var empty = currentSession(folder: fixture.photos, file: source, rating: .yes)
+        empty.entries = []
+        let emptied = await save(empty, 3)
+        XCTAssertEqual(emptied?.entries.isEmpty, true, "old decisions must not come back")
+    }
+
+    func testCorruptSidecarRecoversFromTheBackupAndSaysSo() async throws {
+        let fixture = try makeFixture(named: "CorruptSidecar")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let persistence = SessionPersistence(backupDirectory: fixture.backup)
+        _ = await persistence.save(
+            currentSession(folder: fixture.photos, file: fixture.photos.appendingPathComponent("A.png"), rating: .yes),
+            for: fixture.photos, sequence: 1)
+        try Data("not-json".utf8).write(to: SessionPersistence.sidecarURL(for: fixture.photos), options: .atomic)
+
+        let loaded = await persistence.read(for: fixture.photos)
+        XCTAssertEqual(loaded.origin, .backup)
+        XCTAssertNotNil(loaded.recoveryMessage)
+        XCTAssertEqual(loaded.session?.entries.first?.rating, Rating.yes.rawValue)
+    }
+
+    /// A valid backup is no reason to overrule a sidecar that Louppe can't trust.
+    func testInvalidSidecarsStopOpeningDespiteAValidBackup() async throws {
+        let fixture = try makeFixture(named: "InvalidSidecars")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let persistence = SessionPersistence(backupDirectory: fixture.backup)
+        // Version 3 added the exact names and needs no file identity, so each
+        // file below is wrong in one way only.
+        func session(version: Int = 3, _ names: [String],
+                     rating: String = Rating.yes.rawValue, folder: URL? = nil) -> SessionFile {
+            SessionFile(version: version, sourcePath: (folder ?? fixture.photos).path,
+                        scannedAt: Date(timeIntervalSince1970: 0),
+                        entries: names.map { .init(filename: $0, pairedFilename: nil, rating: rating, ratedAt: nil) },
+                        fileIDEncoding: version < 3 ? nil : .percentEncodedFileSystemPath)
+        }
+        _ = await persistence.save(session(["IMG.JPG"]), for: fixture.photos, sequence: 1)
+        let valid = await persistence.read(for: fixture.photos)
+        XCTAssertNil(valid.blockingMessage)
+        var noEncoding = session(["IMG.JPG"])
+        noEncoding.fileIDEncoding = nil
+        var fileInTwoEntries = session(["A.NEF", "A.JPG"])
+        fileInTwoEntries.entries[0].pairedFilename = "A.JPG"
+        let invalid = [
+            ("a newer format", session(version: 99, ["IMG.JPG"])),
+            ("another folder", session(["IMG.JPG"], folder: fixture.root.appendingPathComponent("Other"))),
+            ("no file-name encoding", noEncoding),
+            ("an unencoded name", session(["caf\u{00E9}.NEF"])),
+            ("a malformed escape", session(["bad%GG.NEF"])),
+            ("one file in two entries", fileInTwoEntries),
+        ]
+        for (name, session) in invalid {
+            try writeSession(session, to: SessionPersistence.sidecarURL(for: fixture.photos))
+            let loaded = await persistence.read(for: fixture.photos)
+            XCTAssertNotNil(loaded.blockingMessage, name)
+        }
+
+        try FileManager.default.removeItem(at: fixture.backup)
+        try writeSession(session(["../OUTSIDE.JPG"], rating: "maybe"),
+                         to: SessionPersistence.sidecarURL(for: fixture.photos))
+        let loaded = await persistence.read(for: fixture.photos)
+        XCTAssertNil(loaded.session)
+        XCTAssertNotNil(loaded.blockingMessage)
+    }
+
+    func testLegacySidecarKeepsNamesThatDifferOnlyInUnicodeSpelling() async throws {
+        let fixture = try makeFixture(named: "UnicodeSpelling")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let persistence = SessionPersistence(backupDirectory: fixture.backup)
+        let entries = zip(["caf\u{00E9}.NEF", "cafe\u{0301}.NEF"], [Rating.yes, .no]).map {
+            SessionEntry(filename: $0, pairedFilename: nil, rating: $1.rawValue, ratedAt: nil)
+        }
+        _ = await persistence.save(
+            SessionFile(version: 2, sourcePath: fixture.photos.path, scannedAt: Date(), entries: entries),
+            for: fixture.photos, sequence: 1)
+
+        let loaded = await persistence.read(for: fixture.photos)
+        // Swift calls the two names equal, so compare their bytes.
+        func bytes(_ entries: [SessionEntry]) -> Set<Data> {
+            Set(entries.map { Data("\($0.filename)=\($0.rating)".utf8) })
+        }
+        XCTAssertEqual(bytes(try XCTUnwrap(loaded.session).entries), bytes(entries))
+    }
+
     private struct Fixture {
         let root: URL
         let photos: URL
