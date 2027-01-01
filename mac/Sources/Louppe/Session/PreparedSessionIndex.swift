@@ -734,14 +734,9 @@ private extension PreparedPhotoFilter {
     /// Inspect the prepared predicate rather than UI flags: invalid ranges,
     /// whitespace-only queries and untouched specific-date/year sets are neutral.
     var isUnrestricted: Bool {
-        excludedMediaKinds.isEmpty && excludedTypes.isEmpty
-            && excludedCameras.isEmpty && excludedLenses.isEmpty
-            && excludedFilmSimulations.isEmpty && excludedVideoResolutions.isEmpty
-            && excludedVideoCodecs.isEmpty && excludedSubfolders.isEmpty
-            && excludedDecisionStates.isEmpty && excludedStarStates.isEmpty
-            && excludedColorStates.isEmpty && place == nil && dateRange == nil
-            && (!usesSpecificDates || (excludedDates.isEmpty && !excludesUnknownDate))
-            && (!usesSpecificYears || (excludedYears.isEmpty && !excludesUnknownYear))
+        !filter.excludesAnyFacet && filter.place == nil && dateRange == nil
+            && (!usesSpecificDates || (filter.excludedDates.isEmpty && !filter.excludesUnknownDate))
+            && (!usesSpecificYears || (filter.excludedYears.isEmpty && !filter.excludesUnknownYear))
             && apertureRange == nil && shutterRange == nil && isoRange == nil
             && durationRange == nil && videoFrameRateRange == nil && searchTokens.isEmpty
     }

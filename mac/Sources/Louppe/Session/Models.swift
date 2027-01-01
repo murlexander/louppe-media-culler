@@ -1842,45 +1842,28 @@ struct PhotoFilter: Equatable {
             || isoEnabled
             || durationEnabled
             || videoFrameRateEnabled
-            || !excludedMediaKinds.isEmpty
-            || !excludedTypes.isEmpty
-            || !excludedCameras.isEmpty
-            || !excludedLenses.isEmpty
-            || !excludedFilmSimulations.isEmpty
-            || !excludedVideoResolutions.isEmpty
-            || !excludedVideoCodecs.isEmpty
-            || !excludedSubfolders.isEmpty
-            || !excludedDecisionStates.isEmpty
-            || !excludedStarStates.isEmpty
-            || !excludedColorStates.isEmpty
+            || excludesAnyFacet
             || place != nil
     }
 
+    var excludesAnyFacet: Bool {
+        !excludedMediaKinds.isEmpty || !excludedTypes.isEmpty
+            || !excludedCameras.isEmpty || !excludedLenses.isEmpty
+            || !excludedFilmSimulations.isEmpty || !excludedVideoResolutions.isEmpty
+            || !excludedVideoCodecs.isEmpty || !excludedSubfolders.isEmpty
+            || !excludedDecisionStates.isEmpty || !excludedStarStates.isEmpty
+            || !excludedColorStates.isEmpty
+    }
 }
 
 /// Work shared by the whole list (date bounds, query) is done once.
 struct PreparedPhotoFilter {
-    let excludedMediaKinds: Set<MediaKind>
-    let excludedTypes: Set<String>
-    let excludedCameras: Set<String>
-    let excludedLenses: Set<String>
-    let excludedFilmSimulations: Set<FujiFilmSimulation>
-    let excludedVideoResolutions: Set<String>
-    let excludedVideoCodecs: Set<String>
-    let excludedSubfolders: Set<String>
-    let excludedDecisionStates: Set<PhotoItemRatingState>
+    let filter: PhotoFilter
     /// As bits, so the decision-only path skips hashing.
     private let excludedDecisionBits: UInt8
-    let excludedStarStates: Set<PhotoItemStarRatingState>
-    let excludedColorStates: Set<PhotoItemColorLabelState>
-    let place: PlaceFilter?
     let dateRange: Range<Date>?
     let usesSpecificDates: Bool
-    let excludedDates: Set<Date>
-    let excludesUnknownDate: Bool
     let usesSpecificYears: Bool
-    let excludedYears: Set<CaptureYear>
-    let excludesUnknownYear: Bool
     let apertureRange: ClosedRange<Double>?
     let shutterRange: ClosedRange<Double>?
     let isoRange: ClosedRange<Double>?
@@ -1892,25 +1875,10 @@ struct PreparedPhotoFilter {
     private let printableASCIISearchTokens: [[UInt8]]?
 
     init(_ filter: PhotoFilter, calendar: Calendar = .current) {
-        excludedMediaKinds = filter.excludedMediaKinds
-        excludedTypes = filter.excludedTypes
-        excludedCameras = filter.excludedCameras
-        excludedLenses = filter.excludedLenses
-        excludedFilmSimulations = filter.excludedFilmSimulations
-        excludedVideoResolutions = filter.excludedVideoResolutions
-        excludedVideoCodecs = filter.excludedVideoCodecs
-        excludedSubfolders = filter.excludedSubfolders
-        excludedDecisionStates = filter.excludedDecisionStates
+        self.filter = filter
         excludedDecisionBits = filter.excludedDecisionStates.reduce(0) { $0 | $1.filterBit }
-        excludedStarStates = filter.excludedStarStates
-        excludedColorStates = filter.excludedColorStates
-        place = filter.place
         usesSpecificDates = filter.dateEnabled && filter.dateMode == .specificDates
-        excludedDates = filter.excludedDates
-        excludesUnknownDate = filter.excludesUnknownDate
         usesSpecificYears = filter.dateEnabled && filter.dateMode == .specificYears
-        excludedYears = filter.excludedYears
-        excludesUnknownYear = filter.excludesUnknownYear
         if filter.dateEnabled, filter.dateMode == .range,
            let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: filter.dateTo)) {
             dateRange = calendar.startOfDay(for: filter.dateFrom)..<end
@@ -1950,31 +1918,31 @@ struct PreparedPhotoFilter {
 
     func matches(_ item: PhotoItem) -> Bool {
         // An empty facet excludes nothing; skip deriving its label.
-        if !excludedMediaKinds.isEmpty, excludedMediaKinds.contains(item.mediaKind) { return false }
-        if !excludedTypes.isEmpty, excludedTypes.contains(item.fileTypeLabel) { return false }
-        if !excludedCameras.isEmpty, excludedCameras.contains(item.cameraLabel) { return false }
-        if !excludedLenses.isEmpty, excludedLenses.contains(item.lensLabel) { return false }
-        if !excludedFilmSimulations.isEmpty,
-           excludedFilmSimulations.contains(item.filmSimulationFacet) { return false }
-        if !excludedVideoResolutions.isEmpty {
+        if !filter.excludedMediaKinds.isEmpty, filter.excludedMediaKinds.contains(item.mediaKind) { return false }
+        if !filter.excludedTypes.isEmpty, filter.excludedTypes.contains(item.fileTypeLabel) { return false }
+        if !filter.excludedCameras.isEmpty, filter.excludedCameras.contains(item.cameraLabel) { return false }
+        if !filter.excludedLenses.isEmpty, filter.excludedLenses.contains(item.lensLabel) { return false }
+        if !filter.excludedFilmSimulations.isEmpty,
+           filter.excludedFilmSimulations.contains(item.filmSimulationFacet) { return false }
+        if !filter.excludedVideoResolutions.isEmpty {
             guard item.isVideo else { return false }
-            if excludedVideoResolutions.contains(
+            if filter.excludedVideoResolutions.contains(
                 item.videoResolutionLabel ?? "Unknown resolution"
             ) { return false }
         }
-        if !excludedVideoCodecs.isEmpty {
+        if !filter.excludedVideoCodecs.isEmpty {
             guard item.isVideo else { return false }
-            if excludedVideoCodecs.contains(item.videoCodec ?? "Unknown video codec") {
+            if filter.excludedVideoCodecs.contains(item.videoCodec ?? "Unknown video codec") {
                 return false
             }
         }
-        if !excludedSubfolders.isEmpty, excludedSubfolders.contains(item.subfolderLabel) { return false }
-        if let place, !place.matches(item) { return false }
-        if !excludedStarStates.isEmpty || !excludedColorStates.isEmpty {
+        if !filter.excludedSubfolders.isEmpty, filter.excludedSubfolders.contains(item.subfolderLabel) { return false }
+        if let place = filter.place, !place.matches(item) { return false }
+        if !filter.excludedStarStates.isEmpty || !filter.excludedColorStates.isEmpty {
             let metadata = item.metadataState
-            if excludedDecisionStates.contains(metadata.decision) { return false }
-            if excludedStarStates.contains(metadata.stars) { return false }
-            if excludedColorStates.contains(metadata.color) { return false }
+            if filter.excludedDecisionStates.contains(metadata.decision) { return false }
+            if filter.excludedStarStates.contains(metadata.stars) { return false }
+            if filter.excludedColorStates.contains(metadata.color) { return false }
         } else if excludedDecisionBits != 0,
                   excludedDecisionBits & item.ratingState.filterBit != 0 {
             return false
@@ -1984,15 +1952,15 @@ struct PreparedPhotoFilter {
         }
         if usesSpecificDates {
             if let day = item.captureDay {
-                if excludedDates.contains(day) { return false }
-            } else if excludesUnknownDate {
+                if filter.excludedDates.contains(day) { return false }
+            } else if filter.excludesUnknownDate {
                 return false
             }
         }
         if usesSpecificYears {
             if let year = item.captureYear {
-                if excludedYears.contains(year) { return false }
-            } else if excludesUnknownYear {
+                if filter.excludedYears.contains(year) { return false }
+            } else if filter.excludesUnknownYear {
                 return false
             }
         }

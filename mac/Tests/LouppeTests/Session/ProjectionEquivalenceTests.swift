@@ -266,7 +266,8 @@ final class ProjectionEquivalenceTests: XCTestCase {
     }
 
     /// `PreparedPhotoFilter.matches` before inactive facets skipped their labels.
-    private func referenceMatches(_ filter: PreparedPhotoFilter, _ item: PhotoItem) -> Bool {
+    private func referenceMatches(_ prepared: PreparedPhotoFilter, _ item: PhotoItem) -> Bool {
+        let filter = prepared.filter
         if filter.excludedMediaKinds.contains(item.mediaKind) { return false }
         if filter.excludedTypes.contains(item.fileTypeLabel) { return false }
         if filter.excludedCameras.contains(item.cameraLabel) { return false }
@@ -290,39 +291,39 @@ final class ProjectionEquivalenceTests: XCTestCase {
             if filter.excludedStarStates.contains(metadata.stars) { return false }
             if filter.excludedColorStates.contains(metadata.color) { return false }
         }
-        if let dateRange = filter.dateRange {
+        if let dateRange = prepared.dateRange {
             guard let date = item.captureDate, dateRange.contains(date) else { return false }
         }
-        if filter.usesSpecificDates {
+        if prepared.usesSpecificDates {
             if let day = item.captureDay {
                 if filter.excludedDates.contains(day) { return false }
             } else if filter.excludesUnknownDate {
                 return false
             }
         }
-        if filter.usesSpecificYears {
+        if prepared.usesSpecificYears {
             if let year = item.captureYear {
                 if filter.excludedYears.contains(year) { return false }
             } else if filter.excludesUnknownYear {
                 return false
             }
         }
-        if let range = filter.apertureRange {
+        if let range = prepared.apertureRange {
             guard let value = item.aperture, range.contains(value) else { return false }
         }
-        if let range = filter.shutterRange {
+        if let range = prepared.shutterRange {
             guard let value = item.shutterSpeed, range.contains(value) else { return false }
         }
-        if let range = filter.isoRange {
+        if let range = prepared.isoRange {
             guard let value = item.iso, range.contains(value) else { return false }
         }
-        if let range = filter.durationRange {
+        if let range = prepared.durationRange {
             guard let value = item.duration, range.contains(value) else { return false }
         }
-        if let range = filter.videoFrameRateRange {
+        if let range = prepared.videoFrameRateRange {
             guard item.isVideo, let value = item.videoFrameRate, range.contains(value) else { return false }
         }
-        return referenceSearch(item.searchableText, filter.searchTokens)
+        return referenceSearch(item.searchableText, prepared.searchTokens)
     }
 
     /// The general matcher exactly as it was written before the fast path.
