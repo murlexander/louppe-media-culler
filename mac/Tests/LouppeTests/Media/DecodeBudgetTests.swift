@@ -43,7 +43,7 @@ final class DecodeBudgetTests: XCTestCase {
         // Stay well past the 500 ms recipe dwell.
         try await Task.sleep(for: .milliseconds(900))
         await recipes.waitForSourceWorkForTesting()
-        await pipeline.waitForPendingDiskWrites()
+        await pipeline.diskCache.waitForPendingWrites()
         XCTAssertEqual(pipeline.sourceDecodesForTesting.thumbnail, 1)
         XCTAssertEqual(pipeline.sourceDecodesForTesting.full, 1)
         XCTAssertEqual(histograms.sourceDecodesForTesting, 0, "Info must measure the Fit preview")

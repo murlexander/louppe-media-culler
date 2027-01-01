@@ -256,7 +256,7 @@ final class VolumeStableCacheIdentityTests: XCTestCase {
     }
 
     private static func cacheURL(_ key: String, _ root: URL) -> URL {
-        root.appendingPathComponent(ImagePipeline.diskFileName(for: key))
+        root.appendingPathComponent(ThumbnailDiskCache.fileName(for: key))
     }
 
     private static func copyFixture(to destination: URL) throws {

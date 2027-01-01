@@ -16,7 +16,7 @@ final class ArchiveMetadataCacheStorageTests: XCTestCase {
             .standardizedFileURL.path
         XCTAssertFalse(root.hasPrefix(userCaches))
         XCTAssertTrue(root.hasPrefix(FileManager.default.temporaryDirectory.standardizedFileURL.path))
-        for url in [ArchiveMetadataIndex.defaultDirectory, ImagePipeline.sharedDiskCacheRoot, ImagePipeline.shared.diskCacheRootForTesting] {
+        for url in [ArchiveMetadataIndex.defaultDirectory, ThumbnailDiskCache.sharedRoot, ImagePipeline.shared.diskCache.root] {
             XCTAssertTrue(try XCTUnwrap(url).standardizedFileURL.path.hasPrefix(root + "/"))
         }
 

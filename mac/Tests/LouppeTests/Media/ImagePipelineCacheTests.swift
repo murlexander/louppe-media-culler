@@ -316,7 +316,7 @@ final class ImagePipelineCacheTests: XCTestCase {
 
         let recoveredThumbnail = await pipeline.thumbnail(for: item)
         XCTAssertNotNil(recoveredThumbnail)
-        await pipeline.waitForPendingDiskWrites()
+        await pipeline.diskCache.waitForPendingWrites()
 
         XCTAssertTrue(
             isDecodableImage(at: currentURL),
@@ -375,7 +375,7 @@ final class ImagePipelineCacheTests: XCTestCase {
 
     private func currentCacheURL(for item: PhotoItem, root: URL) -> URL {
         root.appendingPathComponent(
-            ImagePipeline.diskFileName(
+            ThumbnailDiskCache.fileName(
                 for: ImagePipeline.cacheKey(for: item)
             )
         )

@@ -27,7 +27,7 @@ final class StatusChangeMediaReadTests: XCTestCase {
         _ = try await fittedSurface(in: host)
         let initialThumbnail = await ImagePipeline.shared.thumbnail(for: store.items[0])
         XCTAssertNotNil(initialThumbnail)
-        await ImagePipeline.shared.waitForPendingDiskWrites()
+        await ImagePipeline.shared.diskCache.waitForPendingWrites()
 
         // Opened in another app: attributes and permissions only.
         // Item 6 is outside Gallery's four-photo prefetch, so nothing of it is cached.

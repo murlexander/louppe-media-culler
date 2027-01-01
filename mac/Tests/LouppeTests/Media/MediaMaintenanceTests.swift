@@ -49,9 +49,9 @@ final class MediaMaintenanceTests: XCTestCase {
                                      diskCacheByteLimit: limit, liveMaintenanceWriteInterval: interval,
                                      decoder: { url, _ in Self.noise(seed: url.lastPathComponent.hashValue) },
                                      diskCacheRemover: { try remover.remove($0) })
-        pipeline.startDiskMaintenanceForTesting()
+        pipeline.diskCache.startMaintenanceForTesting()
         try await settle(pipeline)
-        var state = pipeline.diskMaintenanceForTesting
+        var state = pipeline.diskCache.maintenanceForTesting
         XCTAssertEqual(state.consecutiveFailures, 1, "evictions that fail mark the pass failed")
         XCTAssertEqual(state.knownBytes, 500 * 1024, "undeleted files stay in the known total")
         XCTAssertEqual(state.knownBytes, try Self.bytes(in: root))
@@ -67,7 +67,7 @@ final class MediaMaintenanceTests: XCTestCase {
             XCTAssertLessThan(run.before, factor * interval, "pass \(pass) started before its backoff")
             XCTAssertGreaterThanOrEqual(run.after, factor * interval)
             try await settle(pipeline)
-            state = pipeline.diskMaintenanceForTesting
+            state = pipeline.diskCache.maintenanceForTesting
             XCTAssertEqual(state.passes, pass)
             XCTAssertEqual(state.consecutiveFailures, pass)
             XCTAssertEqual(state.knownBytes, try Self.bytes(in: root))
@@ -78,21 +78,21 @@ final class MediaMaintenanceTests: XCTestCase {
         XCTAssertLessThan(recovery.before, 4 * interval)
         XCTAssertGreaterThanOrEqual(recovery.after, 4 * interval)
         try await settle(pipeline)
-        state = pipeline.diskMaintenanceForTesting
+        state = pipeline.diskCache.maintenanceForTesting
         XCTAssertEqual(state.passes, 4)
         XCTAssertEqual(state.consecutiveFailures, 0, "a successful pass resets the backoff")
         let known = try XCTUnwrap(state.knownBytes)
         XCTAssertEqual(known, try Self.bytes(in: root))
-        XCTAssertLessThanOrEqual(known, ImagePipeline.evictionTarget(limit: limit, interval: interval))
+        XCTAssertLessThanOrEqual(known, ThumbnailDiskCache.evictionTarget(limit: limit, interval: interval))
 
         // Normal policy again: the next pass waits only for the ceiling.
         let normal = try await writeUntilPassStarts(pipeline, remover: remover, pass: 5, index: &index)
         XCTAssertLessThanOrEqual(known + normal.before, limit)
         XCTAssertGreaterThan(known + normal.after, limit)
         try await settle(pipeline)
-        XCTAssertEqual(pipeline.diskMaintenanceForTesting.consecutiveFailures, 0)
+        XCTAssertEqual(pipeline.diskCache.maintenanceForTesting.consecutiveFailures, 0)
         XCTAssertLessThanOrEqual(try Self.bytes(in: root), limit)
-        XCTAssertEqual(pipeline.diskMaintenancePeakConcurrencyForTesting, 1)
+        XCTAssertEqual(pipeline.diskCache.maintenancePeakConcurrencyForTesting, 1)
     }
 
     /// Writes one thumbnail at a time until pass `pass` claims. Returns bytes
@@ -100,15 +100,15 @@ final class MediaMaintenanceTests: XCTestCase {
     /// Counting removed bytes keeps the measure exact while that pass deletes.
     private func writeUntilPassStarts(_ pipeline: ImagePipeline, remover: FaultyRemover, pass: Int,
                                       index: inout Int) async throws -> (before: Int64, after: Int64, writes: Int) {
-        let root = pipeline.diskCacheRootForTesting
+        let root = pipeline.diskCache.root
         let baseline = try remover.bytesIncludingRemoved(in: root)
         var before: Int64 = 0, writes = 0
         while writes < 300 {
             _ = await pipeline.thumbnail(for: Self.item("P\(index).JPG")); index += 1; writes += 1
-            await pipeline.waitForPendingDiskWrites()
+            await pipeline.diskCache.waitForPendingWrites()
             let after = try remover.bytesIncludingRemoved(in: root) - baseline
             // A live pass claims synchronously when the write completes.
-            if pipeline.diskMaintenanceStartsForTesting >= pass { return (before, after, writes) }
+            if pipeline.diskCache.maintenanceStartsForTesting >= pass { return (before, after, writes) }
             before = after
         }
         XCTFail("pass \(pass) never started")
@@ -175,7 +175,7 @@ final class MediaMaintenanceTests: XCTestCase {
             let item = Self.item(String(format: "S%03d.JPG", index))
             items.append(item)
             _ = await pipeline.thumbnail(for: item)
-            await pipeline.waitForPendingDiskWrites()
+            await pipeline.diskCache.waitForPendingWrites()
             let files = try jpegFiles(in: cache)
             // A concurrent pass may evict between listing and stat.
             let sizes = files.compactMap { url in
@@ -187,11 +187,11 @@ final class MediaMaintenanceTests: XCTestCase {
         try await settle(pipeline)
         return WriteRun(root: root, cache: cache, items: items, peakBytes: peak,
                         finalBytes: try Self.bytes(in: cache), largestFile: largest,
-                        passes: pipeline.diskMaintenanceForTesting.passes)
+                        passes: pipeline.diskCache.maintenanceForTesting.passes)
     }
 
     private func settle(_ pipeline: ImagePipeline) async throws {
-        try await eventually { !pipeline.diskMaintenanceForTesting.running }
+        try await eventually { !pipeline.diskCache.maintenanceForTesting.running }
     }
 
     private func eventually(_ condition: @escaping () -> Bool) async throws {

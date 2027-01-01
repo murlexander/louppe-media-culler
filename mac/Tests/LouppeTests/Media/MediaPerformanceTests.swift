@@ -36,7 +36,7 @@ final class MediaPerformanceTests: XCTestCase {
             let cached = await load(photo, pipeline: pipeline, full: full)
             XCTAssertTrue(result === cached)
             XCTAssertEqual(gate.calls, 1)
-            await pipeline.waitForPendingDiskWrites()
+            await pipeline.diskCache.waitForPendingWrites()
         }
     }
 
@@ -73,7 +73,7 @@ final class MediaPerformanceTests: XCTestCase {
             XCTAssertEqual(cached?.size.width, full ? 2 : 1)
             XCTAssertEqual(gate.maximumConcurrent, 1)
             XCTAssertEqual(gate.calls, full ? 2 : 1)
-            await pipeline.waitForPendingDiskWrites()
+            await pipeline.diskCache.waitForPendingWrites()
         }
     }
 

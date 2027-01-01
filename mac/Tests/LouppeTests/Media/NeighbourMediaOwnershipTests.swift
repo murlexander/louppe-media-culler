@@ -60,10 +60,10 @@ final class NeighbourMediaOwnershipTests: XCTestCase {
         let pipeline = ImagePipeline(testingDiskCacheRoot: folder.appendingPathComponent("cache"), decoder: { _, _ in neighbourImage(width: 8) })
         let pixels = await pipeline.thumbnail(for: photo)
         XCTAssertNotNil(pixels)
-        await pipeline.waitForPendingDiskWrites()
+        await pipeline.diskCache.waitForPendingWrites()
         XCTAssertEqual(try Data(contentsOf: url), bytes)
         XCTAssertTrue(MediaSourceRevision(photo).matchesCurrentFile())
-        let cacheURL = folder.appendingPathComponent("cache").appendingPathComponent(ImagePipeline.diskFileName(for: ImagePipeline.cacheKey(for: photo)))
+        let cacheURL = folder.appendingPathComponent("cache").appendingPathComponent(ThumbnailDiskCache.fileName(for: ImagePipeline.cacheKey(for: photo)))
         XCTAssertNotNil(ImagePipeline.decodeImage(url: cacheURL, maxPixel: 320))
     }
 

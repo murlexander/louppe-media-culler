@@ -27,9 +27,9 @@ final class MediaRevisionTests: XCTestCase {
         XCTAssertNil(oldSource)
         XCTAssertNil(pipeline.cachedThumbnail(for: original))
         XCTAssertEqual(MetadataExtractor.fields(for: original).last?.label, "File changed")
-        await pipeline.waitForPendingDiskWrites()
+        await pipeline.diskCache.waitForPendingWrites()
         let disk = folder.appendingPathComponent("cache").appendingPathComponent(
-            ImagePipeline.diskFileName(for: ImagePipeline.cacheKey(for: original)))
+            ThumbnailDiskCache.fileName(for: ImagePipeline.cacheKey(for: original)))
         XCTAssertFalse(FileManager.default.fileExists(atPath: disk.path))
 
         let current = try item(at: url)
@@ -40,7 +40,7 @@ final class MediaRevisionTests: XCTestCase {
         XCTAssertNotNil(newThumbnail)
         XCTAssertNotNil(newFull)
         XCTAssertEqual(newHistogram?.highlightPercentage, 100)
-        await pipeline.waitForPendingDiskWrites()
+        await pipeline.diskCache.waitForPendingWrites()
     }
 
     func testCachedLazyZoomRecipeRejectsNewTileAfterReplacement() async throws {

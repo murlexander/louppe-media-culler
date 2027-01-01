@@ -140,9 +140,9 @@ final class LouppeSpeedMediaResponsivenessTests: XCTestCase {
         let idle = ForegroundWorkCoordinator(quietInterval: .zero, maximumDeferral: .milliseconds(1))
         let warm = ImagePipeline(testingDiskCacheRoot: cache, foregroundWork: idle)
         for item in sources { _ = await warm.thumbnail(for: item) }
-        await warm.waitForPendingDiskWrites()
+        await warm.diskCache.waitForPendingWrites()
         let thumbnailBytes = sources.compactMap { item -> Int? in
-            let url = cache.appendingPathComponent(ImagePipeline.diskFileName(for: ImagePipeline.cacheKey(for: item)))
+            let url = cache.appendingPathComponent(ThumbnailDiskCache.fileName(for: ImagePipeline.cacheKey(for: item)))
             return (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
         }
         XCTAssertEqual(thumbnailBytes.count, sources.count)
@@ -155,7 +155,7 @@ final class LouppeSpeedMediaResponsivenessTests: XCTestCase {
             let counter = BatchCounter()
             let pipeline = ImagePipeline(testingDiskCacheRoot: cache, foregroundWork: idle)
             let start = ContinuousClock.now
-            let succeeded = await pipeline.pruneDiskCacheForTesting { counter.record($0) }
+            let succeeded = await pipeline.diskCache.pruneForTesting { counter.record($0) }
             walk.append(SpeedBenchmark.milliseconds(start))
             XCTAssertTrue(succeeded)
             batches = counter.batches
@@ -175,7 +175,7 @@ final class LouppeSpeedMediaResponsivenessTests: XCTestCase {
                 let coordinator = variant.hasSuffix("production-admission") ? ForegroundWorkCoordinator() : idle
                 let pipeline = ImagePipeline(testingDiskCacheRoot: cache, foregroundWork: coordinator)
                 let prune: Task<Bool, Never>? = variant == "no-maintenance" ? nil
-                    : Task.detached { await pipeline.pruneDiskCacheForTesting() }
+                    : Task.detached { await pipeline.diskCache.pruneForTesting() }
                 if prune != nil { try await Task.sleep(for: .milliseconds(5)) }
                 var samples: [Double] = []
                 for item in sources.prefix(100) {

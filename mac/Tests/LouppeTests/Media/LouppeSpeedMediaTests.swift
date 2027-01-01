@@ -35,9 +35,9 @@ final class LouppeSpeedMediaTests: XCTestCase {
             let image = await warm.thumbnail(for: value)
             XCTAssertNotNil(image)
         }
-        await warm.waitForPendingDiskWrites()
+        await warm.diskCache.waitForPendingWrites()
         for value in fixture.items {
-            let filename = ImagePipeline.diskFileName(for: ImagePipeline.cacheKey(for: value))
+            let filename = ThumbnailDiskCache.fileName(for: ImagePipeline.cacheKey(for: value))
             let cached = try XCTUnwrap(ImagePipeline.decodeImage(
                 url: warmRoot.appendingPathComponent(filename), maxPixel: ImagePipeline.thumbPixelSize
             ), "the disk-hit benchmark requires a readable current-revision cache entry")
@@ -76,7 +76,7 @@ final class LouppeSpeedMediaTests: XCTestCase {
             for value in fixture.items {
                 if await pipeline.thumbnail(for: value) != nil { hits += 1 }
             }
-            await pipeline.waitForPendingDiskWrites()
+            await pipeline.diskCache.waitForPendingWrites()
             XCTAssertEqual(hits, fixture.items.count)
             XCTAssertEqual(try self.cacheEntryCount(at: root), fixture.items.count)
             try FileManager.default.removeItem(at: root)
@@ -108,7 +108,7 @@ final class LouppeSpeedMediaTests: XCTestCase {
                 }
                 return identities
             }
-            await pipeline.waitForPendingDiskWrites()
+            await pipeline.diskCache.waitForPendingWrites()
             XCTAssertEqual(identities.count, requestCount)
             XCTAssertEqual(Set(identities).count, 1, "all same-revision waiters should share the resulting image")
             XCTAssertEqual(try self.cacheEntryCount(at: root), 1)
@@ -141,7 +141,7 @@ final class LouppeSpeedMediaTests: XCTestCase {
                 for await succeeded in group { if succeeded { completed += 1 } }
                 return completed
             }
-            await pipeline.waitForPendingDiskWrites()
+            await pipeline.diskCache.waitForPendingWrites()
             let entries = try self.cacheEntryCount(at: root)
             XCTAssertEqual(completed, 0)
             XCTAssertEqual(entries, 0)
@@ -228,7 +228,7 @@ final class LouppeSpeedMediaTests: XCTestCase {
                 XCTAssertTrue(thumbnailResult.0)
                 var completed = 0
                 for request in background { if await request.value { completed += 1 } }
-                await pipeline.waitForPendingDiskWrites()
+                await pipeline.diskCache.waitForPendingWrites()
                 XCTAssertEqual(completed, count)
                 // Optional writes saturate at the 8 MiB/32-entry pending limit;
                 // dropped writes never delay pixels, so only the ceiling is exact.

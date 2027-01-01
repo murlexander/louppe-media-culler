@@ -1,7 +1,6 @@
 import Foundation
 import AppKit
-import ImageIO
-import OSLog
+import os
 
 /// Decodes images with ImageIO (extracting embedded previews for RAW files),
 /// caches thumbnails in memory + on disk, and prefetches around the current photo.
@@ -14,6 +13,7 @@ final class ImagePipeline: @unchecked Sendable {
     /// Visible full-preview decodes only; no interaction quiet window. It keeps
     /// the shared coordinator's 750 ms per-wait escape.
     private let visibleFullDecodes = ForegroundWorkCoordinator(quietInterval: .zero)
+    let diskCache: ThumbnailDiskCache
     private let thumbCache = NSCache<NSString, NSImage>()
     private let fullCache: FitPreviewCache
     private let fullDecodeQueue: OperationQueue = {
@@ -86,39 +86,7 @@ final class ImagePipeline: @unchecked Sendable {
     private var leadingWindowCount = 0
     private var wholeImageYield: (generation: UInt64, since: ContinuousClock.Instant)?
     private var wholeImageYieldGeneration: UInt64 = 0
-    private let diskQueue = DispatchQueue(label: "louppe.thumbnail-disk-cache", qos: .utility)
-    private let diskCacheRoot: URL
-    // A fast scroll decodes faster than one lane writes; what doesn't fit is decoded again later.
-    // Count also bounds tiny images/queue bookkeeping; the active write counts.
-    // A thumbnail the cue walk built may go one over the limit.
-    static let pendingDiskWriteByteLimit = 24 * 1024 * 1024
-    static let pendingDiskWriteCountLimit = 96
     static let neighbourPrefetchLimit = 4 // Existing [+1, +2, +3, -1] window.
-    private let diskWriteLock = NSLock()
-    private var diskWrites: [URL: CGImage] = [:]
-    private var diskWriteOrder: [URL] = []
-    private var diskWriteBytes = 0
-    private var diskDrainScheduled = false
-    private var diskWriteWaiters: [CheckedContinuation<Void, Never>] = []
-    /// The 512 MiB disk ceiling. A pass that finds more evicts the oldest
-    /// entries down to the ceiling minus one live-maintenance interval.
-    static let diskCacheByteLimit: Int64 = 512 * 1024 * 1024
-    /// Live enforcement between daily passes: bytes this process may write
-    /// before its first pass, and the eviction hysteresis below the ceiling.
-    static let liveMaintenanceWriteInterval: Int64 = 64 * 1024 * 1024
-    private let diskByteLimit: Int64
-    private let liveMaintenanceInterval: Int64?
-    private let maintenanceRecordsDefaults: Bool
-    // Guarded by diskWriteLock. One maintenance pass at a time; later passes
-    // start from completed writes, never from per-thumbnail directory walks.
-    private var maintenanceRunning = false
-    private var knownDiskBytes: Int64?
-    private var diskBytesSinceMaintenance: Int64 = 0
-    private var maintenanceFailureStreak = 0
-    private var maintenancePassCount = 0
-    private var maintenanceStartCount = 0
-    private var activeMaintenancePasses = 0
-    private var peakMaintenancePasses = 0
 
     private enum DecodeKind: Hashable { case thumbnail, wholeImageThumbnail, unreadVideoThumbnail, full }
     private static func thumbnailKind(for item: PhotoItem) -> DecodeKind {
@@ -165,9 +133,6 @@ final class ImagePipeline: @unchecked Sendable {
         }
     }
     private let testingDecoder: (@Sendable (URL, CGFloat) -> CGImage?)?
-    private let testingDiskRemover: (@Sendable (URL) throws -> Void)?
-    private static let maintenanceLogger = Logger(subsystem: "com.alexandermarkin.louppe",
-                                                  category: "ThumbnailCacheMaintenance")
 
     private let inFlightLock = NSLock()
     private var inFlight: [DecodeRequest: PendingDecode] = [:]
@@ -183,8 +148,6 @@ final class ImagePipeline: @unchecked Sendable {
     private var thumbnailSourceDecodes = 0
     private var fullSourceDecodes = 0
     #endif
-    private static let lastDiskPruneDefaultsKey =
-        "LouppeThumbnailCacheLastPrune"
 
     static let thumbPixelSize: CGFloat = 320
     static let fullPixelSize: CGFloat = 4096
@@ -194,14 +157,9 @@ final class ImagePipeline: @unchecked Sendable {
         // Test hosts get a disposable per-process root and no daily pruning,
         // so hidden test decodes cannot fill or evict a person's thumbnails.
         self.init(
-            testingDiskCacheRoot: Self.sharedDiskCacheRoot,
+            testingDiskCacheRoot: ThumbnailDiskCache.sharedRoot,
             schedulesMaintenance: !RebuildableCacheLocation.isTestHost
         )
-    }
-
-    static var sharedDiskCacheRoot: URL {
-        (RebuildableCacheLocation.root ?? FileManager.default.temporaryDirectory)
-            .appendingPathComponent("Louppe/Thumbnails", isDirectory: true)
     }
 
     /// Production code always uses `shared`. Tests call this directly and so
@@ -212,7 +170,7 @@ final class ImagePipeline: @unchecked Sendable {
         thumbnailConcurrency: Int? = nil,
         fullConcurrency: Int? = nil,
         foregroundWork: ForegroundWorkCoordinator = .shared,
-        diskCacheByteLimit: Int64 = ImagePipeline.diskCacheByteLimit,
+        diskCacheByteLimit: Int64 = ThumbnailDiskCache.defaultByteLimit,
         fullCacheByteLimit: Int = ImagePipeline.fullCacheByteLimit,
         liveMaintenanceWriteInterval: Int64? = nil,
         decoder: (@Sendable (URL, CGFloat) -> CGImage?)? = nil,
@@ -220,36 +178,15 @@ final class ImagePipeline: @unchecked Sendable {
         diskCacheRemover: (@Sendable (URL) throws -> Void)? = nil
     ) {
         self.foregroundWork = foregroundWork
-        self.diskCacheRoot = diskCacheRoot
+        diskCache = ThumbnailDiskCache(root: diskCacheRoot, schedulesMaintenance: schedulesMaintenance,
+                                       byteLimit: diskCacheByteLimit, liveMaintenanceWriteInterval: liveMaintenanceWriteInterval,
+                                       foregroundWork: foregroundWork, remover: diskCacheRemover)
         testingDecoder = decoder
-        testingDiskRemover = diskCacheRemover
-        diskByteLimit = max(1, diskCacheByteLimit)
         fullCache = FitPreviewCache(countLimit: 8, costLimit: fullCacheByteLimit)
-        // Test hosts never prune unless a focused test injects small limits.
-        liveMaintenanceInterval = schedulesMaintenance
-            ? Self.liveMaintenanceWriteInterval
-            : liveMaintenanceWriteInterval.map { max(1, $0) }
-        maintenanceRecordsDefaults = schedulesMaintenance
         thumbCache.countLimit = 1200
         thumbCache.totalCostLimit = 256 * 1024 * 1024
         if let thumbnailConcurrency { thumbnailDecodeQueue.maxConcurrentOperationCount = max(1, thumbnailConcurrency) }
         if let fullConcurrency { fullDecodeQueue.maxConcurrentOperationCount = max(1, fullConcurrency) }
-        try? FileManager.default.createDirectory(at: diskCacheRoot, withIntermediateDirectories: true)
-        guard schedulesMaintenance else { return }
-        let lastPrunedAt = UserDefaults.standard.object(
-            forKey: Self.lastDiskPruneDefaultsKey
-        ) as? Date
-        if Self.shouldPruneDiskCache(
-            lastPrunedAt: lastPrunedAt,
-            now: Date()
-        ) {
-            // Cache maintenance can stat thousands of files. Give launch,
-            // Gallery rendering, and the first Grid switch uncontested I/O;
-            // one delayed daily pass is sufficient for a 90-day cache.
-            diskQueue.asyncAfter(deadline: .now() + 30) { [weak self] in
-                self?.startMaintenanceIfIdle()
-            }
-        }
     }
 
     // MARK: - Public API
@@ -283,20 +220,6 @@ final class ImagePipeline: @unchecked Sendable {
     }
     #endif
 
-    /// Test synchronization boundary for best-effort cache promotions/writes.
-    func waitForPendingDiskWrites() async {
-        await withCheckedContinuation { continuation in
-            diskWriteLock.lock()
-            if diskDrainScheduled {
-                diskWriteWaiters.append(continuation)
-                diskWriteLock.unlock()
-            } else {
-                diskWriteLock.unlock()
-                continuation.resume()
-            }
-        }
-    }
-
     /// `background`: the cue walk building a thumbnail nobody is looking at.
     /// Same key, coalescing and disk cache as a tile's request, but it waits
     /// for background admission like neighbour prefetch and is no foreground
@@ -328,7 +251,7 @@ final class ImagePipeline: @unchecked Sendable {
         let key = Self.cacheKey(for: item)
         if let known = inFlightLock.withLock({ headerPreviews[key] }) { return known }
         // Before the queue, which a sleeping drive can hold.
-        guard !FileManager.default.fileExists(atPath: diskCacheRoot.appendingPathComponent(Self.diskFileName(for: key)).path)
+        guard !FileManager.default.fileExists(atPath: diskCache.url(for: key).path)
         else { return nil }
         let revision = MediaSourceRevision(item)
         let waiter = UUID()
@@ -861,7 +784,7 @@ final class ImagePipeline: @unchecked Sendable {
             }
             if let write = result.diskWrite {
                 // Only a live operation may warm memory or schedule disk I/O.
-                enqueueDiskWrite(image: write.image, url: write.url, builtForDisk: pending.needsThumbnailDiskWrite)
+                diskCache.enqueueWrite(image: write.image, url: write.url, builtForDisk: pending.needsThumbnailDiskWrite)
             }
         }
         let waiters = Array(pending.waiters.values)
@@ -870,82 +793,10 @@ final class ImagePipeline: @unchecked Sendable {
         withExtendedLifetime(evicted) {}
     }
 
-    /// `builtForDisk`: a background thumbnail, decoded for this write and
-    /// held nowhere else. Reserve one extra thumbnail slot against a tile
-    /// burst. The cue walk doesn't wait for its writes.
-    private func enqueueDiskWrite(image: CGImage, url: URL, builtForDisk: Bool = false) {
-        diskWriteLock.lock()
-        let cost = Self.cost(of: image)
-        guard diskWrites[url] == nil else {
-            diskWriteLock.unlock()
-            return // Already queued for this key.
-        }
-        let reservedCount = builtForDisk ? 1 : 0
-        let reservedBytes = builtForDisk ? cost : 0
-        guard diskWrites.count < Self.pendingDiskWriteCountLimit + reservedCount,
-              cost <= Self.pendingDiskWriteByteLimit + reservedBytes - diskWriteBytes else {
-            diskWriteLock.unlock()
-            return // Cache output is optional; visible pixels have priority.
-        }
-        let startsDrain = !diskDrainScheduled
-        diskDrainScheduled = true
-        diskWrites[url] = image
-        diskWriteOrder.append(url)
-        diskWriteBytes += cost
-        diskWriteLock.unlock()
-        if startsDrain {
-            // One task owns the drain, with one queued write at a time. Waiting
-            // for admission occupies neither the disk queue nor a decode lane.
-            Task.detached(priority: .utility) { [self] in await drainDiskWrites() }
-        }
-    }
-
-    private func drainDiskWrites() async {
-        while true {
-            let state: ((url: URL, image: CGImage)?, [CheckedContinuation<Void, Never>]) = diskWriteLock.withLock {
-                guard let url = diskWriteOrder.first, let image = diskWrites[url] else {
-                    diskDrainScheduled = false
-                    let waiters = diskWriteWaiters
-                    diskWriteWaiters.removeAll()
-                    return (nil, waiters)
-                }
-                return ((url, image), [])
-            }
-            guard let write = state.0 else {
-                for waiter in state.1 { waiter.resume() }
-                return
-            }
-            // The active candidate stays charged to the byte/count limits while
-            // suspended. These optional cache bytes never delay visible pixels.
-            _ = await foregroundWork.waitForBackgroundAdmission()
-            await withCheckedContinuation { continuation in
-                diskQueue.async { [self] in
-                    let written: Int64 = autoreleasepool {
-                        let rep = NSBitmapImageRep(cgImage: write.image)
-                        guard let jpeg = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.8]),
-                              (try? jpeg.write(to: write.url, options: .atomic)) != nil else { return 0 }
-                        return Int64(jpeg.count)
-                    }
-                    let startsMaintenance = diskWriteLock.withLock {
-                        diskWriteBytes -= Self.cost(of: write.image)
-                        diskWrites.removeValue(forKey: write.url)
-                        diskWriteOrder.removeFirst()
-                        diskBytesSinceMaintenance += written
-                        return claimLiveMaintenanceLocked()
-                    }
-                    if startsMaintenance { runClaimedMaintenance() }
-                    continuation.resume()
-                }
-            }
-        }
-    }
-
     #if LOUPPE_TEST_SEAMS
     func evictThumbnailForTesting(for item: PhotoItem) {
         thumbCache.removeObject(forKey: Self.cacheKey(for: item) as NSString)
     }
-
-    var diskCacheRootForTesting: URL { diskCacheRoot }
 
     func waitForFullWorkForTesting() async {
         await withCheckedContinuation { continuation in
@@ -978,18 +829,9 @@ final class ImagePipeline: @unchecked Sendable {
     private func loadThumbnailSync(item: PhotoItem, revision: MediaSourceRevision, key: String) -> DecodedImage? {
         guard !item.isAudio && !item.isText else { return nil }
         // Try the on-disk thumbnail cache first.
-        let diskURL = diskCacheRoot.appendingPathComponent(
-            Self.diskFileName(for: key)
-        )
-        if let cgImage = Self.storedThumbnail(at: diskURL) {
-            return DecodedImage(cgImage)
-        }
-        // A background build's pixels wait here until their write lands.
-        if let unwritten = diskWriteLock.withLock({ diskWrites[diskURL] }) {
-            return DecodedImage(unwritten)
-        }
-        if let promoted = promoteV5Thumbnail(for: item, to: diskURL) {
-            return promoted
+        let diskURL = diskCache.url(for: key)
+        if let stored = diskCache.image(at: diskURL, v5Key: Self.v5ThumbnailCacheKey(for: item)) {
+            return DecodedImage(stored)
         }
 
         #if LOUPPE_TEST_SEAMS
@@ -1004,38 +846,6 @@ final class ImagePipeline: @unchecked Sendable {
         }
         guard let cgImage else { return nil }
         return DecodedImage(Self.surfaceBacked(cgImage) ?? cgImage, diskURL: diskURL)
-    }
-
-    /// A picture of the disk cache. It is a tile's size already, so nothing about it needs reading first.
-    private static func storedThumbnail(at url: URL) -> CGImage? {
-        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceShouldCacheImmediately: true,
-                       kCGImageSourceThumbnailMaxPixelSize: thumbPixelSize] as CFDictionary
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
-        return surfaceBacked(image) ?? image
-    }
-
-    /// v5 keys add the mount root and device number to every v6 field, so a
-    /// v5 entry for the current identity holds valid v6 pixels. One atomic
-    /// rename moves it without re-encoding and removes the v5 name. If a
-    /// racing operation already moved it, read the v6 file that it left.
-    /// A corrupt promoted file falls through to a fresh source decode, whose
-    /// atomic write replaces it.
-    private func promoteV5Thumbnail(for item: PhotoItem, to diskURL: URL) -> DecodedImage? {
-        let v5URL = diskCacheRoot.appendingPathComponent(
-            Self.diskFileName(for: Self.v5ThumbnailCacheKey(for: item))
-        )
-        guard v5URL != diskURL else { return nil }
-        let renamed = v5URL.withUnsafeFileSystemRepresentation { source in
-            diskURL.withUnsafeFileSystemRepresentation { destination in
-                guard let source, let destination else { return false }
-                return Darwin.rename(source, destination) == 0
-            }
-        }
-        guard renamed || FileManager.default.fileExists(atPath: diskURL.path),
-              let cgImage = Self.storedThumbnail(at: diskURL)
-        else { return nil }
-        return DecodedImage(cgImage)
     }
 
     private func loadFullSync(revision: MediaSourceRevision, rendersRAW: Bool, sizing: FitDecodeSizing, decoder: AppleRawDecoder) -> DecodedImage? {
@@ -1078,266 +888,7 @@ final class ImagePipeline: @unchecked Sendable {
         "\(item.contentRevision.v5CacheIdentity)|v5"
     }
 
-    static func diskFileName(for key: String) -> String {
-        // Stable, filesystem-safe name derived from the cache key.
-        var hash: UInt64 = 14695981039346656037
-        for byte in key.utf8 {
-            hash ^= UInt64(byte)
-            hash = hash &* 1099511628211
-        }
-        return String(format: "%016llx.jpg", hash)
-    }
-
-    private static func cost(of image: CGImage) -> Int {
+    static func cost(of image: CGImage) -> Int {
         image.bytesPerRow * image.height
-    }
-
-    static func shouldPruneDiskCache(
-        lastPrunedAt: Date?,
-        now: Date
-    ) -> Bool {
-        guard let lastPrunedAt else { return true }
-        let elapsed = now.timeIntervalSince(lastPrunedAt)
-        // A clock correction or corrupt future timestamp must not suppress
-        // maintenance until wall time eventually catches up.
-        guard elapsed >= 0 else { return true }
-        return elapsed >= 24 * 60 * 60
-    }
-
-    /// Called under diskWriteLock after a completed write. Before this process
-    /// knows the cache total, one interval of writes starts a pass; afterwards
-    /// a pass starts only when the known total plus later writes exceeds the
-    /// ceiling. The flag prevents overlapping launch and live passes.
-    private func claimLiveMaintenanceLocked() -> Bool {
-        guard let interval = liveMaintenanceInterval, !maintenanceRunning,
-              diskBytesSinceMaintenance >= Self.maintenanceBackoffBytes(
-                interval: interval, consecutiveFailures: maintenanceFailureStreak)
-        else { return false }
-        let due = knownDiskBytes.map { $0 + diskBytesSinceMaintenance > diskByteLimit }
-            ?? (diskBytesSinceMaintenance >= interval)
-        if due { maintenanceRunning = true }
-        return due
-    }
-
-    /// Writes required before a live pass retries after failed passes: one
-    /// interval, doubling per consecutive failure up to eight. A successful
-    /// pass resets the streak; the daily launch pass ignores it.
-    static func maintenanceBackoffBytes(interval: Int64, consecutiveFailures: Int) -> Int64 {
-        guard consecutiveFailures > 0 else { return 0 }
-        let factor = Int64(1) << min(consecutiveFailures - 1, 3)
-        let (bytes, overflow) = interval.multipliedReportingOverflow(by: factor)
-        return overflow ? .max : bytes
-    }
-
-    private func startMaintenanceIfIdle() {
-        let claimed = diskWriteLock.withLock {
-            guard !maintenanceRunning else { return false }
-            maintenanceRunning = true
-            return true
-        }
-        if claimed { runClaimedMaintenance() }
-    }
-
-    private func runClaimedMaintenance() {
-        Task.detached(priority: .utility) { [self] in
-            diskWriteLock.withLock {
-                diskBytesSinceMaintenance = 0
-                maintenanceStartCount += 1
-                activeMaintenancePasses += 1
-                peakMaintenancePasses = max(peakMaintenancePasses, activeMaintenancePasses)
-            }
-            let result = await pruneDiskCacheWithAdmission()
-            let (continues, failures) = diskWriteLock.withLock {
-                activeMaintenancePasses -= 1
-                maintenanceRunning = false
-                maintenancePassCount += 1
-                // Writes during the pass may already be in the walked total;
-                // counting them again only makes the next pass earlier.
-                // Undeleted files remain in a fully listed total.
-                knownDiskBytes = result.totalIsKnown ? result.remainingBytes : nil
-                maintenanceFailureStreak = result.succeeded ? 0 : maintenanceFailureStreak + 1
-                // Writes that finished during the pass could not claim it; chain
-                // one more pass now rather than waiting for a later write.
-                return (result.succeeded && claimLiveMaintenanceLocked(), maintenanceFailureStreak)
-            }
-            if result.succeeded {
-                if maintenanceRecordsDefaults {
-                    UserDefaults.standard.set(Date(), forKey: Self.lastDiskPruneDefaultsKey)
-                }
-            } else {
-                // Counts and error codes only; cache paths stay out of logs.
-                let error = result.firstDeletionError.map { "\($0.domain):\($0.code)" } ?? "none"
-                Self.maintenanceLogger.error("""
-                    Thumbnail cache maintenance failed: listed=\(result.totalIsKnown, privacy: .public) \
-                    failedDeletions=\(result.failedDeletions, privacy: .public) \
-                    failedBytes=\(result.failedDeletionBytes, privacy: .public) \
-                    error=\(error, privacy: .public) consecutiveFailures=\(failures, privacy: .public)
-                    """)
-            }
-            if continues { runClaimedMaintenance() }
-        }
-    }
-
-    /// One utility task and one serial-queue batch at a time. Admission has a
-    /// fixed maximum deferral, so repeated interaction cannot starve pruning.
-    private func pruneDiskCacheWithAdmission(
-        onBatch: (@Sendable (Int) -> Void)? = nil
-    ) async -> DiskPruneResult {
-        let pass = DiskCachePrunePass(root: diskCacheRoot, limit: diskByteLimit,
-                                      target: Self.evictionTarget(limit: diskByteLimit,
-                                                                  interval: liveMaintenanceInterval),
-                                      remover: testingDiskRemover)
-        while await foregroundWork.waitForBackgroundAdmission() {
-            let done = await withCheckedContinuation { continuation in
-                diskQueue.async {
-                    let done = autoreleasepool { pass.processBatch() }
-                    onBatch?(pass.lastBatchCount)
-                    continuation.resume(returning: done)
-                }
-            }
-            if done { return pass.result(completed: true) }
-        }
-        return pass.result(completed: false)
-    }
-
-    /// Hysteresis keeps a full cache from walking its directory after every
-    /// few writes; tiny injected limits keep at least half of the ceiling.
-    static func evictionTarget(limit: Int64, interval: Int64?) -> Int64 {
-        max(limit / 2, limit - (interval ?? liveMaintenanceWriteInterval))
-    }
-
-    #if LOUPPE_TEST_SEAMS
-    func pruneDiskCacheForTesting(onBatch: (@Sendable (Int) -> Void)? = nil) async -> Bool {
-        await pruneDiskCacheWithAdmission(onBatch: onBatch).succeeded
-    }
-
-    var diskMaintenanceForTesting: (running: Bool, passes: Int, knownBytes: Int64?, consecutiveFailures: Int) {
-        diskWriteLock.withLock { (maintenanceRunning, maintenancePassCount, knownDiskBytes, maintenanceFailureStreak) }
-    }
-
-    func startDiskMaintenanceForTesting() { startMaintenanceIfIdle() }
-
-    /// Claimed passes, including any not yet running their first batch.
-    var diskMaintenanceStartsForTesting: Int {
-        diskWriteLock.withLock { maintenanceStartCount + (maintenanceRunning && activeMaintenancePasses == 0 ? 1 : 0) }
-    }
-
-    var diskMaintenancePeakConcurrencyForTesting: Int { diskWriteLock.withLock { peakMaintenancePasses } }
-    #endif
-
-    /// Outcome of one maintenance pass. Files that could not be deleted stay
-    /// in `remainingBytes`; any failed deletion makes the pass a failure.
-    struct DiskPruneResult: Sendable {
-        /// The whole directory was listed, so `remainingBytes` is the total.
-        var totalIsKnown: Bool
-        var failedDeletions: Int
-        var failedDeletionBytes: Int64
-        var firstDeletionError: (domain: String, code: Int)?
-        var remainingBytes: Int64
-        var succeeded: Bool { totalIsKnown && failedDeletions == 0 }
-    }
-
-    /// Accessed serially by the disk queue.
-    /// Directory enumeration does not prefetch resource values for all entries.
-    private final class DiskCachePrunePass: @unchecked Sendable {
-        static let batchLimit = 64
-        private let root: URL
-        private let limit: Int64
-        private let target: Int64
-        private let fm: FileManager
-        private let remove:(URL) throws -> Void
-        private let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
-        private let cutoff = Date().addingTimeInterval(-90 * 24 * 60 * 60)
-        private var enumerator: FileManager.DirectoryEnumerator?
-        private var started = false
-        private var enumerated = false
-        private var files: [(url: URL, size: Int64, date: Date)] = []
-        private var total: Int64 = 0
-        private var evictionIndex = 0
-        private var listingSucceeded = true
-        private var failedDeletions = 0
-        private var failedDeletionBytes: Int64 = 0
-        private var firstDeletionError: (domain: String, code: Int)?
-        private(set) var lastBatchCount = 0
-
-        init(root: URL, limit: Int64, target: Int64,
-             remover: (@Sendable (URL) throws -> Void)? = nil) {
-            self.root = root
-            self.limit = limit
-            self.target = min(limit, max(0, target))
-            let fm = FileManager()
-            self.fm = fm
-            if let remover { remove = remover } else { remove = { try fm.removeItem(at: $0) } }
-        }
-
-        /// `completed` is false when admission ended the pass early.
-        func result(completed: Bool) -> DiskPruneResult {
-            DiskPruneResult(totalIsKnown: completed && enumerated && listingSucceeded,
-                            failedDeletions: failedDeletions, failedDeletionBytes: failedDeletionBytes,
-                            firstDeletionError: firstDeletionError, remainingBytes: total)
-        }
-
-        /// An undeleted file is still on disk: callers keep it in `total`.
-        private func delete(_ url: URL, size: Int64) -> Bool {
-            do {
-                try remove(url)
-                return true
-            } catch {
-                failedDeletions += 1
-                failedDeletionBytes += size
-                if firstDeletionError == nil {
-                    let error = error as NSError
-                    firstDeletionError = (error.domain, error.code)
-                }
-                return false
-            }
-        }
-
-        func processBatch() -> Bool {
-            lastBatchCount = 0
-            if !started {
-                started = true
-                enumerator = fm.enumerator(at: root, includingPropertiesForKeys: nil,
-                                           options: [.skipsSubdirectoryDescendants],
-                                           errorHandler: { [weak self] _, _ in
-                    self?.listingSucceeded = false
-                    return false
-                })
-                guard enumerator != nil else { listingSucceeded = false; return true }
-            }
-            if !enumerated {
-                for _ in 0..<Self.batchLimit {
-                    guard let url = enumerator?.nextObject() as? URL else {
-                        enumerated = true
-                        enumerator = nil
-                        files.sort { $0.date < $1.date }
-                        return total <= limit || !listingSucceeded
-                    }
-                    lastBatchCount += 1
-                    guard let values = try? url.resourceValues(forKeys: keys),
-                          values.isRegularFile == true else { continue }
-                    let date = values.contentModificationDate ?? .distantPast
-                    let size = Int64(values.fileSize ?? 0)
-                    if date < cutoff {
-                        // Not an eviction candidate: one attempt per pass.
-                        if !delete(url, size: size) { total += size }
-                    } else {
-                        files.append((url, size, date))
-                        total += size
-                    }
-                }
-                return false
-            }
-            // Only an over-limit total reaches eviction. Evicting to the lower
-            // target means the next live pass needs another interval of writes.
-            while evictionIndex < files.count && total > target
-                    && lastBatchCount < Self.batchLimit {
-                let file = files[evictionIndex]
-                evictionIndex += 1
-                lastBatchCount += 1
-                if delete(file.url, size: file.size) { total -= file.size }
-            }
-            return total <= target || evictionIndex == files.count
-        }
     }
 }
