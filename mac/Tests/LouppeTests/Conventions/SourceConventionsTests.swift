@@ -163,11 +163,16 @@ final class SourceConventionsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(popovers, 3)
         // Checked in the installed app: without this inside the content, Arabic
         // toolbar popovers lay out left to right.
-        let session = try appSource("SessionView.swift")
-        for match in expression.matches(in: session, range: NSRange(session.startIndex..., in: session)) {
-            let content = try XCTUnwrap(Range(match.range(at: 1), in: session).map { String(session[$0]) })
-            XCTAssertTrue(content.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(".localizedInterface()"), content)
+        var toolbarPopovers = 0
+        for name in ["SessionView.swift", "SessionToolbar.swift", "SessionToolbarItems.swift", "SessionStatus.swift"] {
+            let session = try appSource(name)
+            for match in expression.matches(in: session, range: NSRange(session.startIndex..., in: session)) {
+                toolbarPopovers += 1
+                let content = try XCTUnwrap(Range(match.range(at: 1), in: session).map { String(session[$0]) })
+                XCTAssertTrue(content.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(".localizedInterface()"), content)
+            }
         }
+        XCTAssertEqual(toolbarPopovers, 3, "Filter, Sort and the review tips")
     }
 
     private func bareEnglishCountCount(in source: String) throws -> Int {
