@@ -329,7 +329,7 @@ final class SessionDurabilityTests: XCTestCase {
             )
         )
         let persistence = GatedSessionPersistence(
-            results: [failure, .savedToSidecar]
+            results: [failure, .superseded, .savedToSidecar]
         )
         let store = SessionStore(persistence: persistence)
         store.openFolder(fixture.photos)
@@ -339,12 +339,20 @@ final class SessionDurabilityTests: XCTestCase {
         let initialSaveFinished = await store.waitForPersistenceIdleForTesting()
         XCTAssertTrue(initialSaveFinished)
 
+        let warning = store.persistenceWarning
+        XCTAssertNotNil(warning)
+        store.retryPersistence()
+        try await waitForSaveCalls(2, in: persistence)
+        let retryFinished = await store.waitForPersistenceIdleForTesting()
+        XCTAssertTrue(retryFinished)
+        XCTAssertEqual(store.persistenceWarning, warning, "a superseded save wrote nothing")
+
         store.rate(.yes, at: 0)
         store.beginTerminationPreparation()
         let result = await store.saveSessionForTermination()
         let saveCallCount = await persistence.saveCallCount()
         XCTAssertEqual(result, .savedToSidecar)
-        XCTAssertEqual(saveCallCount, 2)
+        XCTAssertEqual(saveCallCount, 3)
     }
 
     func testTerminationDoesNotRepeatAnInvalidSnapshotCheck() async throws {
