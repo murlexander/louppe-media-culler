@@ -142,18 +142,6 @@ final class SelectionInteractionFixture {
         if let queued = NSApp.nextEvent(matching: .leftMouseUp, until: .distantPast, inMode: .default, dequeue: true) { window.sendEvent(queued) }
     }
 
-    static func assertCurrentVisible(_ store: SessionStore, in scroll: NSScrollView,
-                                     file: StaticString = #filePath, line: UInt = #line) throws {
-        let item = try XCTUnwrap(store.currentItem)
-        guard let tile = elements(scroll).first(where: { label($0) == item.displayName }) else {
-            XCTFail("Current tile must be mounted in the native viewport: \(item.displayName)", file: file, line: line)
-            return
-        }
-        let frame = scroll.window!.convertFromScreen(try XCTUnwrap(tile.value(forKey: "accessibilityFrame") as? NSValue).rectValue)
-        let viewport = scroll.contentView.convert(scroll.contentView.bounds, to: nil)
-        XCTAssertTrue(frame.intersects(viewport), "Actual current tile \(frame) must intersect native viewport \(viewport)", file: file, line: line)
-    }
-
     func capture(_ host: NSView, name: String) throws {
         guard let path = ProcessInfo.processInfo.environment["LOUPPE_SELECTION_CAPTURE_OUTPUT"] else { return }
         let directory = URL(fileURLWithPath: path)

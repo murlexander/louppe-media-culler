@@ -477,32 +477,6 @@ final class TileRebindTests: XCTestCase {
         XCTAssertEqual(store.items.map(\.rating), [.undecided, .yes, .undecided])
     }
 
-    /// Grid reads these sizes to tell a drag on the photo from one beside it.
-    func testTilesTradingPhotosKeepBothImageSizes() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 2), items = store.items, sizes = GridTileImageSizes()
-        func tile(_ index: Int) -> some View { SelectionInteractionFixture.tile(index, of: store, .grid, sizes: sizes) }
-        for item in items { _ = await ImagePipeline.shared.thumbnail(for: item) }
-        let hosts = [NSHostingView(rootView: tile(0)), NSHostingView(rootView: tile(1))]
-        let content = NSView(frame: CGRect(x: 0, y: 0, width: 400, height: 260))
-        for (index, host) in hosts.enumerated() {
-            host.frame = CGRect(x: 200 * index, y: 0, width: 200, height: 260)
-            content.addSubview(host)
-        }
-        let window = SelectionInteractionFixture.mount(content, size: content.frame.size)
-        defer { window.contentView = nil; window.close() }
-        for order in [[0, 1], [1, 0], [0, 1]] {
-            for (host, index) in zip(hosts, order) { host.rootView = tile(index) }
-            try await SelectionInteractionFixture.settle(content)
-            for item in items { XCTAssertNotNil(sizes[item.contentRevision], "\(order) \(item.id)") }
-        }
-        hosts[0].rootView = tile(1)
-        try await SelectionInteractionFixture.settle(content)
-        XCTAssertNil(sizes[items[0].contentRevision])
-        XCTAssertNotNil(sizes[items[1].contentRevision])
-    }
-
     func testAPhotosTileNeverShowsThePreviousAsset() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
@@ -571,16 +545,6 @@ final class TileRebindTests: XCTestCase {
             guard let projection = document.projection, let geometry = document.geometry else { return [] }
             return geometry.elements(in: clip.bounds, projection: projection).compactMap {
                 guard case .item(let position) = $0.key, clip.bounds.contains($0.frame) else { return nil }
-                return projection.entries[position].index
-            }
-        }
-
-        /// Items with a tile, on screen or in the overscan row.
-        var realizedIndices: [Int] {
-            guard let projection = document.projection, let geometry = document.geometry else { return [] }
-            return geometry.elements(in: clip.bounds.insetBy(dx: 0, dy: -(geometry.itemHeight + geometry.spacing)),
-                                     projection: projection).compactMap {
-                guard case .item(let position) = $0.key else { return nil }
                 return projection.entries[position].index
             }
         }

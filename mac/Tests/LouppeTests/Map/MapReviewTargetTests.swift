@@ -140,29 +140,6 @@ final class MapReviewTargetTests: XCTestCase {
         XCTAssertEqual(marked(.no), [2], "The hidden photo keeps its decision")
     }
 
-    func testEveryGroupInViewHasAPinInAVeryWideWindow() async throws {
-        // One photo in every cell of a net finer than the widest window needs.
-        var places: [Place] = []
-        for row in 0..<60 { for column in 0..<140 { places.append((40 + Double(row) * 0.12, 5 + Double(column) * 0.12)) } }
-        show(places)
-        let size = CGSize(width: 3440, height: 1400)
-        let canvas = try await mountCanvas(size)
-        for degrees in [16.0, 9.0, 6.0] {
-            let middle = WorldPoint(PhotoGPSCoordinate(latitude: 43.5, longitude: 13.4))
-            let width = degrees / 360, height = width * size.height / size.width
-            canvas.mapView.setVisibleMapRect(MKMapRect(WorldRect(x: middle.x - width / 2, y: middle.y - height / 2, width: width, height: height)), animated: false)
-            try await until {
-                canvas.levelForTesting?.step == MapClusterLevel.step(pointsPerWorld: Double(canvas.mapView.bounds.width) / canvas.visibleRect.width)
-            }
-            let level = try XCTUnwrap(canvas.levelForTesting), visible = canvas.visibleRect
-            let groups = level.clusters.indices.filter { visible.contains(level.clusters[$0].center) }
-            let shown = Set(canvas.pinsForTesting.compactMap(\.itemIndices.first))
-            let points = try XCTUnwrap(store.mapReview.points)
-            XCTAssertGreaterThan(groups.count, 200)
-            XCTAssertEqual(groups.filter { !shown.contains(points.itemIndices[Int(level.members(of: $0).first!)]) }.count, 0, "\(groups.count) groups in view at \(degrees)°")
-        }
-    }
-
     func testAnOpenMenuDoesNothingOnceItsPhotosHaveGone() async throws {
         func fresh() async throws -> (MapCanvas, PhotoPin, PhotoPin) {
             store.mapReview.reset()

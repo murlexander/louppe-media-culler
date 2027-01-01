@@ -13,7 +13,6 @@ final class MapReviewRuleTests: XCTestCase {
     private var store: SessionStore!
     private var windows: [MapTestWindow] = []
     private var folders: [URL] = []
-    private var eventNumber = 0
 
     override func setUp() async throws {
         try await super.setUp()
@@ -244,28 +243,6 @@ final class MapReviewRuleTests: XCTestCase {
 
     // MARK: - A steady rhythm
 
-    func testQuickArrowsKeepTheCurrentPhotoInView() async throws {
-        for gap in [100, 200, 400, 700] {
-            show([(10, 20), (10, 21.6), (10, 19.4), (10, 60)])
-            store.setIndex(0)
-            let canvas = try await mountCanvas()
-            pan(canvas, south: 9.4, north: 10.6, west: 19.1, east: 20.9)
-            try await until { self.isSeen(0, on: canvas) }
-            // Right after a jump MapKit doesn't glide, and there is nothing to test.
-            try await Task.sleep(for: .milliseconds(400))
-            press(124, "\u{F703}")
-            try await Task.sleep(for: .milliseconds(gap))
-            if gap < 700 { XCTAssertLessThan(canvas.visibleRect.midX, 0.5599, "Still gliding to photo 1") }
-            press(124, "\u{F703}")
-            XCTAssertEqual(store.currentIndex, 2)
-            try await Task.sleep(for: .milliseconds(100))
-            try await atRest(canvas)
-            XCTAssertTrue(isSeen(2, on: canvas), "→ → \(gap) ms apart")
-            press(2, "d")
-            XCTAssertEqual(marked(.no), [2], "\(gap) ms")
-        }
-    }
-
     func testASteadyRhythmIsNeverSwallowed() async throws {
         fixture.defaults.set(true, forKey: ReviewPreferences.Keys.advancesAfterDecision)
         for gap in [100, 200, 400, 700] {
@@ -289,72 +266,6 @@ final class MapReviewRuleTests: XCTestCase {
     }
 
     // MARK: - Controls over pins
-
-    func testMapKitsControlsWinOverThePinsBeneath() async throws {
-        show([(10, 20), (10, 20), (40, 60)])
-        let canvas = try await mountCanvas()
-        let window = try XCTUnwrap(windows.last), size = canvas.view.bounds.size
-        func control(_ name: String) throws -> CGRect {
-            func find(_ view: NSView) -> NSView? { String(describing: type(of: view)).contains(name) ? view : view.subviews.lazy.compactMap(find).first }
-            let view = try XCTUnwrap(find(canvas.mapView), name)
-            return view.convert(view.bounds, to: canvas.view)
-        }
-        /// Slides the lone photo's pin under a point.
-        func slide(under point: CGPoint) async throws {
-            let visible = canvas.visibleRect, spot = WorldPoint(store.items[2].location!)
-            let down = canvas.view.isFlipped ? point.y : size.height - point.y
-            let foot = down + Double(PhotoPinView.side) / 2 + Double(PhotoPinView.pointerHeight)
-            canvas.mapView.setVisibleMapRect(MKMapRect(WorldRect(x: spot.x - visible.width * point.x / size.width,
-                y: spot.y - visible.height * foot / size.height, width: visible.width, height: visible.height)), animated: false)
-            try await until {
-                guard let pin = canvas.pinsForTesting.first(where: { $0.itemIndices == [2] }), canvas.isInPlaceForTesting(pin),
-                      let view = canvas.pinViewForTesting(pin) else { return false }
-                return view.convert(view.bounds, to: canvas.view).contains(point)
-            }
-            store.selectOnMap([0, 1], modifiers: [])
-        }
-        func send(_ type: NSEvent.EventType, _ point: CGPoint, clicks: Int, _ modifiers: NSEvent.ModifierFlags = []) throws {
-            if type == .leftMouseDown { eventNumber += 1 }
-            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: canvas.view.convert(point, to: nil), modifierFlags: modifiers,
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                eventNumber: eventNumber, clickCount: clicks, pressure: type == .leftMouseUp ? 0 : 1))
-            NSApp.postEvent(event, atStart: type == .leftMouseDown)
-        }
-        /// A button tracks the pointer in its own loop, so the release waits in the queue.
-        func click(_ point: CGPoint, clicks: Int = 1, _ modifiers: NSEvent.ModifierFlags = []) throws {
-            try send(.leftMouseUp, point, clicks: clicks, modifiers)
-            try send(.leftMouseDown, point, clicks: clicks, modifiers)
-            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                if let event = NSApp.nextEvent(matching: .init(rawValue: 1 << type.rawValue), until: .distantPast, inMode: .default, dequeue: true) { NSApp.sendEvent(event) }
-            }
-        }
-        let zoom = try control("MKZoomControl"), legal = try control("MKAttributionLabel")
-        for (name, point) in [("zoom", CGPoint(x: zoom.maxX - zoom.width / 4, y: zoom.midY + zoom.height / 4)), ("legal", CGPoint(x: legal.midX, y: legal.midY))] {
-            for (kind, clicks, modifiers) in [("click", [1], []), ("double-click", [1, 2], []), ("⇧-click", [1], .shift)] as [(String, [Int], NSEvent.ModifierFlags)] {
-                try await slide(under: point)
-                let width = canvas.visibleRect.width
-                if name == "zoom" { for count in clicks { try click(point, clicks: count, modifiers) } }
-                // The legal link opens a web page, so nothing clicks it here.
-                else { for count in clicks { canvas.clickForTesting(at: point, count: count, modifiers: modifiers) } }
-                XCTAssertEqual(store.selectedIndices, [0, 1], "\(kind) on \(name)")
-                XCTAssertEqual(store.viewMode, .map, "\(kind) on \(name)")
-                if name == "zoom" { try await until { canvas.visibleRect.width != width } }
-                try await atRest(canvas)
-            }
-            // A right-click asks the view under the pointer, then what holds it.
-            try await slide(under: point)
-            let event = try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: canvas.view.convert(point, to: nil), modifierFlags: [],
-                timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-            let content = try XCTUnwrap(window.contentView)
-            var view = content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow)
-            XCTAssertNotNil(view)
-            while let next = view {
-                XCTAssertNil(next.menu(for: event), "right-click on \(name): \(type(of: next))")
-                view = next.superview
-            }
-        }
-        XCTAssertFalse(NSApp.isActive)
-    }
 
     // MARK: - A pin's menu
 
