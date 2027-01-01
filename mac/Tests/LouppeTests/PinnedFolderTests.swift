@@ -959,12 +959,35 @@ final class PinnedFolderPositionTests: XCTestCase {
         XCTAssertNil(restored.browser)
     }
 
-    func testUUIDIdentityAllowsDeviceRemapButNotDifferentFolder() throws {
+    func testUUIDIdentityAllowsDeviceRemapButNotDifferentFolder() async throws {
         let fixture = try PinnedFolderFixture()
         defer { fixture.remove() }
         let source = try SessionPersistence.SourceFolderIdentity.capture(at: fixture.folder)
         let remapped = source.remappingSourceSystemNumberForTesting(to: source.systemNumber &+ 1)
         XCTAssertEqual(fixture.identity.matches(remapped), source.volumeUUIDString != nil)
+
+        // The folder was pinned before iCloud rounded its creation date, and an
+        // earlier version then stored its position as a second folder.
+        let (id, _) = try await fixture.worker().pin(url: fixture.folder, expectedIdentity: fixture.identity)
+        var document = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fixture.document)) as? [String: Any])
+        var pin = try XCTUnwrap((document["records"] as? [[String: Any]])?.first)
+        var position = pin
+        position["id"] = UUID().uuidString
+        position["isPinned"] = false
+        position["bookmark"] = nil
+        var identity = try XCTUnwrap(pin["identity"] as? [String: Any])
+        var date = try XCTUnwrap(identity["birthTime"] as? [String: Any])
+        let nanoseconds = try XCTUnwrap(date["nanoseconds"] as? Int64)
+        date["nanoseconds"] = nanoseconds < 80 ? nanoseconds + 80 : nanoseconds - 80
+        identity["birthTime"] = date
+        pin["identity"] = identity
+        document["records"] = [pin, position]
+        try JSONSerialization.data(withJSONObject: document).write(to: fixture.document)
+        let worker = fixture.worker()
+        let snapshot = await worker.refresh()
+        XCTAssertEqual(snapshot.folders.map(\.availability), [.available])
+        _ = try await worker.prepareOpen(id: id)
+        _ = try await worker.prepareOpen(id: id, reconnectingWith: fixture.folder)
     }
 }
 
