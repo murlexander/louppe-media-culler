@@ -57,7 +57,7 @@ final class CompactSessionPersistenceTests: XCTestCase {
         }
         session.entries = (0..<12).map { _ in newEntry() }
         let persistence = SessionPersistence(backupDirectory: fixture.backups)
-        var random = EquivalenceRandom(seed: 7)
+        var random = SeededRandom(seed: 7)
         for round in 0..<120 {
             let last = session.entries.count - 1
             for index in round == 0 ? [] : [[0], [last / 2], [last], [0, 1, last], Array(0...last), []].randomElement(using: &random)! {

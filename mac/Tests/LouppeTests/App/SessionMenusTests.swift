@@ -3,7 +3,7 @@ import Combine
 import XCTest
 @testable import Louppe
 
-/// `AppSceneTests` reads the real menus; this counts how often they are built,
+/// Counts how often the menus are built,
 /// and checks that views never keep an old photo, selection or mark.
 @MainActor
 final class SessionMenusTests: XCTestCase {
