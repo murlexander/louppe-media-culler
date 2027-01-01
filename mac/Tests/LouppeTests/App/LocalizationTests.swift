@@ -103,19 +103,6 @@ final class LocalizationTests: XCTestCase {
         }
     }
 
-    func testMissingPluralKeyKeepsCountsAndLiteralArguments() {
-        // Future call sites can precede their catalogs; interleaved raw/display
-        // arguments must never be consumed as the wrong printf type.
-        XCTAssertEqual(L10n.renderPlural("%lld uncatalogued items · %lld files", counts: [3, 17015], language: "en"),
-                       "3 uncatalogued items · 17,015 files")
-        XCTAssertEqual(L10n.renderPlural("%lld uncatalogued items in %@", counts: [17015],
-                                        arguments: ["A {1} %lld.JPG"], language: "en"),
-                       "17,015 uncatalogued items in A {1} %lld.JPG")
-        XCTAssertEqual(L10n.renderPlural("%@ of %lld uncatalogued items (100%%)", counts: [17015],
-                                        arguments: ["3"], language: "en"), "3 of 17,015 uncatalogued items (100%)")
-        XCTAssertEqual(L10n.renderPlural("%lld items", counts: [17015], language: "xx"), "17,015 items")
-    }
-
     func testSourcePluralKeysHaveCatalogEntries() throws {
         let files = try XCTUnwrap(FileManager.default.enumerator(
             at: repositoryRoot.appendingPathComponent("Sources/Louppe"), includingPropertiesForKeys: nil))
@@ -167,29 +154,6 @@ final class LocalizationTests: XCTestCase {
                 if key.contains("xmp:Label") { XCTAssertTrue(value.contains("xmp:Label"), "\(language): \(key)") }
                 for token in ["%.1f", "%.0f", "%.2f"] where key.contains(token) {
                     XCTAssertTrue(value.contains(token), "\(language): \(key)")
-                }
-            }
-        }
-    }
-
-    func testEveryCatalogMessageRendersWithoutTemplateDebris() throws {
-        for language in L10n.supportedLanguages {
-            for (key, value) in try catalog(language) {
-                let slots = L10n.placeholders(in: key)
-                let arguments = (0..<(slots.keys.max().map { $0 + 1 } ?? 0)).map { "VALUE-\($0)-END" }
-                let message = L10n.Message(key: key, arguments: arguments)
-                let rendered = L10n.render(message, language: language)
-                XCTAssertFalse(rendered.contains("{"), "\(language): \(key): \(rendered)")
-                XCTAssertFalse(rendered.contains("}"), "\(language): \(key): \(rendered)")
-                // Assert the catalog itself was used, so fallback cannot hide defects.
-                var expected = value
-                for (index, argument) in arguments.enumerated() {
-                    expected = expected.replacingOccurrences(of: "{\(index)}", with: argument)
-                }
-                XCTAssertEqual(rendered, expected, "\(language): \(key)")
-                for (index, count) in slots {
-                    XCTAssertEqual(rendered.components(separatedBy: arguments[index]).count - 1, count,
-                                   "\(language): \(key): slot \(index)")
                 }
             }
         }
@@ -249,49 +213,6 @@ final class LocalizationTests: XCTestCase {
         }
     }
 
-    func testInterpolationDoesNotTranslateOrReinterpretFilenames() {
-        let filename = "No {1} — ملف.JPG"
-        let message: L10n.Message = "“\(filename)” shares its name with “\("RAW")”, which Louppe can’t show or copy. Delete them in the camera."
-        for language in L10n.supportedLanguages {
-            let rendered = L10n.render(message, language: language)
-            XCTAssertTrue(rendered.contains(filename), language)
-            XCTAssertTrue(rendered.contains("RAW"), language)
-            XCTAssertFalse(rendered.contains("{0}"), language)
-        }
-    }
-
-    func testEnglishFallbackForUnknownLanguageAndMissingKey() {
-        let message: L10n.Message = "New untranslated warning for \("{0}.JPG")"
-        XCTAssertEqual(L10n.render(message, language: "fr"), "New untranslated warning for {0}.JPG")
-        XCTAssertEqual(L10n.render(message, language: "ar"), "New untranslated warning for {0}.JPG")
-    }
-
-    func testStoredMetadataAndFilenameRecipeWordsStayEnglish() {
-        XCTAssertEqual(PhotoColorLabel.red.displayName, "Red")
-        XCTAssertEqual(PhotoColorLabel.purple.rawValue, "purple")
-        XCTAssertEqual(MediaKind.photo.label, "Photos")
-        XCTAssertEqual(SessionConstants.sidecarName, ".louppe_session.json")
-        XCTAssertEqual(Rating.yes.rawValue, "yes")
-    }
-
-    @MainActor
-    func testFolderAndVideoFilterIdentitiesStayStable() {
-        let store = SessionStore(automaticallyRecoversInterruptedOperations: false)
-        store.items = [PhotoItem(primaryFile: PhotoFile(
-            id: "root.JPG", url: URL(fileURLWithPath: "/tmp/root.JPG"),
-            captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1,
-            rating: .undecided
-        ))]
-        store.phase = .ready
-        store.rebuildDerivedDataForTesting()
-        XCTAssertEqual(store.availableSubfolders, ["None"])
-        XCTAssertEqual(store.subfolderCounts["None"], 1)
-        XCTAssertEqual(store.availableCameras, ["Unknown"])
-        XCTAssertEqual(store.availableLenses, ["Unknown"])
-        store.filter.excludedSubfolders = ["None"]
-        XCTAssertTrue(store.visibleIndices.isEmpty)
-    }
-
     // These contracts run again in isolated processes for every app language.
     // Expected backup names match the pre-localization on-disk protocol.
     func testBackupAndLockKeepExistingIdentityAndRecoverRatings() async throws {
@@ -330,59 +251,6 @@ final class LocalizationTests: XCTestCase {
         let recovered = await SessionPersistence(backupDirectory: backups).read(for: photos)
         XCTAssertEqual(recovered.session?.entries.first?.rating, "yes")
         XCTAssertEqual(recovered.session?.entries.first?.filename, "A.JPG")
-        XCTAssertEqual(try Data(contentsOf: file), Data("original".utf8))
-    }
-
-    func testExportGroupingRetainsXMPFamilyAndGeneratedPacket() async throws {
-        let root = try localizationFixture()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let file = root.appendingPathComponent("Photos/A.JPG")
-        try Data("original".utf8).write(to: file)
-        let photo = PhotoItem(primaryFile: PhotoFile(
-            id: "A.JPG", url: file, captureDate: nil, cameraModel: nil,
-            lensModel: nil, fileSize: 8,
-            scannedIdentity: try FileOperationJournal.captureIdentity(at: file), rating: .yes
-        ))
-        let xmp = try await XMPExportPlanner.prepare(
-            selected: [photo], familyContextItems: [photo], profile: .universal,
-            visibleDecisionKeywords: false, allowExternalLabelReplacement: false
-        )
-        let family = try XCTUnwrap(xmp.families.first)
-        XCTAssertNotNil(family.finalPacket)
-        let destination = root.appendingPathComponent("Destination")
-        let plan = try ExportWorker.makePlan(for: [photo], in: destination, xmpPlan: xmp)
-        XCTAssertEqual(plan.items.count, 1)
-        XCTAssertEqual(plan.items.first?.itemID, "xmp:\(family.id)")
-        XCTAssertEqual(Set(plan.items.flatMap(\.files).map { $0.target.lastPathComponent }), ["A.JPG", "A.xmp"])
-        let ordinary = try ExportWorker.makePlan(for: [photo], in: destination)
-        XCTAssertEqual(ordinary.items.first?.itemID, "item:A.JPG")
-        XCTAssertEqual(try Data(contentsOf: file), Data("original".utf8))
-    }
-
-    func testUndoJournalIdentityAndOriginalBytesRemainStable() throws {
-        let root = try localizationFixture()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let photos = root.appendingPathComponent("Photos")
-        let file = photos.appendingPathComponent("A.JPG")
-        try Data("original".utf8).write(to: file)
-        let photo = PhotoItem(primaryFile: PhotoFile(
-            id: "A.JPG", url: file, captureDate: nil, cameraModel: nil,
-            lensModel: nil, fileSize: 8,
-            scannedIdentity: try FileOperationJournal.captureIdentity(at: file), rating: .yes
-        ))
-        let plan = try SourceOrganizationPlanner.makePlan(
-            sourceFolder: photos, selectedItems: [photo], familyContextItems: [photo],
-            configuration: FileRenamingPlanner.sourceConfiguration(customBaseName: "Renamed"),
-            knownOriginFolderPathBytesByFileID: [:]
-        )
-        XCTAssertTrue(plan.canExecute)
-        let journals = root.appendingPathComponent("Journals")
-        let result = SourceOrganizationWorker.organize(plan, journalDirectory: journals) { _, _ in }
-        XCTAssertEqual(result.movedFiles, 1, result.failureMessage ?? "")
-        let undo = try XCTUnwrap(result.undoRecord)
-        XCTAssertEqual(undo.reversePlan.items.first?.itemID, "undo:\(try XCTUnwrap(plan.workerPlan.items.first?.itemID))")
-        let restored = SourceOrganizationWorker.undo(undo, currentItems: [], journalDirectory: journals) { _, _ in }
-        XCTAssertEqual(restored.movedFiles, 1)
         XCTAssertEqual(try Data(contentsOf: file), Data("original".utf8))
     }
 

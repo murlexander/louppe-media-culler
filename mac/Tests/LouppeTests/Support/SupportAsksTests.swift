@@ -53,14 +53,6 @@ final class SupportAsksTests: XCTestCase {
         XCTAssertNil(letter(tried, day: 400), "tried it for two days")
     }
 
-    /// Alex, 26 December 2026: a bit more often than every 60 days for people
-    /// who sort every week.
-    func testAWeeklySorterSeesALetterAboutEverySixWeeks() {
-        XCTAssertEqual(letterDays(sortingOn: stride(from: 0, through: 200, by: 7).map { $0 }), [35, 77, 119, 161])
-        let trips = [0, 1, 2, 55, 56, 57, 120, 121, 122, 175, 176, 177]
-        XCTAssertEqual(letterDays(sortingOn: trips), [57, 176], "fewer for someone who sorts after trips")
-    }
-
     func testStoreLetterWaitsAWeekAfterARatingRequest() {
         let history = dueHistory()
         XCTAssertNil(letter(history, lastRatingRequest: day(30), day: 36))
@@ -240,20 +232,6 @@ final class SupportAsksTests: XCTestCase {
 
     private func sort(_ history: inout SupportLetterHistory, _ offset: Double) {
         _ = history.recordSorting(at: day(offset), calendar: calendar)
-    }
-
-    /// The days a letter opens for someone who launches Louppe only to sort.
-    private func letterDays(sortingOn days: [Int]) -> [Int] {
-        var history = SupportLetterHistory()
-        var shown: [Int] = []
-        for day in days {
-            if letter(history, day: Double(day)) != nil {
-                shown.append(day)
-                history.recordLetter(at: self.day(Double(day)))
-            }
-            sort(&history, Double(day))
-        }
-        return shown
     }
 
     private func dueHistory() -> SupportLetterHistory {

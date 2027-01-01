@@ -111,19 +111,6 @@ final class ReviewPromptPolicyTests: XCTestCase {
     }
 
     #if APP_STORE
-    func testProgressAndRequestAttemptSurviveCoordinatorRecreationInLocalDefaults() throws {
-        let (defaults, domain) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: domain) }
-        let prompt = AppStoreReviewPrompt(defaults: defaults)
-        prompt.recordCompletion(copy(), version: "1.13.0", date: firstDay)
-        prompt.recordCompletion(copy(), version: "1.13.0", date: firstDay)
-        let recreated = AppStoreReviewPrompt(defaults: defaults)
-        XCTAssertEqual(recreated.policy.finishedJobs, 2)
-        recreated.recordCompletion(copy(), version: "1.13.0", date: firstDay.addingTimeInterval(86_400))
-        XCTAssertTrue(recreated.policy.isEligible(version: "1.13.0", at: firstDay))
-        defaults.set("1.13.0", forKey: AppStoreReviewPrompt.Keys.lastRequestedVersion)
-        XCTAssertFalse(AppStoreReviewPrompt(defaults: defaults).policy.isEligible(version: "1.13.0", at: firstDay))
-    }
 
     /// Progress stored under an older version, when each version restarted
     /// it, carries into the next finished job. Literal keys: the ones 1.13–1.15

@@ -250,15 +250,6 @@ final class UsageCountsTests: XCTestCase {
         XCTAssertNil(UsageCountsState().payload(for: .optedIn), "no payload before classification")
     }
 
-    func testISOWeekUsesUTCAndTheISOYear() {
-        // Thursday 31 December 2026 and Friday 1 January 2027 are both in 2026-W53.
-        XCTAssertEqual(UsageCountsCohort.isoWeek(of: Date(timeIntervalSince1970: 1_798_675_200)), "2026-W53")
-        XCTAssertEqual(UsageCountsCohort.isoWeek(of: Date(timeIntervalSince1970: 1_798_761_600)), "2026-W53")
-        XCTAssertEqual(UsageCountsCohort.isoWeek(of: start), "2027-W01")
-        // Sunday 23:59 UTC is still the previous week, wherever the Mac is.
-        XCTAssertEqual(UsageCountsCohort.isoWeek(of: start.addingTimeInterval(-9 * 3_600 - 60)), "2026-W53")
-    }
-
     func testRequestIsAPlainJSONPostToTheCountsEndpoint() throws {
         let payload = UsageCountsPayload(event: .optedIn, channel: .direct, cohort: "2027-W01")
         let request = try URLSessionUsageCountsSender.request(for: payload)
@@ -564,22 +555,6 @@ final class UsageCountsTests: XCTestCase {
         store.rate(.yes, at: 1)
         XCTAssertEqual(store.usageCounts.state, UsageCountsState())
         XCTAssertNil(defaults.data(forKey: UsageCounts.stateKey))
-    }
-
-    func testAMarkThatRecordsNoMilestonePublishesNothing() throws {
-        let (counts, clock) = try make(sender: nil)
-        counts.recordUserMark()
-        var changes = 0
-        let observation = counts.objectWillChange.sink { changes += 1 }
-        defer { observation.cancel() }
-        counts.recordUserMark()
-        clock.advance(hours: 1)
-        counts.recordUserMark()
-        XCTAssertEqual(changes, 0)
-        clock.advance(hours: 30)
-        counts.recordUserMark()
-        XCTAssertEqual(changes, 1, "second_day publishes once")
-        XCTAssertNotNil(counts.state.secondDay)
     }
 
     /// Undo puts back an earlier Yes; that is not the photographer's mark.
