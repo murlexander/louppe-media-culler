@@ -1,7 +1,7 @@
 import UIKit
 
-/// What a photo that is held in the grid can be told, in the order they stand in: as in the viewer, No at the
-/// left of Yes, and Delete apart.
+/// What a photo that is held in the grid can be told. As in the viewer, No stands at the left of Yes. Delete
+/// stands apart, at the other side of the photo.
 enum HoldChoice: CaseIterable {
     case no, yes, delete
 
@@ -42,6 +42,9 @@ struct HoldTouch {
     static let margin: CGFloat = 14
     /// How far off its direction a slide may point, and how much further an element keeps a finger it has.
     static let spread = 25.0, grip = 8.0
+    /// An element that stands steeper than this above or below the finger, its way aside by its way up, has to be
+    /// reached. Towards it is how a thumb scrolls.
+    static let steep = 0.45
     /// A slide that goes on this far beyond an element was not for it: a thumb that scrolls does that.
     static let past: CGFloat = 44
 
@@ -84,11 +87,12 @@ struct HoldTouch {
         }
         if isSideways, abs(way.dx) >= Self.aside { return aimed = way.dx < 0 ? .no : .yes }
         // Or heading for one: far enough, not past it, and plainly for that one and not its neighbour.
-        // Never for Delete, which stands straight above or below a finger at the right edge: that one has to be reached.
+        // Never for Delete, and not for one straight above or below the finger: those have to be reached.
         let angles = targets.map { target in (target: target, angle: Self.angle(way, CGVector(dx: target.frame.midX - origin.x, dy: target.frame.midY - origin.y))) }.sorted { $0.angle < $1.angle }
         func holds(_ target: Target, _ angle: Double, extra: Double) -> Bool {
-            guard target.choice != .delete else { return false }
-            let far = hypot(target.frame.midX - origin.x, target.frame.midY - origin.y) + target.frame.width / 2 + Self.past
+            let to = CGVector(dx: target.frame.midX - origin.x, dy: target.frame.midY - origin.y)
+            guard target.choice != .delete, abs(to.dx) > abs(to.dy) * Self.steep else { return false }
+            let far = hypot(to.dx, to.dy) + target.frame.width / 2 + Self.past
             return angle <= Self.spread + extra && length >= Self.reach(to: target.frame, from: origin) - (extra > 0 ? 10 : 0) && length <= far
         }
         guard let best = angles.first else { return aimed = nil }
@@ -117,6 +121,8 @@ struct HoldTouch {
 /// from below hides neither, and under a photo so far up that the row would reach into the bar. Its order is always the same.
 struct HoldLayout: Equatable {
     static let side: CGFloat = 60, gap: CGFloat = 12, apart: CGFloat = 22
+    /// Over a wide photo the row ends here, so that a thumb still gets to both of its ends.
+    static let widest: CGFloat = 400
     /// The room an element takes as it grows under the finger.
     static let grown: CGFloat = 1.2
 
@@ -137,13 +143,13 @@ struct HoldLayout: Equatable {
         let y = isBelow ? max(bar, min(room.maxY - row - size.height, wished)) : max(room.minY + row, min(room.maxY - size.height, wished))
         let photo = CGRect(origin: CGPoint(x: x, y: y), size: size)
         self.photo = photo
-        // No and Yes over the middle of the photo, so that left and right mean the same wherever it lies.
-        var places: [CGFloat] = [-side - Self.gap / 2, Self.gap / 2, side + Self.gap / 2 + Self.apart]
-        if !choices.contains(.delete) { places.removeLast() }
-        let left = room.minX + spare - (photo.midX + places[0]), right = room.maxX - spare - (photo.midX + places.last! + side)
-        let shift = left > 0 ? left : min(0, right)
-        elements = zip(choices.filter { $0 != .delete } + choices.filter { $0 == .delete }, places).map { choice, place in
-            HoldTouch.Target(choice: choice, frame: CGRect(x: photo.midX + place + shift, y: isBelow ? photo.maxY + Self.gap : photo.minY - Self.gap - side, width: side, height: side))
+        // Delete over the left end of the photo, No and Yes over the right one. Over a narrow photo the row is wider than it.
+        let pair = side * 2 + Self.gap, hasDelete = choices.contains(.delete)
+        let width = hasDelete ? max(side + Self.apart + pair, min(photo.width, Self.widest)) : pair
+        let start = max(room.minX + spare, min(room.maxX - spare - width, photo.midX - width / 2))
+        elements = choices.map { choice in
+            let x = switch choice { case .delete: start; case .no: start + width - pair; case .yes: start + width - side }
+            return HoldTouch.Target(choice: choice, frame: CGRect(x: x, y: isBelow ? photo.maxY + Self.gap : photo.minY - Self.gap - side, width: side, height: side))
         }
     }
 }

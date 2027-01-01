@@ -52,17 +52,16 @@ final class HoldTests: XCTestCase {
                     let path: Path = (1...24).map { (CGPoint(x: origin.x + (target.frame.midX - origin.x) * CGFloat($0) / 24, y: origin.y + (target.frame.midY - origin.y) * CGFloat($0) / 24), 0.3 + Double($0) / 48) }
                     XCTAssertEqual(end(path), .choose(target.choice), "to \(target.choice), \(name)")
                 }
-                // From under the middle of No and Yes: straight towards them is neither, and a little to a side is that one,
-                // long before the finger is there.
-                var touch = HoldTouch(origin: CGPoint(x: (targets[0].frame.midX + targets[1].frame.midX) / 2, y: targets[0].frame.midY + up * 140), targets: targets)
-                for (side, meant) in [(0.0, HoldTouch.Outcome.close), (-22, .choose(.no)), (22, .choose(.yes))] {
-                    for step in 1...24 { touch.move(to: CGPoint(x: touch.origin.x + side * CGFloat(step) / 24, y: touch.origin.y - up * 70 * CGFloat(step) / 24), after: 0.3 + Double(step) / 48) }
-                    XCTAssertEqual(touch.lifted, meant, "70 points towards the row and \(side) aside, \(name)")
+                // Towards Yes from the side it is chosen long before the finger is there.
+                var touch = HoldTouch(origin: CGPoint(x: targets[1].frame.midX - 90, y: targets[1].frame.midY + up * 140), targets: targets)
+                for step in 1...24 { touch.move(to: CGPoint(x: touch.origin.x + 41 * CGFloat(step) / 24, y: touch.origin.y - up * 64 * CGFloat(step) / 24), after: 0.3 + Double(step) / 48) }
+                XCTAssertEqual(touch.lifted, .choose(.yes), "half of the way to Yes, \(name)")
+                // One straight above the finger has to be reached. Straight towards it is how a thumb scrolls.
+                for target in targets {
+                    touch = HoldTouch(origin: CGPoint(x: target.frame.midX, y: target.frame.midY + up * 140), targets: targets)
+                    for step in 1...24 { touch.move(to: CGPoint(x: touch.origin.x, y: touch.origin.y - up * 80 * CGFloat(step) / 24), after: 0.3 + Double(step) / 48) }
+                    XCTAssertEqual(touch.lifted, .close, "80 points towards \(target.choice), \(name)")
                 }
-                // Delete has to be reached. Straight towards it is how a thumb scrolls in the right column.
-                touch = HoldTouch(origin: CGPoint(x: targets[2].frame.midX, y: targets[2].frame.midY + up * 140), targets: targets)
-                for step in 1...24 { touch.move(to: CGPoint(x: touch.origin.x, y: touch.origin.y - up * 80 * CGFloat(step) / 24), after: 0.3 + Double(step) / 48) }
-                XCTAssertEqual(touch.lifted, .close, "80 points towards Delete, \(name)")
             }
         }
     }
