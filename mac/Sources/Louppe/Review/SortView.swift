@@ -60,14 +60,14 @@ struct SortView: View {
                     reviewModeButton(.exactDuplicates)
                     reviewModeButton(.likelySimilarPhotos)
 
-                    if store.isGroupedReviewActive {
+                    if store.groupedReview.isActive {
                         Button(L10n.text("Return to Normal Review")) {
-                            store.exitGroupedReview()
+                            store.groupedReview.exit()
                         }
                         .buttonStyle(.borderless)
                         .tint(Color.primary)
                     }
-                    if store.groupedReviewMode == .likelySimilarPhotos {
+                    if store.groupedReview.mode == .likelySimilarPhotos {
                         similarityControl
                     }
                     caption(L10n.text("Grouping never changes ratings, originals, Clean Up, or Export."))
@@ -76,7 +76,7 @@ struct SortView: View {
                 Divider()
 
                 VStack(alignment: .leading, spacing: 6) {
-                    if store.isDuplicateBurstAnalysisRunning {
+                    if store.groupedReview.isAnalyzing {
                         HStack(spacing: 8) {
                             ProgressView()
                                 .controlSize(.small)
@@ -84,24 +84,24 @@ struct SortView: View {
                                 .foregroundStyle(.secondary)
                             Spacer()
                             Button(L10n.text("Cancel")) {
-                                store.cancelDuplicateBurstAnalysis()
+                                store.groupedReview.cancelAnalysis()
                             }
                             .buttonStyle(.borderless)
                             .tint(Color.primary)
                         }
                     } else {
                         Button(
-                            store.duplicateBurstAnalysisState == .ready
+                            store.groupedReview.state == .ready
                                 ? L10n.text("Refresh Local Analysis")
                                 : L10n.text("Analyze Folder Locally")
                         ) {
-                            store.analyzeDuplicateAndBurstGroups()
+                            store.groupedReview.analyze()
                         }
                         .buttonStyle(.borderless)
                         .tint(Color.primary)
                         .disabled(store.items.isEmpty || store.isFileOperationRunning)
                     }
-                    caption(store.duplicateBurstAnalysisSummary)
+                    caption(store.groupedReview.analysisSummary)
                 }
             }
         }
@@ -136,11 +136,11 @@ struct SortView: View {
 
     private func reviewModeButton(_ mode: DuplicateBurstAnalysis.ReviewMode) -> some View {
         Button {
-            store.enterGroupedReview(mode)
+            store.groupedReview.enter(mode)
         } label: {
             HStack(spacing: 6) {
                 Text(mode.displayName)
-                if store.groupedReviewMode == mode {
+                if store.groupedReview.mode == mode {
                     Image(systemName: "checkmark")
                         .font(.caption.weight(.semibold))
                         .accessibilityHidden(true)
@@ -152,7 +152,7 @@ struct SortView: View {
         .disabled(store.items.isEmpty || store.isFileOperationRunning
             || (mode == .exactDuplicates && !store.canFindExactDuplicates))
         .help(mode == .exactDuplicates && !store.canFindExactDuplicates ? CameraSession.unavailable : mode.shortDescription)
-        .accessibilityAddTraits(store.groupedReviewMode == mode ? .isSelected : [])
+        .accessibilityAddTraits(store.groupedReview.mode == mode ? .isSelected : [])
     }
 
     private var similarityControl: some View {
@@ -165,8 +165,8 @@ struct SortView: View {
             }
             Slider(
                 value: Binding(
-                    get: { Double(store.visualSimilarityDistance) },
-                    set: { store.setVisualSimilarityDistance(Int($0.rounded())) }
+                    get: { Double(store.groupedReview.visualDistance) },
+                    set: { store.groupedReview.setVisualDistance(Int($0.rounded())) }
                 ),
                 in: 3...16,
                 step: 1
@@ -181,7 +181,7 @@ struct SortView: View {
     }
 
     private var similarityLabel: String {
-        switch store.visualSimilarityDistance {
+        switch store.groupedReview.visualDistance {
         case ...5: return L10n.text("Strict")
         case 6...10: return L10n.text("Balanced")
         default: return L10n.text("Broad")

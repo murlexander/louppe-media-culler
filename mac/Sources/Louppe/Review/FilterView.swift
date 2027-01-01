@@ -248,21 +248,21 @@ struct FilterView: View {
         FilterDisclosureSection(title: L10n.text("Capture bursts"), isExpanded: $burstsExpanded) {
             VStack(alignment: .leading, spacing: 8) {
                 Toggle(L10n.text("Show capture bursts"), isOn: Binding(
-                    get: { store.groupedReviewMode == .captureBursts },
+                    get: { store.groupedReview.mode == .captureBursts },
                     set: { enabled in
-                        if enabled { store.enterGroupedReview(.captureBursts) }
-                        else { store.cancelDuplicateBurstAnalysis(); store.exitGroupedReview() }
+                        if enabled { store.groupedReview.enter(.captureBursts) }
+                        else { store.groupedReview.cancelAnalysis(); store.groupedReview.exit() }
                     }
                 ))
                 .disabled(store.isFileOperationRunning || store.items.isEmpty)
-                if store.isDuplicateBurstAnalysisRunning {
+                if store.groupedReview.isAnalyzing {
                     HStack {
                         ProgressView().controlSize(.small)
                         Text(L10n.text("Checking photo dates…"))
-                        Button(L10n.text("Cancel")) { store.cancelDuplicateBurstAnalysis() }
+                        Button(L10n.text("Cancel")) { store.groupedReview.cancelAnalysis() }
                     }
                 }
-                Text(store.captureBurstCoverageSummary)
+                Text(store.groupedReview.burstCoverageSummary)
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -784,13 +784,13 @@ struct FilterView: View {
 
     private func resetFilter() {
         focusedSettingField = nil
-        store.exitGroupedReview()
+        store.groupedReview.exit()
         store.resetFilter()
         syncAllSettingDrafts()
     }
 
     private var canResetFilter: Bool {
-        store.filterCanReset || store.isGroupedReviewActive || store.isDuplicateBurstAnalysisRunning
+        store.filterCanReset || store.groupedReview.isActive || store.groupedReview.isAnalyzing
     }
 
     // MARK: - Filter bindings

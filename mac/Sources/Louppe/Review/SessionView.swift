@@ -461,7 +461,7 @@ struct SessionView: View {
 
     private var readyContent: some View {
         VStack(spacing: 0) {
-            if store.isGroupedReviewActive {
+            if store.groupedReview.isActive {
                 groupedReviewBanner
             }
             HStack(spacing: 0) {
@@ -504,15 +504,15 @@ struct SessionView: View {
     private var groupedReviewBanner: some View {
         StatusBanner(systemImage: groupedReviewSymbol) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(store.groupedReviewMode.displayName)
+                Text(store.groupedReview.mode.displayName)
                     .font(.subheadline.weight(.semibold))
                 Group {
-                    if store.groupedReviewMode == .captureBursts {
-                        Text(L10n.plural("%lld groups", store.groupedReviewGroupCount))
-                            .help(store.groupedReviewExplanation)
+                    if store.groupedReview.mode == .captureBursts {
+                        Text(L10n.plural("%lld groups", store.visibleGroups.count))
+                            .help(store.groupedReview.mode.shortDescription)
                     } else {
                         Text(
-                            L10n.plural("%@ %lld groups are visible. Review only — nothing is changed automatically.", store.groupedReviewGroupCount, arguments: [store.groupedReviewExplanation])
+                            L10n.plural("%@ %lld groups are visible. Review only — nothing is changed automatically.", store.visibleGroups.count, arguments: [store.groupedReview.mode.shortDescription])
                         )
                     }
                 }
@@ -522,7 +522,7 @@ struct SessionView: View {
             }
         } actions: {
             Button(L10n.text("Normal Review")) {
-                store.exitGroupedReview()
+                store.groupedReview.exit()
             }
             .buttonStyle(.bordered)
             .accessibilityHint(L10n.text("Return to the normal filtered and sorted media list"))
@@ -530,7 +530,7 @@ struct SessionView: View {
     }
 
     private var groupedReviewSymbol: String {
-        switch store.groupedReviewMode {
+        switch store.groupedReview.mode {
         case .exactDuplicates: return "doc.on.doc"
         case .likelySimilarPhotos: return "photo.on.rectangle.angled"
         case .captureBursts: return "rectangle.stack"
@@ -1636,7 +1636,7 @@ struct ReviewStatus: View {
             // idle) so the status text doesn't shift when it appears.
             SessionActivitySpinner(activity: store.galleryActivity,
                                    isChangingRawJPEGPairingMode: store.isChangingRawJPEGPairingMode,
-                                   isAnalyzingDuplicateBursts: store.isDuplicateBurstAnalysisRunning)
+                                   isAnalyzingDuplicateBursts: store.groupedReview.isAnalyzing)
         }
         .contentShape(Rectangle())
         .help(subtitle)
@@ -1661,7 +1661,7 @@ struct ReviewStatus: View {
         if store.selectedIndices.count > 1 {
             text += L10n.text("  ·  \(L10n.number(store.selectedIndices.count)) selected")
         }
-        if store.isGroupedReviewActive {
+        if store.groupedReview.isActive {
             text += L10n.text("  ·  grouped review")
         }
         return text

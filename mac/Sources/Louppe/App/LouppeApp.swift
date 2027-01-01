@@ -268,7 +268,7 @@ struct SessionMenuState: Equatable {
         showFocusPeaking = store.showFocusPeaking
         canToggleFocusPeaking = store.canToggleFocusPeaking
         isXMPPublicationRunning = store.isXMPPublicationRunning
-        isGroupedReviewActive = store.isGroupedReviewActive
+        isGroupedReviewActive = store.groupedReview.isActive
     }
 }
 
@@ -597,7 +597,7 @@ private struct FocusedLouppeSessionCommands: Commands {
 
             Menu(L10n.text("Review Groups")) {
                 Button(L10n.text("Analyze Folder Locally")) {
-                    actionableStore?.analyzeDuplicateAndBurstGroups()
+                    actionableStore?.groupedReview.analyze()
                 }
                 .disabled(
                     actionable?.isEmpty != false
@@ -610,15 +610,15 @@ private struct FocusedLouppeSessionCommands: Commands {
 
                 Group {
                     Button(L10n.text("Exact Duplicates")) {
-                        actionableStore?.enterGroupedReview(.exactDuplicates)
+                        actionableStore?.groupedReview.enter(.exactDuplicates)
                     }
                     .disabled(actionable?.canFindExactDuplicates == false)
                     Button(L10n.text("Likely Similar Photos")) {
-                        actionableStore?.enterGroupedReview(.likelySimilarPhotos)
+                        actionableStore?.groupedReview.enter(.likelySimilarPhotos)
                     }
                     .disabled(actionable?.canCompareFiles == false)
                     Button(L10n.text("Capture Bursts")) {
-                        actionableStore?.enterGroupedReview(.captureBursts)
+                        actionableStore?.groupedReview.enter(.captureBursts)
                     }
                 }
                 .disabled(
@@ -630,7 +630,7 @@ private struct FocusedLouppeSessionCommands: Commands {
                 Divider()
 
                 Button(L10n.text("Return to Normal Review")) {
-                    actionableStore?.exitGroupedReview()
+                    actionableStore?.groupedReview.exit()
                 }
                 .disabled(actionable?.isGroupedReviewActive != true)
 

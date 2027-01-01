@@ -478,7 +478,7 @@ struct ActionPaletteView: View {
                     && store.canCompareFiles
                     && !store.isFileOperationRunning
                     && !store.isXMPPublicationRunning,
-                perform: { store.analyzeDuplicateAndBurstGroups() }
+                perform: { store.groupedReview.analyze() }
             ),
             ActionPaletteAction(
                 id: "review-exact-duplicates",
@@ -491,7 +491,7 @@ struct ActionPaletteView: View {
                     && store.canFindExactDuplicates
                     && !store.isFileOperationRunning
                     && !store.isXMPPublicationRunning,
-                perform: { store.enterGroupedReview(.exactDuplicates) }
+                perform: { store.groupedReview.enter(.exactDuplicates) }
             ),
             ActionPaletteAction(
                 id: "review-likely-similar-photos",
@@ -504,7 +504,7 @@ struct ActionPaletteView: View {
                     && store.canCompareFiles
                     && !store.isFileOperationRunning
                     && !store.isXMPPublicationRunning,
-                perform: { store.enterGroupedReview(.likelySimilarPhotos) }
+                perform: { store.groupedReview.enter(.likelySimilarPhotos) }
             ),
             ActionPaletteAction(
                 id: "review-capture-bursts",
@@ -516,7 +516,7 @@ struct ActionPaletteView: View {
                 isEnabled: !store.items.isEmpty
                     && !store.isFileOperationRunning
                     && !store.isXMPPublicationRunning,
-                perform: { store.enterGroupedReview(.captureBursts) }
+                perform: { store.groupedReview.enter(.captureBursts) }
             ),
             ActionPaletteAction(
                 id: "return-normal-review",
@@ -525,8 +525,8 @@ struct ActionPaletteView: View {
                 detail: L10n.text("Restore normal filtered order"),
                 symbol: "arrow.uturn.backward.circle",
                 keywords: [L10n.text("normal review"), L10n.text("leave groups"), L10n.text("exit grouped review")],
-                isEnabled: store.isGroupedReviewActive && !store.isFileOperationRunning,
-                perform: { store.exitGroupedReview() }
+                isEnabled: store.groupedReview.isActive && !store.isFileOperationRunning,
+                perform: { store.groupedReview.exit() }
             ),
             ActionPaletteAction(
                 id: "toggle-raw-jpeg-pairing",

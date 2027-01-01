@@ -66,8 +66,8 @@ final class QualityCueSessionTests: XCTestCase {
         store.filter.searchText = "B.JPG"
         // Search is deliberately debounced.
         await waitUntil { store.visibleIndices == [1] }
-        store.enterGroupedReview(.captureBursts)
-        await waitUntil { store.groupedReviewMode == .captureBursts }
+        store.groupedReview.enter(.captureBursts)
+        await waitUntil { store.groupedReview.mode == .captureBursts }
         XCTAssertEqual(store.visibleIndices, [1])
         XCTAssertTrue(store.visibleGroups.first?.title?.contains("1 of 3 shown") == true)
         XCTAssertEqual(store.items.map(\.rating), [.yes, .yes, .no])

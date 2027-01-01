@@ -366,15 +366,7 @@ final class SessionStore: ObservableObject {
             if isGroupingEnabled != oldValue { applyFilter() }
         }
     }
-    /// A projection over the filtered session, apart from sort grouping, so
-    /// leaving it restores the exact normal order.
-    @Announced private(set) var groupedReviewMode: DuplicateBurstAnalysis.ReviewMode = .off
-    @Announced private(set) var duplicateBurstAnalysisState: DuplicateBurstAnalysisState = .idle
-    /// A perceptual hash distance; lower is stricter.
-    @Announced private(set) var visualSimilarityDistance = 8
-    /// Still photos at most this far apart form one burst; videos never do.
-    static let burstGroupingIntervalKey = "review.burstGroupingInterval"
-    @Announced private(set) var burstGroupingInterval: TimeInterval = 2
+    let groupedReview: GroupedReview
     @Announced private(set) var qualityCuePreferences = CameraQualityWarningPreferences()
     // Publishes in batches: inserting into a growing @Published dictionary
     // was measured to cost quadratic time.
@@ -635,7 +627,7 @@ final class SessionStore: ObservableObject {
     private var cachedSelectionMarks: PhotoItemMetadataState?
     /// Views follow `selectedIndices`, its copy. An equal selection publishes
     /// nothing, as on most ticks of a drag.
-    private var selectionState = SelectionState() {
+    private(set) var selectionState = SelectionState() {
         didSet {
             guard selectionState.indices != oldValue.indices else { return }
             reviewWillChange.send()
@@ -780,7 +772,7 @@ final class SessionStore: ObservableObject {
                 }
                 pauseSessionContentChecks()
                 if !leavesItems {
-                    invalidateDuplicateBurstAnalysis(rebuildLayout: true)
+                    groupedReview.invalidate(rebuildLayout: true)
                 }
             } else {
                 startQualityCueAnalysis()
@@ -1102,24 +1094,6 @@ final class SessionStore: ObservableObject {
     /// 1 after a step forward or a mark, -1 after a step back, 0 after a jump.
     private var navigationDirection = 1
     private var scanTask: Task<Void, Never>?
-    private var duplicateBurstAnalysisTask: Task<Void, Never>?
-    private let duplicateBurstGrouping: @Sendable (DuplicateBurstAnalysis.Result, DuplicateBurstAnalysis.ReviewMode, Int, TimeInterval) async throws -> [DuplicateBurstAnalysis.Group]
-    private var duplicateBurstAnalysisGeneration: UInt64 = 0
-    private var duplicateBurstRequestedMode: DuplicateBurstAnalysis.ReviewMode?
-    private var duplicateBurstRequestedCurrentID: String?
-    private var duplicateBurstRequestedSelectionIDs: Set<String> = []
-    private var duplicateBurstAnalysisResult: DuplicateBurstAnalysis.Result?
-    /// Membership depends on analysis and sensitivity, never on marks, sorting or
-    /// the filter, so those only project it instead of searching hashes again.
-    private var duplicateBurstGroupCache: (
-        mode: DuplicateBurstAnalysis.ReviewMode,
-        distance: Int,
-        interval: TimeInterval,
-        groups: [DuplicateBurstAnalysis.Group]
-    )?
-    /// Revisions when analysis began. A late result can't land after a same-path
-    /// replacement, a rescan or another pairing projection.
-    private var duplicateBurstAnalysisRevisions: [String: PhotoContentRevision] = [:]
     private let persistence: any SessionPersistenceClient
     private let photosDecisions: PhotosReviewDecisions
     private let saveTrailingDelay: TimeInterval
@@ -1287,7 +1261,7 @@ final class SessionStore: ObservableObject {
         qualityCueRest: @escaping @Sendable (Duration) async -> Void = {
             try? await Task.sleep(for: $0)
         },
-        duplicateBurstGrouping: @escaping @Sendable (DuplicateBurstAnalysis.Result, DuplicateBurstAnalysis.ReviewMode, Int, TimeInterval) async throws -> [DuplicateBurstAnalysis.Group] = {
+        duplicateBurstGrouping: @escaping GroupedReview.Grouping = {
             try $0.groupsCancellable(for: $1, visualDistance: $2, burstInterval: $3)
         }
     ) {
@@ -1318,16 +1292,12 @@ final class SessionStore: ObservableObject {
         self.qualityCueMeasurement = qualityCueMeasurement ?? { await QualityCueEvidence.measure($0) }
         self.qualityCueResources = qualityCueResources
         self.qualityCueRest = qualityCueRest
-        self.duplicateBurstGrouping = duplicateBurstGrouping
+        groupedReview = GroupedReview(defaults: reviewDefaults, grouping: duplicateBurstGrouping)
         self.reviewDefaults = reviewDefaults
         recents = RecentFolders(defaults: reviewDefaults, operations: recentFolderOperations)
         self.usageCounts = UsageCounts(defaults: reviewDefaults, sender: usageCountsSender)
         self.supportAsks = SupportAsks(defaults: reviewDefaults)
         photosDownloadPermission = PhotosDownloadPermission.load(from: reviewDefaults)
-        if let saved = reviewDefaults.object(forKey: Self.burstGroupingIntervalKey) as? Double,
-           saved.isFinite {
-            burstGroupingInterval = min(max(saved, CaptureBurstIntervalInput.range.lowerBound), CaptureBurstIntervalInput.range.upperBound)
-        }
         qualityCuePreferences = CameraQualityWarningPreferences.load(from: reviewDefaults)
         let preferences = ReviewPreferences.load(from: reviewDefaults)
         viewMode = preferences.defaultView
@@ -1357,6 +1327,7 @@ final class SessionStore: ObservableObject {
                     if let self, self.neighbourPrefetch.reloadSettings() { self.prefetchAroundCurrent() }
                 }
             }
+        groupedReview.store = self
         recents.load(following: self.pinnedFolders.volumeEvents, announcingTo: objectWillChange)
         pinnedFolderPreparation.isEligible = { [weak self] in self?.isWelcomeIdleForPreparation ?? false }
         pinnedFolderPreparation.pairingMode = { [weak self] in self?.rawJPEGPairingMode ?? .separate }
@@ -1670,7 +1641,7 @@ final class SessionStore: ObservableObject {
         return currentItem.supportsPhotoInspection
     }
 
-    private var currentItemID: String? {
+    var currentItemID: String? {
         items.indices.contains(currentIndex) ? items[currentIndex].id : nil
     }
 
@@ -1680,11 +1651,7 @@ final class SessionStore: ObservableObject {
     }
 
     var isFilterActive: Bool {
-        filter.isActive || groupedReviewMode == .captureBursts
-    }
-
-    var isGroupedReviewActive: Bool {
-        groupedReviewMode != .off
+        filter.isActive || groupedReview.mode == .captureBursts
     }
 
     /// True when the order differs from the Settings default, or a Sort-panel
@@ -1693,84 +1660,16 @@ final class SessionStore: ObservableObject {
         let preferences = ReviewPreferences.load(from: reviewDefaults)
         return sort != preferences.defaultSort
             || isGroupingEnabled != preferences.isGroupingEnabled
-            || (isGroupedReviewActive && groupedReviewMode != .captureBursts)
+            || (groupedReview.isActive && groupedReview.mode != .captureBursts)
     }
 
     /// Sort's Reset: the Settings order and grouping, and normal review again.
     /// A burst review stays; it belongs to Filter.
     func resetSort() {
         let preferences = ReviewPreferences.load(from: reviewDefaults)
-        if isGroupedReviewActive && groupedReviewMode != .captureBursts { exitGroupedReview() }
+        if groupedReview.isActive && groupedReview.mode != .captureBursts { groupedReview.exit() }
         sort = preferences.defaultSort
         isGroupingEnabled = preferences.isGroupingEnabled
-    }
-
-    var isDuplicateBurstAnalysisRunning: Bool {
-        duplicateBurstAnalysisState == .analyzing
-    }
-
-    var groupedReviewExplanation: String {
-        groupedReviewMode.shortDescription
-    }
-
-    var groupedReviewGroupCount: Int {
-        visibleGroups.count
-    }
-
-    var groupedReviewEmptyTitle: String {
-        switch groupedReviewMode {
-        case .exactDuplicates:
-            return L10n.text("No exact duplicates in this view")
-        case .likelySimilarPhotos:
-            return L10n.text("No likely similar photos in this view")
-        case .captureBursts:
-            return L10n.text("No capture bursts in this view")
-        case .off:
-            return ""
-        }
-    }
-
-    var groupedReviewEmptyDescription: String {
-        let filterNote = filter.isActive
-            ? L10n.text(" Try adjusting the normal filter to include more media.")
-            : ""
-        switch groupedReviewMode {
-        case .exactDuplicates:
-            return L10n.text("Louppe found no verified byte-identical files to group.")
-                + filterNote
-        case .likelySimilarPhotos:
-            return L10n.text("No likely preview matches found. Similarity is a review aid, not proof.")
-                + filterNote
-        case .captureBursts:
-            return L10n.text("No still-photo capture times were within the selected burst interval.")
-                + filterNote
-        case .off:
-            return ""
-        }
-    }
-
-    var captureBurstCoverageSummary: String {
-        // Filter reads this on every keystroke, so one pass that copies no item.
-        let items = self.items
-        var photos = 0, dated = 0, inferred = 0
-        for index in items.indices where items[index].mediaKind == .photo {
-            photos += 1
-            guard items[index].captureDate != nil else { continue }
-            dated += 1
-            if items[index].captureDateEvidence?.isInferred ?? true { inferred += 1 }
-        }
-        return L10n.text("Photo dates: \(L10n.number(dated)) of \(L10n.number(photos)); \(L10n.number(inferred)) inferred. Missing dates are excluded.")
-    }
-
-    var duplicateBurstAnalysisSummary: String {
-        guard let result = duplicateBurstAnalysisResult else {
-            return L10n.text("Analyze this folder locally to find exact duplicates, likely similar photos, and capture bursts.")
-        }
-        if result.analysisMode == .captureBursts { return captureBurstCoverageSummary }
-        return L10n.plural(
-            "Local analysis complete: %lld possible duplicate files checked; %lld photo previews compared.",
-            counts: [result.analyzedExactFileCount, result.analyzedVisualPhotoCount]
-        )
     }
 
     var browserEntries: [PreparedSessionIndex.VisibleEntry] {
@@ -2351,7 +2250,7 @@ final class SessionStore: ObservableObject {
             qualityCueMatches: cueMatches,
             candidateIndices: archiveScopeIndices
         )
-        applyGroupedReviewLayoutIfNeeded()
+        if let groups = groupedReview.shownGroups { preparedIndex.applyGroupedReview(groups, to: items) }
         publishPreparedVisibility()
         applySelectionAndCurrentRules(preservingCurrent: preservingCurrent)
     }
@@ -2559,299 +2458,6 @@ final class SessionStore: ObservableObject {
         if items[index].primaryFile.id == id { return items[index].primaryFile }
         if let paired = items[index].pairedFile, paired.id == id { return paired }
         return nil
-    }
-
-    private func applyGroupedReviewLayoutIfNeeded() {
-        // While another sensitivity or mode is pending, the finished groups stay.
-        guard groupedReviewMode != .off,
-              let cached = duplicateBurstGroupCache,
-              cached.mode == groupedReviewMode else { return }
-        preparedIndex.applyGroupedReview(cached.groups, to: items)
-    }
-
-    private func hasCompletedGroupedReview(_ mode: DuplicateBurstAnalysis.ReviewMode) -> Bool {
-        guard let cached = duplicateBurstGroupCache, cached.mode == mode else { return false }
-        switch mode {
-        case .captureBursts: return cached.interval == burstGroupingInterval
-        case .likelySimilarPhotos: return cached.distance == visualSimilarityDistance
-        case .exactDuplicates: return true
-        case .off: return false
-        }
-    }
-
-    // MARK: - Duplicate + burst grouped review
-
-    /// One local, cancellable pass that leaves the layout alone. Its result serves
-    /// every review mode until the items or a file's content change.
-    func analyzeDuplicateAndBurstGroups() {
-        guard case .ready = phase,
-              !items.isEmpty,
-              !isFileOperationRunning,
-              !isXMPPublicationRunning else { return }
-        beginDuplicateBurstAnalysis(entering: groupedReviewMode == .off ? nil : groupedReviewMode)
-    }
-
-    /// Exact, visual and capture-time evidence never mix in one list. A missing
-    /// analysis runs first and applies only to the session that asked for it.
-    func enterGroupedReview(_ mode: DuplicateBurstAnalysis.ReviewMode) {
-        guard mode != .off else {
-            exitGroupedReview()
-            return
-        }
-        guard case .ready = phase,
-              !isFileOperationRunning,
-              !isXMPPublicationRunning,
-              mode != .exactDuplicates || canFindExactDuplicates else { return }
-        if let result = duplicateBurstAnalysisResult, result.supports(mode),
-           duplicateBurstAnalysisMatchesCurrentItems() {
-            if !hasCompletedGroupedReview(mode) {
-                beginDuplicateBurstGrouping(result, mode: mode)
-                return
-            }
-            cancelDuplicateBurstAnalysis()
-            groupedReviewMode = mode
-            applyFilter()
-        } else {
-            beginDuplicateBurstAnalysis(entering: mode)
-        }
-    }
-
-    func exitGroupedReview() {
-        cancelDuplicateBurstAnalysis()
-        guard groupedReviewMode != .off else { return }
-        groupedReviewMode = .off
-        applyFilter()
-    }
-
-    func cancelDuplicateBurstAnalysis() {
-        guard isDuplicateBurstAnalysisRunning else { return }
-        duplicateBurstAnalysisGeneration &+= 1
-        duplicateBurstAnalysisTask?.cancel()
-        duplicateBurstAnalysisTask = nil
-        if let cached = duplicateBurstGroupCache, cached.mode == groupedReviewMode {
-            if groupedReviewMode == .captureBursts {
-                burstGroupingInterval = cached.interval
-                reviewDefaults.set(cached.interval, forKey: Self.burstGroupingIntervalKey)
-            } else if groupedReviewMode == .likelySimilarPhotos {
-                visualSimilarityDistance = cached.distance
-            }
-        }
-        duplicateBurstAnalysisState = duplicateBurstAnalysisResult == nil
-            ? .idle
-            : .ready
-    }
-
-    func setVisualSimilarityDistance(_ distance: Int) {
-        let clamped = min(max(distance, 3), 16)
-        guard visualSimilarityDistance != clamped else { return }
-        visualSimilarityDistance = clamped
-        guard groupedReviewMode == .likelySimilarPhotos,
-              let result = duplicateBurstAnalysisResult else { return }
-        beginDuplicateBurstGrouping(result, mode: .likelySimilarPhotos)
-    }
-
-    func setBurstGroupingInterval(_ interval: TimeInterval) {
-        guard interval.isFinite else { return }
-        let clamped = min(max(interval, CaptureBurstIntervalInput.range.lowerBound), CaptureBurstIntervalInput.range.upperBound)
-        guard burstGroupingInterval != clamped else { return }
-        burstGroupingInterval = clamped
-        reviewDefaults.set(clamped, forKey: Self.burstGroupingIntervalKey)
-        guard groupedReviewMode == .captureBursts,
-              let result = duplicateBurstAnalysisResult else { return }
-        beginDuplicateBurstGrouping(result, mode: .captureBursts)
-    }
-
-    private func beginDuplicateBurstGrouping(
-        _ result: DuplicateBurstAnalysis.Result,
-        mode: DuplicateBurstAnalysis.ReviewMode
-    ) {
-        duplicateBurstAnalysisTask?.cancel()
-        duplicateBurstAnalysisGeneration &+= 1
-        let generation = duplicateBurstAnalysisGeneration
-        let interval = burstGroupingInterval
-        let distance = visualSimilarityDistance
-        let revisions = duplicateBurstAnalysisRevisions
-        let group = duplicateBurstGrouping
-        duplicateBurstRequestedMode = mode
-        duplicateBurstRequestedCurrentID = currentItemID
-        duplicateBurstRequestedSelectionIDs = selectionState.itemIDs
-        duplicateBurstAnalysisState = .analyzing
-        duplicateBurstAnalysisTask = Task.detached(priority: .utility) { [weak self] in
-            do {
-                try Task.checkCancellation()
-                let groups = try await group(result, mode, distance, interval)
-                try Task.checkCancellation()
-                await MainActor.run { [weak self] in
-                    self?.finishDuplicateBurstAnalysis(result, generation: generation,
-                        requestedMode: mode, revisions: revisions,
-                        groups: groups, distance: distance, interval: interval)
-                }
-            } catch {
-                await MainActor.run { [weak self] in
-                    self?.finishDuplicateBurstAnalysisCancellation(generation: generation)
-                }
-            }
-        }
-    }
-
-    private func beginDuplicateBurstAnalysis(
-        entering requestedMode: DuplicateBurstAnalysis.ReviewMode?
-    ) {
-        // Exact and similar groups need original bytes. Bursts use dates Photos
-        // already knows, so they need no download.
-        guard canCompareFiles || requestedMode == .captureBursts else { return }
-        duplicateBurstAnalysisTask?.cancel()
-        duplicateBurstAnalysisGeneration &+= 1
-        let generation = duplicateBurstAnalysisGeneration
-        let inputs = DuplicateBurstAnalysis.inputs(from: items,
-            mode: requestedMode == .captureBursts ? .captureBursts : .all)
-        let revisions = Dictionary(
-            uniqueKeysWithValues: items.map { ($0.id, $0.contentRevision) }
-        )
-        duplicateBurstAnalysisRevisions = revisions
-        duplicateBurstRequestedMode = requestedMode
-        duplicateBurstRequestedCurrentID = currentItemID
-        duplicateBurstRequestedSelectionIDs = selectionState.itemIDs
-        duplicateBurstAnalysisState = .analyzing
-        let interval = burstGroupingInterval
-        let distance = visualSimilarityDistance
-        let group = duplicateBurstGrouping
-        duplicateBurstAnalysisTask = Task.detached(priority: .utility) { [weak self] in
-            do {
-                let result = try DuplicateBurstAnalysis.analyze(
-                    inputs, mode: requestedMode == .captureBursts ? .captureBursts : .all
-                )
-                try Task.checkCancellation()
-                let groups: [DuplicateBurstAnalysis.Group]?
-                if let requestedMode {
-                    groups = try await group(result, requestedMode, distance, interval)
-                } else {
-                    groups = nil
-                }
-                try Task.checkCancellation()
-                await MainActor.run { [weak self] in
-                    self?.finishDuplicateBurstAnalysis(
-                        result, generation: generation, requestedMode: requestedMode,
-                        revisions: revisions, groups: groups, distance: distance, interval: interval
-                    )
-                }
-            } catch {
-                await MainActor.run { [weak self] in
-                    self?.finishDuplicateBurstAnalysisCancellation(generation: generation)
-                }
-            }
-        }
-    }
-
-    private func finishDuplicateBurstAnalysis(
-        _ result: DuplicateBurstAnalysis.Result,
-        generation: UInt64,
-        requestedMode: DuplicateBurstAnalysis.ReviewMode?,
-        revisions: [String: PhotoContentRevision],
-        groups: [DuplicateBurstAnalysis.Group]?,
-        distance: Int,
-        interval: TimeInterval
-    ) {
-        guard generation == duplicateBurstAnalysisGeneration else { return }
-        guard duplicateBurstAnalysisMatchesCurrentItems(revisions) else {
-            invalidateDuplicateBurstAnalysis(rebuildLayout: true)
-            return
-        }
-        duplicateBurstAnalysisTask = nil
-        duplicateBurstAnalysisResult = result
-        duplicateBurstAnalysisRevisions = revisions
-        let selectionUnchanged = duplicateBurstRequestedCurrentID == currentItemID
-            && duplicateBurstRequestedSelectionIDs == selectionState.itemIDs
-        if let requestedMode, let groups {
-            let sensitivityChanged = (requestedMode == .captureBursts && interval != burstGroupingInterval)
-                || (requestedMode == .likelySimilarPhotos && distance != visualSimilarityDistance)
-            if sensitivityChanged {
-                if selectionUnchanged || groupedReviewMode == requestedMode {
-                    beginDuplicateBurstGrouping(result, mode: requestedMode)
-                } else {
-                    duplicateBurstAnalysisState = .ready
-                }
-                return
-            }
-            if selectionUnchanged || groupedReviewMode == .off || groupedReviewMode == requestedMode {
-                duplicateBurstGroupCache = (requestedMode, distance, interval, groups)
-            }
-        } else {
-            duplicateBurstGroupCache = nil
-        }
-        duplicateBurstAnalysisState = .ready
-        if let requestedMode, selectionUnchanged { groupedReviewMode = requestedMode }
-        if groupedReviewMode != .off { applyFilter(preservingCurrent: true) }
-    }
-
-    private func finishDuplicateBurstAnalysisCancellation(generation: UInt64) {
-        guard generation == duplicateBurstAnalysisGeneration else { return }
-        duplicateBurstAnalysisTask = nil
-        duplicateBurstAnalysisState = duplicateBurstAnalysisResult == nil
-            ? .idle
-            : .ready
-    }
-
-    private func duplicateBurstAnalysisMatchesCurrentItems(
-        _ expected: [String: PhotoContentRevision]? = nil
-    ) -> Bool {
-        let revisions = expected ?? duplicateBurstAnalysisRevisions
-        guard revisions.count == items.count else { return false }
-        return items.allSatisfy { revisions[$0.id] == $0.contentRevision }
-    }
-
-    /// Structural changes must not let an old detached read appear as current.
-    private func invalidateDuplicateBurstAnalysis(rebuildLayout: Bool) {
-        duplicateBurstAnalysisGeneration &+= 1
-        duplicateBurstAnalysisTask?.cancel()
-        duplicateBurstAnalysisTask = nil
-        duplicateBurstAnalysisResult = nil
-        duplicateBurstGroupCache = nil
-        duplicateBurstAnalysisRevisions = [:]
-        duplicateBurstAnalysisState = .idle
-        let wasGrouped = groupedReviewMode != .off
-        groupedReviewMode = .off
-        if rebuildLayout, wasGrouped, !items.isEmpty {
-            applyFilter()
-        }
-    }
-
-    /// A header recheck changes dates, never bytes: exact and similar groups
-    /// hold, and bursts are grouped again while the finished ones stay shown.
-    /// A request that was running starts again.
-    private func refreshDuplicateBurstDates() {
-        let mode = groupedReviewMode
-        let wasRunning = isDuplicateBurstAnalysisRunning
-        let requested = wasRunning ? duplicateBurstRequestedMode : nil
-        let requestedCurrentID = duplicateBurstRequestedCurrentID
-        let requestedSelectionIDs = duplicateBurstRequestedSelectionIDs
-        defer {
-            // Someone who has moved on since the request isn't pulled into it.
-            if wasRunning {
-                duplicateBurstRequestedCurrentID = requestedCurrentID
-                duplicateBurstRequestedSelectionIDs = requestedSelectionIDs
-            }
-        }
-        // Shown bursts can't wait behind a request for another mode.
-        let needsNewAnalysis = requested.map { $0 != mode && mode == .captureBursts
-            || duplicateBurstAnalysisResult?.supports($0) != true } ?? false
-        guard !needsNewAnalysis,
-              let result = duplicateBurstAnalysisResult, duplicateBurstAnalysisMatchesCurrentItems(),
-              let dates = try? DuplicateBurstAnalysis.analyze(
-                DuplicateBurstAnalysis.inputs(from: items, mode: .captureBursts), mode: .captureBursts) else {
-            invalidateDuplicateBurstAnalysis(rebuildLayout: true)
-            if wasRunning { beginDuplicateBurstAnalysis(entering: requested) }
-            return
-        }
-        let refreshed = DuplicateBurstAnalysis.Result(
-            exactDuplicateItemSets: result.exactDuplicateItemSets, visualFingerprints: result.visualFingerprints,
-            burstCandidates: dates.burstCandidates, analyzedExactFileCount: result.analyzedExactFileCount,
-            analyzedVisualPhotoCount: result.analyzedVisualPhotoCount, analysisMode: result.analysisMode)
-        let regrouped = requested ?? (mode == .captureBursts ? mode : nil)
-        if regrouped == nil { cancelDuplicateBurstAnalysis() }
-        duplicateBurstAnalysisResult = refreshed
-        if mode != .captureBursts, duplicateBurstGroupCache?.mode == .captureBursts { duplicateBurstGroupCache = nil }
-        if let regrouped { beginDuplicateBurstGrouping(refreshed, mode: regrouped) }
     }
 
     /// The current decision of each marked item, so that no counter reads it again.
@@ -3534,7 +3140,7 @@ final class SessionStore: ObservableObject {
             organizationOriginFolderPathBytesByFileID = [:]
             deferredOrganizationUndo = nil
         }
-        invalidateDuplicateBurstAnalysis(rebuildLayout: false)
+        groupedReview.invalidate(rebuildLayout: false)
         scanTask?.cancel()
         cancelMetadataRechecks()
         scanGeneration &+= 1
@@ -3963,7 +3569,7 @@ final class SessionStore: ObservableObject {
         restoreCurrentItem(itemID: currentID, fallbackIndex: fallbackIndex)
         applyFilterToAvailableData()
         restoreSelection(itemIDs: selectedIDs)
-        refreshDuplicateBurstDates()
+        groupedReview.refreshDates()
         prefetchAroundCurrent()
         return .accepted(snapshot)
     }
@@ -3995,7 +3601,7 @@ final class SessionStore: ObservableObject {
               !isFileOperationRunning,
               !isXMPPublicationRunning else { return }
         if photosBatch?.mediaSession != nil { rawJPEGPairingMode = mode; return }
-        invalidateDuplicateBurstAnalysis(rebuildLayout: false)
+        groupedReview.invalidate(rebuildLayout: false)
         let previousMode = rawJPEGPairingMode
         pairingMetadataError = nil
         rawJPEGPairingMode = mode
@@ -5561,7 +5167,7 @@ final class SessionStore: ObservableObject {
         let previousItemID = currentItemID, previousIndex = currentIndex
         let removedBefore = items.prefix(previousIndex).count { $0.primaryFile.photosMedia.map { assetIDs.contains($0.assetID) } ?? false }
         clearSelection()
-        invalidateDuplicateBurstAnalysis(rebuildLayout: false)
+        groupedReview.invalidate(rebuildLayout: false)
         items = kept
         emptySessionReason = items.isEmpty ? .deletedFromPhotos : nil
         rebuildDerivedData(physicalPairs: [], openingFacets: facets, openingIndex: index, openingSort: sort)
@@ -8033,7 +7639,7 @@ final class SessionStore: ObservableObject {
         if let pinID = currentPinnedFolderID { pinnedFolderPreparation.noteRecentlyOpened(pinID: pinID) }
         resetSessionRecovery()
         finishXMPPublicationLifecycle()
-        invalidateDuplicateBurstAnalysis(rebuildLayout: false)
+        groupedReview.invalidate(rebuildLayout: false)
         cancelScheduledSave()
         videoPlayback.resetRememberedPositions()
         zoomMode = .fit

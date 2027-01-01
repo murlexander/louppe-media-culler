@@ -60,33 +60,33 @@ final class SessionPerformanceIntegrationTests: XCTestCase {
         store.items = [item("A.JPG"), item("B.JPG"), item("C.JPG")]
         store.rebuildDerivedDataForTesting()
         store.phase = .ready
-        store.enterGroupedReview(.likelySimilarPhotos)
+        store.groupedReview.enter(.likelySimilarPhotos)
         try await wait { await gate.count == 1 }
         await gate.release(0, ids: ["A.JPG", "B.JPG"])
-        try await wait { !store.isDuplicateBurstAnalysisRunning }
+        try await wait { !store.groupedReview.isAnalyzing }
         XCTAssertEqual(store.visibleIndices, [0, 1])
-        store.setVisualSimilarityDistance(3)
+        store.groupedReview.setVisualDistance(3)
         try await wait { await gate.count == 2 }
         XCTAssertEqual(store.visibleIndices, [0, 1], "Pending sensitivity keeps completed membership")
-        store.setVisualSimilarityDistance(16)
+        store.groupedReview.setVisualDistance(16)
         try await wait { await gate.count == 3 }
         await gate.release(2, ids: ["B.JPG", "C.JPG"])
-        try await wait { !store.isDuplicateBurstAnalysisRunning }
+        try await wait { !store.groupedReview.isAnalyzing }
         await gate.release(1, ids: ["A.JPG", "C.JPG"])
         try await Task.sleep(for: .milliseconds(10))
-        XCTAssertEqual(store.visualSimilarityDistance, 16)
+        XCTAssertEqual(store.groupedReview.visualDistance, 16)
         XCTAssertEqual(store.visibleIndices, [1, 2])
-        store.enterGroupedReview(.exactDuplicates)
+        store.groupedReview.enter(.exactDuplicates)
         try await wait { await gate.count == 4 }
-        XCTAssertEqual(store.groupedReviewMode, .likelySimilarPhotos)
+        XCTAssertEqual(store.groupedReview.mode, .likelySimilarPhotos)
         XCTAssertEqual(store.visibleIndices, [1, 2])
-        store.enterGroupedReview(.captureBursts)
+        store.groupedReview.enter(.captureBursts)
         try await wait { await gate.count == 5 }
         await gate.release(4, ids: ["A.JPG", "C.JPG"])
-        try await wait { !store.isDuplicateBurstAnalysisRunning }
+        try await wait { !store.groupedReview.isAnalyzing }
         await gate.release(3, ids: ["A.JPG", "B.JPG"])
         try await Task.sleep(for: .milliseconds(10))
-        XCTAssertEqual(store.groupedReviewMode, .captureBursts)
+        XCTAssertEqual(store.groupedReview.mode, .captureBursts)
         XCTAssertEqual(store.visibleIndices, [0, 2])
         store.beginTerminationPreparation()
     }
@@ -99,29 +99,29 @@ final class SessionPerformanceIntegrationTests: XCTestCase {
         store.items = [item("A.JPG"), item("B.JPG"), item("C.JPG")]
         store.rebuildDerivedDataForTesting()
         store.phase = .ready
-        store.enterGroupedReview(.exactDuplicates)
+        store.groupedReview.enter(.exactDuplicates)
         try await wait { await gate.count == 1 }
         store.setIndex(2)
         await gate.release(0, ids: ["A.JPG", "B.JPG"])
-        try await wait { !store.isDuplicateBurstAnalysisRunning }
-        XCTAssertEqual(store.groupedReviewMode, .off)
+        try await wait { !store.groupedReview.isAnalyzing }
+        XCTAssertEqual(store.groupedReview.mode, .off)
         XCTAssertEqual(store.currentIndex, 2)
-        store.enterGroupedReview(.likelySimilarPhotos)
+        store.groupedReview.enter(.likelySimilarPhotos)
         try await wait { await gate.count == 2 }
-        store.exitGroupedReview()
+        store.groupedReview.exit()
         await gate.release(1, ids: ["A.JPG", "B.JPG"])
         try await Task.sleep(for: .milliseconds(10))
-        XCTAssertEqual(store.groupedReviewMode, .off)
+        XCTAssertEqual(store.groupedReview.mode, .off)
         XCTAssertEqual(store.visibleIndices, [0, 1, 2])
-        store.enterGroupedReview(.captureBursts)
+        store.groupedReview.enter(.captureBursts)
         try await wait { await gate.count == 3 }
         store.items = [item("A.JPG", bytes: 2)]
         store.rebuildDerivedDataForTesting()
         await gate.release(2, ids: ["A.JPG", "B.JPG"])
         try await Task.sleep(for: .milliseconds(10))
-        XCTAssertEqual(store.groupedReviewMode, .off)
+        XCTAssertEqual(store.groupedReview.mode, .off)
         XCTAssertEqual(store.visibleIndices, [0])
-        XCTAssertFalse(store.isDuplicateBurstAnalysisRunning)
+        XCTAssertFalse(store.groupedReview.isAnalyzing)
         store.beginTerminationPreparation()
     }
 }

@@ -25,12 +25,6 @@ enum ZoomMode {
     case small    // phone-sized preview
 }
 
-enum DuplicateBurstAnalysisState: Equatable, Sendable {
-    case idle
-    case analyzing
-    case ready
-}
-
 /// One source of truth for filesystem operations that must not overlap or be
 /// interrupted by Quit, folder replacement, or updater installation.
 enum FileOperationKind: Equatable, Sendable {
