@@ -1,17 +1,6 @@
 import SwiftUI
 
-private enum XMPConflictResolutionOrigin {
-    case standalone
-    case copyOrMove
-}
-
-private struct XMPConflictResolverPresentation: Identifiable {
-    let id = UUID()
-    let conflicts: [XMPSameStemConflictDescriptor]
-    let origin: XMPConflictResolutionOrigin
-}
-
-private func warningText(_ text: String, alignment: TextAlignment = .leading) -> some View {
+func warningText(_ text: String, alignment: TextAlignment = .leading) -> some View {
     Text(text)
         .font(.caption)
         .foregroundStyle(.orange)
@@ -23,32 +12,32 @@ struct ExportView: View {
     /// The flow's owner (`store.exportFlow`) holds the workers, so they
     /// outlive this sheet.
     @StateObject private var flow: ExportFlowOwner
-    @State private var mode: ExportMode
+    @State var mode: ExportMode
     /// Copy only: Move never routes.
-    @State private var isRoutingCopies: Bool
-    @State private var routingRoutes = [MultiDestinationExportRoute(predicate: .decision(.yes))]
-    @State private var routingIncludesXMP = false
-    @State private var routingEvaluation = MultiDestinationExportEvaluation
+    @State var isRoutingCopies: Bool
+    @State var routingRoutes = [MultiDestinationExportRoute(predicate: .decision(.yes))]
+    @State var routingIncludesXMP = false
+    @State var routingEvaluation = MultiDestinationExportEvaluation
         .evaluate(routes: [], items: [])
     @State private var selectedRatings: Set<Rating>
     @State private var selectedStars: Set<PhotoItemStarRatingState>
     @State private var selectedColors: Set<PhotoItemColorLabelState>
     @State private var scope: CleanUpScope
-    @State private var selectionSnapshot = ExportSelectionSnapshot.empty
-    @State private var xmpProfile: XMPApplicationProfile = .universal
+    @State var selectionSnapshot = ExportSelectionSnapshot.empty
+    @State var xmpProfile: XMPApplicationProfile = .universal
     @State private var universalDecisionKeywords = false
-    @State private var allowExternalLabelReplacement = false
-    @State private var showXMPDetails = false
+    @State var allowExternalLabelReplacement = false
+    @State var showXMPDetails = false
     @State private var showEditingAppOptions = false
     /// Download from iCloud was off when the sheet opened, so Copy can't get every file. The switch stays once it is on.
     @State private var offersPhotosDownloads: Bool
-    @State private var conflictResolver: XMPConflictResolverPresentation?
-    @State private var conflictResolutionNotice: String?
+    @State var conflictResolver: XMPConflictResolverPresentation?
+    @State var conflictResolutionNotice: String?
     @State private var shareAnchor = ShareAnchor()
     @State private var shareAlert: OriginalHandoffAlert?
 
-    private var exporter: ExportManager { flow.exporter }
-    private var xmpInspection: ExportXMPInspectionState { flow.xmpInspection }
+    var exporter: ExportManager { flow.exporter }
+    var xmpInspection: ExportXMPInspectionState { flow.xmpInspection }
 
     /// A sheet mounted without a store flow (tests, previews) owns its own.
     init(store: SessionStore) {
@@ -235,7 +224,7 @@ struct ExportView: View {
 
     /// A check runs, or the sheet is closing for the panel: the setup can't
     /// change.
-    private var isSetupFrozen: Bool {
+    var isSetupFrozen: Bool {
         if inlineCheck != nil || store.isProgressFlowLocking { return true }
         if case .working = exporter.state { return true }
         return false
@@ -244,7 +233,7 @@ struct ExportView: View {
     /// The setup's action row: Cancel and the primary action, or during a
     /// check its status with Cancel or Stop in Cancel's place.
     @ViewBuilder
-    private func setupActions(primaryTitle: String, primaryDisabled: Bool,
+    func setupActions(primaryTitle: String, primaryDisabled: Bool,
                               primary: @escaping () -> Void) -> some View {
         if let check = inlineCheck {
             SheetActions {
@@ -302,7 +291,7 @@ struct ExportView: View {
     }
 
     @ViewBuilder
-    private var summaryView: some View {
+    var summaryView: some View {
         if isRoutingCopies && mode == .copy {
             routingSummaryView
         } else {
@@ -511,7 +500,7 @@ struct ExportView: View {
         }
     }
 
-    private var exportModePicker: some View {
+    var exportModePicker: some View {
         Picker(L10n.text("Mode"), selection: $mode) {
             Text(L10n.text("Copy")).tag(ExportMode.copy)
             if store.photosBatch == nil {
@@ -593,262 +582,7 @@ struct ExportView: View {
         }
     }
 
-    // MARK: - Multi-destination Copy
-
-    private var routingSummaryView: some View {
-        SheetForm(title: L10n.text("Route Copies"), layout: .grouped) {
-            Group {
-            Section {
-                exportModePicker
-
-                Toggle(L10n.text("Route copies to multiple folders"), isOn: $isRoutingCopies)
-                    .toggleStyle(LouppeToggleStyle(.switchControl))
-                    .accessibilityHint(L10n.text("Turn off to return to normal one-folder Copy"))
-
-                exportScopeRow
-
-                Text(L10n.text("Choose media for each destination. Unmatched items stay in the source folder."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.leading)
-            }
-
-            ForEach($routingRoutes) { $route in
-                routingRouteEditor($route)
-            }
-
-            Section {
-                HStack {
-                    Button(L10n.text("Add Route")) {
-                        routingRoutes.append(MultiDestinationExportRoute(
-                            predicate: .decision(.no)
-                        ))
-                    }
-                    .disabled(routingRoutes.count >= 12)
-                    Spacer()
-                    Text(routingMatchSummary)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                if let message = routingValidationMessage {
-                    warningText(message)
-                        .accessibilityLabel(L10n.text("Routing issue: \(message)"))
-                }
-
-                if !routingEvaluation.unmatchedItemIndices.isEmpty {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(L10n.text("Unmatched — will stay in the source folder"))
-                            .font(.caption.weight(.semibold))
-                        Text(routingItemList(routingEvaluation.unmatchedItemIndices))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-
-            Section {
-                Toggle(L10n.text("Include XMP sidecars (off by default)"), isOn: $routingIncludesXMP)
-                    .toggleStyle(LouppeToggleStyle(.switchControl))
-                Text(L10n.text("Sidecars follow media. Files sharing XMP must go to one folder."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.leading)
-            }
-            }
-            .disabled(isSetupFrozen)
-        } actions: {
-            setupActions(primaryTitle: L10n.text("Review Copy Plan…"), primaryDisabled: !routingCanReview) {
-                    exporter.prepareMultiDestinationExport(
-                        routes: routingRoutes,
-                        items: scopedItems,
-                        sourceFolder: store.sourceFolder,
-                        includeXMP: routingIncludesXMP,
-                        familyContextItems: store.items,
-                        sessionGeneration: store.xmpConflictSessionGeneration,
-                        xmpProfile: xmpProfile,
-                        visibleDecisionKeywords: effectiveVisibleDecisionKeywords,
-                        allowExternalLabelReplacement:
-                            allowExternalLabelReplacement,
-                        onOperationWillStart: { store.exportWillStart(mode: $0) },
-                        onOperationDidFinish: {
-                            store.finishExport(
-                                mode: $0,
-                                movedIDs: $1,
-                                requiresRecovery: $2,
-                                interruptionMessage: $3
-                            )
-                        }
-                    )
-            }
-        }
-    }
-
-    private func routingRouteEditor(
-        _ route: Binding<MultiDestinationExportRoute>
-    ) -> some View {
-        let routeID = route.wrappedValue.id
-        return Section {
-            Picker(L10n.text("Match"), selection: routingDimensionBinding(route)) {
-                ForEach(MultiDestinationRoutePredicate.Dimension.allCases, id: \.self) {
-                    Text($0.title).tag($0)
-                }
-            }
-
-            // Another dimension is another picker, not new choices in this one.
-            let dimension = route.wrappedValue.predicate.dimension
-            Picker(dimension.title, selection: route.predicate) {
-                ForEach(routingChoices(dimension), id: \.self) { choice in
-                    Text(choice.valueName).tag(choice)
-                }
-            }
-            .disabled(dimension == .fileType && store.availableTypes.isEmpty)
-            .id(dimension)
-
-            LabeledContent(L10n.text("Destination")) {
-                Button(route.wrappedValue.destination?.lastPathComponent ?? L10n.text("Choose Folder…")) {
-                    chooseRoutingDestination(routeID)
-                }
-                .accessibilityLabel(
-                    route.wrappedValue.destination == nil
-                        ? L10n.text("Choose destination for \(route.wrappedValue.predicate.displayName)")
-                        : L10n.text("Change destination for \(route.wrappedValue.predicate.displayName)")
-                )
-            }
-            if let destination = route.wrappedValue.destination {
-                Text(destination.path)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            HStack {
-                Spacer()
-                Button(L10n.text("Remove")) {
-                    exporter.removeRoutingDestinationAccess(for: routeID)
-                    routingRoutes.removeAll { $0.id == routeID }
-                }
-                .disabled(routingRoutes.count == 1)
-            }
-        } header: {
-            Text(route.wrappedValue.predicate.displayName)
-        }
-    }
-
-    /// What a route can match in one dimension; the first is its default.
-    private func routingChoices(_ dimension: MultiDestinationRoutePredicate.Dimension) -> [MultiDestinationRoutePredicate] {
-        switch dimension {
-        case .decision:
-            [.decision(.yes), .decision(.no), .decision(.undecided)]
-        case .stars:
-            [.stars(.unrated)] + StarRating.allCases.map { .stars(.stars($0)) } + [.stars(.mixed)]
-        case .color:
-            [.color(.none)] + PhotoColorLabel.allCases.map { .color(.label($0)) } + [.color(.mixed)]
-        case .fileType:
-            store.availableTypes.map { .fileType($0) }
-        case .mediaKind:
-            [.mediaKind(.photo), .mediaKind(.video), .mediaKind(.audio), .mediaKind(.text)]
-        }
-    }
-
-    private func routingDimensionBinding(
-        _ route: Binding<MultiDestinationExportRoute>
-    ) -> Binding<MultiDestinationRoutePredicate.Dimension> {
-        Binding {
-            route.wrappedValue.predicate.dimension
-        } set: { dimension in
-            route.wrappedValue.predicate = routingChoices(dimension).first ?? .fileType(L10n.text("Unknown"))
-        }
-    }
-
-    private var routingCanReview: Bool {
-        !routingRoutes.isEmpty
-            && routingRoutes.allSatisfy { $0.destination != nil }
-            && routingEvaluation.overlappingItemIndices.isEmpty
-            && routingEvaluation.emptyRouteIDs.isEmpty
-    }
-
-    private var routingMatchSummary: String {
-        let routed = scopedItems.count
-            - routingEvaluation.unmatchedItemIndices.count
-            - routingEvaluation.overlappingItemIndices.count
-        return L10n.plural("%lld routed · %lld unmatched", counts: [max(routed, 0), routingEvaluation.unmatchedItemIndices.count])
-    }
-
-    private var routingValidationMessage: String? {
-        if routingRoutes.isEmpty { return L10n.text("Add at least one route.") }
-        if routingRoutes.contains(where: { $0.destination == nil }) {
-            return L10n.text("Choose a destination folder for every route.")
-        }
-        if !routingEvaluation.overlappingItemIndices.isEmpty {
-            return L10n.plural("%lld items match more than one route: %@.", routingEvaluation.overlappingItemIndices.count, arguments: [routingItemList(routingEvaluation.overlappingItemIndices)])
-        }
-        if !routingEvaluation.emptyRouteIDs.isEmpty {
-            return L10n.text("Each route must match at least one item.")
-        }
-        return nil
-    }
-
-    private func routingItemList(_ indices: [Int]) -> String {
-        let names = indices.prefix(8).compactMap { index in
-            scopedItems.indices.contains(index) ? scopedItems[index].displayName : nil
-        }
-        let remainder = max(0, indices.count - names.count)
-        return names.joined(separator: ", ")
-            + (remainder > 0 ? L10n.plural(" and %lld more", remainder) : "")
-    }
-
-    private func refreshRoutingEvaluation() {
-        routingEvaluation = MultiDestinationExportEvaluation.evaluate(
-            routes: routingRoutes,
-            items: scopedItems
-        )
-    }
-
-    private func chooseRoutingDestination(_ routeID: UUID) {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.message = L10n.text("Choose this route’s destination.")
-        panel.prompt = L10n.text("Use Folder")
-        guard panel.runModal() == .OK, let destination = panel.url,
-              let index = routingRoutes.firstIndex(where: { $0.id == routeID }) else {
-            return
-        }
-        exporter.retainRoutingDestinationAccess(destination, for: routeID)
-        routingRoutes[index].destination = destination
-    }
-
-    private func multiDestinationConfirmationView(
-        _ plan: MultiDestinationExportPlan
-    ) -> some View {
-        SheetForm(title: L10n.text("Review Copy Plan")) {
-            Text(L10n.plural("%lld files will be copied. Originals stay in place.", plan.totalFiles))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.leading)
-
-            MultiDestinationPlanPreviewList(plan: plan)
-
-            Text(L10n.text("Completed copies stay at their destinations after interruption. Originals stay unchanged."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.leading)
-
-        } actions: {
-            SheetActions {
-                Button(L10n.text("Back")) { exporter.backFromMultiDestinationConfirmation() }
-                    .keyboardShortcut(.cancelAction)
-            } trailing: {
-                SheetPrimaryButton(L10n.text("Start Copy"), runsOnReturn: true) { exporter.confirmMultiDestinationExport() }
-            }
-        }
-    }
-
-    private func refreshSelectionSnapshot() {
+    func refreshSelectionSnapshot() {
         selectionSnapshot = currentConfiguration.snapshot(
             items: store.items,
             filtered: store.visibleIndices,
@@ -856,62 +590,6 @@ struct ExportView: View {
             all: currentConfiguration.scope == .all ? store.archiveActionIndices : nil
         )
         scheduleXMPInspection()
-    }
-
-    private func applyConflictResolutions(
-        _ requests: [XMPConflictResolutionRequest],
-        origin: XMPConflictResolutionOrigin
-    ) {
-        let outcome = store.applyXMPConflictResolutions(requests)
-        conflictResolver = nil
-        conflictResolutionNotice = resolutionNotice(outcome)
-
-        // Resolution may change the active Export predicate. Rebuild it from
-        // the authoritative session before either planner captures new input.
-        refreshSelectionSnapshot()
-        let selected = selectionSnapshot.selectedItems(from: store.items)
-        switch origin {
-        case .standalone:
-            store.resetXMPPublication()
-            guard !selected.isEmpty else { return }
-            store.prepareXMPPublication(
-                selected: selected,
-                profile: xmpProfile,
-                visibleDecisionKeywords: effectiveVisibleDecisionKeywords,
-                allowExternalLabelReplacement:
-                    allowExternalLabelReplacement
-            )
-        case .copyOrMove:
-            exporter.reprepareXMPExportAfterResolution(
-                selected: selected,
-                familyContextItems: store.items,
-                sessionGeneration: store.xmpConflictSessionGeneration
-            )
-        }
-    }
-
-    private func resolutionNotice(
-        _ outcome: XMPConflictResolutionOutcome
-    ) -> String? {
-        var parts: [String] = []
-        if outcome.appliedCount > 0 {
-            parts.append(
-                L10n.plural("Unified %lld RAW+JPEG conflicts in Louppe. Review the new plan before continuing.", outcome.appliedCount)
-            )
-        }
-        let stale = outcome.staleConflictIDs.count
-        if stale > 0 {
-            parts.append(
-                L10n.plural("%lld conflicts changed while the resolver was open and were not overwritten. The refreshed plan shows the current values.", stale)
-            )
-        }
-        let ineligible = outcome.ineligibleConflictIDs.count
-        if ineligible > 0 {
-            parts.append(
-                L10n.plural("%lld conflict choices were rejected because the files no longer formed one safe RAW+JPEG pair.", ineligible)
-            )
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
 
     private var includeXMPBinding: Binding<Bool> {
@@ -922,36 +600,12 @@ struct ExportView: View {
         }
     }
 
-    private var existingXMPCount: Int {
+    var existingXMPCount: Int {
         xmpInspection.inspection?.recognizedPacketCount ?? 0
     }
 
-    private var excludedACRCompanionCount: Int {
+    var excludedACRCompanionCount: Int {
         xmpInspection.inspection?.excludedACRCompanionCount ?? 0
-    }
-
-    private func scheduleXMPInspection() {
-        xmpInspection.cancel()
-        guard mode != .metadataXMP, store.photosBatch?.mediaSession == nil else { return }
-        xmpInspection.inspect(
-            selected: selectionSnapshot.selectedItems(from: store.items),
-            familyContextItems: store.items
-        )
-    }
-
-    private var copyMoveXMPExplanation: String {
-        if xmpInspection.status == .checking {
-            return L10n.text("Checking the selected photos for existing XMP sidecars…")
-        }
-        if xmpInspection.inclusionChoice.isIncluded || xmpInspection.status == .idle {
-            return L10n.text("XMP shares decisions, stars, and colors with editing apps. Include existing sidecars and create missing ones.")
-        }
-        if existingXMPCount > 0 {
-            return mode == .move
-                ? L10n.text("Existing XMP sidecars will remain in the source folder.")
-                : L10n.text("Existing sidecars will stay at the source and will not be copied.")
-        }
-        return L10n.text("No XMP sidecars found. Enable to create editing-app ratings beside exported media.")
     }
 
     private var exportDescription: String {
@@ -990,7 +644,7 @@ struct ExportView: View {
         return text
     }
 
-    private var effectiveVisibleDecisionKeywords: Bool {
+    var effectiveVisibleDecisionKeywords: Bool {
         xmpProfile == .universal
             ? universalDecisionKeywords
             : xmpProfile.usesVisibleDecisionKeywordsByDefault
@@ -1019,7 +673,7 @@ struct ExportView: View {
         )
     }
 
-    private var scopedItems: [PhotoItem] {
+    var scopedItems: [PhotoItem] {
         scopeIndices.compactMap {
             store.items.indices.contains($0) ? store.items[$0] : nil
         }
@@ -1037,7 +691,7 @@ struct ExportView: View {
         scopedItems.count { $0.colorLabelState == .mixed }
     }
 
-    private var exportScopeRow: some View {
+    var exportScopeRow: some View {
         Picker(L10n.text("Scope"), selection: $scope) {
             exportScopeLabel(store.archiveAllScopeLabel, scope: .all)
                 .tag(CleanUpScope.all)
@@ -1103,271 +757,10 @@ struct ExportView: View {
         }
     }
 
-    @ViewBuilder
-    private var xmpContent: some View {
-        switch store.xmpPublicationState {
-        // The setup only shows here while the sheet closes.
-        case .idle, .preflighting, .publishing, .cancelling:
-            summaryView
-        case .awaitingConfirmation(let plan):
-            xmpPreflightView(plan)
-        case .finished(let result):
-            xmpFinishedView(result)
-        case .failed(let message):
-            SheetForm(title: L10n.text("Metadata (XMP)"), layout: .fitted) {
-                failureContent(message: message)
-            } actions: {
-                SheetActions {
-                    SheetPrimaryButton(L10n.text("OK"), runsOnReturn: true) { store.resetXMPPublication() }
-                }
-            }
-        }
-    }
-
-    private func xmpPreflightView(_ plan: XMPPublicationPlan) -> some View {
-        let issues = plan.entries.filter { !$0.category.canPublish }
-        return SheetForm(title: L10n.text("Metadata (XMP)")) {
-            Text(L10n.text("Ready to write with \(plan.profile.displayName)"))
-                .font(.headline)
-
-            VStack(spacing: 6) {
-                SheetCountRow(L10n.text("Selected Louppe items"), plan.selectedItemCount)
-                SheetCountRow(L10n.text("Physical photo files"), plan.physicalFileCount)
-                SheetCountRow(L10n.text("Sidecars to create"), plan.count(.create))
-                SheetCountRow(L10n.text("Sidecars to update"), plan.count(.update))
-                SheetCountRow(L10n.text("Already current"), plan.count(.alreadyCurrent))
-                SheetCountRow(
-                    L10n.text("Existing recognized sidecars"),
-                    plan.existingRecognizedSidecarCount
-                )
-                xmpIssueRows(plan.count)
-            }
-
-            Text(xmpApplicationNote(plan.profile))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.leading)
-
-            if !plan.bestEffortFilenames.isEmpty {
-                warningText(L10n.text("This app may expect embedded metadata and ignore JPEG, TIFF, DNG, HEIC, or PNG sidecars. Originals stay unchanged. Affected: \(fileList(plan.bestEffortFilenames))"), alignment: .center)
-            }
-            xmpChangesWarning(plan.changeCounts, alignment: .center)
-            if plan.applicationPacketCount > 0 {
-                Text(L10n.plural("%lld extension-qualified application packets will stay unchanged beside originals.", plan.applicationPacketCount))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.leading)
-            }
-            if plan.excludedACRCompanionCount > 0 {
-                warningText(L10n.plural("%lld Lightroom .acr companions will stay untouched beside originals. Louppe never reads or changes Lightroom heavy-edit data.", plan.excludedACRCompanionCount), alignment: .center)
-            }
-            if !issues.isEmpty {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(L10n.text("These files will be skipped"))
-                        .font(.caption.weight(.semibold))
-                    ForEach(issues.prefix(6)) { issue in
-                        warningText("\(issue.filenames.joined(separator: ", ")) — \(issue.category.label)")
-                    }
-                    if issues.count > 6 {
-                        Text(L10n.plural("…and %lld more", issues.count - 6))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            if let conflictResolutionNotice {
-                warningText(conflictResolutionNotice, alignment: .center)
-            }
-        } actions: {
-            SheetActions {
-                Button(L10n.text("Back")) { store.resetXMPPublication() }
-                    .keyboardShortcut(.cancelAction)
-            } trailing: {
-                resolveConflictsButton(plan.resolvableSameStemConflicts, origin: .standalone)
-                SheetPrimaryButton(L10n.text("Write Sidecars"), runsOnReturn: true) {
-                    store.startXMPPublication(planID: plan.id)
-                }
-                .disabled(plan.publishableCount == 0)
-            }
-        }
-    }
-
-    private func xmpFinishedView(_ result: XMPPublicationResult) -> some View {
-        let hasDetails = !result.details.isEmpty
-        let title = result.cancelled
-            ? L10n.text("Metadata writing stopped")
-            : result.isClean
-                ? L10n.text("Metadata (XMP) complete")
-                : L10n.text("Metadata (XMP) finished with problems")
-        return SheetForm(title: title, layout: .fitted) {
-            VStack(spacing: 6) {
-                SheetCountRow(L10n.text("Created"), result.created)
-                SheetCountRow(L10n.text("Updated"), result.updated)
-                SheetCountRow(L10n.text("Already current"), result.alreadyCurrent)
-                SheetCountRow(L10n.text("Skipped"), result.skipped)
-                SheetCountRow(L10n.text("Conflicts"), result.conflicts)
-                SheetCountRow(L10n.text("Failed"), result.failed)
-            }
-            // VoiceOver lands on the counts; the heading reads the title.
-            .accessibilityElement(children: .combine)
-            .voiceOverFocusOnAppear()
-
-            if result.cancelled {
-                Text(L10n.text("Completed sidecars stay written. No packet was partly replaced."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if showXMPDetails, hasDetails {
-                LazyVStack(alignment: .leading, spacing: 6) {
-                    ForEach(result.details) { detail in
-                        Text("\(detail.filenames.joined(separator: ", ")) — \(detail.category.label): \(detail.message)")
-                            .font(.caption)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-            }
-        } actions: {
-            SheetActions {
-                if hasDetails {
-                    Button(showXMPDetails ? L10n.text("Hide Details") : L10n.text("Show Details")) {
-                        showXMPDetails.toggle()
-                    }
-                }
-            } trailing: {
-                // Root's dismissal (`endExportFlow`) resets the flow.
-                SheetPrimaryButton(L10n.text("Done"), runsOnReturn: true) { store.isExportPresented = false }
-            }
-        }
-    }
-
-    // MARK: - Shared by the two XMP checks
-
-    private func xmpIssueRows(_ count: (XMPPublicationCategory) -> Int) -> some View {
-        let rows = XMPPublicationCategory.allCases
-            .filter { !$0.canPublish && $0 != .copyUnchangedApplicationPacket }
-            .map { (category: $0, count: count($0)) }
-            .filter { $0.count > 0 }
-        return ForEach(rows, id: \.category.rawValue) { SheetCountRow($0.category.label, $0.count) }
-    }
-
-    @ViewBuilder
-    private func xmpChangesWarning(_ changes: XMPPublicationChangeCounts, alignment: TextAlignment) -> some View {
-        if changes.stars + changes.colors + changes.flags + changes.keywords > 0 {
-            warningText(L10n.text("Existing non-empty values will change — stars: \(L10n.number(changes.stars)), colors: \(L10n.number(changes.colors)), flags: \(L10n.number(changes.flags)), reserved decision keywords: \(L10n.number(changes.keywords))."), alignment: alignment)
-        }
-    }
-
-    @ViewBuilder
-    private func resolveConflictsButton(_ conflicts: [XMPSameStemConflictDescriptor],
-                                        origin: XMPConflictResolutionOrigin) -> some View {
-        if !conflicts.isEmpty {
-            Button(L10n.text("Resolve RAW + JPEG Conflicts…")) {
-                conflictResolutionNotice = nil
-                conflictResolver = XMPConflictResolverPresentation(conflicts: conflicts, origin: origin)
-            }
-        }
-    }
-
-    private func fileList(_ names: [String]) -> String {
+    func fileList(_ names: [String]) -> String {
         if names.count <= 4 { return names.joined(separator: ", ") }
         return names.prefix(4).joined(separator: ", ")
             + L10n.plural(", and %lld more", names.count - 4)
-    }
-
-    private func xmpApplicationNote(_ profile: XMPApplicationProfile) -> String {
-        switch profile {
-        case .lightroomClassic:
-            return L10n.text("After writing, choose Lightroom Classic’s Read Metadata from Files to load the sidecars.")
-        case .captureOne:
-            return L10n.text("Capture One may need XMP Auto Sync or a manual metadata reload.")
-        case .darktable:
-            return L10n.text("darktable reads stem sidecars on import; its processing history stays unchanged.")
-        case .bridge:
-            return L10n.text("Bridge reads sidecar stars, colors, and Louppe decision keywords.")
-        case .universal:
-            return L10n.text("Universal XMP stores stars, colors, and the full Louppe decision in portable fields.")
-        }
-    }
-
-    private func xmpExportPreflightView(
-        _ confirmation: ExportManager.XMPConfirmation
-    ) -> some View {
-        let plan = confirmation.plan
-        return SheetForm(title: confirmation.mode == .copy ? L10n.text("Copy with XMP") : L10n.text("Move with XMP")) {
-            Text(L10n.text("Ready for \(confirmation.destination.lastPathComponent)"))
-                .font(.headline)
-
-            VStack(spacing: 6) {
-                SheetCountRow(L10n.text("Selected Louppe items"), plan.selectedItemCount)
-                SheetCountRow(L10n.text("Physical media files"), plan.physicalFileCount)
-                SheetCountRow(
-                    L10n.text("Existing recognized sidecars"),
-                    plan.existingRecognizedPacketCount
-                )
-                SheetCountRow(L10n.text("Sidecars to create"), plan.count(.create))
-                SheetCountRow(L10n.text("Sidecars to update"), plan.count(.update))
-                SheetCountRow(
-                    L10n.text("Already current"),
-                    plan.count(.alreadyCurrent)
-                )
-                if plan.applicationPacketCount > 0 {
-                    SheetCountRow(
-                        L10n.text("Application packets copied unchanged"),
-                        plan.applicationPacketCount
-                    )
-                }
-                xmpIssueRows(plan.count)
-                if plan.excludedACRCompanionCount > 0 {
-                    SheetCountRow(
-                        L10n.text("Lightroom .acr companions excluded"),
-                        plan.excludedACRCompanionCount
-                    )
-                }
-            }
-
-            xmpChangesWarning(plan.changeCounts, alignment: .leading)
-
-            if !plan.bestEffortFilenames.isEmpty {
-                warningText(L10n.text("Some apps may ignore sidecars for: \(plan.bestEffortFilenames.joined(separator: ", ")). Original media stays unchanged."))
-            }
-
-            if !plan.issueFamilies.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(plan.issueFamilies, id: \.id) { family in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(family.filenames.joined(separator: ", "))
-                                .font(.caption.weight(.semibold))
-                            Text(family.message)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            if let conflictResolutionNotice {
-                warningText(conflictResolutionNotice)
-            }
-
-            Text(L10n.text("Included XMP sidecars follow media."))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.leading)
-        } actions: {
-            SheetActions {
-                Button(L10n.text("Back")) { exporter.backFromXMPConfirmation() }
-                    .keyboardShortcut(.cancelAction)
-            } trailing: {
-                resolveConflictsButton(plan.resolvableSameStemConflicts, origin: .copyOrMove)
-                SheetPrimaryButton(confirmation.mode == .copy ? L10n.text("Start Copy") : L10n.text("Start Move"), runsOnReturn: true) {
-                    exporter.confirmXMPExport()
-                }
-            }
-        }
     }
 
     private func finishedView(outcome: ExportManager.Outcome) -> some View {
@@ -1431,7 +824,7 @@ struct ExportView: View {
     /// A failed Export or Metadata (XMP) step. The triangle, unlike an ✕,
     /// can't be mistaken for a button; VoiceOver lands on the message.
     @ViewBuilder
-    private func failureContent(message: String) -> some View {
+    func failureContent(message: String) -> some View {
         Image(systemName: "exclamationmark.triangle.fill")
             .font(.title2)
             .foregroundStyle(.secondary)
@@ -1440,98 +833,5 @@ struct ExportView: View {
             .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
             .voiceOverFocusOnAppear()
-    }
-}
-
-/// Every file and unmatched item is its own lazy row, so a route of 10,000
-/// files realizes only the visible ones.
-struct MultiDestinationPlanPreviewList: View {
-    let plan: MultiDestinationExportPlan
-
-    var body: some View {
-        LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(plan.routes) { route in
-                Section {
-                    ForEach(route.files) { file in
-                        Text(Self.filePreviewText(file))
-                            .font(.caption.monospaced())
-                            .foregroundStyle(file.role == .media ? .primary : .secondary)
-                            .textSelection(.enabled)
-                            .padding(.top, 5)
-                    }
-                    Divider()
-                        .padding(.vertical, 14)
-                } header: {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("\(route.route.predicate.displayName) → \(route.destination.path)")
-                            .font(.subheadline.weight(.semibold))
-                            .accessibilityAddTraits(.isHeader)
-                        Text(Self.routeCountText(route))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            Section {
-                if plan.unmatchedNames.isEmpty {
-                    Text(L10n.text("Every current item is routed exactly once."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 3)
-                } else {
-                    // Offsets, not names, identify rows: unmatched items in
-                    // different subfolders can share a display name.
-                    ForEach(plan.unmatchedNames.indices, id: \.self) { index in
-                        Text(plan.unmatchedNames[index])
-                            .font(.caption.monospaced())
-                            .textSelection(.enabled)
-                            .padding(.top, 3)
-                    }
-                }
-            } header: {
-                Text(L10n.text("Unmatched — not copied"))
-                    .font(.subheadline.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-            }
-            if let xmp = plan.xmpPlan {
-                Divider()
-                    .padding(.vertical, 14)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(L10n.text("XMP sidecars"))
-                        .font(.subheadline.weight(.semibold))
-                        .accessibilityAddTraits(.isHeader)
-                    Text(L10n.plural(
-                        "%lld existing · %lld to create · %lld to update · %lld application packets copied unchanged",
-                        counts: [xmp.existingRecognizedPacketCount, xmp.count(.create),
-                                 xmp.count(.update), xmp.applicationPacketCount]
-                    ))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if !xmp.issueFamilies.isEmpty {
-                        warningText(L10n.plural("%lld sidecar families are skipped after safety checks; listed media files still copy.", xmp.issueFamilies.count))
-                    }
-                }
-            }
-        }
-    }
-
-    static func routeCountText(
-        _ route: MultiDestinationExportPlan.RoutePreview
-    ) -> String {
-        L10n.plural("%lld items · %lld media files", counts: [route.itemCount, route.mediaFileCount])
-    }
-
-    static func filePreviewText(
-        _ file: MultiDestinationExportPlan.RoutePreview.FilePreview
-    ) -> String {
-        let copy = file.sourcePath == file.destinationPath
-            ? file.sourcePath
-            : "\(file.sourcePath) → \(file.destinationPath)"
-        switch file.role {
-        case .media: return copy
-        case .applicationXMP: return L10n.text("\(copy) (XMP application packet)")
-        case .preparedXMP: return L10n.text("\(copy) (prepared XMP sidecar)")
-        case .retiredXMPSource: return L10n.text("\(copy) (XMP safety record)")
-        }
     }
 }
