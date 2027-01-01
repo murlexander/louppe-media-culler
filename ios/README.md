@@ -1,8 +1,8 @@
 # Louppe for iPhone and iPad
 
-Louppe helps you choose the best photos and videos of a trip, quickly. It works on your Photos library, and on cards and cameras you plug in.
+Hey, Alex here. I made this app to choose the good photos and videos of a trip quickly, right on the phone. It works on your Photos library, and on cards and cameras you plug in.
 
-It has no dependencies. It never edits a photo, deletes only what you tell it to, and never changes anything on a card.
+It never edits a photo, deletes only what you tell it to, and never changes anything on a card. It has no dependencies.
 
 ## What it does
 
