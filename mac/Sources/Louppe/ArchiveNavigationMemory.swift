@@ -319,9 +319,13 @@ actor ArchiveNavigationPersistence {
             guard document.version == 1, document.records.count <= Self.maximumRoots else {
                 throw ArchiveNavigationError.invalidStorage
             }
+            // Earlier versions stored a second record once iCloud had rounded
+            // the folder's date, so only an exact repeat is invalid.
             for (index, record) in document.records.enumerated() {
                 guard record.memory.isValid,
-                      !document.records.prefix(index).contains(where: { $0.root == record.root }) else {
+                      !document.records.prefix(index).contains(where: {
+                          $0.root == record.root && $0.root.birthTime == record.root.birthTime
+                      }) else {
                     throw ArchiveNavigationError.invalidStorage
                 }
             }
