@@ -83,7 +83,7 @@ final class MapReviewTests: XCTestCase {
         try MapMedia.photo(folder, "A.JPG", at: (12.3456, -45.6789))
         try MapMedia.photo(folder, "B.JPG", at: (50, 60), second: 1)
         store.openFolder(folder)
-        try await until { if case .ready = self.store.phase { true } else { false } }
+        try await waitUntil(timeout: .seconds(15)) { if case .ready = self.store.phase { true } else { false } }
         XCTAssertNotNil(store.items.first?.location)
         await showOnTheMap()
         store.showOnly(GeoArea(south: 12, north: 13, west: -46, east: -45))
@@ -98,13 +98,13 @@ final class MapReviewTests: XCTestCase {
         }
         let generation = store.itemsGeneration
         store.rescan()
-        try await until {
+        try await waitUntil(timeout: .seconds(15)) {
             if case .ready = self.store.phase { self.store.itemsGeneration != generation && self.store.items.count == 2 } else { false }
         }
         XCTAssertEqual(store.visibleIndices.map { store.items[$0].displayName }, ["A.JPG"], "A rescan keeps the filter")
         XCTAssertEqual(store.items.first?.rating, .yes)
         store.closeSession()
-        try await until { if case .welcome = self.store.phase { true } else { false } }
+        try await waitUntil(timeout: .seconds(15)) { if case .welcome = self.store.phase { true } else { false } }
         XCTAssertNil(store.filter.place)
         XCTAssertNil(store.mapReview.canvas)
     }
@@ -116,13 +116,13 @@ final class MapReviewTests: XCTestCase {
         store.viewMode = .map
         let host = NSHostingView(rootView: SessionView(store: store).environment(\.accessibilityEnabled, true))
         windows.append(MapTestWindow.mount(host))
-        try await until { self.store.mapReview.points != nil }
-        try await until { SelectionInteractionFixture.elements(host).contains { SelectionInteractionFixture.label($0) == L10n.text("Show Map") } }
+        try await waitUntil(timeout: .seconds(15)) { self.store.mapReview.points != nil }
+        try await waitUntil(timeout: .seconds(15)) { SelectionInteractionFixture.elements(host).contains { SelectionInteractionFixture.label($0) == L10n.text("Show Map") } }
         XCTAssertNil(store.mapReview.canvas)
         XCTAssertFalse(SelectionInteractionFixture.descendants(host).contains { $0 is MKMapView })
         XCTAssertFalse(fixture.defaults.bool(forKey: MapReviewState.consentKey))
         store.mapReview.allowAppleMaps()
-        try await until { SelectionInteractionFixture.descendants(host).contains { $0 is MKMapView } }
+        try await waitUntil(timeout: .seconds(15)) { SelectionInteractionFixture.descendants(host).contains { $0 is MKMapView } }
         XCTAssertTrue(MapReviewState(defaults: fixture.defaults).allowsAppleMaps, "Asked once per Mac")
     }
 
@@ -134,7 +134,7 @@ final class MapReviewTests: XCTestCase {
         windows.append(MapTestWindow.mount(host))
         await store.mapReview.waitForPointsForTesting()
         let value = NSSelectorFromString("accessibilityValue")
-        try await until {
+        try await waitUntil(timeout: .seconds(15)) {
             SelectionInteractionFixture.elements(host).contains {
                 // SwiftUI text carries its words in the accessibility value.
                 $0.responds(to: value) && $0.perform(value)?.takeUnretainedValue() as? String == L10n.text("No Locations")
@@ -147,16 +147,5 @@ final class MapReviewTests: XCTestCase {
 
     private func pin(_ canvas: MapCanvas, holding index: Int) throws -> PhotoPin {
         try XCTUnwrap(canvas.pinsForTesting.first { $0.itemIndices.contains(index) }, "No pin for \(index)")
-    }
-
-    private func until(_ predicate: () throws -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
-        let deadline = ContinuousClock.now + .seconds(15)
-        while try !predicate() {
-            guard ContinuousClock.now < deadline else {
-                XCTFail("Timed out", file: file, line: line)
-                throw CancellationError()
-            }
-            try await Task.sleep(for: .milliseconds(10))
-        }
     }
 }

@@ -133,7 +133,7 @@ final class NestedSessionMergeTests: XCTestCase {
                        recentBookmarks: [(path: String, bookmark: Data)] = [],
                        resolves: Bool = true,
                        persistence: (any SessionPersistenceClient)? = nil) -> SessionStore {
-        let defaults = UserDefaults(suiteName: "NestedSessionMergeTests-\(UUID())")!
+        let defaults = temporaryDefaults()
         let stored = recents.map { ($0.path, Data($0.path.utf8)) } + recentBookmarks.map { ($0.path, $0.bookmark) }
         if !stored.isEmpty {
             struct Entry: Codable { let path: String; let bookmark: Data? }

@@ -59,18 +59,12 @@ final class SessionRatingRecoveryTests: XCTestCase {
         SessionStore(persistence: SessionPersistence(backupDirectory: fixture.backups))
     }
 
-    private func wait(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(8))
-        while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertTrue(condition(), file: file, line: line)
-    }
-
     private func ready(_ store: SessionStore) async throws {
-        try await wait { if case .ready = store.phase { return true }; return false }
+        try await waitUntil(timeout: .seconds(8)) { if case .ready = store.phase { return true }; return false }
     }
 
     private func finished(_ store: SessionStore) async throws {
-        try await wait { store.sessionContentCheck == .finished }
+        try await waitUntil(timeout: .seconds(8)) { store.sessionContentCheck == .finished }
         _ = await store.saveSessionForTermination()
         _ = await store.waitForPersistenceIdleForTesting()
     }
@@ -419,7 +413,7 @@ final class SessionRatingRecoveryTests: XCTestCase {
         session.openFolder(f.photos)
         try await ready(session)
         session.openFolder(next.photos)
-        try await wait { session.sourceFolder?.standardizedFileURL == next.photos.standardizedFileURL && !session.items.isEmpty }
+        try await waitUntil(timeout: .seconds(8)) { session.sourceFolder?.standardizedFileURL == next.photos.standardizedFileURL && !session.items.isEmpty }
         XCTAssertEqual(session.sourceFolder?.standardizedFileURL, next.photos.standardizedFileURL)
         XCTAssertNil(session.persistenceWarning)
         XCTAssertNil(session.scanError)
@@ -492,7 +486,7 @@ final class SessionRatingRecoveryTests: XCTestCase {
         func change(_ session: SessionStore, to mode: RawJPEGPairingMode, items: Int) async throws {
             session.setRawJPEGPairingMode(mode)
             guard case .ready = session.phase else { return XCTFail("the session must stay on screen") }
-            try await wait { !session.isChangingRawJPEGPairingMode && session.items.count == items }
+            try await waitUntil(timeout: .seconds(8)) { !session.isChangingRawJPEGPairingMode && session.items.count == items }
         }
 
         let session = store(f)

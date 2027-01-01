@@ -10,14 +10,6 @@ import XCTest
 /// releases its destinations.
 @MainActor
 final class ExportResultTests: XCTestCase {
-    private func wait(_ what: String, seconds: Int = 8, _ condition: @MainActor () -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(seconds))
-        while !condition() {
-            guard ContinuousClock.now < deadline else { return XCTFail("Timed out: \(what)") }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-    }
-
     private func openDisposableFolder() async throws -> (SessionStore, URL) {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("Louppe-ExportResult-\(UUID().uuidString)", isDirectory: true)
@@ -33,7 +25,7 @@ final class ExportResultTests: XCTestCase {
             operationJournalDirectory: root.appendingPathComponent("Journals"))
         store.announce = { _ in }
         store.openFolder(photos)
-        try await wait("ready") { if case .ready = store.phase { return store.items.count == 2 }; return false }
+        try await waitUntil("ready", timeout: .seconds(8)) { if case .ready = store.phase { return store.items.count == 2 }; return false }
         return (store, root)
     }
 
@@ -97,20 +89,20 @@ final class ExportResultTests: XCTestCase {
         })
         let exporter = ExportManager()
         store.presentExportForTesting(exporter: exporter)
-        try await wait("setup sheet") { window.attachedSheet != nil }
+        try await waitUntil("setup sheet", timeout: .seconds(8)) { window.attachedSheet != nil }
         XCTAssertTrue(store.exportWillStart(mode: .copy))
         exporter.state = .working(mode: .copy, completedBytes: 0, totalBytes: 100)
         store.finishExport(mode: .copy, movedIDs: [], requiresRecovery: true,
                            interruptionMessage: "The destination disconnected.")
         exporter.state = .finished(outcome(recovery: true, root: root))
         XCTAssertTrue(store.isExportResultPending)
-        try await wait("setup sheet ends") { window.attachedSheet == nil }
+        try await waitUntil("setup sheet ends", timeout: .seconds(8)) { window.attachedSheet == nil }
         try await OffscreenRoot.settle(window)
         XCTAssertFalse(store.isExportPresented, "The result waits for recovery")
         XCTAssertTrue(store.isProgressFlowLocking)
 
         recoveryDone.isSet = true
-        try await wait("refresh held while the result attaches") {
+        try await waitUntil("refresh held while the result attaches", timeout: .seconds(8)) {
             gate.entered && window.attachedSheet != nil && !store.isExportResultPending
         }
         if case .scanning = store.phase {} else { XCTFail("The refresh is still scanning: \(store.phase)") }
@@ -120,14 +112,14 @@ final class ExportResultTests: XCTestCase {
         XCTAssertTrue(shows(L10n.text("Copy interrupted"), in: result), "Recovery finished, and the result says so")
 
         gate.release.signal()
-        try await wait("refresh done") { if case .ready = store.phase { return true }; return false }
+        try await waitUntil("refresh done", timeout: .seconds(8)) { if case .ready = store.phase { return true }; return false }
         try await OffscreenRoot.settle(window)
         XCTAssertTrue(window.attachedSheet === result, "The same result sheet stays up through the refresh")
         XCTAssertTrue(store.isExportPresented)
         XCTAssertEqual(window.sheetBeganOnFreeWindow, [true, true], "The setup sheet, then one result sheet")
 
         store.isExportPresented = false
-        try await wait("result closes") { window.attachedSheet == nil && store.exportFlow == nil }
+        try await waitUntil("result closes", timeout: .seconds(8)) { window.attachedSheet == nil && store.exportFlow == nil }
         XCTAssertFalse(store.isSessionCommandPresentationActive)
     }
 
@@ -195,7 +187,7 @@ final class ExportResultTests: XCTestCase {
         XCTAssertFalse(store.isProgressFlowLocking, "No sheet will attach, so the lock ends here")
         XCTAssertEqual(waiting.state, .summary, "Its worker and destinations are released")
         recoveryDone.isSet = true
-        try await wait("recovery ends") { !store.isRecoveringInterruptedOperations }
+        try await waitUntil("recovery ends", timeout: .seconds(8)) { !store.isRecoveringInterruptedOperations }
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertFalse(store.isExportPresented, "Nothing reopens after recovery")
 
@@ -228,18 +220,18 @@ final class ExportResultTests: XCTestCase {
             exporter.retainRoutingDestinationAccess(fixture.root, for: UUID())
             XCTAssertEqual(accesses.active, 1)
             store.presentExportForTesting(exporter: exporter)
-            try await wait("setup sheet") { window.attachedSheet != nil }
+            try await waitUntil("setup sheet", timeout: .seconds(8)) { window.attachedSheet != nil }
             if finishes {
                 XCTAssertTrue(store.exportWillStart(mode: .copy))
                 exporter.state = .working(mode: .copy, completedBytes: 0, totalBytes: 100)
-                try await wait("handed off") { window.attachedSheet == nil }
+                try await waitUntil("handed off", timeout: .seconds(8)) { window.attachedSheet == nil }
                 store.finishExport(mode: .copy, movedIDs: [], requiresRecovery: false)
                 exporter.state = .finished(outcome(recovery: false, root: fixture.root))
-                try await wait("result sheet") { window.attachedSheet != nil && store.isExportPresented }
+                try await waitUntil("result sheet", timeout: .seconds(8)) { window.attachedSheet != nil && store.isExportPresented }
                 XCTAssertEqual(accesses.active, 1, "The result keeps its destination until Done")
             }
             store.isExportPresented = false
-            try await wait("flow ends") { window.attachedSheet == nil && store.exportFlow == nil }
+            try await waitUntil("flow ends", timeout: .seconds(8)) { window.attachedSheet == nil && store.exportFlow == nil }
             XCTAssertEqual(accesses.active, 0, finishes ? "Done releases" : "Cancel releases")
         }
     }
@@ -294,7 +286,7 @@ final class ExportResultTests: XCTestCase {
         defer { OffscreenRoot.unmount(window) }
         let exporter = ExportManager()
         store.presentExportForTesting(exporter: exporter)
-        try await wait("setup sheet") { window.attachedSheet != nil }
+        try await waitUntil("setup sheet", timeout: .seconds(8)) { window.attachedSheet != nil }
         let setup = window.attachedSheet
 
         XCTAssertTrue(store.exportWillStart(mode: .copy))
@@ -304,7 +296,7 @@ final class ExportResultTests: XCTestCase {
         XCTAssertTrue(store.isProgressFlowLocking)
         XCTAssertNotNil(store.exportFlow, "The flow outlives its sheet")
         XCTAssertEqual(store.progressPanelState?.headline, L10n.text("Copying media…"))
-        try await wait("setup sheet ends") { window.attachedSheet == nil }
+        try await waitUntil("setup sheet ends", timeout: .seconds(8)) { window.attachedSheet == nil }
         try await Task.sleep(for: .milliseconds(250))
         try await OffscreenRoot.settle(window)
 
@@ -323,13 +315,13 @@ final class ExportResultTests: XCTestCase {
         XCTAssertEqual(store.currentIndex, index, "No key reached the session")
         send(48, "\t")
         send(49, " ")
-        try await wait("Space pressed the focused ✕") { exporter.isCopyStopConfirmationPresented }
-        try await wait("its dialog attaches") { window.attachedSheet != nil }
+        try await waitUntil("Space pressed the focused ✕", timeout: .seconds(8)) { exporter.isCopyStopConfirmationPresented }
+        try await waitUntil("its dialog attaches", timeout: .seconds(8)) { window.attachedSheet != nil }
         let dialog = try XCTUnwrap(window.attachedSheet)
         XCTAssertEqual(store.progressPanelState?.stop?.handlesEscape, false, "The dialog owns Escape")
         try await OffscreenRoot.settle(window)
         XCTAssertTrue(pressEscape(in: dialog), "The dialog takes Escape")
-        try await wait("dialog ends") { window.attachedSheet == nil }
+        try await waitUntil("dialog ends", timeout: .seconds(8)) { window.attachedSheet == nil }
         XCTAssertFalse(exporter.isCopyStopConfirmationPresented)
         if case .working = exporter.state {} else { XCTFail("Escape on the dialog keeps copying") }
         XCTAssertEqual(store.currentIndex, index)
@@ -337,8 +329,8 @@ final class ExportResultTests: XCTestCase {
         // Escape on the panel asks again; the stopped Copy finishes under it.
         // The ✕ takes Escape back on the next view update after the dialog
         // ends, which a loaded runner hasn't drawn yet, so press until it does.
-        try await wait("the panel takes Escape again") { pressEscape(in: window) }
-        try await wait("asked again") { window.attachedSheet != nil && exporter.isCopyStopConfirmationPresented }
+        try await waitUntil("the panel takes Escape again", timeout: .seconds(8)) { pressEscape(in: window) }
+        try await waitUntil("asked again", timeout: .seconds(8)) { window.attachedSheet != nil && exporter.isCopyStopConfirmationPresented }
         let releases = AttachLog()
         let watch = store.$isExportResultPending.dropFirst().sink { pending in
             MainActor.assumeIsolated { if !pending { releases.values.append(window.attachedSheet != nil) } }
@@ -350,7 +342,7 @@ final class ExportResultTests: XCTestCase {
         XCTAssertNil(store.progressFlow)
         XCTAssertNil(store.exportCompletionNotice, "A stopped Copy is not a clean result")
         XCTAssertTrue(store.isProgressFlowLocking, "Locked until the result sheet attaches")
-        try await wait("result sheet") {
+        try await waitUntil("result sheet", timeout: .seconds(8)) {
             window.sheetBeganOnFreeWindow.count == 4 && store.isExportPresented && window.attachedSheet != nil
         }
         try await Task.sleep(for: .milliseconds(300))
@@ -363,7 +355,7 @@ final class ExportResultTests: XCTestCase {
         XCTAssertEqual(exporter.state, .finished(panelOutcome(cancelled: true, root: fixture.root)), "The sheet shows the result")
 
         store.isExportPresented = false
-        try await wait("result closes") { window.attachedSheet == nil && store.exportFlow == nil }
+        try await waitUntil("result closes", timeout: .seconds(8)) { window.attachedSheet == nil && store.exportFlow == nil }
         XCTAssertEqual(exporter.state, .summary, "Ending the flow resets its worker")
         XCTAssertFalse(store.isSessionCommandPresentationActive)
     }
@@ -410,9 +402,7 @@ final class ExportResultTests: XCTestCase {
     /// the status panel; a run with problems reopens the sheet in XMP mode on
     /// its counts. A folder change or Quit retires it with no result.
     func testMetadataXMPWritesOnThePanelAndReopensOnItsReport() async throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("LouppeXMPPanel-\(UUID())")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder("XMPPanel")
         let media = folder.appendingPathComponent("PANEL.NEF")
         try Data("raw".utf8).write(to: media)
         let item = PhotoItem(primaryFile: PhotoFile(
@@ -427,7 +417,7 @@ final class ExportResultTests: XCTestCase {
             store.prepareXMPPublication(selected: [item], profile: .universal, visibleDecisionKeywords: false)
             XCTAssertTrue(store.isExportPresented, "Checking stays in the sheet")
             XCTAssertNil(store.progressFlow)
-            try await wait("review") {
+            try await waitUntil("review", timeout: .seconds(8)) {
                 if case .awaitingConfirmation = store.xmpPublicationState { return true }
                 return false
             }
@@ -441,7 +431,7 @@ final class ExportResultTests: XCTestCase {
         XCTAssertEqual(store.progressFlow?.kind, .xmp)
         XCTAssertFalse(store.isExportPresented)
         XCTAssertTrue(store.isProgressFlowLocking)
-        try await wait("written clean") { store.statusNotice != nil }
+        try await waitUntil("written clean", timeout: .seconds(8)) { store.statusNotice != nil }
         guard case .countReport(let report) = store.statusNotice else { return XCTFail("A clean run is a status panel") }
         XCTAssertEqual(report.title, L10n.text("Metadata (XMP) complete"))
         XCTAssertEqual(report.detail, L10n.plural("%lld created", 1), "One count line, zero counts left out")
@@ -463,7 +453,7 @@ final class ExportResultTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
         store.startXMPPublication(planID: planID)
-        try await wait("written with problems") {
+        try await waitUntil("written with problems", timeout: .seconds(8)) {
             if case .finished = store.xmpPublicationState { return true }
             return false
         }

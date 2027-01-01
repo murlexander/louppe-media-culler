@@ -25,7 +25,7 @@ final class PinnedFolderPreparationTests: XCTestCase {
         configuration.volumeUUID = { _ in uuid }
         let owner = fixture.owner(pins: pins, configuration: configuration)
         let refresh = Task { await pins.refresh() }
-        try await until { gate.isHolding }
+        try await waitUntil(timeout: .seconds(10)) { gate.isHolding }
         XCTAssertEqual(pins.folders.map(\.availability), [.unchecked])
 
         pins.noteVolumeEventForTesting(.mounted(volumeURL: URL(fileURLWithPath: "/Volumes/Match")))
@@ -37,7 +37,7 @@ final class PinnedFolderPreparationTests: XCTestCase {
         gate.release()
         await refresh.value
         owner.welcomeDidAppear()
-        try await until { log.reports.count == 1 }
+        try await waitUntil(timeout: .seconds(10)) { log.reports.count == 1 }
         XCTAssertEqual(log.pinIDs, [id])
     }
 
@@ -58,18 +58,18 @@ final class PinnedFolderPreparationTests: XCTestCase {
             reviewDefaults: fixture.defaults, pinnedFolders: pins,
             pinnedFolderPreparationConfiguration: fixture.configuration(reads: reads, log: log),
             archiveNavigationPersistence: ArchiveNavigationPersistence(fileURL: fixture.navigationFile))
-        try await until { reads.count >= 2 }
+        try await waitUntil(timeout: .seconds(10)) { reads.count >= 2 }
         XCTAssertTrue(store.pinnedFolderPreparation.isRunningForTesting)
 
         let opened = ContinuousClock.now
         store.openFolder(other)
-        try await until { log.reports.count == 1 }
+        try await waitUntil(timeout: .seconds(10)) { log.reports.count == 1 }
         let elapsed = opened.duration(to: .now)
         XCTAssertLessThan(elapsed, .milliseconds(500), "cancellation must be prompt")
         XCTAssertEqual(log.reports.first?.outcome, .cancelled)
         let readsAtCancel = reads.count
         XCTAssertLessThan(readsAtCancel, 40)
-        try await until { if case .ready = store.phase { return true }; return false }
+        try await waitUntil(timeout: .seconds(10)) { if case .ready = store.phase { return true }; return false }
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(reads.count, readsAtCancel, "no read after the job ended")
         XCTAssertFalse(fixture.indexWritten, "nothing is committed after cancellation")
@@ -89,7 +89,7 @@ final class PinnedFolderPreparationTests: XCTestCase {
             reviewDefaults: fixture.defaults, pinnedFolders: pins,
             pinnedFolderPreparationConfiguration: fixture.configuration(reads: reads, log: log),
             archiveNavigationPersistence: ArchiveNavigationPersistence(fileURL: fixture.navigationFile))
-        try await until { reads.count >= 1 }
+        try await waitUntil(timeout: .seconds(10)) { reads.count >= 1 }
         store.beginTerminationPreparation()
         _ = await store.saveSessionForTermination()
         XCTAssertEqual(log.reports.map(\.outcome), [.cancelled], "Quit awaits the job's exit")
@@ -119,7 +119,7 @@ final class PinnedFolderPreparationTests: XCTestCase {
             persistence: persistence, reviewDefaults: fixture.defaults, pinnedFolders: pins,
             pinnedFolderPreparationConfiguration: configuration,
             archiveNavigationPersistence: ArchiveNavigationPersistence(fileURL: fixture.navigationFile))
-        try await until { log.reports.count == 1 }
+        try await waitUntil(timeout: .seconds(10)) { log.reports.count == 1 }
         XCTAssertEqual(log.reports.first?.outcome, .committed)
         XCTAssertEqual(reads.count, 6)
 
@@ -191,14 +191,6 @@ final class PinnedFolderPreparationTests: XCTestCase {
     private static func run(_ access: PinnedFolderPreparationAccess,
                             _ settings: PinnedFolderPreparationJob.Settings) async -> PinnedFolderPreparationReport {
         await Task.detached { PinnedFolderPreparationJob.run(access, settings: settings, isCancelled: { false }) }.value
-    }
-
-    private func until(timeout: Duration = .seconds(10), _ predicate: () throws -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        while try !predicate() {
-            guard ContinuousClock.now < deadline else { XCTFail("Timed out"); throw CancellationError() }
-            try await Task.sleep(for: .milliseconds(5))
-        }
     }
 }
 

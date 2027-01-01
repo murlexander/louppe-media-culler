@@ -18,7 +18,7 @@ final class PhotosOrganizationSessionTests: XCTestCase {
         XCTAssertEqual(store.photosOrganizationModel.selectionLabel, L10n.text("Current item"))
         XCTAssertEqual(store.photosOrganizationModel.scopeCounts[.selected], 1)
         store.confirmPhotosOrganization(draft(.selected))
-        try await wait { await client.hasStarted }
+        try await waitUntil(timeout: .seconds(8)) { await client.hasStarted }
         XCTAssertEqual(store.activeFileOperation, .photosOrganization)
         XCTAssertTrue(store.isPreventingIdleSystemSleep)
         XCTAssertFalse(store.canRate)
@@ -142,7 +142,7 @@ final class PhotosOrganizationSessionTests: XCTestCase {
         store.presentPhotosOrganization()
         try await choosing(store)
         store.openPhotosSelection()
-        try await wait { store.sourceFolder != old && !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(8)) { store.sourceFolder != old && !store.isFileOperationRunning }
         // Opening the other selection retires the review with its session;
         // a late confirmation of its scope does nothing.
         XCTAssertFalse(store.isPhotosOrganizationPresented)
@@ -178,7 +178,7 @@ final class PhotosOrganizationSessionTests: XCTestCase {
         XCTAssertEqual(report.disposition, .failed)
         try good.write(to: json)
         store.retryPersistence()
-        try await wait { store.persistenceWarning == nil }
+        try await waitUntil(timeout: .seconds(8)) { store.persistenceWarning == nil }
     }
 
     func testRevokedHierarchyIsVisibleAndCanReloadWithoutMutation() async throws {
@@ -271,7 +271,7 @@ final class PhotosOrganizationSessionTests: XCTestCase {
         XCTAssertEqual(requests.last, ["asset-0", "asset-1"])
         let snapshot = store.photosBatch?.snapshot.id
         store.rescan()
-        try await wait { store.photosBatch?.snapshot.id != snapshot && !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(8)) { store.photosBatch?.snapshot.id != snapshot && !store.isFileOperationRunning }
         _ = await store.saveSessionForTermination()
     }
 
@@ -346,14 +346,14 @@ final class PhotosOrganizationSessionTests: XCTestCase {
     private func confirm(_ store: SessionStore, _ mode: CleanUpMode) async throws {
         store.requestCleanUp(mode)
         XCTAssertEqual(store.activeFileOperation, .photosDeletion)
-        try await wait { !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(8)) { !store.isFileOperationRunning }
         XCTAssertEqual(store.pendingCleanUp, mode)
     }
     private func perform(_ store: SessionStore, _ mode: CleanUpMode) async throws {
         store.performCleanUp(mode)
         XCTAssertFalse(store.canRate)
         XCTAssertTrue(store.isProgressFlowLocking)
-        try await wait { !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(8)) { !store.isFileOperationRunning }
     }
 
     private func makeStore(_ fixture: LazyPhotosFixture, _ client: SessionAlbumClient) -> SessionStore {
@@ -367,27 +367,19 @@ final class PhotosOrganizationSessionTests: XCTestCase {
     private func open(_ store: SessionStore) async throws {
         await store.photosBrowser.load()
         store.openPhotosSelection()
-        try await wait { store.items.count == 2_003 && !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(8)) { store.items.count == 2_003 && !store.isFileOperationRunning }
     }
     private func choosing(_ store: SessionStore) async throws {
-        try await wait { if case .choosing = store.photosOrganizationModel.phase { return true }; return false }
+        try await waitUntil(timeout: .seconds(8)) { if case .choosing = store.photosOrganizationModel.phase { return true }; return false }
     }
     private func finished(_ store: SessionStore) async throws {
-        try await wait {
+        try await waitUntil(timeout: .seconds(8)) {
             if case .finished = store.photosOrganizationModel.phase { return !store.isFileOperationRunning }
             return false
         }
     }
-    private func wait(_ predicate: @MainActor () async -> Bool) async throws {
-        let deadline = Date().addingTimeInterval(8)
-        while !(await predicate()) {
-            guard Date() < deadline else { throw SessionAlbumError.timeout }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-    }
 }
 
-private enum SessionAlbumError: Error { case timeout }
 
 @MainActor final class AttachLog { var values: [Bool] = [] }
 private actor SessionAlbumClient: PhotosLibraryOrganizationClient {

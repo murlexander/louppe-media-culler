@@ -4,7 +4,7 @@ import XCTest
 
 final class XMPPublicationTests: XCTestCase {
     func testCreateUpdateAndAlreadyCurrentPublication() async throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let media = folder.appendingPathComponent("IMG_0001.NEF")
         try Data("raw placeholder".utf8).write(to: media)
 
@@ -45,7 +45,7 @@ final class XMPPublicationTests: XCTestCase {
     }
 
     func testPreflightReportsOnlyExactLightroomACRCompanions() async throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let media = folder.appendingPathComponent("HEAVY.NEF")
         try Data("raw placeholder".utf8).write(to: media)
         try Data("shared heavy edits".utf8).write(
@@ -71,7 +71,7 @@ final class XMPPublicationTests: XCTestCase {
     }
 
     func testSameStemDifferentPhysicalMetadataIsVisibleAndSkipped() async throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let raw = folder.appendingPathComponent("PAIR.NEF")
         let jpeg = folder.appendingPathComponent("PAIR.JPG")
         try Data("raw".utf8).write(to: raw)
@@ -104,7 +104,7 @@ final class XMPPublicationTests: XCTestCase {
     }
 
     func testUnselectedSeparateSiblingStillProtectsSharedStemSidecar() async throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let raw = folder.appendingPathComponent("SPLIT.NEF")
         let jpeg = folder.appendingPathComponent("SPLIT.JPG")
         try Data("raw".utf8).write(to: raw)
@@ -127,7 +127,7 @@ final class XMPPublicationTests: XCTestCase {
     }
 
     func testMalformedAndUnsafePacketsArePreflightFailures() async throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let malformedMedia = folder.appendingPathComponent("BROKEN.NEF")
         let unsafeMedia = folder.appendingPathComponent("UNSAFE.NEF")
         try Data("raw".utf8).write(to: malformedMedia)
@@ -155,7 +155,7 @@ final class XMPPublicationTests: XCTestCase {
     }
 
     func testVideoIsExcludedAndNotCountedAsAPhysicalPhoto() async throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let movie = folder.appendingPathComponent("CLIP.MOV")
         try Data("movie".utf8).write(to: movie)
         try Data("video sidecar".utf8).write(
@@ -181,7 +181,7 @@ final class XMPPublicationTests: XCTestCase {
     }
 
     func testExternalEditAfterPreflightNeverGetsOverwritten() async throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let media = folder.appendingPathComponent("RACE.NEF")
         try Data("raw".utf8).write(to: media)
         let selected = item(media, decision: .yes, stars: .two, color: .yellow)
@@ -207,7 +207,7 @@ final class XMPPublicationTests: XCTestCase {
     }
 
     func testCustomExternalLabelRequiresExplicitBatchConfirmation() async throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let media = folder.appendingPathComponent("CUSTOM.NEF")
         let sidecar = folder.appendingPathComponent("CUSTOM.xmp")
         try Data("raw".utf8).write(to: media)
@@ -236,7 +236,7 @@ final class XMPPublicationTests: XCTestCase {
     }
 
     func testReadOnlyExistingPacketIsReportedBeforePublication() async throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let media = folder.appendingPathComponent("READ_ONLY.NEF")
         let sidecar = folder.appendingPathComponent("READ_ONLY.xmp")
         try Data("raw".utf8).write(to: media)
@@ -275,7 +275,7 @@ final class XMPPublicationTests: XCTestCase {
     }
 
     func testCancellationBeforeWorkLeavesEverySidecarAbsent() async throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let items = try (0..<20).map { index in
             let media = folder.appendingPathComponent("CANCEL_\(index).NEF")
             try Data("raw".utf8).write(to: media)
@@ -300,7 +300,7 @@ final class XMPPublicationTests: XCTestCase {
     }
 
     func testCancellationDuringBatchStopsBetweenAtomicPackets() async throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let items = try (0..<30).map { index in
             let media = folder.appendingPathComponent("BOUNDARY_\(index).NEF")
             try Data("raw".utf8).write(to: media)
@@ -338,7 +338,7 @@ final class XMPPublicationTests: XCTestCase {
 
     @MainActor
     func testSessionLifecycleOwnsPreflightAndCancellation() async throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let media = folder.appendingPathComponent("SESSION.NEF")
         try Data("raw".utf8).write(to: media)
         let selected = item(media, decision: .yes)
@@ -351,7 +351,7 @@ final class XMPPublicationTests: XCTestCase {
             profile: .universal,
             visibleDecisionKeywords: false
         )
-        await waitUntil {
+        try await waitUntil {
             if case .awaitingConfirmation = store.xmpPublicationState {
                 return true
             }
@@ -427,32 +427,7 @@ final class XMPPublicationTests: XCTestCase {
         )
     }
 
-    private func temporaryDirectory() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "louppe-xmp-publication-\(UUID().uuidString.lowercased())",
-            isDirectory: true
-        )
-        try FileManager.default.createDirectory(
-            at: url,
-            withIntermediateDirectories: false
-        )
-        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
-        return url
-    }
-
     private func fixture(_ name: String) throws -> Data {
         try Data(contentsOf: repositoryRoot.appendingPathComponent("Tests/Fixtures/XMP/\(name)"))
-    }
-
-    @MainActor
-    private func waitUntil(
-        timeout: Duration = .seconds(5),
-        _ condition: @escaping @MainActor () -> Bool
-    ) async {
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: timeout)
-        while !condition(), clock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
     }
 }

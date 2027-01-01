@@ -5,7 +5,7 @@ import XCTest
 
 final class XMPExportTests: XCTestCase {
     func testCancelledInspectionStopsBeforeResolvingRemainingDirectories() async throws {
-        let root = try temporaryDirectory("CancelledInspection")
+        let root = try temporaryFolder("CancelledInspection")
         let folders = try (0..<4).map { try directory("Folder-\($0)", in: root) }
         let items = try folders.map { folder in
             let media = folder.appendingPathComponent("PHOTO.NEF")
@@ -52,7 +52,7 @@ final class XMPExportTests: XCTestCase {
     }
 
     func testPublicationFlagCancellationStopsBeforeSecondDirectory() async throws {
-        let root = try temporaryDirectory("PublicationFlagCancellation")
+        let root = try temporaryFolder("PublicationFlagCancellation")
         let folders = try (0..<4).map { try directory("Folder-\($0)", in: root) }
         let items = try folders.map { folder in
             let media = folder.appendingPathComponent("PHOTO.NEF")
@@ -76,7 +76,7 @@ final class XMPExportTests: XCTestCase {
     }
 
     func testResolverPollsPublicationFlagWithinDirectoryBatches() throws {
-        let root = try temporaryDirectory("ResolverFlagCancellation")
+        let root = try temporaryFolder("ResolverFlagCancellation")
         let media = root.appendingPathComponent("PHOTO.NEF")
         try Data("media".utf8).write(to: media)
         let input = try XMPPublicationInput(items: [try item(media)], profile: .universal,
@@ -96,7 +96,7 @@ final class XMPExportTests: XCTestCase {
     }
 
     func testTaskCancelledPublicationPreflightDoesNoDirectoryIO() async throws {
-        let root = try temporaryDirectory("PublicationTaskCancellation")
+        let root = try temporaryFolder("PublicationTaskCancellation")
         let media = root.appendingPathComponent("PHOTO.NEF")
         try Data("media".utf8).write(to: media)
         let input = try XMPPublicationInput(items: [try item(media)], profile: .universal,
@@ -123,7 +123,7 @@ final class XMPExportTests: XCTestCase {
     }
 
     func testCanonicalPacketCannotClaimAnotherMediasApplicationPacket() async throws {
-        let root = try temporaryDirectory("OwnershipOverlap")
+        let root = try temporaryFolder("OwnershipOverlap")
         let raw = root.appendingPathComponent("IMG.NEF")
         let jpeg = root.appendingPathComponent("IMG.NEF.jpg")
         let sidecar = root.appendingPathComponent("IMG.NEF.xmp")
@@ -152,7 +152,7 @@ final class XMPExportTests: XCTestCase {
     }
 
     func testJPEGOnlyMoveKeepsRAWApplicationPacketAndOriginal() async throws {
-        let root = try temporaryDirectory("OwnershipOverlapMove")
+        let root = try temporaryFolder("OwnershipOverlapMove")
         let source = try directory("Source", in: root)
         let destination = try directory("Destination", in: root)
         let raw = source.appendingPathComponent("IMG.NEF")
@@ -194,7 +194,7 @@ final class XMPExportTests: XCTestCase {
     }
 
     func testRecognizedSidecarDefaultProbeUsesResolverMatchesOnly() throws {
-        let root = try temporaryDirectory("DefaultProbe")
+        let root = try temporaryFolder("DefaultProbe")
         let media = root.appendingPathComponent("IMG_0001.NEF")
         try Data("raw".utf8).write(to: media)
         let selected = try item(media)
@@ -255,7 +255,7 @@ final class XMPExportTests: XCTestCase {
     }
 
     func testSourceInspectionIgnoresUnselectedQualifiedSiblingPackets() throws {
-        let root = try temporaryDirectory("SelectedProbe")
+        let root = try temporaryFolder("SelectedProbe")
         let raw = root.appendingPathComponent("PAIR.NEF")
         let jpeg = root.appendingPathComponent("PAIR.JPG")
         try Data("raw".utf8).write(to: raw)
@@ -299,7 +299,7 @@ final class XMPExportTests: XCTestCase {
     }
 
     func testSourceInspectionCountsExistingCanonicalPacketForConflictedFamily() throws {
-        let root = try temporaryDirectory("ConflictedDefaultProbe")
+        let root = try temporaryFolder("ConflictedDefaultProbe")
         let raw = root.appendingPathComponent("PAIR.NEF")
         let jpeg = root.appendingPathComponent("PAIR.JPG")
         try Data("raw".utf8).write(to: raw)
@@ -328,7 +328,7 @@ final class XMPExportTests: XCTestCase {
     }
 
     func testCopyWithXMPMergesDestinationAndNeverChangesSourcePackets() async throws {
-        let root = try temporaryDirectory("Copy")
+        let root = try temporaryFolder("Copy")
         let source = try directory("Source", in: root)
         let destination = try directory("Destination", in: root)
         let journals = root.appendingPathComponent("Journals")
@@ -395,7 +395,7 @@ final class XMPExportTests: XCTestCase {
     }
 
     func testGroupedSameStemCopyFailureReportsEverySelectedItem() async throws {
-        let root = try temporaryDirectory("GroupedFailureCount")
+        let root = try temporaryFolder("GroupedFailureCount")
         let source = try directory("Source", in: root)
         let destination = try directory("Destination", in: root)
         let journals = root.appendingPathComponent("Journals")
@@ -424,7 +424,7 @@ final class XMPExportTests: XCTestCase {
     }
 
     func testConflictedFamilyExportsMediaAndReportsSkippedXMP() async throws {
-        let root = try temporaryDirectory("ConflictPreflight")
+        let root = try temporaryFolder("ConflictPreflight")
         let source = try directory("Source", in: root)
         let destination = try directory("Destination", in: root)
         let journals = root.appendingPathComponent("Journals")
@@ -491,7 +491,7 @@ final class XMPExportTests: XCTestCase {
     }
 
     func testVideoSidecarsDoNotEnableOrJoinFirstReleaseXMPExport() async throws {
-        let root = try temporaryDirectory("VideoSidecar")
+        let root = try temporaryFolder("VideoSidecar")
         let movieURL = root.appendingPathComponent("CLIP.MOV")
         try Data("movie".utf8).write(to: movieURL)
         try Data("video sidecar".utf8).write(
@@ -531,7 +531,7 @@ final class XMPExportTests: XCTestCase {
     }
 
     func testMoveWithoutXMPLeavesSourceSidecarUntouched() throws {
-        let root = try temporaryDirectory("MoveOff")
+        let root = try temporaryFolder("MoveOff")
         let source = try directory("Source", in: root)
         let destination = try directory("Destination", in: root)
         let journals = root.appendingPathComponent("Journals")
@@ -562,7 +562,7 @@ final class XMPExportTests: XCTestCase {
     }
 
     func testMoveWithXMPTransfersFullySelectedCanonicalPacket() async throws {
-        let root = try temporaryDirectory("MoveOn")
+        let root = try temporaryFolder("MoveOn")
         let source = try directory("Source", in: root)
         let destination = try directory("Destination", in: root)
         let journals = root.appendingPathComponent("Journals")
@@ -602,7 +602,7 @@ final class XMPExportTests: XCTestCase {
     }
 
     func testMovingOneSameStemMemberCopiesSharedPacketAndKeepsSource() async throws {
-        let root = try temporaryDirectory("SharedMove")
+        let root = try temporaryFolder("SharedMove")
         let source = try directory("Source", in: root)
         let destination = try directory("Destination", in: root)
         let journals = root.appendingPathComponent("Journals")
@@ -652,7 +652,7 @@ final class XMPExportTests: XCTestCase {
     }
 
     func testXMPDestinationCollisionSuffixesWholeFamilyWithoutOverwrite() async throws {
-        let root = try temporaryDirectory("Collision")
+        let root = try temporaryFolder("Collision")
         let source = try directory("Source", in: root)
         let destination = try directory("Destination", in: root)
         let journals = root.appendingPathComponent("Journals")
@@ -691,7 +691,7 @@ final class XMPExportTests: XCTestCase {
 
     func testPreparedPacketRecoveryAtStartedStagedAndCompletedCheckpoints() throws {
         for checkpoint in ["started", "staged", "completed"] {
-            let root = try temporaryDirectory("Recovery-\(checkpoint)")
+            let root = try temporaryFolder("Recovery-\(checkpoint)")
             let source = root.appendingPathComponent("ANCHOR.NEF")
             let destination = root.appendingPathComponent("ANCHOR.xmp")
             let journals = root.appendingPathComponent("Journals")
@@ -759,7 +759,7 @@ final class XMPExportTests: XCTestCase {
     func testRetiredPacketRecoveryRollsBackIncompleteFamilyAndCommitsCompleteFamily() throws {
         for retirementCompleted in [false, true] {
             let label = retirementCompleted ? "complete" : "staged"
-            let root = try temporaryDirectory("Retirement-\(label)")
+            let root = try temporaryFolder("Retirement-\(label)")
             let sourceMedia = root.appendingPathComponent("MOVE.NEF")
             let sourceXMP = root.appendingPathComponent("MOVE.xmp")
             let destinationMedia = root.appendingPathComponent("DONE.NEF")
@@ -854,7 +854,7 @@ final class XMPExportTests: XCTestCase {
     }
 
     func testIncompleteMoveRollsBackCompletedPreparedPacketBeforeRetirement() throws {
-        let root = try temporaryDirectory("PreparedMoveRollback")
+        let root = try temporaryFolder("PreparedMoveRollback")
         let sourceMedia = root.appendingPathComponent("SOURCE.NEF")
         let sourceXMP = root.appendingPathComponent("SOURCE.xmp")
         let destinationMedia = root.appendingPathComponent("DEST.NEF")
@@ -1029,19 +1029,6 @@ final class XMPExportTests: XCTestCase {
         )
     }
 
-    private func temporaryDirectory(_ name: String) throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "louppe-xmp-export-\(name)-\(UUID().uuidString.lowercased())",
-            isDirectory: true
-        )
-        try FileManager.default.createDirectory(
-            at: url,
-            withIntermediateDirectories: false
-        )
-        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
-        return url
-    }
-
     private func directory(_ name: String, in root: URL) throws -> URL {
         let url = root.appendingPathComponent(name, isDirectory: true)
         try FileManager.default.createDirectory(
@@ -1059,7 +1046,7 @@ final class XMPExportTests: XCTestCase {
     /// per family. Every family must still adopt exactly its own packet and
     /// never a same-directory neighbour's.
     func testEveryFamilyInOneDirectoryResolvesItsOwnExistingPacket() throws {
-        let root = try temporaryDirectory("ResolverIndex")
+        let root = try temporaryFolder("ResolverIndex")
         var members: [XMPStemFamilyMember] = []
         let familyCount = 24
         for index in 0..<familyCount {
@@ -1113,7 +1100,7 @@ final class XMPExportTests: XCTestCase {
     /// packet could not be retired. Withholding them would leave the session
     /// holding photos whose files are gone from the source folder.
     func testMoveReportsMovedPhotosWhenOnlySidecarRetirementFails() async throws {
-        let root = try temporaryDirectory("RetirementFailure")
+        let root = try temporaryFolder("RetirementFailure")
         let source = try directory("Source", in: root)
         let destination = try directory("Destination", in: root)
         let journals = root.appendingPathComponent("Journals")
@@ -1170,7 +1157,7 @@ final class XMPExportTests: XCTestCase {
     /// two of them. Preflight must exclude both packets explicitly so the
     /// confirmed plan is exactly the plan the worker receives.
     func testPairSplitAcrossSubfoldersIsSkippedDuringPreflight() async throws {
-        let root = try temporaryDirectory("SplitFamily")
+        let root = try temporaryFolder("SplitFamily")
         let rawFolder = try directory("RAW", in: root)
         let jpegFolder = try directory("JPEG", in: root)
         let destination = try directory("Destination", in: root)
@@ -1213,7 +1200,7 @@ final class XMPExportTests: XCTestCase {
     /// different process claims one of those names before Start, the worker
     /// must fail safely instead of silently executing a newly suffixed plan.
     func testPreparedCopyPlanIsThePlanExecutedAfterConfirmation() async throws {
-        let root = try temporaryDirectory("ImmutableDestinationPlan")
+        let root = try temporaryFolder("ImmutableDestinationPlan")
         let source = try directory("Source", in: root)
         let destination = try directory("Destination", in: root)
         let journals = root.appendingPathComponent("Journals")
@@ -1268,7 +1255,7 @@ final class XMPExportTests: XCTestCase {
     /// so waiting for its rescan would leave a missing original on screen.
     @MainActor
     func testCompletedMoveLeavesSessionBeforeRecoveryFinishes() throws {
-        let root = try temporaryDirectory("MoveRecoverySession")
+        let root = try temporaryFolder("MoveRecoverySession")
         let journals = try directory("Journals", in: root)
         let firstURL = root.appendingPathComponent("FIRST.NEF")
         let secondURL = root.appendingPathComponent("SECOND.NEF")
@@ -1300,7 +1287,7 @@ final class XMPExportTests: XCTestCase {
     /// sheet that presents them must not trap before it can.
     @MainActor
     func testConflictResolverToleratesDuplicateConflictIdentifiers() async throws {
-        let root = try temporaryDirectory("DuplicateRows")
+        let root = try temporaryFolder("DuplicateRows")
         let raw = root.appendingPathComponent("DUP.NEF")
         let jpeg = root.appendingPathComponent("DUP.JPG")
         try Data("raw".utf8).write(to: raw)
@@ -1419,12 +1406,12 @@ final class XMPExportTests: XCTestCase {
             return .init(recognizedPacketCount: 0, excludedACRCompanionCount: 0)
         }
         state.inspect(selected: [], familyContextItems: [])
-        try await wait { state.status == .failed }
+        try await waitUntil(timeout: .seconds(3)) { state.status == .failed }
         XCTAssertNil(state.inspection)
         XCTAssertEqual(counter.calls, 1)
         // This is the action passed directly to the failure row's Try Again button.
         state.retry()
-        try await wait { state.inspection != nil }
+        try await waitUntil(timeout: .seconds(3)) { state.inspection != nil }
         XCTAssertEqual(counter.calls, 2)
         XCTAssertEqual(state.inspection?.recognizedPacketCount, 0)
         state.cancel()
@@ -1445,20 +1432,14 @@ final class XMPExportTests: XCTestCase {
         }
         defer { release.signal(); state.cancel() }
         state.inspect(selected: [], familyContextItems: [])
-        try await wait { counter.calls == 1 }
+        try await waitUntil(timeout: .seconds(3)) { counter.calls == 1 }
         state.inspect(selected: [], familyContextItems: [])
-        try await wait { state.inspection?.recognizedPacketCount == 2 }
+        try await waitUntil(timeout: .seconds(3)) { state.inspection?.recognizedPacketCount == 2 }
         release.signal()
-        try await wait { counter.finished == 2 }
+        try await waitUntil(timeout: .seconds(3)) { counter.finished == 2 }
         await Task.yield()
         XCTAssertEqual(state.inspection?.recognizedPacketCount, 2)
         XCTAssertTrue(state.inclusionChoice.isIncluded)
-    }
-
-    private func wait(until condition: () -> Bool) async throws {
-        let deadline = Date().addingTimeInterval(3)
-        while !condition(), Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertTrue(condition())
     }
 
     private final class InspectorCounter: @unchecked Sendable {

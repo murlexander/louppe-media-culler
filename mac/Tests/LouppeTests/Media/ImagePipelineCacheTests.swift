@@ -7,8 +7,7 @@ final class ImagePipelineCacheTests: XCTestCase {
     /// Videos the scan couldn't read may hang the frame reader for 15 s each.
     /// They must not hold the lane that fills Grid with photos.
     func testHungUnreadVideosLeaveThePhotoThumbnailLaneFree() async throws {
-        let folder = try makeTemporaryDirectory(named: "unread-video")
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder("unread-video")
         let hang = DispatchSemaphore(value: 0)
         let pipeline = ImagePipeline(testingDiskCacheRoot: folder.appendingPathComponent("cache"), decoder: { url, _ in
             guard url.pathExtension == "mov" else {
@@ -88,8 +87,7 @@ final class ImagePipelineCacheTests: XCTestCase {
 
     /// Both decodes turn the photo themselves: a Nikon RAW's JPEG doesn't say how it is turned, and the GPU only shrinks.
     func testTilesOfNikonRAWsAndShrunkFitsAreTheRightWayUp() throws {
-        let folder = try makeTemporaryDirectory(named: "turned")
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder("turned")
         let sRGB = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
         // Red at the top left, the rest gray.
         func jpeg(_ width: Int, turn: Int = 1) throws -> Data {
@@ -144,8 +142,7 @@ final class ImagePipelineCacheTests: XCTestCase {
 
     /// The Mac's JPEG decoder paints gray, RGB-coded and CMYK files in wrong colors and reports no error.
     func testEveryKindOfJPEGKeepsItsColors() throws {
-        let folder = try makeTemporaryDirectory(named: "jpeg-kinds")
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder("jpeg-kinds")
         JPEGDecoder.prepare()
         let width = 641, height = 427
         func jpeg(_ space: CGColorSpace, _ alpha: CGImageAlphaInfo, _ colors: [[CGFloat]], properties: [CFString: Any] = [:]) throws -> Data {
@@ -226,8 +223,7 @@ final class ImagePipelineCacheTests: XCTestCase {
     }
 
     func testValidSourceAtomicallyHealsCorruptCurrentEntry() async throws {
-        let folder = try makeTemporaryDirectory(named: "corrupt-current")
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder("corrupt-current")
         let source = folder.appendingPathComponent("source.JPG")
         try copyFixture(to: source)
         let values = try source.resourceValues(
@@ -264,8 +260,7 @@ final class ImagePipelineCacheTests: XCTestCase {
     }
 
     func testCompatibilityCachesOlderThanReplacementIdentityAreRejected() async throws {
-        let folder = try makeTemporaryDirectory(named: "replacement")
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder("replacement")
         let source = folder.appendingPathComponent("source.JPG")
         let fixedDate = Date(timeIntervalSince1970: 1_650_000_000)
         let cacheRoot = folder.appendingPathComponent("cache", isDirectory: true)
@@ -323,8 +318,7 @@ final class ImagePipelineCacheTests: XCTestCase {
     }
 
     func testIdentityBoundItemRejectsEvenFutureDatedCompatibilityCache() throws {
-        let folder = try makeTemporaryDirectory(named: "identity-bound-legacy")
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder("identity-bound-legacy")
         let source = folder.appendingPathComponent("source.JPG")
         try Data("current bytes".utf8).write(to: source)
         let identity = try FileOperationJournal.captureIdentity(at: source)
@@ -365,19 +359,6 @@ final class ImagePipelineCacheTests: XCTestCase {
         )
 
         XCTAssertNil(ImagePipeline.legacyThumbnailCacheKey(for: item))
-    }
-
-    private func makeTemporaryDirectory(named name: String) throws -> URL {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent(
-                "louppe-cache-\(name)-\(UUID().uuidString)",
-                isDirectory: true
-            )
-        try FileManager.default.createDirectory(
-            at: folder,
-            withIntermediateDirectories: true
-        )
-        return folder
     }
 
     private func makeInvalidSourceItem(

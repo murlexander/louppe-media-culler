@@ -41,9 +41,9 @@ final class MapReviewTargetTests: XCTestCase {
         store.mapReview.allowAppleMaps()
         store.viewMode = .map
         windows.append(MapTestWindow.mount(NSHostingView(rootView: MapReviewView(store: store)), size: size))
-        try await until { self.store.mapReview.canvas?.pinsForTesting.isEmpty == false }
+        try await waitUntil(timeout: .seconds(15)) { self.store.mapReview.canvas?.pinsForTesting.isEmpty == false }
         let canvas = try XCTUnwrap(store.mapReview.canvas)
-        try await until { canvas.pinsForTesting.allSatisfy(canvas.isInPlaceForTesting) }
+        try await waitUntil(timeout: .seconds(15)) { canvas.pinsForTesting.allSatisfy(canvas.isInPlaceForTesting) }
         return canvas
     }
 
@@ -97,7 +97,7 @@ final class MapReviewTargetTests: XCTestCase {
         store.makeCleanUpFileManagerForTesting = { FolderTrashFileManager(trash: trash) }
         store.cleanUpJournalDirectoryForTesting = root.appendingPathComponent("Operations")
         store.openFolder(media)
-        try await until { if case .ready = self.store.phase { self.store.items.count == 4 } else { false } }
+        try await waitUntil(timeout: .seconds(15)) { if case .ready = self.store.phase { self.store.items.count == 4 } else { false } }
         let canvas = try await mountCanvas()
         let spot = try XCTUnwrap(canvas.pinsForTesting.first)
         XCTAssertEqual(spot.itemIndices.count, 4)
@@ -106,11 +106,11 @@ final class MapReviewTargetTests: XCTestCase {
         XCTAssertEqual(store.viewMode, .gallery)
         let open = try XCTUnwrap(store.currentItem).displayName
         XCTAssertTrue(press(51, "\u{7F}", .command))
-        try await until { !self.store.isCleaningUp }
+        try await waitUntil(timeout: .seconds(15)) { !self.store.isCleaningUp }
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: trash.path), [open])
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: media.path).filter { $0.hasSuffix("JPG") }.count, 3)
         store.undo()
-        try await until { !self.store.isCleaningUp }
+        try await waitUntil(timeout: .seconds(15)) { !self.store.isCleaningUp }
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: trash.path), [])
         _ = await store.waitForPersistenceIdleForTesting()
     }
@@ -132,8 +132,8 @@ final class MapReviewTargetTests: XCTestCase {
         canvas.clickForTesting(try XCTUnwrap(canvas.pinsForTesting.first))
         XCTAssertFalse(store.selectedIndices.contains(2), "Photo 2 is hidden")
         await store.mapReview.waitForPointsForTesting()
-        try await until { canvas.pinsForTesting.map(\.itemIndices) == [[0, 1, 3, 4]] }
-        try await until { canvas.pinsForTesting.allSatisfy(canvas.isInPlaceForTesting) }
+        try await waitUntil(timeout: .seconds(15)) { canvas.pinsForTesting.map(\.itemIndices) == [[0, 1, 3, 4]] }
+        try await waitUntil(timeout: .seconds(15)) { canvas.pinsForTesting.allSatisfy(canvas.isInPlaceForTesting) }
         canvas.clickForTesting(canvas.pinsForTesting[0])
         XCTAssertEqual(store.selectedIndices, [0, 1, 3, 4])
         store.rate(.yes)
@@ -219,7 +219,7 @@ final class MapReviewTargetTests: XCTestCase {
         assertKeysLeaveItAlone()
         store.mapReview.allowAppleMaps()
         windows.append(MapTestWindow.mount(NSHostingView(rootView: MapReviewView(store: store))))
-        try await until { self.store.mapReview.canvas?.pinsForTesting.isEmpty == false }
+        try await waitUntil(timeout: .seconds(15)) { self.store.mapReview.canvas?.pinsForTesting.isEmpty == false }
         assertKeysLeaveItAlone()
         XCTAssertTrue(press(124, "\u{F703}"))
         XCTAssertEqual(store.currentIndex, 2)
@@ -234,7 +234,7 @@ final class MapReviewTargetTests: XCTestCase {
         store.viewMode = .map
         let host = NSHostingView(rootView: SessionView(store: store).environment(\.accessibilityEnabled, true))
         windows.append(MapTestWindow.mount(host))
-        try await until { SelectionInteractionFixture.elements(host).contains { SelectionInteractionFixture.label($0) == L10n.text("Show Map") } }
+        try await waitUntil(timeout: .seconds(15)) { SelectionInteractionFixture.elements(host).contains { SelectionInteractionFixture.label($0) == L10n.text("Show Map") } }
         let window = try XCTUnwrap(windows.last)
         let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
             windowNumber: window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
@@ -257,19 +257,8 @@ final class MapReviewTargetTests: XCTestCase {
         XCTAssertFalse(SelectionInteractionFixture.descendants(host).contains { $0 is MKMapView })
         XCTAssertNil(store.mapReview.canvas)
         store.mapReview.setAllowsAppleMaps(true)
-        try await until { self.store.mapReview.canvas?.pinsForTesting.count == 2 }
+        try await waitUntil(timeout: .seconds(15)) { self.store.mapReview.canvas?.pinsForTesting.count == 2 }
     }
 
     // MARK: - Progress
-
-    private func until(_ predicate: () throws -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
-        let deadline = ContinuousClock.now + .seconds(15)
-        while try !predicate() {
-            guard ContinuousClock.now < deadline else {
-                XCTFail("Timed out", file: file, line: line)
-                throw CancellationError()
-            }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-    }
 }

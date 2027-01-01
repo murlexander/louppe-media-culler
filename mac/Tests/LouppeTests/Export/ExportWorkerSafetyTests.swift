@@ -6,8 +6,7 @@ import XCTest
 final class ExportWorkerSafetyTests: XCTestCase {
     func testMoveRefusesParentReplacementAfterOpeningDirectories() throws {
         for replaceSource in [false, true] {
-            let root = try makeTemporaryDirectory(named: "MoveParentReplacement")
-            defer { try? FileManager.default.removeItem(at: root) }
+            let root = try temporaryFolder("MoveParentReplacement")
             let sourceFolder = try makeDirectory(named: "Source", in: root)
             let destination = try makeDirectory(named: "Destination", in: root)
             let unapproved = try makeDirectory(named: "Unapproved", in: root)
@@ -47,8 +46,7 @@ final class ExportWorkerSafetyTests: XCTestCase {
 
     func testChangedDestinationBeforeCopyLeavesNoRecoveryBlockAndRetryWorks() throws {
         for useSymlink in [false, true] {
-            let root = try makeTemporaryDirectory(named: "DestinationReplacement")
-            defer { try? FileManager.default.removeItem(at: root) }
+            let root = try temporaryFolder("DestinationReplacement")
             let sourceFolder = try makeDirectory(named: "Source", in: root)
             let destination = try makeDirectory(named: "Destination", in: root)
             let unapproved = try makeDirectory(named: "Unapproved", in: root)
@@ -89,8 +87,7 @@ final class ExportWorkerSafetyTests: XCTestCase {
     }
 
     func testDescriptorCopyCannotBeRedirectedAfterCreatingTemporary() throws {
-        let root = try makeTemporaryDirectory(named: "DescriptorCopyRace")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("DescriptorCopyRace")
         let destination = try makeDirectory(named: "Destination", in: root)
         let unapproved = try makeDirectory(named: "Unapproved", in: root)
         let moved = root.appendingPathComponent("OriginalDestination")
@@ -110,8 +107,7 @@ final class ExportWorkerSafetyTests: XCTestCase {
     }
 
     func testDestinationChangeAfterStagingCanBeAcknowledgedWithoutTouchingPhotos() throws {
-        let root = try makeTemporaryDirectory(named: "ChangedDestinationRecovery")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("ChangedDestinationRecovery")
         let destination = try makeDirectory(named: "Destination", in: root)
         let replacement = try makeDirectory(named: "Replacement", in: root)
         let moved = root.appendingPathComponent("MovedDestination")
@@ -140,8 +136,7 @@ final class ExportWorkerSafetyTests: XCTestCase {
     }
 
     func testCopyReportsProgressByTransferredBytes() throws {
-        let root = try makeTemporaryDirectory(named: "CopyByteProgress")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("CopyByteProgress")
         let sourceFolder = try makeDirectory(named: "Source", in: root)
         let destination = try makeDirectory(named: "Destination", in: root)
         let journals = root.appendingPathComponent("Journals", isDirectory: true)
@@ -174,8 +169,7 @@ final class ExportWorkerSafetyTests: XCTestCase {
     }
 
     func testCopyCarriesConfirmedCancellationReason() throws {
-        let root = try makeTemporaryDirectory(named: "CopyCancellationReason")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("CopyCancellationReason")
         let sourceFolder = try makeDirectory(named: "Source", in: root)
         let destination = try makeDirectory(named: "Destination", in: root)
         let journals = root.appendingPathComponent("Journals", isDirectory: true)
@@ -211,8 +205,7 @@ final class ExportWorkerSafetyTests: XCTestCase {
     }
 
     func testCopyRetriesOnceAfterTransientSourceIOFailure() throws {
-        let root = try makeTemporaryDirectory(named: "CopyTransientRetry")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("CopyTransientRetry")
         let sourceFolder = try makeDirectory(named: "Source", in: root)
         let destination = try makeDirectory(named: "Destination", in: root)
         let journals = root.appendingPathComponent("Journals", isDirectory: true)
@@ -242,8 +235,7 @@ final class ExportWorkerSafetyTests: XCTestCase {
     }
 
     func testCopyRecordsAndRemovesItsOwnPartialFile() throws {
-        let root = try makeTemporaryDirectory(named: "CopyPartialNoRetry")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("CopyPartialNoRetry")
         let sourceFolder = try makeDirectory(named: "Source", in: root)
         let destination = try makeDirectory(named: "Destination", in: root)
         let journals = root.appendingPathComponent("Journals", isDirectory: true)
@@ -276,8 +268,7 @@ final class ExportWorkerSafetyTests: XCTestCase {
     }
 
     func testCopyCompletesAfterVerifiedSourceDriveBecomesUnavailable() throws {
-        let root = try makeTemporaryDirectory(named: "CopySourceDisconnect")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("CopySourceDisconnect")
         let sourceFolder = try makeDirectory(named: "Source", in: root)
         let destination = try makeDirectory(named: "Destination", in: root)
         let journals = root.appendingPathComponent("Journals", isDirectory: true)
@@ -319,8 +310,7 @@ final class ExportWorkerSafetyTests: XCTestCase {
     }
 
     func testCopyRejectsSamePathReplacementCapturedAfterScan() throws {
-        let root = try makeTemporaryDirectory(named: "ScanReplacement")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("ScanReplacement")
         let sourceFolder = try makeDirectory(named: "Source", in: root)
         let destination = try makeDirectory(named: "Destination", in: root)
         let journals = root.appendingPathComponent("Journals", isDirectory: true)
@@ -399,8 +389,7 @@ final class ExportWorkerSafetyTests: XCTestCase {
     }
 
     func testCopyRollbackRechecksSourceAfterByteComparison() throws {
-        let root = try makeTemporaryDirectory(named: "CopyComparisonRace")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("CopyComparisonRace")
         let source = root.appendingPathComponent("SOURCE.JPG")
         let artifact = root.appendingPathComponent("COPY.JPG")
         let quarantine = root.appendingPathComponent("QUARANTINE.JPG")
@@ -514,8 +503,7 @@ final class ExportWorkerSafetyTests: XCTestCase {
     }
 
     func testSuccessfulMoveRollbackRefreshesLiveScanIdentity() throws {
-        let root = try makeTemporaryDirectory(named: "MoveRollbackRefresh")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("MoveRollbackRefresh")
         let sourceFolder = try makeDirectory(named: "Source", in: root)
         let destination = try makeDirectory(named: "Destination", in: root)
         let first = sourceFolder.appendingPathComponent("PAIR.NEF")
@@ -555,8 +543,7 @@ final class ExportWorkerSafetyTests: XCTestCase {
     }
 
     func testValidatedSymlinkDestinationCannotBeRetargetedAfterPreflight() throws {
-        let root = try makeTemporaryDirectory(named: "DestinationSymlink")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("DestinationSymlink")
         let sourceFolder = try makeDirectory(named: "Source", in: root)
         let destinationA = try makeDirectory(named: "Destination-A", in: root)
         let destinationB = try makeDirectory(named: "Destination-B", in: root)
@@ -629,9 +616,7 @@ final class ExportWorkerSafetyTests: XCTestCase {
         ]
         for spelling in spellings {
             let modeLabel = mode == .copy ? "Copy" : "Move"
-            let root = try makeTemporaryDirectory(
-                named: "Exact\(modeLabel)\(spelling.label)"
-            )
+            let root = try temporaryFolder("Exact\(modeLabel)\(spelling.label)")
             defer { try? FileManager.default.removeItem(at: root) }
             let resolvedRoot = try FileOperationJournal
                 .resolvingSymlinksExactly(root)
@@ -692,8 +677,7 @@ final class ExportWorkerSafetyTests: XCTestCase {
     }
 
     func testCollidingPairGetsOneSuffixForBothFiles() throws {
-        let root = try makeTemporaryDirectory(named: "PairCollision")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("PairCollision")
         let source = try makeDirectory(named: "Source", in: root)
         let destination = try makeDirectory(named: "Destination", in: root)
         let raw = source.appendingPathComponent("PAIR.NEF")
@@ -713,8 +697,7 @@ final class ExportWorkerSafetyTests: XCTestCase {
     }
 
     func testMoveReportsExactlyThePhotosThatLeft() throws {
-        let root = try makeTemporaryDirectory(named: "MoveReport")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("MoveReport")
         let source = try makeDirectory(named: "Source", in: root)
         let destination = try makeDirectory(named: "Destination", in: root)
         let files = ["PAIR.NEF", "PAIR.JPG", "SINGLE.JPG"].map(source.appendingPathComponent)
@@ -737,8 +720,7 @@ final class ExportWorkerSafetyTests: XCTestCase {
     }
 
     func testMoveIntoTheSameFolderIsRefused() throws {
-        let root = try makeTemporaryDirectory(named: "MoveInPlace")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("MoveInPlace")
         let photos = try makeDirectory(named: "Photos", in: root)
         let single = photos.appendingPathComponent("SINGLE.JPG")
         try Data("single".utf8).write(to: single)
@@ -752,7 +734,7 @@ final class ExportWorkerSafetyTests: XCTestCase {
     }
 
     private func makeRollbackFixture(named name: String) throws -> RollbackFixture {
-        let root = try makeTemporaryDirectory(named: name)
+        let root = try temporaryFolder(name)
         let source = try makeDirectory(named: "Source", in: root)
         let destination = try makeDirectory(named: "Destination", in: root)
         let firstSource = source.appendingPathComponent("PAIR.NEF")
@@ -806,18 +788,6 @@ final class ExportWorkerSafetyTests: XCTestCase {
                 POSIXErrorCode(rawValue: failure) ?? .EIO
             )
         }
-    }
-
-    private func makeTemporaryDirectory(named name: String) throws -> URL {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "LouppeExportWorkerTests-\(name)-\(UUID().uuidString)",
-            isDirectory: true
-        )
-        try FileManager.default.createDirectory(
-            at: root,
-            withIntermediateDirectories: true
-        )
-        return root
     }
 
     private func makeDirectory(named name: String, in root: URL) throws -> URL {

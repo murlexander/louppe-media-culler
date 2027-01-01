@@ -914,7 +914,7 @@ final class SourceOrganizationTests: XCTestCase {
             operationJournalDirectory: fixture.journals
         )
         store.openFolder(fixture.photos)
-        try await waitUntil {
+        try await waitUntil(timeout: .seconds(8)) {
             if case .ready = store.phase { return store.items.count == 1 }
             return false
         }
@@ -935,7 +935,7 @@ final class SourceOrganizationTests: XCTestCase {
         )
 
         store.startSourceOrganization(organizedPlan)
-        try await waitUntil {
+        try await waitUntil(timeout: .seconds(8)) {
             if case .ready = store.phase {
                 return !store.isFileOperationRunning
                     && FileManager.default.fileExists(atPath: destination.path)
@@ -966,7 +966,7 @@ final class SourceOrganizationTests: XCTestCase {
 
         store.undo()
         XCTAssertFalse(store.isOrganizePresented, "The restore opens no sheet")
-        try await waitUntil {
+        try await waitUntil(timeout: .seconds(8)) {
             if case .ready = store.phase {
                 return !store.isFileOperationRunning
                     && FileManager.default.fileExists(atPath: source.path)
@@ -998,7 +998,7 @@ final class SourceOrganizationTests: XCTestCase {
             operationJournalDirectory: fixture.journals
         )
         store.openFolder(fixture.photos)
-        try await waitUntil {
+        try await waitUntil(timeout: .seconds(8)) {
             if case .ready = store.phase { return store.items.count == 1 }
             return false
         }
@@ -1027,7 +1027,7 @@ final class SourceOrganizationTests: XCTestCase {
 
         store.startSourceRename(plan)
         XCTAssertTrue(store.isRenamingSource, store.organizationError ?? "")
-        try await waitUntil {
+        try await waitUntil(timeout: .seconds(8)) {
             if case .ready = store.phase {
                 return !store.isFileOperationRunning
                     && FileManager.default.fileExists(atPath: destination.path)
@@ -1042,7 +1042,7 @@ final class SourceOrganizationTests: XCTestCase {
 
         store.undo()
         XCTAssertFalse(store.isRenamePresented, "The restore opens no sheet")
-        try await waitUntil {
+        try await waitUntil(timeout: .seconds(8)) {
             if case .ready = store.phase {
                 return !store.isFileOperationRunning
                     && FileManager.default.fileExists(atPath: source.path)
@@ -1073,7 +1073,7 @@ final class SourceOrganizationTests: XCTestCase {
             operationJournalDirectory: fixture.journals
         )
         store.openFolder(fixture.photos)
-        try await waitUntil {
+        try await waitUntil(timeout: .seconds(8)) {
             if case .ready = store.phase { return store.items.count == 2 }
             return false
         }
@@ -1095,7 +1095,7 @@ final class SourceOrganizationTests: XCTestCase {
         let destination = fixture.photos.appendingPathComponent("Re;named.png")
 
         store.startSourceRename(plan)
-        try await waitUntil {
+        try await waitUntil(timeout: .seconds(8)) {
             if case .ready = store.phase {
                 return !store.isFileOperationRunning
                     && FileManager.default.fileExists(atPath: destination.path)
@@ -1109,7 +1109,7 @@ final class SourceOrganizationTests: XCTestCase {
         XCTAssertEqual(store.sessionSaveStatus, L10n.text("Saved"))
 
         store.undo()
-        try await waitUntil {
+        try await waitUntil(timeout: .seconds(8)) {
             if case .ready = store.phase {
                 return !store.isFileOperationRunning
                     && FileManager.default.fileExists(atPath: source.path)
@@ -1141,7 +1141,7 @@ final class SourceOrganizationTests: XCTestCase {
             operationJournalDirectory: fixture.journals
         )
         store.openFolder(fixture.photos)
-        try await waitUntil {
+        try await waitUntil(timeout: .seconds(8)) {
             if case .ready = store.phase { return store.items.count == 1 }
             return false
         }
@@ -1161,7 +1161,7 @@ final class SourceOrganizationTests: XCTestCase {
         )
         let destination = fixture.photos.appendingPathComponent("Renamed.png")
         store.startSourceRename(plan)
-        try await waitUntil {
+        try await waitUntil(timeout: .seconds(8)) {
             if case .ready = store.phase {
                 return !store.isFileOperationRunning
                     && FileManager.default.fileExists(atPath: destination.path)
@@ -1178,7 +1178,7 @@ final class SourceOrganizationTests: XCTestCase {
         store.undo()
         XCTAssertEqual(store.currentItem?.rating, .undecided)
         store.undo()
-        try await waitUntil {
+        try await waitUntil(timeout: .seconds(8)) {
             if case .ready = store.phase {
                 return !store.isFileOperationRunning
                     && FileManager.default.fileExists(atPath: source.path)
@@ -1204,7 +1204,7 @@ final class SourceOrganizationTests: XCTestCase {
             operationJournalDirectory: fixture.journals
         )
         store.openFolder(fixture.photos)
-        try await waitUntil {
+        try await waitUntil(timeout: .seconds(8)) {
             if case .ready = store.phase { return store.items.count == 2 }
             return false
         }
@@ -1237,7 +1237,7 @@ final class SourceOrganizationTests: XCTestCase {
             operationJournalDirectory: fixture.journals
         )
         store.openFolder(fixture.photos)
-        try await waitUntil {
+        try await waitUntil(timeout: .seconds(8)) {
             if case .ready = store.phase { return store.items.count == 3 }
             return false
         }
@@ -1946,21 +1946,6 @@ final class SourceOrganizationTests: XCTestCase {
             ),
             knownOriginFolderPathBytesByFileID: origins
         )
-    }
-
-    @MainActor
-    private func waitUntil(
-        timeout: Duration = .seconds(8),
-        _ condition: @escaping @MainActor () -> Bool
-    ) async throws {
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        while !condition() {
-            guard ContinuousClock.now < deadline else {
-                XCTFail("timed out waiting for source organization")
-                return
-            }
-            try await Task.sleep(for: .milliseconds(20))
-        }
     }
 }
 

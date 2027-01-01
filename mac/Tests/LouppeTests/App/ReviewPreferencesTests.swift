@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 final class ReviewPreferencesTests: XCTestCase {
     func testAdvancementOffPreservesMultiSelectionAndOneUndoRestoresBatch() {
-        let defaults = makeDefaults()
+        let defaults = temporaryDefaults()
         ReviewPreferences(advancesAfterDecision: false).save(to: defaults)
         let store = readyStore(defaults: defaults)
         store.selectRange(to: 1)
@@ -37,7 +37,7 @@ final class ReviewPreferencesTests: XCTestCase {
     }
 
     func testAdvancementOffFilterRemovalKeepsNearestItemInDisplayedOrder() {
-        let defaults = makeDefaults()
+        let defaults = temporaryDefaults()
         ReviewPreferences(advancesAfterDecision: false).save(to: defaults)
         let store = readyStore(defaults: defaults)
         store.sort = PhotoSort(key: .name, ascending: false)
@@ -73,20 +73,11 @@ final class ReviewPreferencesTests: XCTestCase {
         XCTAssertEqual(store.currentIndex, 2)
     }
 
-    private func makeDefaults() -> UserDefaults {
-        let suite = "ReviewPreferencesTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        addTeardownBlock {
-            UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
-        }
-        return defaults
-    }
-
     private func readyStore(
         decisions: [Rating] = [.undecided, .undecided, .undecided],
         defaults: UserDefaults? = nil
     ) -> SessionStore {
-        let store = SessionStore(reviewDefaults: defaults ?? makeDefaults())
+        let store = SessionStore(reviewDefaults: defaults ?? temporaryDefaults())
         store.items = decisions.enumerated().map { index, rating in
             let name = "\(UnicodeScalar(65 + index)!).JPG"
             return PhotoItem(primaryFile: PhotoFile(
@@ -166,18 +157,14 @@ final class ReviewPreferencesTests: XCTestCase {
         let bytes = try XCTUnwrap(Data(base64Encoded:
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
         for name in ["A.png", "B.png"] { try bytes.write(to: media.appendingPathComponent(name)) }
-        let suite = "SessionMetadataFilterTiming.\(UUID())"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = temporaryDefaults()
         defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isHighlightClippingEnabled)
         defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isShadowClippingEnabled)
         let store = SessionStore(
             persistence: SessionPersistence(backupDirectory: root.appendingPathComponent("Backups")),
             saveTrailingDelay: 60, saveMaximumDelay: 60,
             operationJournalDirectory: root.appendingPathComponent("Operations"), reviewDefaults: defaults)
-        defer {
-            store.beginTerminationPreparation()
-            defaults.removePersistentDomain(forName: suite)
-        }
+        defer { store.beginTerminationPreparation() }
         store.openFolder(media)
         let deadline = ContinuousClock.now + .seconds(15)
         while store.isSessionTransitioning || store.items.count != 2, ContinuousClock.now < deadline {

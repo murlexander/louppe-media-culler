@@ -50,9 +50,7 @@ final class HotkeyTests: XCTestCase {
 #if LOUPPE_TEST_SEAMS
     func testInstalledMonitorUsesSavedCommandAliasesAndLeavesOldDefaultInactive() throws {
         _ = NSApplication.shared
-        let domain = "HotkeyTests.Command.\(UUID())"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
-        defer { defaults.removePersistentDomain(forName: domain) }
+        let defaults = temporaryDefaults()
         var preferences = CommandShortcutPreferences()
         let original = try XCTUnwrap(preferences.bindings(for: .export).first)
         XCTAssertTrue(preferences.replace(original, with: .init(character: "t", keyCode: 17, modifiers: .commandShift), for: .export))
@@ -882,9 +880,7 @@ final class HotkeyTests: XCTestCase {
     /// aliases share the same guard; text ownership keeps its keys.
     func testInstalledMonitorConsumesDecisionKeyRepeatsWithoutAnyChange() throws {
         _ = NSApplication.shared
-        let domain = "HotkeyTests.Repeat.\(UUID())"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
-        defer { defaults.removePersistentDomain(forName: domain) }
+        let defaults = temporaryDefaults()
         var shortcuts = ReviewShortcutPreferences(interpretation: .keyboardLayout)
         XCTAssertTrue(shortcuts.add(ReviewShortcutBinding(character: "y", keyCode: 16), for: .yes))
         shortcuts.save(to: defaults)

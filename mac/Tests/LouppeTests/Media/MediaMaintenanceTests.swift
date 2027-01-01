@@ -51,7 +51,7 @@ final class MediaMaintenanceTests: XCTestCase {
             return fields
         }
         let request = Task { await pipeline.fields(for: Self.item("grant.JPG"), sourceAccess: access) }
-        try await eventually { gate.started == 1 }
+        try await waitUntil(timeout: .seconds(10)) { gate.started == 1 }
         XCTAssertEqual(scope.active, 1)
         request.cancel()
         let value = await request.value
@@ -59,7 +59,7 @@ final class MediaMaintenanceTests: XCTestCase {
         XCTAssertEqual(scope.active, 1, "the executing reader retains its own lease")
         gate.open()
         await pipeline.waitForIdleForTesting()
-        try await eventually { scope.active == 0 }
+        try await waitUntil(timeout: .seconds(10)) { scope.active == 0 }
         XCTAssertEqual(scope.activeDuringRead, [1])
         // A request cancelled before admission never starts a scope.
         let cancelled = Task { await pipeline.fields(for: Self.item("never.JPG"), sourceAccess: access) }
@@ -105,15 +105,7 @@ final class MediaMaintenanceTests: XCTestCase {
     }
 
     private func settle(_ pipeline: ImagePipeline) async throws {
-        try await eventually { !pipeline.diskMaintenanceForTesting.running }
-    }
-
-    private func eventually(_ condition: @escaping () -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
-        while !condition() {
-            guard ContinuousClock.now < deadline else { XCTFail("condition timed out"); return }
-            try await Task.sleep(for: .milliseconds(2))
-        }
+        try await waitUntil(timeout: .seconds(10)) { !pipeline.diskMaintenanceForTesting.running }
     }
 
     private func jpegFiles(in root: URL) throws -> [URL] {

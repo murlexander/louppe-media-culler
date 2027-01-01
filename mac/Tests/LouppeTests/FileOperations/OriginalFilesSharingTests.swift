@@ -182,12 +182,4 @@ final class OriginalFilesSharingTests: XCTestCase {
         answer.signal()
         try await waitForChecks()
     }
-
-    private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(5)
-        while !condition() {
-            guard ContinuousClock.now < deadline else { return XCTFail("Timed out") }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-    }
 }

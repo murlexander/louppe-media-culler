@@ -52,7 +52,7 @@ final class StagedBrowseTests: XCTestCase {
             return MetadataExtractor.ScanInfo()
         })
         store.openFolder(root)
-        try await eventually { store.openingSession != nil && gate.entered }
+        try await waitUntil { store.openingSession != nil && gate.entered }
         let opening = try XCTUnwrap(store.openingSession)
         XCTAssertTrue(store.items.isEmpty)
         XCTAssertTrue(store.visibleIndices.isEmpty)
@@ -74,7 +74,7 @@ final class StagedBrowseTests: XCTestCase {
         opening.viewMode = .grid
         opening.recordViewport(.init(surface: .grid, physicalFileID: opening.items[0].primaryFile.id, topOffset: -17))
         gate.release.signal()
-        try await eventually { if case .ready = store.phase { return true }; return false }
+        try await waitUntil { if case .ready = store.phase { return true }; return false }
         XCTAssertNil(store.openingSession)
         XCTAssertEqual(store.currentItem?.id, selected.id)
         XCTAssertEqual(Set(store.selectedIndices.map { store.items[$0].id }), selectedIDs)
@@ -97,13 +97,13 @@ final class StagedBrowseTests: XCTestCase {
                 if stage == .previewIdentityValidation { gate.enter() }
             })
             store.openFolder(root)
-            try await eventually { gate.entered }
+            try await waitUntil { gate.entered }
             if close { store.closeSession() } else { store.cancelScan() }
             XCTAssertNil(store.openingSession)
             if !close {
                 store.openingWorkerHooksForTesting = .init()
                 store.openFolder(root)
-                try await eventually { if case .ready = store.phase { return true }; return false }
+                try await waitUntil { if case .ready = store.phase { return true }; return false }
             }
             gate.release.signal()
             try await Task.sleep(for: .milliseconds(80))
@@ -123,7 +123,7 @@ final class StagedBrowseTests: XCTestCase {
             }
         })
         store.openFolder(root)
-        try await eventually { store.scanError != nil }
+        try await waitUntil { store.scanError != nil }
         XCTAssertNil(store.openingSession)
         XCTAssertTrue(store.items.isEmpty)
     }
@@ -133,15 +133,6 @@ final class StagedBrowseTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         for name in ["A.JPG", "B.JPG", "C.JPG"] { try Data(name.utf8).write(to: root.appendingPathComponent(name)) }
         return root
-    }
-
-    private func eventually(_ predicate: () -> Bool) async throws {
-        for _ in 0..<500 {
-            if predicate() { return }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        XCTFail("staged opening did not reach the expected state")
-        throw CocoaError(.coderInvalidValue)
     }
 }
 

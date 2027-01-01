@@ -327,7 +327,7 @@ final class XMPPacketWriteTests: XCTestCase {
     }
 
     func testMalformedPacketIsRejectedWithoutModification() async throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let sidecar = folder.appendingPathComponent("IMG_0001.xmp")
         let original = try fixture("malformed.xmp")
         try original.write(to: sidecar)
@@ -344,7 +344,7 @@ final class XMPPacketWriteTests: XCTestCase {
     }
 
     func testEmptyExistingPacketIsMalformedNotTreatedAsANewSidecar() async throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let sidecar = folder.appendingPathComponent("IMG_0001.xmp")
         XCTAssertTrue(FileManager.default.createFile(
             atPath: sidecar.path,
@@ -361,7 +361,7 @@ final class XMPPacketWriteTests: XCTestCase {
     }
 
     func testOversizedPacketIsRejectedWithoutReadingOrModification() async throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let sidecar = folder.appendingPathComponent("IMG_0001.xmp")
         XCTAssertTrue(FileManager.default.createFile(atPath: sidecar.path, contents: nil))
         let handle = try FileHandle(forWritingTo: sidecar)
@@ -381,7 +381,7 @@ final class XMPPacketWriteTests: XCTestCase {
     }
 
     func testAtomicCreateAndUpdateNeverTouchTheOriginalMedia() async throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let media = folder.appendingPathComponent("IMG_0001.NEF")
         let sidecar = folder.appendingPathComponent("IMG_0001.xmp")
         let mediaBytes = Data("original raw bytes".utf8)
@@ -419,7 +419,7 @@ final class XMPPacketWriteTests: XCTestCase {
     }
 
     func testCASConflictPreservesExternalEdit() async throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let sidecar = folder.appendingPathComponent("IMG_0001.xmp")
         let initial = try XMPFieldMapping.merge(
             packet: nil,
@@ -451,7 +451,7 @@ final class XMPPacketWriteTests: XCTestCase {
     }
 
     func testLateCreateCollisionNeverOverwritesTheOtherApplicationPacket() async throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let sidecar = folder.appendingPathComponent("IMG_0001.xmp")
         let store = XMPMetadataStore()
         let prepared = try await store.prepareWrite(
@@ -473,7 +473,7 @@ final class XMPPacketWriteTests: XCTestCase {
     }
 
     func testAtomicFailureLeavesExistingPacketUnchanged() async throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let sidecar = folder.appendingPathComponent("IMG_0001.xmp")
         let initial = try XMPFieldMapping.merge(
             packet: nil,
@@ -504,7 +504,7 @@ final class XMPPacketWriteTests: XCTestCase {
     }
 
     func testSymlinkDirectoryAndFIFOAreRejected() async throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let target = folder.appendingPathComponent("target.xmp")
         let targetBytes = try XMPFieldMapping.merge(
             packet: nil,
@@ -558,7 +558,7 @@ final class XMPPacketWriteTests: XCTestCase {
     }
 
     func testIdentityReplacementIsDetectedWithoutOverwritingReplacement() async throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let sidecar = folder.appendingPathComponent("IMG_0001.xmp")
         let initial = try XMPFieldMapping.merge(
             packet: nil,
@@ -593,7 +593,7 @@ final class XMPPacketWriteTests: XCTestCase {
     }
 
     func testResolverSharesIdenticalStemAndRejectsDivergentMetadata() throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let raw = folder.appendingPathComponent("IMG_0001.NEF")
         let jpeg = folder.appendingPathComponent("IMG_0001.JPG")
         try Data("raw".utf8).write(to: raw)
@@ -622,7 +622,7 @@ final class XMPPacketWriteTests: XCTestCase {
     }
 
     func testResolverPreservesExistingCaseAndExtensionQualifiedPacket() throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let raw = folder.appendingPathComponent("IMG_0001.NEF")
         let canonical = folder.appendingPathComponent("IMG_0001.XMP")
         let application = folder.appendingPathComponent("IMG_0001.NEF.xmp")
@@ -641,7 +641,7 @@ final class XMPPacketWriteTests: XCTestCase {
     }
 
     func testResolverDetectsCaseAndUnicodeCollisions() throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let upper = folder.appendingPathComponent("IMG_0001.NEF")
         let lower = folder.appendingPathComponent("img_0001.JPG")
         let upperMember = try XMPStemFamilyMember(
@@ -751,21 +751,6 @@ final class XMPPacketWriteTests: XCTestCase {
             }
         }
         return values
-    }
-
-    private func temporaryDirectory() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "louppe-xmp-packet-\(UUID().uuidString.lowercased())",
-            isDirectory: true
-        )
-        try FileManager.default.createDirectory(
-            at: url,
-            withIntermediateDirectories: false
-        )
-        addTeardownBlock {
-            try? FileManager.default.removeItem(at: url)
-        }
-        return url
     }
 
     private func shortTemporaryDirectory() throws -> URL {

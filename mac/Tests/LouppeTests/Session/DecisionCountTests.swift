@@ -21,8 +21,8 @@ final class DecisionCountTests: XCTestCase {
             })
         store.setRawJPEGPairingMode(.together)
         store.openFolder(photos)
-        try await wait { if case .ready = store.phase { return true }; return false }
-        try await wait { store.sessionContentCheck == .finished }
+        try await waitUntil(timeout: .seconds(10)) { if case .ready = store.phase { return true }; return false }
+        try await waitUntil(timeout: .seconds(10)) { store.sessionContentCheck == .finished }
         let order = await verified.ids
         XCTAssertEqual(order.first, "Z.png", "recovery history is proven first")
         XCTAssertEqual(Array(order.dropFirst()), order.dropFirst().sorted(), "the rest follow exact ID order")
@@ -77,7 +77,7 @@ final class DecisionCountTests: XCTestCase {
         let verified = VerifiedOrder()
         let store = gatedProofStore(backups: backups, gate: gate, verified: verified)
         store.openFolder(photos)
-        try await wait { if case .ready = store.phase { return true }; return false }
+        try await waitUntil(timeout: .seconds(10)) { if case .ready = store.phase { return true }; return false }
         try await waitAsync { await gate.parked == 1 }
         guard case .checking(done: 0, _) = store.sessionContentCheck else {
             return XCTFail("a parked preparation shows progress with Pause: \(store.sessionContentCheck)")
@@ -90,7 +90,7 @@ final class DecisionCountTests: XCTestCase {
         store.toggleSessionContentChecks()
         try await waitAsync { await gate.parked == 2 }
         await gate.release()
-        try await wait { store.sessionContentCheck == .finished }
+        try await waitUntil(timeout: .seconds(10)) { store.sessionContentCheck == .finished }
         let order = await verified.ids
         XCTAssertEqual(order.first, "Z.png", "recovery history is proven first")
         XCTAssertEqual(Array(order.dropFirst()), order.dropFirst().sorted(), "the rest follow exact ID order")
@@ -105,8 +105,8 @@ final class DecisionCountTests: XCTestCase {
 
         let reopened = SessionStore(persistence: SessionPersistence(backupDirectory: backups))
         reopened.openFolder(photos)
-        try await wait { if case .ready = reopened.phase { return true }; return false }
-        try await wait { reopened.sessionContentCheck == .finished }
+        try await waitUntil(timeout: .seconds(10)) { if case .ready = reopened.phase { return true }; return false }
+        try await waitUntil(timeout: .seconds(10)) { reopened.sessionContentCheck == .finished }
         for item in reopened.items {
             XCTAssertEqual(item.rating, item.id == "M.png" ? .no : .yes, item.id)
         }
@@ -131,7 +131,7 @@ final class DecisionCountTests: XCTestCase {
         // which the closed gate holds in preparation, then release both.
         try await waitAsync { store.sessionContentCheck == .checking(done: 0, total: names.count) }
         await gate.release()
-        try await wait { store.sessionContentCheck == .finished }
+        try await waitUntil(timeout: .seconds(10)) { store.sessionContentCheck == .finished }
         let order = await verified.ids
         XCTAssertEqual(order.first, "Z.png")
         XCTAssertEqual(order.sorted(), names.sorted(), "only the rescanned session's pass verifies")
@@ -142,7 +142,7 @@ final class DecisionCountTests: XCTestCase {
         store.rate(.no)
         try await waitAsync { await gate.parked > planned }
         store.closeSession()
-        try await wait { if case .welcome = store.phase { return true }; return false }
+        try await waitUntil(timeout: .seconds(10)) { if case .welcome = store.phase { return true }; return false }
         await gate.release()
         try await Task.sleep(for: .milliseconds(300))
         let afterClose = await verified.ids
@@ -175,8 +175,8 @@ final class DecisionCountTests: XCTestCase {
             })
         store.setSessionContentAdmissionTurnForTesting(2)
         store.openFolder(photos)
-        try await wait { if case .ready = store.phase { return true }; return false }
-        try await wait { store.sessionContentCheck == .finished }
+        try await waitUntil(timeout: .seconds(10)) { if case .ready = store.phase { return true }; return false }
+        try await waitUntil(timeout: .seconds(10)) { store.sessionContentCheck == .finished }
         store.selectAllVisible()
         store.rate(.yes)
         // Every turn is admitted once the first file reaches the verifier.
@@ -184,7 +184,7 @@ final class DecisionCountTests: XCTestCase {
         XCTAssertEqual(store.sessionContentCheck, .checking(done: 0, total: 6))
         store.undo()
         await gate.release()
-        try await wait { store.sessionContentCheck == .finished }
+        try await waitUntil(timeout: .seconds(10)) { store.sessionContentCheck == .finished }
         let read = await verified.ids
         XCTAssertEqual(read.count, 1, "only the file already in flight was read: \(read)")
         XCTAssertTrue(store.items.allSatisfy { $0.ratingState == .undecided })
@@ -468,13 +468,13 @@ final class DecisionCountTests: XCTestCase {
         let gate = PlanningGate()
         let store = gatedProofStore(backups: backups, gate: gate, verified: VerifiedOrder())
         store.openFolder(photos)
-        try await wait { if case .ready = store.phase { return true }; return false }
+        try await waitUntil(timeout: .seconds(10)) { if case .ready = store.phase { return true }; return false }
         try await waitAsync { await gate.parked == 1 }
         let held = Set(store.items.indices.filter { ["A.png", "Z.png"].contains(store.items[$0].id) })
         store.setSelection(held)
         XCTAssertEqual(store.effectiveDecisionState, .mixed, "Z.png waits for its content check")
         await gate.release()
-        try await wait { store.sessionContentCheck == .finished }
+        try await waitUntil(timeout: .seconds(10)) { store.sessionContentCheck == .finished }
         XCTAssertEqual(store.selectedIndices, held)
         XCTAssertEqual(store.effectiveDecisionState, .yes)
         store.beginTerminationPreparation()
@@ -516,8 +516,7 @@ final class DecisionCountTests: XCTestCase {
     }
 
     private func makeStore(_ items: [PhotoItem], root: URL, advances: Bool = false) -> (SessionStore, () -> Void) {
-        let name = "DecisionCount.\(UUID())"
-        let defaults = UserDefaults(suiteName: name)!
+        let defaults = temporaryDefaults()
         defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isHighlightClippingEnabled)
         defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isShadowClippingEnabled)
         defaults.set(advances, forKey: ReviewPreferences.Keys.advancesAfterDecision)
@@ -528,10 +527,7 @@ final class DecisionCountTests: XCTestCase {
         store.rebuildDerivedDataForTesting(sourceFolder: root)
         store.phase = .ready
         store.pauseQualityCueAnalysis()
-        return (store, {
-            store.beginTerminationPreparation()
-            defaults.removePersistentDomain(forName: name)
-        })
+        return (store, { store.beginTerminationPreparation() })
     }
 
     private func disposableRoot() throws -> URL {
@@ -542,12 +538,6 @@ final class DecisionCountTests: XCTestCase {
     }
 
     // MARK: - Helpers
-
-    private func wait(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
-        while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertTrue(condition(), file: file, line: line)
-    }
 
     private struct Generator: RandomNumberGenerator {
         var state: UInt64

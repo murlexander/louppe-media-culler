@@ -2495,15 +2495,7 @@ final class SessionDurabilityTests: XCTestCase {
     }
 
     func testPersistenceKeepsExactComposedFolderURLForSidecar() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "Louppe-ExactFolder-\(UUID().uuidString)",
-            isDirectory: true
-        )
-        try FileManager.default.createDirectory(
-            at: root,
-            withIntermediateDirectories: true
-        )
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("ExactFolder")
         let folder = rawChildURL(
             in: root,
             nameBytes: Array("caf".utf8) + [0xC3, 0xA9],

@@ -5,7 +5,7 @@ import XCTest
 final class DuplicateBurstAnalysisTests: XCTestCase {
     @MainActor
     func testNavigationDuringBurstRequestDoesNotStealCurrentPhoto() async throws {
-        let store = SessionStore(reviewDefaults: makeDefaults())
+        let store = SessionStore(reviewDefaults: temporaryDefaults())
         let date = Date(timeIntervalSince1970: 100)
         store.items = [item(id: "A.JPG", captureDate: date), item(id: "B.JPG", captureDate: date),
                        item(id: "C.JPG", captureDate: date.addingTimeInterval(100))]
@@ -23,13 +23,6 @@ final class DuplicateBurstAnalysisTests: XCTestCase {
         XCTAssertEqual(store.visibleIndices, [0, 1])
     }
 
-    private func makeDefaults() -> UserDefaults {
-        let name = "Louppe-BurstTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        addTeardownBlock { UserDefaults(suiteName: name)?.removePersistentDomain(forName: name) }
-        return defaults
-    }
-
     @MainActor
     private func waitForAnalysis(_ store: SessionStore) async throws {
         let deadline = Date().addingTimeInterval(5)
@@ -40,10 +33,7 @@ final class DuplicateBurstAnalysisTests: XCTestCase {
     }
 
     func testExactDuplicateFilesMergeRAWJPEGProjectionIntoOneReviewGroup() throws {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("LouppeDuplicateTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = try temporaryFolder("DuplicateTests")
 
         let rawA = directory.appendingPathComponent("A.RAW")
         let rawB = directory.appendingPathComponent("B.RAW")

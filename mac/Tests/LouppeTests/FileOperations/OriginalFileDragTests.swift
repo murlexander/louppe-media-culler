@@ -286,9 +286,7 @@ final class OriginalFileDragTests: XCTestCase {
     }
 
     func testIdentityCheckMakesOneStatPerOriginalAndKeepsItsRules() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("DragIdentity-\(UUID())")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("DragIdentity")
         func make(_ name: String) throws -> URL {
             let url = root.appendingPathComponent(name)
             try Data(name.utf8).write(to: url)

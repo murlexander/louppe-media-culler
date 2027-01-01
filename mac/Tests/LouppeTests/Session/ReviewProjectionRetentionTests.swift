@@ -126,9 +126,7 @@ final class ReviewProjectionRetentionTests: XCTestCase {
                         fileIDEncoding: .percentEncodedFileSystemPath), for: photos, sequence: 1)
         XCTAssertEqual(saved, .savedToSidecar)
 
-        let defaultsName = "ReviewProjectionRetention.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: defaultsName)!
-        addTeardownBlock { defaults.removePersistentDomain(forName: defaultsName) }
+        let defaults = temporaryDefaults()
         defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isHighlightClippingEnabled)
         defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isShadowClippingEnabled)
         defaults.set(false, forKey: ReviewPreferences.Keys.advancesAfterDecision)
@@ -143,13 +141,13 @@ final class ReviewProjectionRetentionTests: XCTestCase {
             })
         store.recoveryBatchMinimumInterval = .seconds(30)
         store.openFolder(photos)
-        try await wait { if case .ready = store.phase { return true }; return false }
+        try await waitUntil(timeout: .seconds(20)) { if case .ready = store.phase { return true }; return false }
         // The first result applies at once; later ones wait for the interval.
-        try await wait { store.automaticallyRestoredSessionFiles == 1 }
+        try await waitUntil(timeout: .seconds(20)) { store.automaticallyRestoredSessionFiles == 1 }
         store.filter.excludedDecisionStates = [.no]
         await gate.allow(5)
         try await waitAsync { await gate.calls >= 7 }
-        try await wait { store.pendingRecoveryResultCountForTesting == 5 }
+        try await waitUntil(timeout: .seconds(20)) { store.pendingRecoveryResultCountForTesting == 5 }
         XCTAssertEqual(store.automaticallyRestoredSessionFiles, 1)
         assertCleanUpAvailabilityMatchesFresh(store)
         let batchesBeforeCommands = store.recoveryBatchesAppliedForTesting
@@ -184,7 +182,7 @@ final class ReviewProjectionRetentionTests: XCTestCase {
         // and advances the revision an open Export summary refreshes on.
         let revision = store.reviewStateRevision
         await gate.open()
-        try await wait { store.sessionContentCheck == .finished }
+        try await waitUntil(timeout: .seconds(20)) { store.sessionContentCheck == .finished }
         assertCleanUpAvailabilityMatchesFresh(store)
         XCTAssertEqual(store.automaticallyRestoredSessionFiles, count)
         XCTAssertEqual(store.pendingRecoveryResultCountForTesting, 0)
@@ -233,24 +231,24 @@ final class ReviewProjectionRetentionTests: XCTestCase {
         let gate = Gate(openUntil: 3)
         let store = SessionStore(
             persistence: SessionPersistence(backupDirectory: backups),
-            reviewDefaults: UserDefaults(suiteName: "ReviewProjectionRetention.\(UUID().uuidString)")!,
+            reviewDefaults: temporaryDefaults(),
             sessionContentVerification: { file, _ in
                 await gate.admit()
                 return SessionContentProof(identity: file.scannedIdentity!, sha256: digest)
             })
         store.recoveryBatchMinimumInterval = .seconds(30)
         store.openFolder(photos)
-        try await wait { if case .ready = store.phase { return true }; return false }
+        try await waitUntil(timeout: .seconds(20)) { if case .ready = store.phase { return true }; return false }
         try await waitAsync { await gate.calls >= 4 }
-        try await wait { store.pendingRecoveryResultCountForTesting == 2 }
+        try await waitUntil(timeout: .seconds(20)) { store.pendingRecoveryResultCountForTesting == 2 }
         XCTAssertEqual(store.automaticallyRestoredSessionFiles, 1)
         store.toggleSessionContentChecks()
         XCTAssertEqual(store.pendingRecoveryResultCountForTesting, 0)
         XCTAssertEqual(store.automaticallyRestoredSessionFiles, 1, "Paused results are not applied later.")
         await gate.open()
         store.toggleSessionContentChecks()
-        try await wait { store.automaticallyRestoredSessionFiles == 6 }
-        try await wait { store.sessionContentCheck == .finished }
+        try await waitUntil(timeout: .seconds(20)) { store.automaticallyRestoredSessionFiles == 6 }
+        try await waitUntil(timeout: .seconds(20)) { store.sessionContentCheck == .finished }
         XCTAssertEqual(store.yesCount, 6)
         assertStoreProjection(store)
         _ = await store.saveSessionForTermination()
@@ -319,8 +317,7 @@ final class ReviewProjectionRetentionTests: XCTestCase {
     }
 
     private func makeStore(items: [PhotoItem]) -> (SessionStore, () -> Void) {
-        let defaultsName = "ReviewProjectionRetention.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: defaultsName)!
+        let defaults = temporaryDefaults()
         defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isHighlightClippingEnabled)
         defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isShadowClippingEnabled)
         defaults.set(false, forKey: ReviewPreferences.Keys.advancesAfterDecision)
@@ -329,10 +326,7 @@ final class ReviewProjectionRetentionTests: XCTestCase {
         store.rebuildDerivedDataForTesting()
         store.phase = .ready
         store.pauseQualityCueAnalysis()
-        return (store, {
-            store.beginTerminationPreparation()
-            defaults.removePersistentDomain(forName: defaultsName)
-        })
+        return (store, { store.beginTerminationPreparation() })
     }
 
     private func assertTallies(_ store: SessionStore, file: StaticString = #filePath, line: UInt = #line) {
@@ -394,11 +388,5 @@ final class ReviewProjectionRetentionTests: XCTestCase {
         while await !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
         let satisfied = await condition()
         XCTAssertTrue(satisfied, file: file, line: line)
-    }
-
-    private func wait(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(20))
-        while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
-        XCTAssertTrue(condition(), file: file, line: line)
     }
 }

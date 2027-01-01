@@ -8,7 +8,6 @@ import XCTest
 final class MediaRevisionTests: XCTestCase {
     func testColdMediaReadsRejectSamePathReplacementAndRescanLoadsCurrentPixels() async throws {
         let folder = try temporaryFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
         let url = folder.appendingPathComponent("photo.png")
         try writePNG(gray: 0, to: url)
         let original = try item(at: url)
@@ -46,7 +45,6 @@ final class MediaRevisionTests: XCTestCase {
 
     func testCachedLazyZoomRecipeRejectsNewTileAfterReplacement() async throws {
         let folder = try temporaryFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
         let url = folder.appendingPathComponent("lazy.png")
         try writePNG(gray: 0, to: url)
         let original = try item(at: url)
@@ -63,7 +61,6 @@ final class MediaRevisionTests: XCTestCase {
 
     func testSourceRevisionRejectsSymlinkAndInPlaceEditAndChecksAfterRead() throws {
         let folder = try temporaryFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
         let url = folder.appendingPathComponent("photo.png")
         let target = folder.appendingPathComponent("target.png")
         try writePNG(gray: 0, to: url)
@@ -90,7 +87,6 @@ final class MediaRevisionTests: XCTestCase {
 
     func testRawAndAudioDecodersRejectReplacementBeforeRunningAndAfterRead() async throws {
         let folder = try temporaryFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
         let rawURL = folder.appendingPathComponent("photo.NEF")
         try Data("original".utf8).write(to: rawURL)
         let raw = try item(at: rawURL)
@@ -127,7 +123,6 @@ final class MediaRevisionTests: XCTestCase {
     @MainActor
     func testPlayerPreparationRejectsReplacementAndSymlinkButAcceptsMatchingIdentity() throws {
         let folder = try temporaryFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
         let url = folder.appendingPathComponent("clip.mov")
         try Data("original".utf8).write(to: url)
         let original = try item(at: url, kind: .video)
@@ -152,12 +147,6 @@ final class MediaRevisionTests: XCTestCase {
         controller.prepare(fresh)
         XCTAssertNil(controller.player.currentItem)
         XCTAssertEqual(controller.errorMessage, MediaSourceRevision.changedMessage)
-    }
-
-    private func temporaryFolder() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("louppe-media-revision-\(UUID())")
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
     }
 
     private func item(at url: URL, kind: MediaKind = .photo) throws -> PhotoItem {

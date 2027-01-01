@@ -5,16 +5,7 @@ import XCTest
 @MainActor
 final class VideoPlayerViewTests: XCTestCase {
     func testDelayedFirstAFailureCannotPoisonReplacementA() async throws {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent(
-                "louppe-video-aba-\(UUID().uuidString)",
-                isDirectory: true
-            )
-        try FileManager.default.createDirectory(
-            at: folder,
-            withIntermediateDirectories: true
-        )
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder("video-aba")
         let aURL = folder.appendingPathComponent("A.wav")
         let bURL = folder.appendingPathComponent("B.wav")
         try writeSilentWAV(to: aURL)
@@ -67,16 +58,7 @@ final class VideoPlayerViewTests: XCTestCase {
     }
 
     func testStartingFileOperationStopsActivePlayback() throws {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent(
-                "louppe-video-operation-\(UUID().uuidString)",
-                isDirectory: true
-            )
-        try FileManager.default.createDirectory(
-            at: folder,
-            withIntermediateDirectories: true
-        )
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder("video-operation")
         let url = folder.appendingPathComponent("ACTIVE.wav")
         try writeSilentWAV(to: url)
         let item = makeVideoItem(
@@ -106,8 +88,7 @@ final class VideoPlayerViewTests: XCTestCase {
 
     /// The real scanner, thumbnail and player, on a movie made here.
     func testScannedMovieShowsItsFirstFrameAndSeeksWithoutStartingOrStopping() async throws {
-        let folder = try makeFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder()
         let url = folder.appendingPathComponent("FIRST-FRAME.MOV")
         try await Self.writeRedThenGreenMovie(to: url)
         try Data("not a movie".utf8).write(to: folder.appendingPathComponent("BROKEN.MKV"))
@@ -143,8 +124,7 @@ final class VideoPlayerViewTests: XCTestCase {
     }
 
     func testScannedAudioSharesThePlayerAndMakesNoThumbnail() async throws {
-        let folder = try makeFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder()
         for name in ["TRACK.WAV", "SECOND.WAV"] { try writeSilentWAV(to: folder.appendingPathComponent(name)) }
         try Data("not audio".utf8).write(to: folder.appendingPathComponent("BROKEN.MP3"))
 
@@ -169,13 +149,6 @@ final class VideoPlayerViewTests: XCTestCase {
         XCTAssertTrue(playback.isActive(second))
         XCTAssertFalse(playback.isActive(track), "two files never play at once")
         playback.stop()
-    }
-
-    private func makeFolder() throws -> URL {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("louppe-media-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
     }
 
     nonisolated private static func writeRedThenGreenMovie(to url: URL) async throws {

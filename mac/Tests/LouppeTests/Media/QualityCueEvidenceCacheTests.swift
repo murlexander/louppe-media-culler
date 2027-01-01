@@ -11,7 +11,7 @@ final class QualityCueEvidenceCacheTests: XCTestCase {
     // MARK: - Reopen
 
     func testRealOpeningOfNestedFoldersRestoresEvidenceAndLeavesTheSourceAlone() async throws {
-        let root = try temporaryDirectory()
+        let root = try temporaryFolder()
         let media = root.appendingPathComponent("media", isDirectory: true)
         let names = ["root.jpg", "A/one.jpg", "A/Nested/two.jpg", "B/three.jpg"]
         for name in names {
@@ -21,10 +21,8 @@ final class QualityCueEvidenceCacheTests: XCTestCase {
         }
         let cache = root.appendingPathComponent("cue-cache", isDirectory: true)
         func openedStore(_ measurements: CueMeasurements) async throws -> SessionStore {
-            let name = "QualityCueEvidenceCacheTests.\(UUID().uuidString)"
-            let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+            let defaults = temporaryDefaults()
             CameraQualityWarningPreferences().save(to: defaults)
-            addTeardownBlock { defaults.removePersistentDomain(forName: name) }
             let store = SessionStore(
                 persistence: SessionPersistence(backupDirectory: root.appendingPathComponent("backups")),
                 reviewDefaults: defaults,
@@ -36,7 +34,7 @@ final class QualityCueEvidenceCacheTests: XCTestCase {
             store.qualityCueEvidenceCacheDirectory = cache
             store.qualityCueEvidenceFlushDelay = .milliseconds(1)
             store.openFolder(media)
-            try await waitUntil {
+            try await waitUntil(timeout: .seconds(10)) {
                 if case .ready = store.phase { return true }
                 return false
             }
@@ -77,8 +75,8 @@ final class QualityCueEvidenceCacheTests: XCTestCase {
     // MARK: - Snapshot rules
 
     func testExactAlwaysWinsAndIdentityOwnsHits() throws {
-        let folder = try temporaryDirectory()
-        let directory = try temporaryDirectory()
+        let folder = try temporaryFolder()
+        let directory = try temporaryFolder()
         let items = syntheticItems(count: 3, in: folder)
         let cache = try XCTUnwrap(QualityCueEvidenceCache(folder: folder, cacheDirectory: directory))
         cache.record(evidence(items[0], highlights: 30, approximate: true), for: items[0])
@@ -118,8 +116,8 @@ final class QualityCueEvidenceCacheTests: XCTestCase {
     }
 
     func testContextsAndFolderOwnTheSnapshot() throws {
-        let folder = try temporaryDirectory()
-        let directory = try temporaryDirectory()
+        let folder = try temporaryFolder()
+        let directory = try temporaryFolder()
         let items = syntheticItems(count: 2, in: folder, pathExtensions: ["RAF", "JPG"])
         func cache(analyzer: String = "A1", decoder: String = "27.2.0|26B1") -> QualityCueEvidenceCache? {
             QualityCueEvidenceCache(folder: folder, cacheDirectory: directory,
@@ -137,7 +135,7 @@ final class QualityCueEvidenceCacheTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(cache(decoder: "27.3.0|26C1")).evidence(for: items).map(\.0), [items[1].id],
                        "Another OS build keeps rendered evidence and drops RAW decodes")
         XCTAssertTrue(try XCTUnwrap(cache(analyzer: "A2")).evidence(for: items).isEmpty)
-        let elsewhere = try temporaryDirectory()
+        let elsewhere = try temporaryFolder()
         XCTAssertTrue(try XCTUnwrap(QualityCueEvidenceCache(folder: elsewhere, cacheDirectory: directory,
             analyzerContext: "A1", decoderContext: "27.2.0|26B1")).evidence(for: items).isEmpty)
         XCTAssertFalse(QualityCueEvidenceCache.analyzerContext.contains(String(
@@ -146,9 +144,9 @@ final class QualityCueEvidenceCacheTests: XCTestCase {
     }
 
     func testEveryTruncationAndForeignDataDecodeToNothing() throws {
-        let folder = try temporaryDirectory()
+        let folder = try temporaryFolder()
         let items = syntheticItems(count: 12, in: folder)
-        let cache = try XCTUnwrap(QualityCueEvidenceCache(folder: folder, cacheDirectory: try temporaryDirectory()))
+        let cache = try XCTUnwrap(QualityCueEvidenceCache(folder: folder, cacheDirectory: try temporaryFolder()))
         for item in items { cache.record(evidence(item, highlights: 3, approximate: true), for: item) }
         XCTAssertTrue(cache.flush())
         let data = try Data(contentsOf: cache.cacheURL)
@@ -177,14 +175,6 @@ final class QualityCueEvidenceCacheTests: XCTestCase {
     }
 
     // MARK: - Fixtures
-
-    private func temporaryDirectory() throws -> URL {
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("LouppeCueEvidence-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
-        return url
-    }
 
     private func writeImage(to url: URL, highlightFraction: Double, size: Int) throws {
         let height = size * 3 / 4
@@ -239,7 +229,7 @@ final class QualityCueEvidenceCacheTests: XCTestCase {
 
     /// The walk has finished, the expected evidence is in, the snapshot is written.
     private func settle(_ store: SessionStore, evidence count: Int) async throws {
-        try await waitUntil { store.isQualityCueWalkIdleForTesting && store.qualityCueEvidence.count == count }
+        try await waitUntil(timeout: .seconds(10)) { store.isQualityCueWalkIdleForTesting && store.qualityCueEvidence.count == count }
         await store.flushQualityCueEvidenceForTesting()
     }
 
@@ -252,19 +242,8 @@ final class QualityCueEvidenceCacheTests: XCTestCase {
                 + "\(evidence?.width ?? -1)x\(evidence?.height ?? -1) [\(cues)]"
         }
     }
-
-    private func waitUntil(timeout: Duration = .seconds(10), _ condition: () async -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        while !(await condition()), ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(2))
-        }
-        let satisfied = await condition()
-        XCTAssertTrue(satisfied, "The cue walk did not reach the expected state")
-        if !satisfied { throw CueEvidenceTimeout() }
-    }
 }
 
-private struct CueEvidenceTimeout: Error {}
 
 /// Records every measurement by kind. Estimates and exact results differ, so
 /// a test can tell which one a photo holds.

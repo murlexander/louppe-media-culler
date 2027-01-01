@@ -184,9 +184,7 @@ final class LocalizationTests: XCTestCase {
     }
 
     func testNativeFinderServiceUsesCatalogLabelsWithoutChangingItsRoute() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("LouppeServices-\(UUID())")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("Services")
         let plist = root.appendingPathComponent("Info.plist")
         let service: [String: Any] = [
             "NSMenuItem": ["default": "Open in Louppe"], "NSMessage": "openMediaFolder",

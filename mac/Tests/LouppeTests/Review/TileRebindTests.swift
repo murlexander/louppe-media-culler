@@ -26,7 +26,7 @@ final class TileRebindTests: XCTestCase {
             // Marking moves the current photo, which can scroll a few rows.
             let first = mounted.visibleIndices.filter(marked.contains)
             XCTAssertGreaterThan(first.count, 2)
-            try await waitUntil { first.allSatisfy { ImagePipeline.shared.cachedThumbnail(for: store.items[$0]) != nil } }
+            try await waitUntil(timeout: .seconds(3)) { first.allSatisfy { ImagePipeline.shared.cachedThumbnail(for: store.items[$0]) != nil } }
             try await mounted.settle()
             for index in first {
                 XCTAssertGreaterThan(try mounted.saturation(ofItem: index), 0.12, "\(mode) \(index) shows its photo")
@@ -49,7 +49,7 @@ final class TileRebindTests: XCTestCase {
                 XCTAssertTrue(value.contains(L10n.text("Unmarked")) && value.contains(L10n.text("No stars")), value)
             }
             for index in first { XCTAssertNil(mounted.findElement(ofItem: index), "\(mode) \(index) left") }
-            try await waitUntil { second.allSatisfy { ImagePipeline.shared.cachedThumbnail(for: store.items[$0]) != nil } }
+            try await waitUntil(timeout: .seconds(3)) { second.allSatisfy { ImagePipeline.shared.cachedThumbnail(for: store.items[$0]) != nil } }
             try await mounted.settle()
             for index in second {
                 XCTAssertEqual(try mounted.hue(ofItem: index), Double(index % 12) / 12, accuracy: 0.03)
@@ -169,7 +169,7 @@ final class TileRebindTests: XCTestCase {
             store.rebuildDerivedDataForTesting()
         }
         if change == .hideThePhoto || change == .hideItsNeighbors {
-            try await waitUntil { store.visibleIndices.count < count }
+            try await waitUntil(timeout: .seconds(3)) { store.visibleIndices.count < count }
         }
         try await mounted.settle()
         try await mounted.settle()
@@ -653,14 +653,6 @@ final class TileRebindTests: XCTestCase {
         let document = try XCTUnwrap(SelectionInteractionFixture.descendants(host)
             .compactMap { $0 as? ReviewCollectionDocument }.first)
         return Mounted(fixture: fixture, store: store, host: host, window: window, document: document, mode: mode)
-    }
-
-    private func waitUntil(_ condition: () -> Bool) async throws {
-        for _ in 0..<300 {
-            if condition() { return }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        XCTFail("Timed out")
     }
 }
 #endif

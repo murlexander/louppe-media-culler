@@ -57,9 +57,7 @@ final class SessionDateBoundaryTests: XCTestCase {
     /// discovery and metadata extraction. Re-cache
     /// their calendar fields explicitly to test zones without changing the Mac.
     private func scannedDates(_ dates: [Date], calendar: Calendar) throws -> [PhotoItem] {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("Louppe-DateBoundary-\(UUID())")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("DateBoundary")
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.calendar = Calendar(identifier: .gregorian)

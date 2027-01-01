@@ -19,7 +19,7 @@ final class OSBuildMetadataTests: XCTestCase {
         store.openingWorkerHooksForTesting = .init(metadataReader: { probe.read($0) }, metadataIndex: index,
                                                    willCommitMetadataIndex: { probe.hold() })
         store.openFolder(fixture.source)
-        try await until { probe.isHeld }
+        try await waitUntil(timeout: .seconds(10)) { probe.isHeld }
         XCTAssertEqual(store.items.map(\.id), ["A.JPG", "B.JPG"])
         let target = try XCTUnwrap(store.items.first?.primaryFile)
         let decision = Date(timeIntervalSince1970: 10)
@@ -123,10 +123,10 @@ final class OSBuildMetadataTests: XCTestCase {
         store.openingWorkerHooksForTesting = .init(metadataReader: { probe.read($0) }, metadataIndex: index,
                                                    willCommitMetadataIndex: { probe.hold() })
         store.openFolder(fixture.source)
-        try await until { probe.isHeld }
+        try await waitUntil(timeout: .seconds(10)) { probe.isHeld }
         XCTAssertTrue(store.exportWillStart(mode: .copy))
         probe.release.signal()
-        try await until { store.metadataRecheckDeferralsForTesting > 0 }
+        try await waitUntil(timeout: .seconds(10)) { store.metadataRecheckDeferralsForTesting > 0 }
         XCTAssertEqual(store.items.map(\.id), ["A.JPG", "B.JPG"])
         XCTAssertNil(index.storedEntriesForTesting())
         store.finishExport(mode: .copy, movedIDs: [], requiresRecovery: false)
@@ -148,14 +148,14 @@ final class OSBuildMetadataTests: XCTestCase {
         let store = makeStore(fixture)
         store.openingWorkerHooksForTesting = .init(metadataReader: { probe.read($0) }, metadataIndex: index)
         store.openFolder(fixture.source)
-        try await until { probe.isHeld }
+        try await waitUntil(timeout: .seconds(10)) { probe.isHeld }
         XCTAssertEqual(probe.readCount, 1)
         let other = fixture.root.appendingPathComponent("other")
         try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
         try Data("disposable text".utf8).write(to: other.appendingPathComponent("other.txt"))
         store.openingWorkerHooksForTesting = .init(metadataReader: { _ in .init() })
         store.openFolder(other)
-        try await until { store.items.first?.id == "other.txt" }
+        try await waitUntil(timeout: .seconds(10)) { store.items.first?.id == "other.txt" }
         probe.release.signal()
         await store.waitForMetadataIndexCommitForTesting()
         XCTAssertEqual(probe.readCount, 1, "cancel stops new reads after the in-flight unit")
@@ -197,7 +197,7 @@ final class OSBuildMetadataTests: XCTestCase {
             return info
         }, metadataIndex: index, willCommitMetadataIndex: { probe.hold() })
         store.openFolder(fixture.source)
-        try await until { probe.isHeld }
+        try await waitUntil(timeout: .seconds(10)) { probe.isHeld }
         let b = fixture.source.appendingPathComponent("B.JPG")
         let removed = fixture.root.appendingPathComponent("removed.JPG")
         if movedBeforeRead {
@@ -238,7 +238,7 @@ final class OSBuildMetadataTests: XCTestCase {
             return info
         }, metadataIndex: index)
         store.openFolder(fixture.source)
-        try await until { if case .ready = store.phase { return true }; return false }
+        try await waitUntil(timeout: .seconds(10)) { if case .ready = store.phase { return true }; return false }
         await store.waitForMetadataIndexCommitForTesting()
         XCTAssertEqual(probe.readsByName, ["A.JPG": 1, "B.JPG": 1])
         XCTAssertEqual(store.items.first { $0.id == "B.JPG" }?.captureDate, probe.changedDate)
@@ -260,7 +260,7 @@ final class OSBuildMetadataTests: XCTestCase {
         store.openingWorkerHooksForTesting = .init(metadataReader: { probe.read($0) }, metadataIndex: index,
                                                    willCommitMetadataIndex: { probe.hold() })
         store.openFolder(fixture.source)
-        try await until { probe.isHeld }
+        try await waitUntil(timeout: .seconds(10)) { probe.isHeld }
         let sub = fixture.source.appendingPathComponent("sub")
         try FileManager.default.moveItem(at: sub, to: fixture.root.appendingPathComponent("old-sub"))
         try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: false)
@@ -287,22 +287,11 @@ final class OSBuildMetadataTests: XCTestCase {
                            duplicateBurstGrouping: @escaping @Sendable (DuplicateBurstAnalysis.Result, DuplicateBurstAnalysis.ReviewMode, Int, TimeInterval) async throws -> [DuplicateBurstAnalysis.Group] = {
                                try $0.groupsCancellable(for: $1, visualDistance: $2, burstInterval: $3)
                            }) -> SessionStore {
-        let name = "Louppe-OSBuild-\(UUID())"
-        let defaults = UserDefaults(suiteName: name)!
-        addTeardownBlock { defaults.removePersistentDomain(forName: name) }
         return SessionStore(persistence: SessionPersistence(backupDirectory: fixture.root.appendingPathComponent("backups")),
-            reviewDefaults: defaults,
+            reviewDefaults: temporaryDefaults(),
             pinnedFolders: PinnedFoldersStore(storageDirectory: fixture.root.appendingPathComponent("pins"),
                                                observesSystemChanges: false),
             qualityCueMeasurement: qualityCueMeasurement, duplicateBurstGrouping: duplicateBurstGrouping)
-    }
-
-    private func until(_ predicate: () throws -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(10)
-        while try !predicate() {
-            guard ContinuousClock.now < deadline else { XCTFail("Timed out"); throw CancellationError() }
-            try await Task.sleep(for: .milliseconds(5))
-        }
     }
 }
 

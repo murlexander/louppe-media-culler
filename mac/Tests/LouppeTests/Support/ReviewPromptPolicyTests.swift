@@ -81,9 +81,7 @@ final class ReviewPromptPolicyTests: XCTestCase {
     /// 1.13–1.15 shipped). The first launch of 1.16 dates it once, so the
     /// 14-day gap and the support letter's 7-day wait count from that launch.
     func testRequestWithoutADateIsDatedOnceAtLaunchAndBothGapsCountFromIt() throws {
-        let domain = "ReviewPromptPolicyTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
-        defer { defaults.removePersistentDomain(forName: domain) }
+        let defaults = temporaryDefaults()
         defaults.set("1.15.0", forKey: "louppe.appStoreReview.lastRequestedVersion")
         SessionStore(reviewDefaults: defaults, usageCountsSender: nil)
             .prepareUserAsksForLaunch(environment: [:], now: firstDay)
@@ -116,8 +114,7 @@ final class ReviewPromptPolicyTests: XCTestCase {
     /// it, carries into the next finished job. Literal keys: the ones 1.13–1.15
     /// shipped, which installed copies still hold.
     func testStoredProgressFromAnEarlierVersionIsKept() throws {
-        let (defaults, domain) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: domain) }
+        let defaults = temporaryDefaults()
         defaults.set("1.14.0", forKey: "louppe.appStoreReview.version")
         defaults.set(2, forKey: "louppe.appStoreReview.successfulCopies")
         defaults.set([calendar.startOfDay(for: firstDay)], forKey: "louppe.appStoreReview.successfulCopyDays")
@@ -127,11 +124,6 @@ final class ReviewPromptPolicyTests: XCTestCase {
                                 date: firstDay.addingTimeInterval(86_400))
         XCTAssertTrue(prompt.policy.isEligible(version: "1.15.0", at: firstDay))
         XCTAssertNil(defaults.object(forKey: "louppe.appStoreReview.version"))
-    }
-
-    private func makeDefaults() throws -> (UserDefaults, String) {
-        let domain = "ReviewPromptPolicyTests.\(UUID().uuidString)"
-        return (try XCTUnwrap(UserDefaults(suiteName: domain)), domain)
     }
     #endif
 

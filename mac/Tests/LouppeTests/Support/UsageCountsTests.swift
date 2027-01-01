@@ -43,13 +43,6 @@ final class UsageCountsTests: XCTestCase {
         calendar.timeZone = TimeZone(identifier: "UTC")!
         return calendar
     }
-    private var suites: [String] = []
-
-    override func tearDown() {
-        for suite in suites { UserDefaults().removePersistentDomain(forName: suite) }
-        suites = []
-        super.tearDown()
-    }
 
     // MARK: - Milestones
 
@@ -184,14 +177,14 @@ final class UsageCountsTests: XCTestCase {
     }
 
     func testFirstsBeforeLaunchPreparationAreNotRecorded() throws {
-        let counts = UsageCounts(defaults: try makeDefaults(), sender: nil)
+        let counts = UsageCounts(defaults: temporaryDefaults(), sender: nil)
         counts.recordFirst(\.firstFinish)
         XCTAssertNil(counts.state.firstFinish)
     }
 
     /// The state a build with three counts saved still opens.
     func testStateSavedBeforeTheNewCountsKeepsItsAnswer() throws {
-        let defaults = try makeDefaults()
+        let defaults = temporaryDefaults()
         defaults.set(Data(#"{"consent":"share","isExistingInstall":true,"optIn":{"date":0,"channel":"store"},"sent":["opted_in"],"refused":[]}"#.utf8),
                      forKey: UsageCounts.stateKey)
         let counts = UsageCounts(defaults: defaults, sender: nil)
@@ -210,7 +203,7 @@ final class UsageCountsTests: XCTestCase {
     }
 
     func testFinishedCopyCountsAndAFailedOneDoesNot() throws {
-        let (store, root) = try readyStore(defaults: try makeDefaults())
+        let (store, root) = try readyStore(defaults: temporaryDefaults())
         defer { try? FileManager.default.removeItem(at: root) }
         store.usageCounts.prepareForLaunch { false }
         func outcome(failedPhotos: Int) -> ExportManager.Outcome {
@@ -296,32 +289,32 @@ final class UsageCountsTests: XCTestCase {
             UsageCountsInstallSignals.isExistingInstall(defaults: defaults, photosReviewDirectory: photos,
                                                         sessionBackupDirectory: sessions)
         }
-        XCTAssertFalse(existing(try makeDefaults()), "a fresh install")
+        XCTAssertFalse(existing(temporaryDefaults()), "a fresh install")
 
-        let recents = try makeDefaults()
+        let recents = temporaryDefaults()
         recents.set(try JSONSerialization.data(withJSONObject: [["path": "/Volumes/CARD"]]), forKey: "recentFolderBookmarks")
         XCTAssertTrue(existing(recents), "recent folder bookmarks")
-        let legacy = try makeDefaults()
+        let legacy = temporaryDefaults()
         legacy.set(["/Volumes/CARD"], forKey: "recentFolders")
         XCTAssertTrue(existing(legacy), "legacy recent paths")
-        let quickStart = try makeDefaults()
+        let quickStart = temporaryDefaults()
         quickStart.set(false, forKey: "louppe.showQuickStart")
         XCTAssertTrue(existing(quickStart), "quick-start preference")
-        let review = try makeDefaults()
+        let review = temporaryDefaults()
         review.set("1.14.0", forKey: "louppe.appStoreReview.lastRequestedVersion")
         XCTAssertTrue(existing(review), "rating request progress")
 
         try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
-        XCTAssertFalse(existing(try makeDefaults()), "an empty backups folder")
+        XCTAssertFalse(existing(temporaryDefaults()), "an empty backups folder")
         try Data("{}".utf8).write(to: sessions.appendingPathComponent("backup.json"))
-        XCTAssertTrue(existing(try makeDefaults()), "session backups")
+        XCTAssertTrue(existing(temporaryDefaults()), "session backups")
         try FileManager.default.removeItem(at: sessions)
         try FileManager.default.createDirectory(at: photos, withIntermediateDirectories: true)
-        XCTAssertTrue(existing(try makeDefaults()), "Photos review decisions")
+        XCTAssertTrue(existing(temporaryDefaults()), "Photos review decisions")
     }
 
     func testClassificationIsDecidedOnceAtTheFirstLaunch() throws {
-        let defaults = try makeDefaults()
+        let defaults = temporaryDefaults()
         var asked = 0
         let first = UsageCounts(defaults: defaults, sender: nil)
         first.prepareForLaunch { asked += 1; return false }
@@ -348,7 +341,7 @@ final class UsageCountsTests: XCTestCase {
     }
 
     func testMarksBeforeLaunchPreparationAreNotRecorded() throws {
-        let counts = UsageCounts(defaults: try makeDefaults(), sender: nil)
+        let counts = UsageCounts(defaults: temporaryDefaults(), sender: nil)
         counts.recordUserMark()
         XCTAssertNil(counts.state.firstMark)
         XCTAssertFalse(counts.needsConsentChoice)
@@ -402,7 +395,7 @@ final class UsageCountsTests: XCTestCase {
         await counts.waitForSendingForTesting()
         XCTAssertEqual(counts.state.sent, [.optedIn, .firstMark])
 
-        let (held, clock) = try make(sender: sender, defaults: try makeDefaults())
+        let (held, clock) = try make(sender: sender, defaults: temporaryDefaults())
         await sender.holdNextRequest()
         held.choose(.share)
         while !(await sender.isHolding) { await Task.yield() }
@@ -425,7 +418,7 @@ final class UsageCountsTests: XCTestCase {
     }
 
     func testFailedOptedInHoldsBackFirstMarkUntilTheNextLaunch() async throws {
-        let defaults = try makeDefaults()
+        let defaults = temporaryDefaults()
         let sender = ScriptedSender([.retryLater])
         let (counts, _) = try make(sender: sender, defaults: defaults)
         counts.recordUserMark()
@@ -450,7 +443,7 @@ final class UsageCountsTests: XCTestCase {
 
     func testForbiddenAndNotFoundAreRetriedAtTheNextLaunch() async throws {
         for status in [403, 404] {
-            let defaults = try makeDefaults()
+            let defaults = temporaryDefaults()
             let sender = ScriptedSender([UsageCountsDelivery(status: status)])
             let (counts, _) = try make(sender: sender, defaults: defaults)
             counts.choose(.share)
@@ -464,7 +457,7 @@ final class UsageCountsTests: XCTestCase {
     }
 
     func testBadRequestIsNotRetriedAndDoesNotBlockTheNextEvent() async throws {
-        let defaults = try makeDefaults()
+        let defaults = temporaryDefaults()
         let sender = ScriptedSender([.refused(status: 400)])
         let (counts, _) = try make(sender: sender, defaults: defaults)
         counts.recordUserMark()
@@ -490,7 +483,7 @@ final class UsageCountsTests: XCTestCase {
     }
 
     func testStatePersistsAcrossLaunches() throws {
-        let defaults = try makeDefaults()
+        let defaults = temporaryDefaults()
         let (counts, _) = try make(sender: nil, defaults: defaults)
         counts.choose(.dontShare)
         counts.recordUserMark()
@@ -523,10 +516,8 @@ final class UsageCountsTests: XCTestCase {
     }
 
     func testOnlyUserYesOrNoRecordsTheFirstMark() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("Louppe-UsageMarks-\(UUID())")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let store = SessionStore(reviewDefaults: try makeDefaults(), usageCountsSender: nil)
+        let root = try temporaryFolder("UsageMarks")
+        let store = SessionStore(reviewDefaults: temporaryDefaults(), usageCountsSender: nil)
         store.items = (0..<3).map { index in
             PhotoItem(id: "IMG_\(index).JPG", primaryURL: root.appendingPathComponent("IMG_\(index).JPG"),
                       pairedURL: nil, captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1)
@@ -545,7 +536,7 @@ final class UsageCountsTests: XCTestCase {
     /// Such a launch neither classifies the install nor records marks that
     /// the next normal launch would send.
     func testBackgroundLaunchPreparesNothingAndRecordsNoMarks() throws {
-        let defaults = try makeDefaults()
+        let defaults = temporaryDefaults()
         let (store, root) = try readyStore(defaults: defaults)
         defer { try? FileManager.default.removeItem(at: root) }
         store.prepareUserAsksForLaunch(environment: ["LOUPPE_BACKGROUND_LAUNCH": "1"])
@@ -560,7 +551,7 @@ final class UsageCountsTests: XCTestCase {
     /// Undo puts back an earlier Yes; that is not the photographer's mark.
     /// Louppe has no Redo.
     func testUndoRecordsNoMark() throws {
-        let (store, root) = try readyStore(defaults: try makeDefaults())
+        let (store, root) = try readyStore(defaults: temporaryDefaults())
         defer { try? FileManager.default.removeItem(at: root) }
         store.rate(.yes, at: 0)
         store.rate(.no, at: 0)
@@ -583,7 +574,7 @@ final class UsageCountsTests: XCTestCase {
 
         let first = SessionStore(persistence: SessionPersistence(backupDirectory: backup),
                                  saveTrailingDelay: 0.01, saveMaximumDelay: 0.02,
-                                 reviewDefaults: try makeDefaults(), usageCountsSender: nil)
+                                 reviewDefaults: temporaryDefaults(), usageCountsSender: nil)
         first.openFolder(photos)
         try await waitForOneReadyItem(first)
         first.rate(.yes, at: 0)
@@ -598,7 +589,7 @@ final class UsageCountsTests: XCTestCase {
         XCTAssertTrue(idle)
 
         let reopened = SessionStore(persistence: SessionPersistence(backupDirectory: backup),
-                                    reviewDefaults: try makeDefaults(), usageCountsSender: nil)
+                                    reviewDefaults: temporaryDefaults(), usageCountsSender: nil)
         reopened.usageCounts.prepareForLaunch { false }
         reopened.openFolder(photos)
         try await waitForOneReadyItem(reopened)
@@ -628,26 +619,12 @@ final class UsageCountsTests: XCTestCase {
         }
     }
 
-    private func waitUntil(_ condition: () -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-        while !condition() {
-            guard ContinuousClock.now < deadline else { return XCTFail("timed out") }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-    }
-
     private func make(sender: (any UsageCountsSending)?, defaults: UserDefaults? = nil)
         throws -> (UsageCounts, TestClock) {
         let clock = TestClock(start)
-        let counts = UsageCounts(defaults: try defaults ?? makeDefaults(), sender: sender,
+        let counts = UsageCounts(defaults: try defaults ?? temporaryDefaults(), sender: sender,
                                  now: { clock.now }, calendar: calendar, channel: .direct)
         counts.prepareForLaunch { false }
         return (counts, clock)
-    }
-
-    private func makeDefaults() throws -> UserDefaults {
-        let suite = "UsageCountsTests.\(UUID().uuidString)"
-        suites.append(suite)
-        return try XCTUnwrap(UserDefaults(suiteName: suite))
     }
 }

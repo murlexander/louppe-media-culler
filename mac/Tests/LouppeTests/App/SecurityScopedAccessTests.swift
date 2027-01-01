@@ -50,7 +50,7 @@ final class SecurityScopedAccessTests: XCTestCase {
     private let folder = URL(fileURLWithPath: "/scope-test/selected", isDirectory: true)
 
     func testRecentsInspectAndRefreshOnlyInsideBalancedScope() throws {
-        let defaults = isolatedDefaults()
+        let defaults = temporaryDefaults()
         let recorder = ScopeRecorder()
         let oldEntry = SavedEntry(path: "/scope-test/previous", bookmark: old)
         defaults.set(try JSONEncoder().encode([oldEntry]), forKey: "recentFolderBookmarks")
@@ -80,7 +80,7 @@ final class SecurityScopedAccessTests: XCTestCase {
     }
 
     func testFailedStaleRefreshPreservesBookmarkAndUsableRecent() throws {
-        let defaults = isolatedDefaults()
+        let defaults = temporaryDefaults()
         let original = SavedEntry(path: folder.path, bookmark: old)
         defaults.set(try JSONEncoder().encode([original]), forKey: "recentFolderBookmarks")
         let recorder = ScopeRecorder()
@@ -100,7 +100,7 @@ final class SecurityScopedAccessTests: XCTestCase {
     }
 
     func testFailedResolutionNeverUsesFallbackPathOrErasesRecoveryEntry() throws {
-        let defaults = isolatedDefaults()
+        let defaults = temporaryDefaults()
         let inaccessible = SavedEntry(path: "/scope-test/unavailable", bookmark: old)
         let encoded = try JSONEncoder().encode([inaccessible])
         defaults.set(encoded, forKey: "recentFolderBookmarks")
@@ -122,7 +122,7 @@ final class SecurityScopedAccessTests: XCTestCase {
     }
 
     func testMissingAndDuplicateRecentsDoNotLeakScopeOrForgetStoredEntries() throws {
-        let defaults = isolatedDefaults()
+        let defaults = temporaryDefaults()
         let entries = [SavedEntry(path: folder.path, bookmark: old), SavedEntry(path: folder.path, bookmark: old)]
         defaults.set(try JSONEncoder().encode(entries), forKey: "recentFolderBookmarks")
         let recorder = ScopeRecorder()
@@ -170,7 +170,7 @@ final class SecurityScopedAccessTests: XCTestCase {
     }
 
     func testRecentRefreshAndSaveKeepResolvedURLAuthority() throws {
-        let defaults = isolatedDefaults()
+        let defaults = temporaryDefaults()
         let granted = URL(string: "file:///scope-test/unresolved/../selected/")!
         let original = granted.absoluteString
         let path = granted.standardizedFileURL.path
@@ -208,7 +208,7 @@ final class SecurityScopedAccessTests: XCTestCase {
     }
 
     func testRecoveryBookmarkCreationAndLeaseKeepOriginalURLAuthority() throws {
-        let defaults = isolatedDefaults()
+        let defaults = temporaryDefaults()
         let granted = URL(string: "file:///scope-test/unresolved/../selected/")!
         let original = granted.absoluteString
         let recorder = ScopeRecorder()
@@ -240,7 +240,7 @@ final class SecurityScopedAccessTests: XCTestCase {
     }
 
     func testRecoveryRefreshUsesTemporaryScopeThenHoldsIndependentLease() throws {
-        let defaults = isolatedDefaults()
+        let defaults = temporaryDefaults()
         defaults.set(try JSONEncoder().encode([SavedEntry(path: folder.path, bookmark: old)]), forKey: "recoveryExportDestinations")
         let recorder = ScopeRecorder()
         let folder = folder
@@ -260,7 +260,7 @@ final class SecurityScopedAccessTests: XCTestCase {
     }
 
     func testRecoveryBookmarkKeepsBoundPathAndOriginalURLAuthority() throws {
-        let defaults = isolatedDefaults()
+        let defaults = temporaryDefaults()
         let granted = URL(string: "file:///scope-test/unresolved/../selected/")!
         let original = granted.absoluteString
         let bound = granted.standardizedFileURL
@@ -332,7 +332,7 @@ final class SecurityScopedAccessTests: XCTestCase {
             if let oldPaths { defaults.set(oldPaths, forKey: "recentFolders") }
             else { defaults.removeObject(forKey: "recentFolders") }
         }
-        let store = SessionStore(operationJournalDirectory: journals, reviewDefaults: isolatedDefaults())
+        let store = SessionStore(operationJournalDirectory: journals, reviewDefaults: temporaryDefaults())
         store.openFolder(granted)
         for _ in 0..<1000 {
             if case .ready = store.phase, store.items.count == 1 { break }
@@ -350,13 +350,6 @@ final class SecurityScopedAccessTests: XCTestCase {
         XCTAssertFalse(store.isSessionTransitioning)
     }
     #endif
-
-    private func isolatedDefaults() -> UserDefaults {
-        let name = "LouppeScopeTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        addTeardownBlock { defaults.removePersistentDomain(forName: name) }
-        return defaults
-    }
     private func stored(_ key: String, in defaults: UserDefaults) throws -> [SavedEntry] {
         try JSONDecoder().decode([SavedEntry].self, from: XCTUnwrap(defaults.data(forKey: key)))
     }
@@ -516,12 +509,12 @@ final class ExportScopeOwnershipTests: XCTestCase {
         let route = MultiDestinationExportRoute(predicate: .decision(.yes), destination: fixture.destination)
         manager.retainRoutingDestinationAccess(fixture.destination, for: route.id)
         prepare(manager, routes: [route], items: [fixture.item], source: fixture.source)
-        try await eventually { if case .awaitingMultiDestinationConfirmation = manager.state { return true }; return false }
+        try await waitUntil { if case .awaitingMultiDestinationConfirmation = manager.state { return true }; return false }
         XCTAssertEqual(recorder.active, 1)
         manager.backFromMultiDestinationConfirmation()
         XCTAssertEqual(recorder.active, 1)
         prepare(manager, routes: [route], items: [fixture.item], source: fixture.source)
-        try await eventually { if case .awaitingMultiDestinationConfirmation = manager.state { return true }; return false }
+        try await waitUntil { if case .awaitingMultiDestinationConfirmation = manager.state { return true }; return false }
         // A refused shared-operation gate returns to a retryable failure screen.
         manager.confirmMultiDestinationExport()
         XCTAssertEqual(recorder.active, 1)
@@ -550,7 +543,7 @@ final class ExportScopeOwnershipTests: XCTestCase {
             onOperationWillStart: { _ in XCTFail("A retargeted alias must not activate file work"); return true },
             onOperationDidFinish: { _, _, _, _ in XCTFail("No worker should start") }
         )
-        try await eventually { if case .awaitingMultiDestinationConfirmation = manager.state { return true }; return false }
+        try await waitUntil { if case .awaitingMultiDestinationConfirmation = manager.state { return true }; return false }
         try FileManager.default.removeItem(at: alias)
         try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: other)
         manager.confirmMultiDestinationExport()
@@ -571,11 +564,11 @@ final class ExportScopeOwnershipTests: XCTestCase {
         let route = MultiDestinationExportRoute(predicate: .decision(.yes), destination: destination)
         manager.retainRoutingDestinationAccess(destination, for: route.id)
         prepare(manager, routes: [route])
-        try await eventually { if case .failed = manager.state { return true }; return false }
+        try await waitUntil { if case .failed = manager.state { return true }; return false }
         XCTAssertEqual(recorder.active, 1)
         manager.reset(keepingRoutingDestinations: true)
         prepare(manager, routes: [route])
-        try await eventually { if case .failed = manager.state { return true }; return false }
+        try await waitUntil { if case .failed = manager.state { return true }; return false }
         XCTAssertEqual(recorder.active, 1)
         manager.removeRoutingDestinationAccess(for: route.id)
         XCTAssertEqual(recorder.active, 0)
@@ -602,7 +595,7 @@ final class ExportScopeOwnershipTests: XCTestCase {
         manager.reset()
         XCTAssertEqual(recorder.active, 1)
         await gate.release()
-        try await eventually { recorder.active == 0 }
+        try await waitUntil { recorder.active == 0 }
         XCTAssertEqual(manager.state, .summary)
     }
 
@@ -669,7 +662,7 @@ final class ExportScopeOwnershipTests: XCTestCase {
         manager.reset()
         XCTAssertEqual(recorder.active, 1)
         await gate.release()
-        try await eventually { recorder.active == 0 }
+        try await waitUntil { recorder.active == 0 }
         XCTAssertFalse(recorder.events.contains("refused-transformed-url"))
         XCTAssertEqual(manager.state, .summary)
     }
@@ -691,7 +684,7 @@ final class ExportScopeOwnershipTests: XCTestCase {
         manager.reset()
         XCTAssertEqual(recorder.active, 2)
         await gate.release()
-        try await eventually { recorder.active == 0 }
+        try await waitUntil { recorder.active == 0 }
         XCTAssertEqual(manager.state, .summary)
     }
 
@@ -718,13 +711,6 @@ final class ExportScopeOwnershipTests: XCTestCase {
             visibleDecisionKeywords: false, allowExternalLabelReplacement: false,
             onOperationWillStart: { _ in false }, onOperationDidFinish: { _, _, _, _ in }
         )
-    }
-    private func eventually(_ condition: @MainActor () -> Bool) async throws {
-        for _ in 0..<500 {
-            if condition() { return }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        XCTFail("The asynchronous scope/state contract did not settle")
     }
     private func makeFixture() throws -> (root: URL, source: URL, destination: URL, item: PhotoItem) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("LouppeExportScope-\(UUID().uuidString)", isDirectory: true)

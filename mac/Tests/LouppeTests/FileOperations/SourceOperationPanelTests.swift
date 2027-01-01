@@ -35,7 +35,7 @@ final class SourceOperationPanelTests: XCTestCase {
         let reminder = "Restore previous filenames with ⌘Z before closing this session."
 
         store.presentMetadataFileRenaming()
-        try await waitUntil("rename sheet") { window.attachedSheet != nil }
+        try await waitUntil("rename sheet", timeout: .seconds(10)) { window.attachedSheet != nil }
         XCTAssertEqual(window.attachedSheet?.alphaValue, 0, "The test sheet stays invisible")
         store.openingWorkerHooksForTesting = .init(willBeginStage: { stage in
             if stage == .discovery { gate.enter() }
@@ -43,7 +43,7 @@ final class SourceOperationPanelTests: XCTestCase {
         store.startSourceRename(try renamePlan(store))
 
         // The refresh is held: the session view is gone, the scanning view shows.
-        try await waitUntil("refresh held with the panel published") {
+        try await waitUntil("refresh held with the panel published", timeout: .seconds(10)) {
             gate.entered && store.sourceOperationNotice != nil
         }
         guard case .scanning = store.phase else { return XCTFail("The refresh is running") }
@@ -51,7 +51,7 @@ final class SourceOperationPanelTests: XCTestCase {
         let notice = try XCTUnwrap(store.sourceOperationNotice)
         // Spoken once the sheet has left the window, still during the refresh;
         // no Undo exists yet, so neither the line nor the speech has the reminder.
-        try await waitUntil("announcement during the held refresh") { !spoken.isEmpty }
+        try await waitUntil("announcement during the held refresh", timeout: .seconds(10)) { !spoken.isEmpty }
         guard case .scanning = store.phase else { return XCTFail("Still refreshing") }
         XCTAssertNil(window.attachedSheet)
         XCTAssertEqual(spoken, ["Files renamed, 1 file renamed"])
@@ -62,7 +62,7 @@ final class SourceOperationPanelTests: XCTestCase {
         XCTAssertFalse(control(L10n.text("Undo"), in: window), "No Undo until the refresh lands the record")
 
         gate.release.signal()
-        try await waitUntil("refreshed") {
+        try await waitUntil("refreshed", timeout: .seconds(10)) {
             if case .ready = store.phase { return !store.isFileOperationRunning && store.isNextUndo(of: notice) }
             return false
         }
@@ -88,9 +88,9 @@ final class SourceOperationPanelTests: XCTestCase {
 
         // The mounted panel's Undo restores the rename; its clean result is a new panel.
         try SelectionInteractionFixture.clickControl(L10n.text("Undo"), in: try XCTUnwrap(window.contentView), window: window)
-        try await waitUntil("restore announced") { spoken.count == 2 }
+        try await waitUntil("restore announced", timeout: .seconds(10)) { spoken.count == 2 }
         XCTAssertEqual(spoken, ["Files renamed, 1 file renamed", "Previous filenames restored, 1 file restored"])
-        try await waitUntil("restore panel") {
+        try await waitUntil("restore panel", timeout: .seconds(10)) {
             if case .ready = store.phase {
                 return store.sourceOperationNotice?.outcome.wasUndo == true && !store.isFileOperationRunning
             }
@@ -112,9 +112,9 @@ final class SourceOperationPanelTests: XCTestCase {
         let (window, close) = mountRootView(store)
         defer { close() }
         store.presentMetadataFileRenaming()
-        try await waitUntil("rename sheet") { window.attachedSheet != nil }
+        try await waitUntil("rename sheet", timeout: .seconds(10)) { window.attachedSheet != nil }
         store.startSourceRename(try renamePlan(store))
-        try await waitUntil("refreshed") {
+        try await waitUntil("refreshed", timeout: .seconds(10)) {
             if case .ready = store.phase, let notice = store.sourceOperationNotice {
                 return !store.isFileOperationRunning && store.isNextUndo(of: notice)
             }
@@ -124,7 +124,7 @@ final class SourceOperationPanelTests: XCTestCase {
         XCTAssertGreaterThan(store.undoStepCountForTesting, 0)
 
         store.rescan()
-        try await waitUntil("reloaded") {
+        try await waitUntil("reloaded", timeout: .seconds(10)) {
             if case .ready = store.phase { return !store.isFileOperationRunning }
             return false
         }
@@ -149,7 +149,7 @@ final class SourceOperationPanelTests: XCTestCase {
         second.isRenamePresented = true
         second.presentSourceOperationProblemForTesting(kind: .rename, outcome: problem)
         second.openFolder(otherFolder)
-        try await waitUntil("other folder") {
+        try await waitUntil("other folder", timeout: .seconds(10)) {
             if case .ready = second.phase { return second.sourceFolder?.standardizedFileURL == otherFolder.standardizedFileURL }
             return false
         }
@@ -164,7 +164,7 @@ final class SourceOperationPanelTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         store.presentMetadataFileRenaming()
         store.startSourceRename(try renamePlan(store))
-        try await waitUntil("renamed and refreshed") {
+        try await waitUntil("renamed and refreshed", timeout: .seconds(10)) {
             if case .ready = store.phase, let id = store.lastSourceOperationOutcomeForTesting?.undoRecordID {
                 return !store.isFileOperationRunning && store.isNextUndo(recordID: id)
             }
@@ -204,7 +204,7 @@ final class SourceOperationPanelTests: XCTestCase {
         XCTAssertTrue(has(L10n.text("Undo")))
         try SelectionInteractionFixture.clickControl(L10n.text("Undo"), in: host, window: window)
         XCTAssertTrue(store.isRenamingSource, "The sheet's Undo restores the rename")
-        try await waitUntil("restored") {
+        try await waitUntil("restored", timeout: .seconds(10)) {
             if case .ready = store.phase {
                 return !store.isFileOperationRunning
                     && FileManager.default.fileExists(atPath: photos.appendingPathComponent("Original.png").path)
@@ -230,7 +230,7 @@ final class SourceOperationPanelTests: XCTestCase {
             operationJournalDirectory: root.appendingPathComponent("Journals"))
         store.announce = { _ in }
         store.openFolder(photos)
-        try await waitUntil("ready") { if case .ready = store.phase { return store.items.count == 2 }; return false }
+        try await waitUntil("ready", timeout: .seconds(10)) { if case .ready = store.phase { return store.items.count == 2 }; return false }
         store.setIndex(0)
         return (store, photos, root)
     }
@@ -324,12 +324,12 @@ final class SourceOperationPanelTests: XCTestCase {
         let hold = RecoveryHold()
         store.operationRecoveryWillFinishForTesting = { await hold.wait() }
         store.presentMetadataFileRenaming()
-        try await waitUntil("rename sheet") { window.attachedSheet != nil }
+        try await waitUntil("rename sheet", timeout: .seconds(10)) { window.attachedSheet != nil }
         let log = LockLog(store)
         let index = store.currentIndex
         store.sourceOrganizationResultForTesting = problemResult(recovery: true)
         store.startSourceRename(try renamePlan(store))
-        try await waitUntil("recovery held, Rename sheet gone") {
+        try await waitUntil("recovery held, Rename sheet gone", timeout: .seconds(10)) {
             hold.isWaiting && window.attachedSheet == nil
         }
         XCTAssertNotNil(store.sourceOperationProblem)
@@ -348,13 +348,13 @@ final class SourceOperationPanelTests: XCTestCase {
         if case .welcome = store.phase { XCTFail("Escape didn't leave the session") }
 
         hold.release()
-        try await waitUntil("recovery alert") { window.sheetBeganOnFreeWindow.count == 2 && window.attachedSheet != nil }
+        try await waitUntil("recovery alert", timeout: .seconds(10)) { window.sheetBeganOnFreeWindow.count == 2 && window.attachedSheet != nil }
         XCTAssertTrue(store.operationRecoveryReportRequiresAcknowledgement, "The real recovery reported its journal")
         XCTAssertNil(store.presentableSourceOperationProblem, "The alert comes before the problem")
         XCTAssertTrue(store.isProgressFlowLocking)
         let ok = try XCTUnwrap(Self.button(L10n.text("OK"), in: try XCTUnwrap(window.attachedSheet?.contentView)))
         ok.performClick(nil)
-        try await waitUntil("problem sheet after the alert") {
+        try await waitUntil("problem sheet after the alert", timeout: .seconds(10)) {
             window.sheetBeganOnFreeWindow.count == 3 && window.attachedSheet != nil
                 && store.presentableSourceOperationProblem != nil
         }
@@ -366,7 +366,7 @@ final class SourceOperationPanelTests: XCTestCase {
         XCTAssertTrue(store.isProgressFlowLocking)
 
         store.dismissSourceOperationProblem()
-        try await waitUntil("problem sheet ended") { window.attachedSheet == nil }
+        try await waitUntil("problem sheet ended", timeout: .seconds(10)) { window.attachedSheet == nil }
         XCTAssertFalse(store.isProgressFlowLocking)
         try await settleWindow(window)
         XCTAssertEqual(window.standardWindowButton(.closeButton)?.isEnabled, true)
@@ -382,13 +382,13 @@ final class SourceOperationPanelTests: XCTestCase {
         defer { close() }
         let window = try XCTUnwrap(mounted as? SheetHidingWindow)
         store.presentMetadataFileRenaming()
-        try await waitUntil("rename sheet") { window.attachedSheet != nil }
+        try await waitUntil("rename sheet", timeout: .seconds(10)) { window.attachedSheet != nil }
         let plan = try renamePlan(store)
         await saves.hold()
         store.rate(.yes, at: 0)
         let log = LockLog(store)
         store.startSourceRename(plan)
-        try await waitUntil("save held") { saves.heldNow > 0 }
+        try await waitUntil("save held", timeout: .seconds(10)) { saves.heldNow > 0 }
         XCTAssertTrue(store.isSourceChangeSaving)
         let sheet = try XCTUnwrap(window.attachedSheet)
         try await settleWindow(sheet)
@@ -408,7 +408,7 @@ final class SourceOperationPanelTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: photos.appendingPathComponent("Original.png").path))
 
         await saves.release()
-        try await waitUntil("renamed") {
+        try await waitUntil("renamed", timeout: .seconds(10)) {
             if case .ready = store.phase { return store.lastSourceOperationOutcomeForTesting != nil && !store.isFileOperationRunning }
             return false
         }
@@ -430,7 +430,7 @@ final class SourceOperationPanelTests: XCTestCase {
         }
         store.presentMetadataFileRenaming()
         store.startSourceRename(try renamePlan(store))
-        try await waitUntil("renamed and refreshed") {
+        try await waitUntil("renamed and refreshed", timeout: .seconds(10)) {
             if case .ready = store.phase, let id = store.lastSourceOperationOutcomeForTesting?.undoRecordID {
                 return !store.isFileOperationRunning && store.isNextUndo(recordID: id)
             }
@@ -447,7 +447,7 @@ final class SourceOperationPanelTests: XCTestCase {
         XCTAssertTrue(store.isNextUndo(recordID: recordID))
         let log = LockLog(store)
         store.undo() // the rename, with a save that fails
-        try await waitUntil("save failure") { store.sourceRestoreSaveFailure != nil && !store.isFileOperationRunning }
+        try await waitUntil("save failure", timeout: .seconds(10)) { store.sourceRestoreSaveFailure != nil && !store.isFileOperationRunning }
         XCTAssertTrue(log.flowOrigins.isEmpty, "No restore panel")
         XCTAssertFalse(store.isRenamePresented, "No setup sheet")
         XCTAssertTrue(store.isNextUndo(recordID: recordID), "The step stays next for ⌘Z")
@@ -456,7 +456,7 @@ final class SourceOperationPanelTests: XCTestCase {
 
         for url in [photos, backup] { try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path) }
         store.retrySourceRestore()
-        try await waitUntil("restored") {
+        try await waitUntil("restored", timeout: .seconds(10)) {
             if case .ready = store.phase {
                 return store.lastSourceOperationOutcomeForTesting?.wasUndo == true && !store.isFileOperationRunning
             }
@@ -498,7 +498,7 @@ final class SourceOperationPanelTests: XCTestCase {
             let log = LockLog(store)
             store.sourceOrganizationResultForTesting = problemResult(recovery: false)
             if kind == .rename { store.startSourceRename(plan) } else { store.startSourceOrganization(plan) }
-            try await waitUntil("save refused") { store.organizationError != nil && !store.isFileOperationRunning }
+            try await waitUntil("save refused", timeout: .seconds(10)) { store.organizationError != nil && !store.isFileOperationRunning }
             XCTAssertTrue(kind == .rename ? store.isRenamePresented : store.isOrganizePresented,
                           "\(kind): the error stays in the setup sheet")
             XCTAssertTrue(log.flowOrigins.isEmpty, "\(kind): no flow started")
@@ -659,16 +659,6 @@ final class SourceOperationPanelTests: XCTestCase {
                                  failureMessage: "Original.png could not be renamed.", undoRecord: nil)
     }
 
-    private func waitUntil(_ what: String, _ condition: () -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
-        while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
-        guard condition() else {
-            XCTFail("Timed out waiting for \(what)")
-            throw Timeout()
-        }
-    }
-
-    private struct Timeout: Error {}
 
     func testPartialRenameAndOrganizeOfferWorkingUndo() async throws {
         for kind in [SourceFileChangeKind.rename, .organization] {
@@ -677,13 +667,11 @@ final class SourceOperationPanelTests: XCTestCase {
             try FileManager.default.createDirectory(at: media, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: root) }
             for name in ["A.txt", "B.txt"] { try Data(name.utf8).write(to: media.appendingPathComponent(name)) }
-            let suite = "UIOutcome.\(UUID())"
-            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-            defer { defaults.removePersistentDomain(forName: suite) }
+            let defaults = temporaryDefaults()
             let store = SessionStore(persistence: SessionPersistence(backupDirectory: root.appendingPathComponent("Backups")),
                 operationJournalDirectory: root.appendingPathComponent("Journals"), reviewDefaults: defaults)
             store.openFolder(media)
-            try await until { store.items.count == 2 && isReady(store) }
+            try await waitUntil(timeout: .seconds(10)) { store.items.count == 2 && isReady(store) }
             let snapshot = try XCTUnwrap(store.sourceOrganizationPlanningSnapshot(scope: .all))
             let configuration = kind == .rename
                 ? FileRenamingPlanner.sourceConfiguration(metadata: .initial)
@@ -693,7 +681,7 @@ final class SourceOperationPanelTests: XCTestCase {
                 configuration: configuration, knownOriginFolderPathBytesByFileID: [:])
             XCTAssertTrue(plan.canExecute, "\(plan.collisions)")
             if kind == .rename { store.startSourceRename(plan) } else { store.startSourceOrganization(plan) }
-            try await until { store.lastSourceOperationOutcomeForTesting != nil && isReady(store) && !store.isFileOperationRunning }
+            try await waitUntil(timeout: .seconds(10)) { store.lastSourceOperationOutcomeForTesting != nil && isReady(store) && !store.isFileOperationRunning }
             XCTAssertEqual(store.lastSourceOperationOutcomeForTesting?.movedFiles, 2, store.lastSourceOperationOutcomeForTesting?.message ?? "")
             XCTAssertTrue(store.canUndo, "The completed files have a real undo record")
             // The result view accepts the worker's partial-success value. Use
@@ -714,7 +702,7 @@ final class SourceOperationPanelTests: XCTestCase {
             let screen = try XCTUnwrap(undo.value(forKey: "accessibilityFrame") as? NSValue).rectValue
             let frame = window.convertFromScreen(screen)
             try click(CGPoint(x: frame.midX, y: frame.midY), window: window)
-            try await until { store.lastSourceOperationOutcomeForTesting?.wasUndo == true && isReady(store) && !store.isFileOperationRunning }
+            try await waitUntil(timeout: .seconds(10)) { store.lastSourceOperationOutcomeForTesting?.wasUndo == true && isReady(store) && !store.isFileOperationRunning }
             XCTAssertEqual(try Data(contentsOf: media.appendingPathComponent("A.txt")), Data("A.txt".utf8))
             XCTAssertEqual(try Data(contentsOf: media.appendingPathComponent("B.txt")), Data("B.txt".utf8))
         }
@@ -762,12 +750,6 @@ final class SourceOperationPanelTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(150))
         host.layoutSubtreeIfNeeded()
-    }
-
-    private func until(_ condition: () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(10)
-        while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertTrue(condition(), "UI operation timed out")
     }
 
     private func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }

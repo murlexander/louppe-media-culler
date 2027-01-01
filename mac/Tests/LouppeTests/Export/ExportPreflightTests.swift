@@ -103,7 +103,7 @@ final class ExportPreflightTests: XCTestCase {
         XCTAssertLessThan(ContinuousClock.now - returned, .milliseconds(500),
                           "Choosing a destination must return before a slow volume answers")
         XCTAssertEqual(manager.state, .validatingDestination(.copy))
-        try await eventually { gate.waiterCount == 1 }
+        try await waitUntil(timeout: .seconds(8)) { gate.waiterCount == 1 }
         // The main actor stays available while the volume is still answering.
         let responsive = await Task { @MainActor in true }.value
         XCTAssertTrue(responsive)
@@ -122,7 +122,7 @@ final class ExportPreflightTests: XCTestCase {
         XCTAssertEqual(try contents(destination), ["KEEP.JPG"])
         XCTAssertTrue(FileManager.default.fileExists(atPath: item.primaryURL.path), "Copy keeps the original")
         XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: journals))
-        try await eventually { recorder.active == 0 }
+        try await waitUntil(timeout: .seconds(8)) { recorder.active == 0 }
         manager.reset()
         XCTAssertEqual(recorder.active, 0)
         XCTAssertEqual(recorder.startCount, recorder.stopCount)
@@ -137,7 +137,7 @@ final class ExportPreflightTests: XCTestCase {
 
         prompt(manager, items: [item], mode: .move, operations: operations)
         XCTAssertEqual(manager.state, .validatingDestination(.move))
-        try await eventually { gate.waiterCount == 1 }
+        try await waitUntil(timeout: .seconds(8)) { gate.waiterCount == 1 }
         XCTAssertTrue(FileManager.default.fileExists(atPath: item.primaryURL.path))
         XCTAssertEqual(try contents(destination), [])
         XCTAssertTrue(operations.started.isEmpty)
@@ -149,7 +149,7 @@ final class ExportPreflightTests: XCTestCase {
         XCTAssertEqual(operations.finished.first?.movedIDs, [item.id])
         XCTAssertEqual(try contents(destination), ["MOVE.JPG"])
         XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: journals))
-        try await eventually { recorder.active == 0 }
+        try await waitUntil(timeout: .seconds(8)) { recorder.active == 0 }
     }
 
     func testCancelledPreflightRejectsItsLateResultAndBalancesLeases() async throws {
@@ -160,13 +160,13 @@ final class ExportPreflightTests: XCTestCase {
         let manager = makeManager(recorder: recorder, choose: { [destination] _ in destination }, gate: gate)
 
         prompt(manager, items: [item], mode: .copy, operations: operations)
-        try await eventually { gate.waiterCount == 1 }
+        try await waitUntil(timeout: .seconds(8)) { gate.waiterCount == 1 }
         manager.cancelDestinationValidation()
         XCTAssertEqual(manager.state, .summary)
         XCTAssertEqual(recorder.active, 1, "The still-running check keeps only its own lease")
 
         gate.open()
-        try await eventually { recorder.active == 0 }
+        try await waitUntil(timeout: .seconds(8)) { recorder.active == 0 }
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(manager.state, .summary, "A cancelled result must not advance the dialog")
         XCTAssertTrue(operations.started.isEmpty)
@@ -190,7 +190,7 @@ final class ExportPreflightTests: XCTestCase {
         )
 
         prompt(manager, items: [item], mode: .copy, operations: operations)
-        try await eventually { gate.waiterCount == 1 }
+        try await waitUntil(timeout: .seconds(8)) { gate.waiterCount == 1 }
         manager.cancelDestinationValidation()
         prompt(manager, items: [item], mode: .copy, operations: operations)
         let outcome = try await finishedOutcome(manager)
@@ -198,7 +198,7 @@ final class ExportPreflightTests: XCTestCase {
         XCTAssertEqual(try contents(otherDestination), ["KEEP.JPG"])
 
         gate.open()
-        try await eventually { recorder.active == 0 }
+        try await waitUntil(timeout: .seconds(8)) { recorder.active == 0 }
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(operations.started, [.copy], "Only the newest preflight may start file work")
         XCTAssertEqual(try contents(destination), [])
@@ -216,11 +216,11 @@ final class ExportPreflightTests: XCTestCase {
 
         prompt(manager, items: [item], mode: .copy, operations: operations)
         XCTAssertEqual(manager.state, .validatingDestination(.copy))
-        try await eventually { if case .failed = manager.state { return true }; return false }
+        try await waitUntil(timeout: .seconds(8)) { if case .failed = manager.state { return true }; return false }
         XCTAssertEqual(manager.state, .failed(
             ExportDestinationValidator.ValidationError.insideSourceFolder.localizedDescription
         ))
-        try await eventually { recorder.active == 0 }
+        try await waitUntil(timeout: .seconds(8)) { recorder.active == 0 }
         XCTAssertTrue(operations.started.isEmpty)
         XCTAssertEqual(try contents(inside), [])
         XCTAssertEqual(try contents(journals), [])
@@ -230,7 +230,7 @@ final class ExportPreflightTests: XCTestCase {
         let outcome = try await finishedOutcome(manager)
         XCTAssertEqual(outcome.files, 1)
         XCTAssertEqual(try contents(destination), ["KEEP.JPG"])
-        try await eventually { recorder.active == 0 }
+        try await waitUntil(timeout: .seconds(8)) { recorder.active == 0 }
         XCTAssertEqual(recorder.startCount, recorder.stopCount)
     }
 
@@ -242,11 +242,11 @@ final class ExportPreflightTests: XCTestCase {
         let manager = makeManager(recorder: recorder, choose: { [destination] _ in destination }, gate: gate)
 
         prompt(manager, items: [item], mode: .move, operations: operations)
-        try await eventually { gate.waiterCount == 1 }
+        try await waitUntil(timeout: .seconds(8)) { gate.waiterCount == 1 }
         manager.reset()
         XCTAssertEqual(recorder.active, 1)
         gate.open()
-        try await eventually { recorder.active == 0 }
+        try await waitUntil(timeout: .seconds(8)) { recorder.active == 0 }
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(manager.state, .summary)
         XCTAssertTrue(operations.started.isEmpty)
@@ -282,13 +282,13 @@ final class ExportPreflightTests: XCTestCase {
         prepareRoute(manager, route: route, items: [keep, leave], operations: operations)
         try await awaitingConfirmation(manager)
         manager.backFromMultiDestinationConfirmation()
-        try await eventually { recorder.active == 1 }
+        try await waitUntil(timeout: .seconds(8)) { recorder.active == 1 }
 
         // Review → cancel while checking.
         prepareRoute(manager, route: route, items: [keep, leave], operations: operations)
         manager.cancelMultiDestinationPreparation()
         XCTAssertEqual(manager.state, .summary)
-        try await eventually { recorder.active == 1 }
+        try await waitUntil(timeout: .seconds(8)) { recorder.active == 1 }
 
         // Review → Copy refused by the shared operation authority → OK.
         prepareRoute(manager, route: route, items: [keep, leave], operations: operations)
@@ -299,7 +299,7 @@ final class ExportPreflightTests: XCTestCase {
         XCTAssertEqual(try contents(destination), [])
         XCTAssertEqual(try contents(journals), [])
         manager.reset(keepingRoutingDestinations: true)
-        try await eventually { recorder.active == 1 }
+        try await waitUntil(timeout: .seconds(8)) { recorder.active == 1 }
 
         // Review → Back → Review → Copy.
         operations.allowStart = true
@@ -318,7 +318,7 @@ final class ExportPreflightTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: keep.primaryURL.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: leave.primaryURL.path))
         XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: journals))
-        try await eventually { recorder.active == 0 }
+        try await waitUntil(timeout: .seconds(8)) { recorder.active == 0 }
         manager.reset()
         XCTAssertEqual(recorder.active, 0)
         XCTAssertEqual(recorder.startCount, recorder.stopCount)
@@ -342,7 +342,7 @@ final class ExportPreflightTests: XCTestCase {
         XCTAssertEqual(try contents(destination).count, outcome.files)
         if outcome.cancelled { XCTAssertEqual(outcome.cancellationReason, .userConfirmed) }
         XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: journals))
-        try await eventually { recorder.active == 0 }
+        try await waitUntil(timeout: .seconds(8)) { recorder.active == 0 }
         manager.reset()
         XCTAssertEqual(recorder.startCount, recorder.stopCount)
     }
@@ -416,7 +416,7 @@ final class ExportPreflightTests: XCTestCase {
     }
 
     private func awaitingConfirmation(_ manager: ExportManager) async throws {
-        try await eventually {
+        try await waitUntil(timeout: .seconds(8)) {
             if case .awaitingMultiDestinationConfirmation = manager.state { return true }
             return false
         }
@@ -424,19 +424,11 @@ final class ExportPreflightTests: XCTestCase {
 
     private func finishedOutcome(_ manager: ExportManager) async throws -> ExportManager.Outcome {
         var outcome: ExportManager.Outcome?
-        try await eventually {
+        try await waitUntil(timeout: .seconds(8)) {
             if case .finished(let value) = manager.state { outcome = value; return true }
             if case .failed(let message) = manager.state { XCTFail("Export failed: \(message)"); return true }
             return false
         }
         return try XCTUnwrap(outcome)
-    }
-
-    private func eventually(_ condition: @MainActor () -> Bool) async throws {
-        for _ in 0..<800 {
-            if condition() { return }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        XCTFail("The asynchronous export contract did not settle")
     }
 }

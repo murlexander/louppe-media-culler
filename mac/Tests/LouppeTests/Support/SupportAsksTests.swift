@@ -10,13 +10,6 @@ final class SupportAsksTests: XCTestCase {
         calendar.timeZone = TimeZone(identifier: "UTC")!
         return calendar
     }
-    private var suites: [String] = []
-
-    override func tearDown() {
-        for suite in suites { UserDefaults().removePersistentDomain(forName: suite) }
-        suites = []
-        super.tearDown()
-    }
 
     // MARK: - One ask per launch
 
@@ -90,7 +83,7 @@ final class SupportAsksTests: XCTestCase {
     // MARK: - Coordinator
 
     func testInactiveCoordinatorLeavesDefaultsAlone() throws {
-        let defaults = try makeDefaults()
+        let defaults = temporaryDefaults()
         let asks = SupportAsks(defaults: defaults, calendar: calendar)
         asks.recordSorting()
         XCTAssertEqual(asks.history, SupportLetterHistory())
@@ -98,7 +91,7 @@ final class SupportAsksTests: XCTestCase {
     }
 
     func testSortingCountsEachDayOnceAndALetterWaitsForTheNextLaunch() throws {
-        let defaults = try makeDefaults()
+        let defaults = temporaryDefaults()
         @MainActor final class Clock { var day = 0.0 }
         let clock = Clock()
         let asks = SupportAsks(defaults: defaults, calendar: calendar, now: { self.day(clock.day) })
@@ -121,7 +114,7 @@ final class SupportAsksTests: XCTestCase {
 
     func testAnswersSurviveRelaunch() throws {
         for answer in [{ (asks: SupportAsks) in asks.endLetters() }, { $0.didOpenSupportPage() }] {
-            let defaults = try makeDefaults()
+            let defaults = temporaryDefaults()
             let asks = try dueAsks(defaults: defaults)
             XCTAssertFalse(asks.allows(.usageCountsConsent), "the panel waits while a letter is due")
             answer(asks)
@@ -133,13 +126,13 @@ final class SupportAsksTests: XCTestCase {
     }
 
     func testRatingRequestBlocksTheLetterForThatLaunch() throws {
-        let asks = try dueAsks(defaults: try makeDefaults())
+        let asks = try dueAsks(defaults: temporaryDefaults())
         asks.didShow(.ratingRequest)
         XCTAssertFalse(asks.allows(.supportLetter))
     }
 
     func testUnansweredConsentRowTakesOnlyTheFirstLaunchThatShowsIt() throws {
-        let defaults = try makeDefaults()
+        let defaults = temporaryDefaults()
         let first = SupportAsks(defaults: defaults, calendar: calendar)
         activate(first)
         first.consentRowDidAppear()
@@ -156,7 +149,7 @@ final class SupportAsksTests: XCTestCase {
     // MARK: - Where it may open
 
     func testOnlyAQuietWelcomeMayShowTheLetter() throws {
-        let store = SessionStore(reviewDefaults: try makeDefaults(), usageCountsSender: nil)
+        let store = SessionStore(reviewDefaults: temporaryDefaults(), usageCountsSender: nil)
         XCTAssertTrue(store.isWelcomeQuiet)
         store.scanError = "Couldn’t open the folder"
         XCTAssertFalse(store.isWelcomeQuiet, "a problem on Welcome")
@@ -170,7 +163,7 @@ final class SupportAsksTests: XCTestCase {
     }
 
     func testOpeningAnythingLeavesTheLetterForALaterLaunch() throws {
-        let defaults = try makeDefaults()
+        let defaults = temporaryDefaults()
         let store = SessionStore(reviewDefaults: defaults, usageCountsSender: nil)
         store.supportAsks.activate(version: "1.16.0", isExistingInstall: true, lastRatingRequest: nil)
         XCTAssertEqual(store.supportAsks.dueLetter, .release116)
@@ -185,10 +178,8 @@ final class SupportAsksTests: XCTestCase {
 
     /// The letter must never cost someone the folder they opened from Finder.
     func testAFinderOpenClosesTheLetterAndOpensTheFolder() async throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("letter-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let store = SessionStore(reviewDefaults: try makeDefaults(), usageCountsSender: nil)
+        let folder = try temporaryFolder("letter")
+        let store = SessionStore(reviewDefaults: temporaryDefaults(), usageCountsSender: nil)
         let opening = FolderOpening()
         opening.store = store
         store.supportLetter = .release116
@@ -204,7 +195,7 @@ final class SupportAsksTests: XCTestCase {
     }
 
     func testTheRealWindowOpensTheLetterOnWelcomeAndUsesItUp() async throws {
-        let defaults = try makeDefaults()
+        let defaults = temporaryDefaults()
         let store = SessionStore(reviewDefaults: defaults, usageCountsSender: nil)
         store.supportAsks.activate(version: "1.16.0", isExistingInstall: true, lastRatingRequest: nil)
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 760, height: 600),
@@ -258,11 +249,5 @@ final class SupportAsksTests: XCTestCase {
     private func xmpResult() -> XMPPublicationResult {
         XMPPublicationResult(created: 1, updated: 0, alreadyCurrent: 0, skipped: 0,
                              conflicts: 0, failed: 0, cancelled: false, details: [])
-    }
-
-    private func makeDefaults() throws -> UserDefaults {
-        let suite = "SupportAsksTests.\(UUID().uuidString)"
-        suites.append(suite)
-        return try XCTUnwrap(UserDefaults(suiteName: suite))
     }
 }

@@ -50,7 +50,7 @@ final class MapReviewRuleTests: XCTestCase {
         store.makeCleanUpFileManagerForTesting = { FolderTrashFileManager(trash: trash) }
         store.cleanUpJournalDirectoryForTesting = root.appendingPathComponent("Operations")
         store.openFolder(media)
-        try await until { if case .ready = self.store.phase { self.store.items.count == places.count } else { false } }
+        try await waitUntil(timeout: .seconds(15)) { if case .ready = self.store.phase { self.store.items.count == places.count } else { false } }
         store.sort = PhotoSort(key: .name, ascending: true)
         store.isGroupingEnabled = false
         return trash
@@ -64,9 +64,9 @@ final class MapReviewRuleTests: XCTestCase {
         // GitHub's Macs have Reduce Motion on, and there the map jumps instead of gliding.
         let map = MapReviewView(store: store).environment(\._accessibilityReduceMotion, false)
         windows.append(MapTestWindow.mount(NSHostingView(rootView: map), size: size))
-        try await until { self.store.mapReview.canvas?.pinsForTesting.isEmpty == false }
+        try await waitUntil(timeout: .seconds(15)) { self.store.mapReview.canvas?.pinsForTesting.isEmpty == false }
         let canvas = try XCTUnwrap(store.mapReview.canvas)
-        try await until { canvas.pinsForTesting.allSatisfy(canvas.isInPlaceForTesting) }
+        try await waitUntil(timeout: .seconds(15)) { canvas.pinsForTesting.allSatisfy(canvas.isInPlaceForTesting) }
         return canvas
     }
 
@@ -98,20 +98,9 @@ final class MapReviewRuleTests: XCTestCase {
         windows.last?.wake()
         // SwiftUI passes a new current photo to the map a moment later.
         try await Task.sleep(for: .milliseconds(30))
-        try await until {
+        try await waitUntil(timeout: .seconds(15)) {
             !canvas.isMovingForTesting
                 && canvas.pinsForTesting.allSatisfy { !canvas.visibleRect.contains($0.center) || canvas.isInPlaceForTesting($0) }
-        }
-    }
-
-    private func until(_ predicate: () throws -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
-        let deadline = ContinuousClock.now + .seconds(15)
-        while try !predicate() {
-            guard ContinuousClock.now < deadline else {
-                XCTFail("Timed out", file: file, line: line)
-                throw CancellationError()
-            }
-            try await Task.sleep(for: .milliseconds(10))
         }
     }
 
@@ -122,25 +111,25 @@ final class MapReviewRuleTests: XCTestCase {
         let canvas = try await mountCanvas()
         XCTAssertEqual(store.currentIndex, 0)
         pan(canvas, south: 35.4, north: 35.95, west: 139.3, east: 140.1)
-        try await until { self.isSeen(1, on: canvas) && self.isSeen(2, on: canvas) }
+        try await waitUntil(timeout: .seconds(15)) { self.isSeen(1, on: canvas) && self.isSeen(2, on: canvas) }
         // Pins come apart after the photos are in view.
-        try await until { canvas.pinsForTesting.contains { $0.itemIndices == [1] } && self.isSeen(1, on: canvas) }
+        try await waitUntil(timeout: .seconds(15)) { canvas.pinsForTesting.contains { $0.itemIndices == [1] } && self.isSeen(1, on: canvas) }
         canvas.clickForTesting(try XCTUnwrap(canvas.pinsForTesting.first { $0.itemIndices == [1] }), modifiers: .command)
         XCTAssertEqual(store.effectiveSelection, [1])
         XCTAssertTrue(press(51, "\u{7F}", .command))
-        try await until { !self.store.isCleaningUp }
+        try await waitUntil(timeout: .seconds(15)) { !self.store.isCleaningUp }
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: trash.path), ["P01.JPG"])
         store.undo()
-        try await until { !self.store.isCleaningUp }
+        try await waitUntil(timeout: .seconds(15)) { !self.store.isCleaningUp }
 
         // The Browser stands beside the map and follows the same rule.
         store.setIndex(0)
-        try await until { canvas.isInView(0) }
+        try await waitUntil(timeout: .seconds(15)) { canvas.isInView(0) }
         pan(canvas, south: 35.4, north: 35.95, west: 139.3, east: 140.1)
         store.toggleSelection(of: 1)
         XCTAssertEqual(store.effectiveSelection, [1])
         // In view it joins, as in Grid.
-        try await until { canvas.isInView(1) }
+        try await waitUntil(timeout: .seconds(15)) { canvas.isInView(1) }
         store.toggleSelection(of: 2)
         XCTAssertEqual(store.selectedIndices, [1, 2])
     }
@@ -173,13 +162,13 @@ final class MapReviewRuleTests: XCTestCase {
                 XCTAssertNil(store.pendingCleanUp, note)
                 XCTAssertFalse(store.isCleaningUp, note)
                 // The first press shows it, however long the map takes to start moving.
-                try await until { self.isSeen(0, on: canvas) }
+                try await waitUntil(timeout: .seconds(15)) { self.isSeen(0, on: canvas) }
                 try await atRest(canvas)
                 act()
                 XCTAssertTrue(isDone(), "\(note): the next press acts")
-                try await until { !self.store.isCleaningUp }
+                try await waitUntil(timeout: .seconds(15)) { !self.store.isCleaningUp }
                 store.pendingCleanUp = nil
-                while store.canUndo { store.undo(); try await until { !self.store.isCleaningUp } }
+                while store.canUndo { store.undo(); try await waitUntil(timeout: .seconds(15)) { !self.store.isCleaningUp } }
                 XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: trash.path), [])
             }
         }
@@ -196,7 +185,7 @@ final class MapReviewRuleTests: XCTestCase {
         let canvas = try await mountCanvas()
         XCTAssertEqual(store.currentIndex, 0)
         pan(canvas, south: 35.4, north: 35.95, west: 139.3, east: 140.1)
-        try await until { self.isSeen(1, on: canvas) && self.isSeen(2, on: canvas) }
+        try await waitUntil(timeout: .seconds(15)) { self.isSeen(1, on: canvas) && self.isSeen(2, on: canvas) }
         store.toggleRating(at: store.currentIndex)
         XCTAssertEqual(marked(.yes), [])
         try await atRest(canvas)
@@ -210,7 +199,7 @@ final class MapReviewRuleTests: XCTestCase {
         let trash = try await open([(48.85, 2.35), (35.60, 139.60), (35.75, 139.80)])
         let canvas = try await mountCanvas()
         pan(canvas, south: 35.4, north: 35.95, west: 139.3, east: 140.1)
-        try await until { self.isSeen(1, on: canvas) && self.isSeen(2, on: canvas) }
+        try await waitUntil(timeout: .seconds(15)) { self.isSeen(1, on: canvas) && self.isSeen(2, on: canvas) }
         store.setSelection([0])
         XCTAssertEqual(store.selectedIndices, [0])
         press(3, "f")
@@ -218,7 +207,7 @@ final class MapReviewRuleTests: XCTestCase {
         try await atRest(canvas)
         XCTAssertTrue(isSeen(0, on: canvas))
         pan(canvas, south: 35.4, north: 35.95, west: 139.3, east: 140.1)
-        try await until { self.isSeen(1, on: canvas) && !self.isSeen(0, on: canvas) }
+        try await waitUntil(timeout: .seconds(15)) { self.isSeen(1, on: canvas) && !self.isSeen(0, on: canvas) }
         press(51, "\u{7F}", .command)
         try await atRest(canvas)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: trash.path), [])
@@ -250,7 +239,7 @@ final class MapReviewRuleTests: XCTestCase {
             store.setIndex(0)
             let canvas = try await mountCanvas()
             pan(canvas, south: 9.4, north: 10.6, west: 19.1, east: 20.9)
-            try await until { self.isSeen(0, on: canvas) }
+            try await waitUntil(timeout: .seconds(15)) { self.isSeen(0, on: canvas) }
             // Right after a jump MapKit doesn't glide, and there is nothing to test.
             try await Task.sleep(for: .milliseconds(400))
             for count in 1...5 {
@@ -346,7 +335,7 @@ final class MapReviewRuleTests: XCTestCase {
         func settle() async throws {
             try await Task.sleep(for: .milliseconds(20))
             await store.mapReview.waitForPointsForTesting()
-            try await until {
+            try await waitUntil(timeout: .seconds(15)) {
                 store.mapReview.points?.itemIndices == MapPointSet(items: store.items, visibleIndices: store.visibleIndices).itemIndices
                     && canvas.levelForTesting?.step == MapClusterLevel.step(pointsPerWorld: Double(canvas.mapView.bounds.width) / canvas.visibleRect.width)
             }
@@ -397,7 +386,7 @@ final class MapReviewRuleTests: XCTestCase {
                 let wasClear = isAtRest && isSeen(current, on: canvas, wellClear: true)
                 log.append("\(key == 0 ? "⌘⌫" : key < 5 ? "F" : "D") on \(chosen.sorted()) or \(current), at rest \(isAtRest)")
                 if key == 0 { press(51, "\u{7F}", .command) } else { press(key < 5 ? 3 : 2, key < 5 ? "f" : "d") }
-                try await until { !self.store.isCleaningUp }
+                try await waitUntil(timeout: .seconds(15)) { !self.store.isCleaningUp }
                 let gone = Set(try FileManager.default.contentsOfDirectory(atPath: trash.path))
                 let touched = key == 0 ? names.indices.filter { gone.contains(names[$0]) } : store.items.indices.filter { store.items[$0].rating != before[$0] }
                 acted += touched.isEmpty ? 0 : 1
@@ -422,7 +411,7 @@ final class MapReviewRuleTests: XCTestCase {
                 }
                 if key == 0, !gone.isEmpty {
                     store.undo()
-                    try await until { !self.store.isCleaningUp }
+                    try await waitUntil(timeout: .seconds(15)) { !self.store.isCleaningUp }
                     chosen = store.selectedIndices
                 } else { chosen.formIntersection(store.visibleIndices) }
             }

@@ -5,9 +5,7 @@ import XCTest
 @MainActor
 final class ReviewShortcutTests: XCTestCase {
     func testSavedLayoutChoiceAndBothAliasMapsSurviveNewPhysicalDefault() {
-        let domain = "ReviewShortcutTests.\(UUID())"
-        let defaults = UserDefaults(suiteName: domain)!
-        defer { defaults.removePersistentDomain(forName: domain) }
+        let defaults = temporaryDefaults()
         var preferences = ReviewShortcutPreferences(interpretation: .keyboardLayout)
         XCTAssertTrue(preferences.add(.init(character: "b", keyCode: 11), for: .yes, scope: .gallery))
         let layoutAliases = preferences.assignments(for: .yes)
@@ -26,9 +24,7 @@ final class ReviewShortcutTests: XCTestCase {
     }
 
     func testPreferencesRoundTripAndInvalidSavedDataFallsBackSafely() {
-        let domain = "ReviewShortcutTests.\(UUID())"
-        let defaults = UserDefaults(suiteName: domain)!
-        defer { defaults.removePersistentDomain(forName: domain) }
+        let defaults = temporaryDefaults()
         var preferences = ReviewShortcutPreferences()
         XCTAssertTrue(preferences.set(.init(character: "b", keyCode: 11), for: .yes))
         preferences.interpretation = .physicalPosition

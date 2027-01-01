@@ -89,12 +89,7 @@ final class FolderScannerFilenamePolicyTests: XCTestCase {
     }
 
     func testRawJPEGPairsExcludeStandaloneAndAmbiguousFiles() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "Louppe-Pair-Discovery-\(UUID().uuidString)",
-            isDirectory: true
-        )
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("Pair-Discovery")
         let names = [
             "MATCH.NEF", "MATCH.JPG", "LONE.JPG",
             "AMBIG.NEF", "AMBIG.CR3", "AMBIG.JPG",
@@ -628,16 +623,7 @@ final class FolderScannerFilenamePolicyTests: XCTestCase {
     }
 
     func testScanRejectsReplacementAfterMetadataBeforeReturningItems() throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent(
-                "LouppeScanIdentity-\(UUID().uuidString)",
-                isDirectory: true
-            )
-        try FileManager.default.createDirectory(
-            at: root,
-            withIntermediateDirectories: true
-        )
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("ScanIdentity")
         let photo = root.appendingPathComponent("PHOTO.png")
         let original = try Data(
             contentsOf: URL(
@@ -728,7 +714,6 @@ final class FolderScannerFilenamePolicyTests: XCTestCase {
 
     func testModernImageFormatsInEitherCaseAreStandalonePhotos() throws {
         let folder = try temporaryFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
         for format in ["jxl", "avif", "webp"] {
             for (index, ext) in [format, format.uppercased()].enumerated() {
                 let url = folder.appendingPathComponent("image-\(index).\(ext)")
@@ -747,13 +732,6 @@ final class FolderScannerFilenamePolicyTests: XCTestCase {
 
     private func fixture(_ ext: String) -> URL {
         repositoryRoot.appendingPathComponent("Tests/Fixtures/ModernImages/square.\(ext)")
-    }
-
-    private func temporaryFolder() throws -> URL {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Louppe-ModernImages-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
     }
 }
 

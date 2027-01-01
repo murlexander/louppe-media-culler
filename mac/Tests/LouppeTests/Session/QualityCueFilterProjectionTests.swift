@@ -169,8 +169,7 @@ final class QualityCueFilterProjectionTests: XCTestCase {
     }
 
     private func makeStore(items: [PhotoItem], probe: CueProjectionProbe) -> SessionStore {
-        let suite = "QualityCueFilterProjectionTests.\(UUID())"
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = temporaryDefaults()
         CameraQualityWarningPreferences().save(to: defaults)
         let store = SessionStore(reviewDefaults: defaults,
             qualityCueMeasurement: { await probe.measure($0) },
@@ -183,7 +182,6 @@ final class QualityCueFilterProjectionTests: XCTestCase {
         addTeardownBlock {
             await MainActor.run { store.beginTerminationPreparation() }
             await probe.releaseAll()
-            await MainActor.run { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
         }
         return store
     }
@@ -192,17 +190,6 @@ final class QualityCueFilterProjectionTests: XCTestCase {
         let count = store.items.filter { $0.mediaKind == .photo && $0.isSupported }.count
         store.startQualityCueAnalysis()
         try await waitUntil { store.qualityCueEvidence.count == count && store.qualityCueCheckingIDs.isEmpty }
-    }
-
-    private func waitUntil(_ predicate: () async -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-        while !(await predicate()), ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(2))
-        }
-        guard await predicate() else {
-            XCTFail("Cue projection did not reach the requested observable state.")
-            throw CueProjectionTimeout.expired
-        }
     }
 
     private func visibleIDs(_ store: SessionStore) -> [String] {
@@ -240,14 +227,6 @@ final class QualityCueFilterProjectionTests: XCTestCase {
         return items
     }
 
-    private func defaults() -> UserDefaults {
-        let name = "QualityCueSessionTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defaults.removePersistentDomain(forName: name)
-        addTeardownBlock { defaults.removePersistentDomain(forName: name) }
-        return defaults
-    }
-
     private func cuePhoto(_ name: String, iso: Double? = 100, shutter: Double? = 0.001,
                        rating: Rating = .undecided, bytes: Int64 = 1) -> PhotoItem {
         PhotoItem(primaryFile: PhotoFile(
@@ -258,7 +237,7 @@ final class QualityCueFilterProjectionTests: XCTestCase {
     }
 
     func testLegacySplitPreservesDisabledFlagsAndExactCutoffOnce() {
-        let defaults = defaults()
+        let defaults = temporaryDefaults()
         defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isClippingEnabled)
         defaults.set(7.123456789, forKey: CameraQualityWarningPreferences.Keys.clippingPercentageThreshold)
         var migrated = CameraQualityWarningPreferences.load(from: defaults)
@@ -274,7 +253,7 @@ final class QualityCueFilterProjectionTests: XCTestCase {
     }
 
     func testAnyCueIntersectsDecisionAndPartialBurstMembership() async throws {
-        let store = SessionStore(reviewDefaults: defaults(), qualityCueMeasurement: { item in
+        let store = SessionStore(reviewDefaults: temporaryDefaults(), qualityCueMeasurement: { item in
             QualityCueEvidence(item: item, analysis: HistogramAnalysis(bins: [], sampleCount: 100,
                 shadowCount: 0, highlightCount: item.id == "B.JPG" ? 20 : 0), source: .renderedPreview)
         })
@@ -302,7 +281,7 @@ final class QualityCueFilterProjectionTests: XCTestCase {
 
     func testBackgroundMatchesNeverRateTheHiddenCurrentPhoto() async throws {
         let gate = MeasurementGate()
-        let store = SessionStore(reviewDefaults: defaults(), qualityCueMeasurement: { item in
+        let store = SessionStore(reviewDefaults: temporaryDefaults(), qualityCueMeasurement: { item in
             _ = await gate.measure(item)
             return QualityCueEvidence(item: item, analysis: HistogramAnalysis(bins: [], sampleCount: 100,
                 shadowCount: 0, highlightCount: item.id == "B.JPG" ? 50 : 0), source: .renderedPreview)
@@ -329,7 +308,7 @@ final class QualityCueFilterProjectionTests: XCTestCase {
             captureDate: nil, cameraModel: nil, lensModel: nil, iso: 12800, fileSize: 1, rating: .yes)
         let jpeg = PhotoFile(id: "A.JPG", url: URL(fileURLWithPath: "/private/tmp/A.JPG"),
             captureDate: nil, cameraModel: nil, lensModel: nil, iso: 100, fileSize: 1, rating: .no)
-        let store = SessionStore(reviewDefaults: defaults())
+        let store = SessionStore(reviewDefaults: temporaryDefaults())
         store.items = [PhotoItem(primaryFile: raw, pairedFile: jpeg)]
         store.phase = .ready
         store.rebuildDerivedDataForTesting()
@@ -343,9 +322,7 @@ final class QualityCueFilterProjectionTests: XCTestCase {
     }
 
     func testRealFolderHistogramWithInfoClosedLeavesOriginalsAndRatingsIntact() async throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("LouppeQuality-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder("Quality")
         var originals: [URL: Data] = [:]
         for (name, component) in [("White.png", UInt8(255)), ("Black.png", UInt8(0)), ("Gray.png", UInt8(128))] {
             let url = folder.appendingPathComponent(name)
@@ -360,7 +337,7 @@ final class QualityCueFilterProjectionTests: XCTestCase {
             originals[url] = try Data(contentsOf: url)
         }
         let scanned = try FolderScanner.scan(folder, progress: { _ in })
-        let store = SessionStore(reviewDefaults: defaults())
+        let store = SessionStore(reviewDefaults: temporaryDefaults())
         store.items = scanned
         store.phase = .ready
         store.showMetadataPanel = false
@@ -376,8 +353,6 @@ final class QualityCueFilterProjectionTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent(".louppe_session.json").path))
     }
 }
-
-private enum CueProjectionTimeout: Error { case expired }
 
 private struct CueProjectionStatistics: Sendable {
     var shadows = 0

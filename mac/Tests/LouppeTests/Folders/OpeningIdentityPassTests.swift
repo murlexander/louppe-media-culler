@@ -217,14 +217,13 @@ final class OpeningIdentitySessionTests: XCTestCase {
         for directory in [false, true] {
             let fixture = try IdentityFixture(withSidecar: false)
             defer { fixture.remove() }
-            let (store, defaults) = try makeStore(fixture)
-            defer { UserDefaults.standard.removePersistentDomain(forName: defaults) }
+            let store = makeStore(fixture)
             store.openingWorkerHooksForTesting = .init(willBeginStage: { stage in
                 guard stage == .derivedPreparation else { return }
                 if directory { fixture.replaceDirectory() } else { fixture.replaceFile() }
             }, metadataReader: { MetadataExtractor.scanInfo(for: $0) }, metadataIndex: try fixture.index())
             store.openFolder(fixture.source)
-            try await until { store.scanError != nil }
+            try await waitUntil(timeout: .seconds(8)) { store.scanError != nil }
             XCTAssertEqual(store.scanError, FolderScanner.ScanError.filesChangedDuringScan.localizedDescription)
             XCTAssertTrue(isWelcome(store.phase))
             XCTAssertTrue(store.items.isEmpty)
@@ -277,15 +276,14 @@ final class OpeningIdentitySessionTests: XCTestCase {
         for directory in [false, true] {
             let fixture = try IdentityFixture(withSidecar: false)
             defer { fixture.remove() }
-            let (store, defaults) = try makeStore(fixture)
-            defer { UserDefaults.standard.removePersistentDomain(forName: defaults) }
+            let store = makeStore(fixture)
             store.openingWorkerHooksForTesting = .init(
                 metadataReader: { MetadataExtractor.scanInfo(for: $0) }, metadataIndex: try fixture.index(),
                 didLoadOpeningStateForTesting: {
                     if directory { fixture.replaceDirectory() } else { fixture.replaceFile() }
                 })
             store.openFolder(fixture.source)
-            try await until { store.scanError != nil }
+            try await waitUntil(timeout: .seconds(8)) { store.scanError != nil }
             XCTAssertEqual(store.scanError, FolderScanner.ScanError.filesChangedDuringScan.localizedDescription)
             XCTAssertTrue(isWelcome(store.phase))
             XCTAssertTrue(store.items.isEmpty)
@@ -295,25 +293,14 @@ final class OpeningIdentitySessionTests: XCTestCase {
         }
     }
 
-    private func makeStore(_ fixture: IdentityFixture) throws -> (SessionStore, String) {
-        let name = "Louppe-OpeningIdentity-\(UUID())"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
-        let store = SessionStore(persistence: SessionPersistence(backupDirectory: fixture.root.appendingPathComponent("backups")),
-                                 reviewDefaults: defaults)
-        return (store, name)
+    private func makeStore(_ fixture: IdentityFixture) -> SessionStore {
+        SessionStore(persistence: SessionPersistence(backupDirectory: fixture.root.appendingPathComponent("backups")),
+                     reviewDefaults: temporaryDefaults())
     }
 
     private func isWelcome(_ phase: AppPhase) -> Bool {
         if case .welcome = phase { return true }
         return false
-    }
-
-    private func until(timeout: Duration = .seconds(8), _ predicate: () -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        while !predicate() {
-            guard ContinuousClock.now < deadline else { XCTFail("Timed out"); throw CancellationError() }
-            try await Task.sleep(for: .milliseconds(5))
-        }
     }
 }
 

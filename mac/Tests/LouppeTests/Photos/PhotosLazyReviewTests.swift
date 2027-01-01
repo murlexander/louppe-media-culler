@@ -83,7 +83,7 @@ final class PhotosLazyReviewTests: XCTestCase {
         store.photosBrowser.batchSize = 1_000
         let start = ProcessInfo.processInfo.systemUptime
         store.openPhotosBatch(page: 0)
-        try await wait { store.items.count == 1_000 && !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(8)) { store.items.count == 1_000 && !store.isFileOperationRunning }
         let elapsed = ProcessInfo.processInfo.systemUptime - start
         print("Photos lazy 1000 mount seconds: \(elapsed)")
         XCTAssertEqual(store.visibleIndices.count, 1_000)
@@ -103,7 +103,7 @@ final class PhotosLazyReviewTests: XCTestCase {
         store.viewMode = .grid
         store.photosBrowser.batchSize = 500
         store.openPhotosBatch(page: 0)
-        try await wait { store.items.count == 500 && !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(8)) { store.items.count == 500 && !store.isFileOperationRunning }
         XCTAssertEqual(store.viewMode, .grid)
         let overlap = try XCTUnwrap(store.items.first { $0.id == id })
         XCTAssertEqual(overlap.rating, .yes)
@@ -112,7 +112,7 @@ final class PhotosLazyReviewTests: XCTestCase {
         let reopened = fixture.store()
         await reopened.photosBrowser.load()
         reopened.openPhotosBatch(page: 0)
-        try await wait { !reopened.items.isEmpty && !reopened.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(8)) { !reopened.items.isEmpty && !reopened.isFileOperationRunning }
         XCTAssertEqual(reopened.items.first { $0.id == id }?.rating, .yes)
         XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(store.sourceFolder).appendingPathComponent(SessionConstants.sidecarName).path))
     }
@@ -243,7 +243,7 @@ final class PhotosLazyReviewTests: XCTestCase {
         await store.photosBrowser.load()
         store.photosBrowser.batchSize = 1_000
         store.openPhotosBatch(page: 0)
-        try await wait { store.items.count == 1_000 && !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(8)) { store.items.count == 1_000 && !store.isFileOperationRunning }
         let batch = try XCTUnwrap(store.photosBatch)
         let item = try XCTUnwrap(batch.reviewItems?.first)
         let session = try XCTUnwrap(batch.mediaSession)
@@ -253,7 +253,7 @@ final class PhotosLazyReviewTests: XCTestCase {
         store.rate(.yes, at: 0)
         let ratedID = try XCTUnwrap(store.photosBatch?.assetIDsByPath[store.items[0].primaryURL.path])
         store.openPhotosBatch(page: 1, continuing: true)
-        try await wait { store.photosBatch?.range.page == 1 && store.items.count == 1_000 && !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(8)) { store.photosBatch?.range.page == 1 && store.items.count == 1_000 && !store.isFileOperationRunning }
         do { _ = try await original.value; XCTFail("Outgoing sparse request must be cancelled") }
         catch is CancellationError {} catch PhotosRepresentationError.retired {}
         let saved = try await fixture.decisions.load()
@@ -288,14 +288,6 @@ final class PhotosLazyReviewTests: XCTestCase {
         let completed = fixture.destination.appendingPathComponent("Photo.raw")
         XCTAssertEqual(try Data(contentsOf: completed), MockPhotosMedia.originalBytes("asset-0"))
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path), ["Photo.raw"])
-    }
-
-    private func wait(_ predicate: () -> Bool) async throws {
-        let deadline = Date().addingTimeInterval(8)
-        while !predicate() {
-            if Date() > deadline { XCTFail("Timed out waiting for lazy Photos state"); return }
-            try await Task.sleep(for: .milliseconds(10))
-        }
     }
 }
 
