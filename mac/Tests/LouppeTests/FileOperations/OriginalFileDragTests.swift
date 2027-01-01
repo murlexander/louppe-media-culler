@@ -51,7 +51,7 @@ final class OriginalFileDragTests: XCTestCase {
         let (host, window) = mount(GridView(store: store), size: CGSize(width: 700, height: 560))
         defer { close(store, window) }
         try await SelectionInteractionFixture.settle(host)
-        try await waitForThumbnails(store, indices: [0, 2])
+        try await waitForPictures(store, indices: [0, 2], in: host)
         let surface = try mediaSurface(forItem: 2, store: store, in: host)
 
         // Below the threshold nothing starts; past it exactly one session.
@@ -98,7 +98,7 @@ final class OriginalFileDragTests: XCTestCase {
         let (host, window) = mount(GridView(store: store), size: CGSize(width: 700, height: 560))
         defer { close(store, window) }
         try await SelectionInteractionFixture.settle(host)
-        try await waitForThumbnails(store, indices: [4])
+        try await waitForPictures(store, indices: [4], in: host)
         let surface = try mediaSurface(forItem: 4, store: store, in: host)
         try await drag(surface, from: CGPoint(x: 0.5, y: 0.72), to: CGPoint(x: 0.1, y: 0.95), window: window)
 
@@ -118,7 +118,7 @@ final class OriginalFileDragTests: XCTestCase {
         let (host, window) = mount(GridView(store: store), size: CGSize(width: 700, height: 560))
         defer { close(store, window) }
         try await SelectionInteractionFixture.settle(host)
-        try await waitForThumbnails(store, indices: [0, 6])
+        try await waitForPictures(store, indices: [0, 6], in: host)
         let surface = try mediaSurface(forItem: 0, store: store, in: host)
         try await drag(surface, from: CGPoint(x: 0.5, y: 0.72), to: CGPoint(x: 0.9, y: 0.95), window: window)
         XCTAssertEqual(try pasteboardURLs(try XCTUnwrap(started.first).items), [store.items[0].primaryURL])
@@ -265,7 +265,7 @@ final class OriginalFileDragTests: XCTestCase {
         let (host, window) = mount(GridView(store: store), size: CGSize(width: 700, height: 560))
         defer { close(store, window) }
         try await SelectionInteractionFixture.settle(host)
-        try await waitForThumbnails(store, indices: [0])
+        try await waitForPictures(store, indices: [0], in: host)
         // Opened elsewhere: attributes and permissions change, the file doesn't.
         try touchMetadataLikeLaunchServices(store.items[0].primaryURL)
         let surface = try mediaSurface(forItem: 0, store: store, in: host)
@@ -418,13 +418,14 @@ final class OriginalFileDragTests: XCTestCase {
         window.close()
     }
 
-    private func waitForThumbnails(_ store: SessionStore, indices: [Int]) async throws {
-        let deadline = ContinuousClock.now + .seconds(10)
-        while indices.contains(where: { ImagePipeline.shared.cachedThumbnail(for: store.items[$0]) == nil }) {
-            guard ContinuousClock.now < deadline else { return XCTFail("Thumbnails did not load") }
-            try await Task.sleep(for: .milliseconds(20))
+    /// Asks the tiles: the memory cache may drop a picture that a tile still shows.
+    private func waitForPictures(_ store: SessionStore, indices: [Int], in host: NSView) async throws {
+        try await waitUntil("the tiles' pictures", timeout: .seconds(10)) {
+            let tiles = SelectionInteractionFixture.descendants(host).compactMap { $0 as? MediaTileView }
+            return indices.allSatisfy { index in
+                tiles.contains { $0.state?.item.id == store.items[index].id && !$0.shownBadges.contains(.placeholder) }
+            }
         }
-        try await Task.sleep(for: .milliseconds(100))
     }
 
     private func waitForView<T: NSView>(_ type: T.Type, in host: NSView) async throws -> T {

@@ -26,7 +26,7 @@ final class TileRebindTests: XCTestCase {
             // Marking moves the current photo, which can scroll a few rows.
             let first = mounted.visibleIndices.filter(marked.contains)
             XCTAssertGreaterThan(first.count, 2)
-            try await waitUntil(timeout: .seconds(3)) { first.allSatisfy { ImagePipeline.shared.cachedThumbnail(for: store.items[$0]) != nil } }
+            try await waitUntil(timeout: .seconds(3)) { try first.allSatisfy(mounted.hasPicture) }
             try await mounted.settle()
             for index in first {
                 XCTAssertGreaterThan(try mounted.saturation(ofItem: index), 0.12, "\(mode) \(index) shows its photo")
@@ -49,7 +49,7 @@ final class TileRebindTests: XCTestCase {
                 XCTAssertTrue(value.contains(L10n.text("Unmarked")) && value.contains(L10n.text("No stars")), value)
             }
             for index in first { XCTAssertNil(mounted.findElement(ofItem: index), "\(mode) \(index) left") }
-            try await waitUntil(timeout: .seconds(3)) { second.allSatisfy { ImagePipeline.shared.cachedThumbnail(for: store.items[$0]) != nil } }
+            try await waitUntil(timeout: .seconds(3)) { try second.allSatisfy(mounted.hasPicture) }
             try await mounted.settle()
             for index in second {
                 XCTAssertEqual(try mounted.hue(ofItem: index), Double(index % 12) / 12, accuracy: 0.03)
@@ -579,6 +579,9 @@ final class TileRebindTests: XCTestCase {
             let tile = document.subviews.compactMap { $0 as? MediaTileView }.first { $0.frame.contains(CGPoint(x: slot.midX, y: slot.midY)) }
             return try XCTUnwrap(tile).shownBadges
         }
+
+        /// Asks the tile: the memory cache may drop a picture that a tile still shows.
+        func hasPicture(ofItem index: Int) throws -> Bool { try !badges(ofItem: index).contains(.placeholder) }
 
         func findElement(ofItem index: Int) -> NSObject? {
             let name = store.items[index].displayName
