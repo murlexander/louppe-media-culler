@@ -3,14 +3,7 @@ import Foundation
 /// Immutable counts, filter facets and ranges, prepared before UI publication.
 /// The ordinary structural rebuild uses the same calculation on the main actor.
 struct SessionOpeningFacets: Sendable {
-    let ratingTally: (yes: Int, no: Int, undecided: Int)
-    let mixedRatingCount: Int
-    let starTally: [StarRating: Int]
-    let unratedStarCountStorage: Int
-    let mixedStarCountStorage: Int
-    let colorTally: [PhotoColorLabel: Int]
-    let noColorCountStorage: Int
-    let mixedColorCountStorage: Int
+    let tally: ReviewTally
     let typeCounts: [String: Int]
     let mediaKindCounts: [MediaKind: Int]
     let cameraCounts: [String: Int]
@@ -42,14 +35,7 @@ struct SessionOpeningFacets: Sendable {
     let videoFrameRateRange: ClosedRange<Double>?
 
     init(items: [PhotoItem], isCancelled: @Sendable () -> Bool = { false }) {
-        var tally = (yes: 0, no: 0, undecided: 0)
-        var mixed = 0
-        var stars: [StarRating: Int] = [:]
-        var unratedStars = 0
-        var mixedStars = 0
-        var colors: [PhotoColorLabel: Int] = [:]
-        var noColor = 0
-        var mixedColors = 0
+        var tally = ReviewTally()
         var types: [String: Int] = [:]
         var mediaKinds: [MediaKind: Int] = [:]
         var cameras: [String: Int] = [:]
@@ -71,29 +57,7 @@ struct SessionOpeningFacets: Sendable {
         var frameRates = RunningRange()
         for item in items {
             if isCancelled() { break }
-            let metadata = item.metadataState
-            // Mixed pairs are unresolved, so the three counts stay exhaustive.
-            switch metadata.decision {
-            case .yes:
-                tally.yes += 1
-            case .no:
-                tally.no += 1
-            case .undecided:
-                tally.undecided += 1
-            case .mixed:
-                tally.undecided += 1
-                mixed += 1
-            }
-            switch metadata.stars {
-            case .unrated: unratedStars += 1
-            case .stars(let rating): stars[rating, default: 0] += 1
-            case .mixed: mixedStars += 1
-            }
-            switch metadata.color {
-            case .none: noColor += 1
-            case .label(let label): colors[label, default: 0] += 1
-            case .mixed: mixedColors += 1
-            }
+            tally.add(item.metadataState)
             types[item.fileTypeLabel, default: 0] += 1
             mediaKinds[item.mediaKind, default: 0] += 1
             cameras[item.cameraLabel, default: 0] += 1
@@ -124,14 +88,7 @@ struct SessionOpeningFacets: Sendable {
                 if let frameRate = item.videoFrameRate, frameRate.isFinite, frameRate > 0 { frameRates.add(frameRate) }
             }
         }
-        ratingTally = tally
-        mixedRatingCount = mixed
-        starTally = stars
-        unratedStarCountStorage = unratedStars
-        mixedStarCountStorage = mixedStars
-        colorTally = colors
-        noColorCountStorage = noColor
-        mixedColorCountStorage = mixedColors
+        self.tally = tally
         typeCounts = types
         mediaKindCounts = mediaKinds
         cameraCounts = cameras

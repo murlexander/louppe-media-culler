@@ -614,7 +614,7 @@ final class SessionStore: ObservableObject {
 
     /// Yes, No and mixed in the folder scope, not followed.
     private var archiveReviewCounts: (yes: Int, no: Int, mixed: Int) {
-        archiveScopeIndices == nil ? (ratingTally.yes, ratingTally.no, mixedRatingCount) : archiveScopeReviewCounts
+        archiveScopeIndices == nil ? (tally.yes, tally.no, tally.mixed) : archiveScopeReviewCounts
     }
     var archiveYesCount: Int { _ = reviewStateRevision; return archiveReviewCounts.yes }
     var archiveNoCount: Int { _ = reviewStateRevision; return archiveReviewCounts.no }
@@ -1317,14 +1317,7 @@ final class SessionStore: ObservableObject {
         cleanUpProgress = progress
     }
     #endif
-    private var ratingTally = (yes: 0, no: 0, undecided: 0)
-    private var mixedRatingCount = 0
-    private var starTally: [StarRating: Int] = [:]
-    private var unratedStarCountStorage = 0
-    private var mixedStarCountStorage = 0
-    private var colorTally: [PhotoColorLabel: Int] = [:]
-    private var noColorCountStorage = 0
-    private var mixedColorCountStorage = 0
+    private var tally = ReviewTally()
     /// Includes hidden JPEG partners, so mark undo survives a pairing change.
     private var itemIndexByFileID: [String: Int] = [:]
     /// Unambiguous RAW+JPEG pairs, cached so that menu enablement stays O(1).
@@ -1741,8 +1734,9 @@ final class SessionStore: ObservableObject {
     /// Names every incremental decision counter that differs from a full recount.
     var decisionCounterMismatchesForTesting: [String] {
         var mismatches: [String] = []
-        let facets = SessionOpeningFacets(items: items)
-        if facets.ratingTally != ratingTally || facets.mixedRatingCount != mixedRatingCount {
+        let recount = SessionOpeningFacets(items: items).tally
+        if (recount.yes, recount.no, recount.undecided, recount.mixed)
+            != (tally.yes, tally.no, tally.undecided, tally.mixed) {
             mismatches.append("rating tally")
         }
         if cleanUpFacts.count == items.count {
@@ -1809,20 +1803,20 @@ final class SessionStore: ObservableObject {
 
     // MARK: - Counts
 
-    private var followedTally: (yes: Int, no: Int, undecided: Int) { _ = reviewStateRevision; return ratingTally }
+    private var followedTally: ReviewTally { _ = reviewStateRevision; return tally }
     var yesCount: Int { followedTally.yes }
     var noCount: Int { followedTally.no }
     var undecidedCount: Int { followedTally.undecided }
     /// Filter shows Mixed apart from Unmarked; Export's Undecided total holds both.
-    var plainUndecidedCount: Int { max(0, followedTally.undecided - mixedRatingCount) }
-    var mixedCount: Int { _ = reviewStateRevision; return mixedRatingCount }
-    var ratedCount: Int { followedTally.yes + ratingTally.no + mixedRatingCount }
-    func starCount(_ rating: StarRating) -> Int { _ = reviewStateRevision; return starTally[rating, default: 0] }
-    var unratedStarCount: Int { _ = reviewStateRevision; return unratedStarCountStorage }
-    var mixedStarCount: Int { _ = reviewStateRevision; return mixedStarCountStorage }
-    func colorCount(_ label: PhotoColorLabel) -> Int { _ = reviewStateRevision; return colorTally[label, default: 0] }
-    var noColorCount: Int { _ = reviewStateRevision; return noColorCountStorage }
-    var mixedColorCount: Int { _ = reviewStateRevision; return mixedColorCountStorage }
+    var plainUndecidedCount: Int { let tally = followedTally; return max(0, tally.undecided - tally.mixed) }
+    var mixedCount: Int { followedTally.mixed }
+    var ratedCount: Int { let tally = followedTally; return tally.yes + tally.no + tally.mixed }
+    func starCount(_ rating: StarRating) -> Int { followedTally.stars[rating, default: 0] }
+    var unratedStarCount: Int { followedTally.unrated }
+    var mixedStarCount: Int { followedTally.mixedStars }
+    func colorCount(_ label: PhotoColorLabel) -> Int { followedTally.colors[label, default: 0] }
+    var noColorCount: Int { followedTally.noColor }
+    var mixedColorCount: Int { followedTally.mixedColors }
 
     /// Also true for hidden day or year exclusions and the other date mode, which
     /// don't light the toolbar's filter icon.
@@ -3265,14 +3259,7 @@ final class SessionStore: ObservableObject {
         keepingArchiveViewport: Bool = false
     ) {
         let facets = openingFacets ?? SessionOpeningFacets(items: items)
-        ratingTally = facets.ratingTally
-        mixedRatingCount = facets.mixedRatingCount
-        starTally = facets.starTally
-        unratedStarCountStorage = facets.unratedStarCountStorage
-        mixedStarCountStorage = facets.mixedStarCountStorage
-        colorTally = facets.colorTally
-        noColorCountStorage = facets.noColorCountStorage
-        mixedColorCountStorage = facets.mixedColorCountStorage
+        tally = facets.tally
         typeCounts = facets.typeCounts
         mediaKindCounts = facets.mediaKindCounts
         cameraCounts = facets.cameraCounts
@@ -3524,14 +3511,7 @@ final class SessionStore: ObservableObject {
         resetCleanUpAvailability()
         preparedIndex.reset()
         publishPreparedVisibility()
-        ratingTally = (0, 0, 0)
-        mixedRatingCount = 0
-        starTally = [:]
-        unratedStarCountStorage = 0
-        mixedStarCountStorage = 0
-        colorTally = [:]
-        noColorCountStorage = 0
-        mixedColorCountStorage = 0
+        tally = ReviewTally()
         itemIndexByFileID = [:]
         rawJPEGPairs = []
         availableTypes = []
@@ -5127,7 +5107,7 @@ final class SessionStore: ObservableObject {
         // them all before publishing, or lazy rows draw the old ones.
         for (index, previousState) in zip(before.targets, before.states) {
             items[index].setRating(rating, ratedAt: now)
-            transitionRatingCount(from: previousState, to: marked)
+            tally.move(from: previousState, to: marked)
         }
         if rating != .undecided { userDidMark() }
         publishMetadataMutation(.decision, affectedFileIDs: before.changes.map { $0.previous.fileID },
@@ -5184,7 +5164,7 @@ final class SessionStore: ObservableObject {
         items[index].setRating(rating, ratedAt: Date())
         if rating != .undecided { userDidMark() }
         let newState = items[index].ratingState
-        transitionRatingCount(from: previousState, to: newState)
+        tally.move(from: previousState, to: newState)
         publishMetadataMutation(.decision, affectedFileIDs: items[index].individualFiles.map(\.id),
                                 keepsDecisionFilterMembership: keepsDecisionFilterMembership(
                                     from: CollectionOfOne(previousState), to: newState))
@@ -5218,7 +5198,7 @@ final class SessionStore: ObservableObject {
         for index in valid {
             let previousState = items[index].starRatingState
             items[index].setStars(rating, changedAt: now)
-            transitionStarCount(from: previousState, to: items[index].starRatingState)
+            tally.move(from: previousState, to: items[index].starRatingState)
         }
         publishMetadataMutation(.stars, affectedFileIDs: changes.map { $0.previous.fileID })
         scheduleSave()
@@ -5250,7 +5230,7 @@ final class SessionStore: ObservableObject {
         for index in valid {
             let previousState = items[index].colorLabelState
             items[index].setColor(label, changedAt: now)
-            transitionColorCount(from: previousState, to: items[index].colorLabelState)
+            tally.move(from: previousState, to: items[index].colorLabelState)
         }
         publishMetadataMutation(.color, affectedFileIDs: changes.map { $0.previous.fileID })
         scheduleSave()
@@ -5294,12 +5274,9 @@ final class SessionStore: ObservableObject {
             for file in item.individualFiles where file.rating != .undecided {
                 file.setRating(.undecided, ratedAt: now)
             }
-            if let oldState { transitionRatingCount(from: oldState, to: item.ratingState) }
+            if let oldState { tally.move(from: oldState, to: item.ratingState) }
         }
-        if !isFolderScoped {
-            ratingTally = (0, 0, items.count)
-            mixedRatingCount = 0
-        }
+        if !isFolderScoped { tally.clearDecisions() }
         publishMetadataMutation(.decision, affectedFileIDs: changes.map { $0.previous.fileID })
         scheduleSave()
     }
@@ -5347,74 +5324,16 @@ final class SessionStore: ObservableObject {
         pushUndo(.metadata(.starsAndColor, changes, previousFileID: currentItemID))
         let now = Date()
         for index in affected {
-            let oldStars = items[index].starRatingState, oldColor = items[index].colorLabelState
+            let previousState = items[index].metadataState
             // Empty fields keep their dates.
             for file in items[index].individualFiles {
                 if file.starRating != nil { file.setStars(nil, changedAt: now) }
                 if file.colorLabel != nil { file.setColor(nil, changedAt: now) }
             }
-            transitionStarCount(from: oldStars, to: items[index].starRatingState)
-            transitionColorCount(from: oldColor, to: items[index].colorLabelState)
+            tally.move(from: previousState, to: items[index].metadataState)
         }
         publishMetadataMutation(.starsAndColor, affectedFileIDs: changes.map { $0.previous.fileID })
         scheduleSave()
-    }
-
-    private func transitionRatingCount(
-        from old: PhotoItemRatingState,
-        to new: PhotoItemRatingState
-    ) {
-        guard old != new else { return }
-        switch old {
-        case .yes: ratingTally.yes -= 1
-        case .no: ratingTally.no -= 1
-        case .undecided: ratingTally.undecided -= 1
-        case .mixed:
-            ratingTally.undecided -= 1
-            mixedRatingCount -= 1
-        }
-        switch new {
-        case .yes: ratingTally.yes += 1
-        case .no: ratingTally.no += 1
-        case .undecided: ratingTally.undecided += 1
-        case .mixed:
-            ratingTally.undecided += 1
-            mixedRatingCount += 1
-        }
-    }
-
-    private func transitionStarCount(
-        from old: PhotoItemStarRatingState,
-        to new: PhotoItemStarRatingState
-    ) {
-        guard old != new else { return }
-        adjustStarCount(for: old, by: -1)
-        adjustStarCount(for: new, by: 1)
-    }
-
-    private func adjustStarCount(for state: PhotoItemStarRatingState, by amount: Int) {
-        switch state {
-        case .unrated: unratedStarCountStorage += amount
-        case .stars(let rating): starTally[rating, default: 0] += amount
-        case .mixed: mixedStarCountStorage += amount
-        }
-    }
-
-    private func transitionColorCount(
-        from old: PhotoItemColorLabelState,
-        to new: PhotoItemColorLabelState
-    ) {
-        guard old != new else { return }
-        adjustColorCount(for: old, by: -1)
-        adjustColorCount(for: new, by: 1)
-    }
-
-    private func adjustColorCount(for state: PhotoItemColorLabelState, by amount: Int) {
-        switch state {
-        case .none: noColorCountStorage += amount
-        case .label(let label): colorTally[label, default: 0] += amount
-        case .mixed: mixedColorCountStorage += amount
-        }
     }
 
     var canUndo: Bool {
@@ -5466,12 +5385,10 @@ final class SessionStore: ObservableObject {
                 }
             // States before this Undo. Dense marks avoid three hashed maps per file.
             var isAffected = [Bool](repeating: false, count: items.count)
-            var affected: [(index: Int, decision: PhotoItemRatingState,
-                            stars: PhotoItemStarRatingState, color: PhotoItemColorLabelState)] = []
+            var affected: [(index: Int, state: PhotoItemMetadataState)] = []
             for (index, _) in indexedChanges where !isAffected[index] {
                 isAffected[index] = true
-                let state = items[index].metadataState
-                affected.append((index, state.decision, state.stars, state.color))
+                affected.append((index, items[index].metadataState))
             }
             for (index, change) in indexedChanges {
                 items[index].restoreMetadata(change.previous, dimension)
@@ -5481,26 +5398,15 @@ final class SessionStore: ObservableObject {
             if dimension == .decision || dimension == .all {
                 restoredDecisions.reserveCapacity(affected.count)
             }
-            for previous in affected {
-                let index = previous.index
-                switch dimension {
-                case .decision:
+            for (index, previous) in affected {
+                if dimension == .decision {
                     let restored = items[index].ratingState
                     restoredDecisions.append(restored)
-                    transitionRatingCount(from: previous.decision, to: restored)
-                case .stars:
-                    transitionStarCount(from: previous.stars, to: items[index].starRatingState)
-                case .color:
-                    transitionColorCount(from: previous.color, to: items[index].colorLabelState)
-                case .starsAndColor:
-                    transitionStarCount(from: previous.stars, to: items[index].starRatingState)
-                    transitionColorCount(from: previous.color, to: items[index].colorLabelState)
-                case .all:
-                    let state = items[index].metadataState
-                    restoredDecisions.append(state.decision)
-                    transitionRatingCount(from: previous.decision, to: state.decision)
-                    transitionStarCount(from: previous.stars, to: state.stars)
-                    transitionColorCount(from: previous.color, to: state.color)
+                    tally.move(from: previous.decision, to: restored)
+                } else {
+                    let restored = items[index].metadataState
+                    if dimension == .all { restoredDecisions.append(restored.decision) }
+                    tally.move(from: previous, to: restored)
                 }
             }
             restoreCurrentFile(
@@ -7329,14 +7235,7 @@ final class SessionStore: ObservableObject {
             previousFileID: previousFileID
         ))
         let affectedIndices = Set(pending.map(\.itemIndex))
-        var oldDecision: [Int: PhotoItemRatingState] = [:]
-        var oldStars: [Int: PhotoItemStarRatingState] = [:]
-        var oldColors: [Int: PhotoItemColorLabelState] = [:]
-        for index in affectedIndices {
-            oldDecision[index] = items[index].ratingState
-            oldStars[index] = items[index].starRatingState
-            oldColors[index] = items[index].colorLabelState
-        }
+        let previousStates = affectedIndices.map { (index: $0, state: items[$0].metadataState) }
 
         let changedAt = Date()
         for mutation in pending {
@@ -7359,25 +7258,8 @@ final class SessionStore: ObservableObject {
                 )
             }
         }
-        for index in affectedIndices {
-            if let oldDecision = oldDecision[index] {
-                transitionRatingCount(
-                    from: oldDecision,
-                    to: items[index].ratingState
-                )
-            }
-            if let oldStars = oldStars[index] {
-                transitionStarCount(
-                    from: oldStars,
-                    to: items[index].starRatingState
-                )
-            }
-            if let oldColors = oldColors[index] {
-                transitionColorCount(
-                    from: oldColors,
-                    to: items[index].colorLabelState
-                )
-            }
+        for previous in previousStates {
+            tally.move(from: previous.state, to: items[previous.index].metadataState)
         }
         publishMetadataMutation(.all, affectedFileIDs: pending.map { $0.destination.id })
         scheduleSave()
@@ -8382,9 +8264,7 @@ final class SessionStore: ObservableObject {
         guard let index = choices.max(by: { (marked($0), $0) < (marked($1), $1) }) else { return }
         let entry = sessionRecoveryEntries[index].entry
         guard isSamePhoto || SessionRecoveryPolicy.carriesStarsAndColor(entry, to: file) else { return }
-        let oldDecision = items[itemIndex].ratingState
-        let oldStars = items[itemIndex].starRatingState
-        let oldColor = items[itemIndex].colorLabelState
+        let previousState = items[itemIndex].metadataState
         file.restoreMetadata(PhotoFileMetadataSnapshot(
             fileID: file.id, rating: isSamePhoto ? Rating(rawValue: entry.rating) ?? .undecided : .undecided,
             ratedAt: isSamePhoto ? entry.ratedAt : nil, starRating: entry.stars,
@@ -8401,9 +8281,7 @@ final class SessionStore: ObservableObject {
             automaticallyRestoredSessionFiles += 1
 #endif
         }
-        transitionRatingCount(from: oldDecision, to: items[itemIndex].ratingState)
-        transitionStarCount(from: oldStars, to: items[itemIndex].starRatingState)
-        transitionColorCount(from: oldColor, to: items[itemIndex].colorLabelState)
+        tally.move(from: previousState, to: items[itemIndex].metadataState)
         publishMetadataMutation(.all, affectedFileIDs: [file.id], preservingCurrent: true)
         scheduleSave()
     }
