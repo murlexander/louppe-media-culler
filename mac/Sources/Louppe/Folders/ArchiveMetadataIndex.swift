@@ -284,9 +284,6 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
     /// it is still that file, so an older producer never replaces a newer
     /// snapshot. Guarded by `maintenanceLock` after initialization.
     private var loadedRevision: SnapshotRevision?
-    #if LOUPPE_TEST_SEAMS
-    private(set) var maintenanceRunsForTesting = 0
-    #endif
 
     private struct SnapshotRevision: Equatable {
         let device: Int64, inode: UInt64, size: Int64
@@ -515,9 +512,6 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
             // No fsync/sidecar lock: this is rebuildable data, never a durable decision.
             try data.write(to: cacheURL, options: .atomic)
             loadedRevision = SnapshotRevision(at: cacheURL)
-            #if LOUPPE_TEST_SEAMS
-            maintenanceRunsForTesting += 1
-            #endif
             Self.maintain(directory: directory, preserving: cacheURL.lastPathComponent)
             return true
         } catch { return true } // Failed optional I/O still requires source revalidation.
