@@ -360,14 +360,6 @@ final class FocusPeakingPipeline: @unchecked Sendable {
     func waiterCountForTesting(key: String) -> Int {
         lock.withLock { inFlight[key]?.waiters.count ?? 0 }
     }
-
-    func waitForWorkForTesting() async {
-        await withCheckedContinuation { continuation in
-            let barrier = BlockOperation { continuation.resume() }
-            for operation in queue.operations { barrier.addDependency(operation) }
-            queue.addOperation(barrier)
-        }
-    }
     #endif
 
     func cachedMask(forKey key: String) -> NSImage? {
