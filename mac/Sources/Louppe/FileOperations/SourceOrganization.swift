@@ -370,8 +370,6 @@ enum SourceOrganizationPlanner {
         ])
         let volumeSupportsCaseSensitiveNames =
             volumeValues?.volumeSupportsCaseSensitiveNames
-        let volumeUsesCaseSensitiveNames =
-            volumeSupportsCaseSensitiveNames ?? false
         let destinationRoot: XMPExactFileSystemPath?
         switch configuration.destinationMode {
         case .organizedFolders:
@@ -396,98 +394,205 @@ enum SourceOrganizationPlanner {
             }
         }
 
-        var plannedFilesByItem = [[ExportWorker.PlannedFile]](
-            repeating: [],
-            count: selectedItems.count
+        var plan = PlanBuilder(
+            sourceFolder: sourceFolder,
+            rootPath: rootPath,
+            destinationRoot: destinationRoot,
+            selectedItems: selectedItems,
+            familyContextItems: familyContextItems,
+            configuration: configuration,
+            origins: origins,
+            pairedFiles: effectivePairedFiles,
+            supportsCaseSensitiveNames: volumeSupportsCaseSensitiveNames,
+            isCancelled: isCancelled
         )
-        var mappings: [SourceOrganizationFileMapping] = []
-        var targetDirectoryByMediaPath:
-            [XMPExactFileSystemPath: XMPExactFileSystemPath] = [:]
-        var targetMediaPathBySourceMediaPath:
-            [XMPExactFileSystemPath: XMPExactFileSystemPath] = [:]
-        var selectedItemIndexByMediaPath: [XMPExactFileSystemPath: Int] = [:]
-        var destinationItemIDs: [String: String] = [:]
-        var previewCounts:
-            [String: (items: Int, mediaFiles: Int)] = [:]
-        var alreadyOrganizedItems = 0
-        var movingItems = 0
-        var movingMediaFiles = 0
-        var destinationDirectories = Set<XMPExactFileSystemPath>()
-        var collisions: [SourceOrganizationCollision] = []
-        var reservedTargets: [String: (source: URL, target: URL)] = [:]
-        var mediaAlreadyCorrectByItem = [Bool](
-            repeating: true,
-            count: selectedItems.count
-        )
-        var disjointSet = DisjointSet(count: selectedItems.count)
-        let itemIndexByFileID = Dictionary(
-            uniqueKeysWithValues: selectedItems.enumerated().flatMap {
-                index, item in item.individualFiles.map { ($0.id, index) }
-            }
-        )
-        for pair in effectivePairedFiles {
-            guard let rawIndex = itemIndexByFileID[pair.rawFileID],
-                  let jpegIndex = itemIndexByFileID[pair.jpegFileID] else {
-                continue
-            }
-            disjointSet.union(rawIndex, jpegIndex)
-        }
+        try plan.chooseBaseNames()
+        try plan.placeMedia()
+        try plan.checkPairs()
+        try plan.placeSidecars()
 
-        // One item, the RAW if there is one, gives its whole RAW+JPEG family the
-        // metadata and the sequence number.
-        var representativeIndexByRoot: [Int: Int] = [:]
-        for index in selectedItems.indices {
-            let root = disjointSet.find(index)
-            if representativeIndexByRoot[root] == nil {
-                representativeIndexByRoot[root] = index
-            }
-        }
-        for pair in effectivePairedFiles {
-            guard let rawIndex = itemIndexByFileID[pair.rawFileID] else {
-                continue
-            }
-            let root = disjointSet.find(rawIndex)
-            representativeIndexByRoot[root] = rawIndex
-        }
-        let representativeItems = representativeIndexByRoot.values
-            .sorted()
-            .map { selectedItems[$0] }
-        let sequenceByRepresentativeID = FileRenamingPlanner.sequenceByItemID(
-            representativeItems
-        )
-        var generatedBaseNameByItemIndex: [Int: String?] = [:]
-        for index in selectedItems.indices {
-            let root = disjointSet.find(index)
-            let representativeIndex = representativeIndexByRoot[root] ?? index
-            let representative = selectedItems[representativeIndex]
-            generatedBaseNameByItemIndex[index] = try FileRenamingPlanner
-                .baseName(
-                    for: representative,
-                    naming: configuration.fileNaming,
-                    sequence: sequenceByRepresentativeID[
-                        representative.id
-                    ] ?? 1,
-                    sequenceWidth: FileRenamingPlanner.sequenceWidth(
-                        for: representativeItems.count
-                    )
-                )
-        }
-        var autoNumberedFileCount = 0
-        if FileRenamingPlanner.numbersConflictingNames(
-            configuration.fileNaming
-        ) {
-            autoNumberedFileCount = try numberConflictingBaseNames(
-                &generatedBaseNameByItemIndex,
-                selectedItems: selectedItems,
-                families: disjointSet,
-                representativeIndexByRoot: representativeIndexByRoot,
-                sequenceByRepresentativeID: sequenceByRepresentativeID,
-                caseSensitive: volumeUsesCaseSensitiveNames,
-                isCancelled: isCancelled
+        let preview = plan.previewCounts.keys.sorted {
+            $0.localizedStandardCompare($1) == .orderedAscending
+        }.map { path in
+            let count = plan.previewCounts[path]!
+            return SourceOrganizationPreviewGroup(
+                path: path,
+                itemCount: count.items,
+                mediaFileCount: count.mediaFiles
             )
         }
+        let uniqueCollisions = Dictionary(
+            grouping: plan.collisions,
+            by: \.id
+        ).values.compactMap(\.first).sorted {
+            $0.destination.path.localizedStandardCompare(
+                $1.destination.path
+            ) == .orderedAscending
+        }
+        return SourceOrganizationPlan(
+            sourceFolder: sourceFolder,
+            sourceFolderIdentity: sourceFolderIdentity,
+            storageSafety: storageSafety,
+            configuration: configuration,
+            sourceItems: selectedItems,
+            workerPlan: ExportWorker.Plan(items: try plan.groupedItems()),
+            destinationDirectories: plan.destinationDirectories.map(\.url),
+            mappings: plan.mappings,
+            destinationItemIDBySourceItemID: plan.destinationItemIDs,
+            originFolderPathBytesByFileID: origins,
+            previewGroups: preview,
+            collisions: uniqueCollisions,
+            itemCount: selectedItems.count,
+            mediaFileCount: selectedItems.reduce(0) {
+                $0 + $1.individualFiles.count
+            },
+            movingItemCount: plan.movingItems.count,
+            movingFileCount: plan.movingMediaFiles + plan.sidecarFiles,
+            alreadyOrganizedItemCount: selectedItems.count - plan.movingItems.count,
+            sidecarFileCount: plan.sidecarFiles,
+            excludedACRCompanionCount: plan.excludedACR.count,
+            autoNumberedFileCount: plan.autoNumberedFileCount
+        )
+    }
 
-        func reserve(
+    /// The plan on its way through its phases. Everything that can't be done
+    /// safely becomes a collision, which blocks the confirmation.
+    private struct PlanBuilder {
+        let sourceFolder: URL
+        let rootPath: XMPExactFileSystemPath
+        let destinationRoot: XMPExactFileSystemPath?
+        let selectedItems: [PhotoItem]
+        let familyContextItems: [PhotoItem]
+        let configuration: SourceOrganizationConfiguration
+        let origins: [String: Data]
+        let pairedFiles: [SourceOrganizationPairedFiles]
+        let supportsCaseSensitiveNames: Bool?
+        let isCancelled: @Sendable () -> Bool
+
+        private(set) var mappings: [SourceOrganizationFileMapping] = []
+        private(set) var destinationItemIDs: [String: String] = [:]
+        private(set) var previewCounts: [String: (items: Int, mediaFiles: Int)] = [:]
+        private(set) var movingItems = Set<Int>()
+        private(set) var movingMediaFiles = 0
+        private(set) var sidecarFiles = 0
+        private(set) var autoNumberedFileCount = 0
+        private(set) var excludedACR = Set<XMPExactFileSystemPath>()
+        private(set) var destinationDirectories = Set<XMPExactFileSystemPath>()
+        private(set) var collisions: [SourceOrganizationCollision] = []
+        private var plannedFilesByItem: [[ExportWorker.PlannedFile]]
+        private var generatedBaseNameByItemIndex: [Int: String?] = [:]
+        private var targetBySourcePath: [XMPExactFileSystemPath: XMPExactFileSystemPath] = [:]
+        private var itemIndexBySourcePath: [XMPExactFileSystemPath: Int] = [:]
+        private var reservedTargets: [String: (source: URL, target: URL)] = [:]
+        private var mappedSidecars = Set<XMPExactFileSystemPath>()
+        /// Items that share files and so move or stay together.
+        private var disjointSet: DisjointSet
+
+        init(
+            sourceFolder: URL,
+            rootPath: XMPExactFileSystemPath,
+            destinationRoot: XMPExactFileSystemPath?,
+            selectedItems: [PhotoItem],
+            familyContextItems: [PhotoItem],
+            configuration: SourceOrganizationConfiguration,
+            origins: [String: Data],
+            pairedFiles: [SourceOrganizationPairedFiles],
+            supportsCaseSensitiveNames: Bool?,
+            isCancelled: @escaping @Sendable () -> Bool
+        ) {
+            self.sourceFolder = sourceFolder
+            self.rootPath = rootPath
+            self.destinationRoot = destinationRoot
+            self.selectedItems = selectedItems
+            self.familyContextItems = familyContextItems
+            self.configuration = configuration
+            self.origins = origins
+            self.pairedFiles = pairedFiles
+            self.supportsCaseSensitiveNames = supportsCaseSensitiveNames
+            self.isCancelled = isCancelled
+            plannedFilesByItem = Array(repeating: [], count: selectedItems.count)
+            disjointSet = DisjointSet(count: selectedItems.count)
+        }
+
+        private var usesCaseSensitiveNames: Bool { supportsCaseSensitiveNames ?? false }
+
+        private mutating func collide(
+            _ id: String, at destination: URL, sources: [URL], _ message: String
+        ) {
+            collisions.append(SourceOrganizationCollision(
+                id: id, destination: destination, sources: sources, message: message
+            ))
+        }
+
+        mutating func chooseBaseNames() throws {
+            let itemIndexByFileID = Dictionary(
+                uniqueKeysWithValues: selectedItems.enumerated().flatMap {
+                    index, item in item.individualFiles.map { ($0.id, index) }
+                }
+            )
+            for pair in pairedFiles {
+                guard let rawIndex = itemIndexByFileID[pair.rawFileID],
+                      let jpegIndex = itemIndexByFileID[pair.jpegFileID] else {
+                    continue
+                }
+                disjointSet.union(rawIndex, jpegIndex)
+            }
+
+            // One item, the RAW if there is one, gives its whole RAW+JPEG family the
+            // metadata and the sequence number.
+            var representativeIndexByRoot: [Int: Int] = [:]
+            for index in selectedItems.indices {
+                let root = disjointSet.find(index)
+                if representativeIndexByRoot[root] == nil {
+                    representativeIndexByRoot[root] = index
+                }
+            }
+            for pair in pairedFiles {
+                guard let rawIndex = itemIndexByFileID[pair.rawFileID] else {
+                    continue
+                }
+                let root = disjointSet.find(rawIndex)
+                representativeIndexByRoot[root] = rawIndex
+            }
+            let representativeItems = representativeIndexByRoot.values
+                .sorted()
+                .map { selectedItems[$0] }
+            let sequenceByRepresentativeID = FileRenamingPlanner.sequenceByItemID(
+                representativeItems
+            )
+            for index in selectedItems.indices {
+                let root = disjointSet.find(index)
+                let representativeIndex = representativeIndexByRoot[root] ?? index
+                let representative = selectedItems[representativeIndex]
+                generatedBaseNameByItemIndex[index] = try FileRenamingPlanner
+                    .baseName(
+                        for: representative,
+                        naming: configuration.fileNaming,
+                        sequence: sequenceByRepresentativeID[
+                            representative.id
+                        ] ?? 1,
+                        sequenceWidth: FileRenamingPlanner.sequenceWidth(
+                            for: representativeItems.count
+                        )
+                    )
+            }
+            if FileRenamingPlanner.numbersConflictingNames(
+                configuration.fileNaming
+            ) {
+                autoNumberedFileCount = try numberConflictingBaseNames(
+                    &generatedBaseNameByItemIndex,
+                    selectedItems: selectedItems,
+                    families: disjointSet,
+                    representativeIndexByRoot: representativeIndexByRoot,
+                    sequenceByRepresentativeID: sequenceByRepresentativeID,
+                    caseSensitive: usesCaseSensitiveNames,
+                    isCancelled: isCancelled
+                )
+            }
+        }
+
+        /// False if the file already has this path or can't have it.
+        private mutating func reserve(
             source: URL,
             target: URL,
             isMedia: Bool,
@@ -496,12 +601,10 @@ enum SourceOrganizationPlanner {
             let sourceExact = try? XMPExactFileSystemPath(url: source)
             let targetExact = try? XMPExactFileSystemPath(url: target)
             guard let sourceExact, let targetExact else {
-                collisions.append(SourceOrganizationCollision(
-                    id: "unsafe:\(target.path)",
-                    destination: target,
-                    sources: [source],
-                    message: L10n.text("The exact source or destination path could not be preserved.")
-                ))
+                collide(
+                    "unsafe:\(target.path)", at: target, sources: [source],
+                    L10n.text("The exact source or destination path could not be preserved.")
+                )
                 return false
             }
             if sourceExact == targetExact {
@@ -512,174 +615,168 @@ enum SourceOrganizationPlanner {
                 if configuration.fileNaming == .unchanged {
                     return false
                 }
-                collisions.append(SourceOrganizationCollision(
-                    id: "equivalent-name:\(targetExact.bytes.base64EncodedString())",
-                    destination: target,
-                    sources: [source],
-                    message: L10n.text("This drive treats the new spelling as the same filename. Choose a more distinct name.")
-                ))
+                collide(
+                    "equivalent-name:\(targetExact.bytes.base64EncodedString())", at: target, sources: [source],
+                    L10n.text("This drive treats the new spelling as the same filename. Choose a more distinct name.")
+                )
                 return false
             }
             let key = collisionKey(
                 targetExact.bytes,
-                caseSensitive: volumeUsesCaseSensitiveNames
+                caseSensitive: usesCaseSensitiveNames
             )
             if let existing = reservedTargets[key] {
-                collisions.append(SourceOrganizationCollision(
-                    id: "planned:\(key)",
-                    destination: target,
-                    sources: [existing.source, source],
-                    message: L10n.text("Two source files would have the same destination.")
-                ))
+                collide(
+                    "planned:\(key)", at: target, sources: [existing.source, source],
+                    L10n.text("Two source files would have the same destination.")
+                )
                 return false
             }
             if targetExact.entryExists {
-                collisions.append(SourceOrganizationCollision(
-                    id: "existing:\(key)",
-                    destination: target,
-                    sources: [source, target],
-                    message: L10n.text("A different file or folder already exists at the destination.")
-                ))
+                collide(
+                    "existing:\(key)", at: target, sources: [source, target],
+                    L10n.text("A different file or folder already exists at the destination.")
+                )
                 return false
             }
             reservedTargets[key] = (source, target)
             if isMedia {
-                mediaAlreadyCorrectByItem[itemIndex] = false
+                movingItems.insert(itemIndex)
                 movingMediaFiles += 1
             }
             return true
         }
 
-        for (itemIndex, item) in selectedItems.enumerated() {
-            if isCancelled() { throw CancellationError() }
-            let metadata = item.metadataState
-            var organizedTargetDirectory = destinationRoot
-            if var targetDirectory = organizedTargetDirectory {
-                for level in configuration.enabledLevels {
-                    switch level.kind {
-                    case .existingFolder:
-                        let origin = origins[item.primaryFile.id] ?? Data()
-                        let components = try existingFolderComponents(
-                            origin,
-                            depth: configuration.existingFolderDepth
-                        )
-                        for component in components {
+        mutating func placeMedia() throws {
+            for (itemIndex, item) in selectedItems.enumerated() {
+                if isCancelled() { throw CancellationError() }
+                let metadata = item.metadataState
+                var organizedTargetDirectory = destinationRoot
+                if var targetDirectory = organizedTargetDirectory {
+                    for level in configuration.enabledLevels {
+                        switch level.kind {
+                        case .existingFolder:
+                            let origin = origins[item.primaryFile.id] ?? Data()
+                            let components = try existingFolderComponents(
+                                origin,
+                                depth: configuration.existingFolderDepth
+                            )
+                            for component in components {
+                                targetDirectory = try targetDirectory.appending(
+                                    componentBytes: component
+                                )
+                            }
+                        default:
+                            let label = folderLabel(
+                                for: level.kind,
+                                item: item,
+                                metadata: metadata,
+                                dateGranularity: configuration.dateGranularity
+                            )
                             targetDirectory = try targetDirectory.appending(
-                                componentBytes: component
+                                componentBytes: Data(safeFolderComponent(label).utf8)
                             )
                         }
-                    default:
-                        let label = folderLabel(
-                            for: level.kind,
-                            item: item,
-                            metadata: metadata,
-                            dateGranularity: configuration.dateGranularity
-                        )
-                        targetDirectory = try targetDirectory.appending(
-                            componentBytes: Data(safeFolderComponent(label).utf8)
-                        )
                     }
+                    organizedTargetDirectory = targetDirectory
                 }
-                organizedTargetDirectory = targetDirectory
-            }
 
-            let generatedBaseName = generatedBaseNameByItemIndex[itemIndex]
-                ?? nil
-            var previewDirectories = Set<XMPExactFileSystemPath>()
+                let generatedBaseName = generatedBaseNameByItemIndex[itemIndex]
+                    ?? nil
+                var previewDirectories = Set<XMPExactFileSystemPath>()
 
-            for file in item.individualFiles {
-                let sourcePath = try XMPExactFileSystemPath(url: file.url)
-                let targetDirectory = organizedTargetDirectory
-                    ?? sourcePath.parent
-                previewDirectories.insert(targetDirectory)
-                if configuration.destinationMode == .organizedFolders {
-                    destinationDirectories.insert(targetDirectory)
-                    if let unsafe = unsafeExistingDirectory(
-                        onPathTo: targetDirectory,
-                        under: rootPath
+                for file in item.individualFiles {
+                    let sourcePath = try XMPExactFileSystemPath(url: file.url)
+                    let targetDirectory = organizedTargetDirectory
+                        ?? sourcePath.parent
+                    previewDirectories.insert(targetDirectory)
+                    if configuration.destinationMode == .organizedFolders {
+                        destinationDirectories.insert(targetDirectory)
+                        if let unsafe = unsafeExistingDirectory(
+                            onPathTo: targetDirectory,
+                            under: rootPath
+                        ) {
+                            collide(
+                                "unsafe-directory:\(unsafe.bytes.base64EncodedString())", at: unsafe.url, sources: item.allURLs,
+                                L10n.text("A destination component is not a visible folder that Louppe can scan.")
+                            )
+                        }
+                    }
+                    let targetComponent = generatedBaseName.map {
+                        FileRenamingPlanner.filenameComponent(
+                            baseName: $0,
+                            preservingExtensionOf: sourcePath.lastComponentBytes
+                        )
+                    } ?? sourcePath.lastComponentBytes
+                    let targetPath = try targetDirectory.appending(
+                        componentBytes: targetComponent
+                    )
+                    targetBySourcePath[sourcePath] = targetPath
+                    itemIndexBySourcePath[sourcePath] = itemIndex
+                    mappings.append(SourceOrganizationFileMapping(
+                        itemID: item.id,
+                        source: file.url,
+                        destination: targetPath.url,
+                        isMedia: true
+                    ))
+                    if reserve(
+                        source: file.url,
+                        target: targetPath.url,
+                        isMedia: true,
+                        itemIndex: itemIndex
                     ) {
-                        collisions.append(SourceOrganizationCollision(
-                            id: "unsafe-directory:\(unsafe.bytes.base64EncodedString())",
-                            destination: unsafe.url,
-                            sources: item.allURLs,
-                            message: L10n.text("A destination component is not a visible folder that Louppe can scan.")
-                        ))
+                        plannedFilesByItem[itemIndex].append(
+                            ExportWorker.PlannedFile(
+                                source: file.url,
+                                target: targetPath.url,
+                                scannedIdentity: file.scannedIdentity
+                            )
+                        )
                     }
                 }
-                let targetComponent = generatedBaseName.map {
-                    FileRenamingPlanner.filenameComponent(
-                        baseName: $0,
-                        preservingExtensionOf: sourcePath.lastComponentBytes
+                for targetDirectory in previewDirectories {
+                    let previewPath = displayRelativePath(
+                        targetDirectory.bytes,
+                        under: rootPath.bytes
                     )
-                } ?? sourcePath.lastComponentBytes
-                let targetPath = try targetDirectory.appending(
-                    componentBytes: targetComponent
-                )
-                targetDirectoryByMediaPath[sourcePath] = targetDirectory
-                targetMediaPathBySourceMediaPath[sourcePath] = targetPath
-                selectedItemIndexByMediaPath[sourcePath] = itemIndex
-                mappings.append(SourceOrganizationFileMapping(
-                    itemID: item.id,
-                    source: file.url,
-                    destination: targetPath.url,
-                    isMedia: true
-                ))
-                if reserve(
-                    source: file.url,
-                    target: targetPath.url,
-                    isMedia: true,
-                    itemIndex: itemIndex
-                ) {
-                    plannedFilesByItem[itemIndex].append(
-                        ExportWorker.PlannedFile(
-                            source: file.url,
-                            target: targetPath.url,
-                            scannedIdentity: file.scannedIdentity
-                        )
+                    previewCounts[previewPath, default: (0, 0)].items += 1
+                    previewCounts[previewPath, default: (0, 0)].mediaFiles +=
+                        item.individualFiles.count
+                }
+                if let primaryMapping = mappings.last(where: {
+                    $0.itemID == item.id && $0.source == item.primaryURL
+                }) {
+                    // Spell the prediction as the rescan will, or a `;` in the
+                    // new name loses the selection and undo mapping.
+                    destinationItemIDs[item.id] = FolderScanner.relativeFileIdentity(
+                        of: FolderScanner.scannerSpelledURL(primaryMapping.destination),
+                        under: FolderScanner.scannerSpelledURL(sourceFolder)
                     )
                 }
-            }
-            for targetDirectory in previewDirectories {
-                let previewPath = displayRelativePath(
-                    targetDirectory.bytes,
-                    under: rootPath.bytes
-                )
-                previewCounts[previewPath, default: (0, 0)].items += 1
-                previewCounts[previewPath, default: (0, 0)].mediaFiles +=
-                    item.individualFiles.count
-            }
-            if let primaryMapping = mappings.last(where: {
-                $0.itemID == item.id && $0.source == item.primaryURL
-            }) {
-                // Spell the prediction as the rescan will, or a `;` in the
-                // new name loses the selection and undo mapping.
-                destinationItemIDs[item.id] = FolderScanner.relativeFileIdentity(
-                    of: FolderScanner.scannerSpelledURL(primaryMapping.destination),
-                    under: FolderScanner.scannerSpelledURL(sourceFolder)
-                )
             }
         }
 
-        // A rename must neither create a RAW+JPEG pair nor break one, so pair
-        // the planned names as the scanner would and compare.
-        if configuration.fileNaming != .unchanged {
+        /// A rename must neither create a RAW+JPEG pair nor break one, so this
+        /// pairs the planned names as the scanner would and compares.
+        mutating func checkPairs() throws {
+            guard configuration.fileNaming != .unchanged else { return }
             let contextFiles = familyContextItems.flatMap(\.individualFiles)
             var sourceFileIDByResultPath: [String: String] = [:]
             let resultURLs = try contextFiles.map { file -> URL in
                 let source = try XMPExactFileSystemPath(url: file.url)
-                let target = targetMediaPathBySourceMediaPath[source] ?? source
+                let target = targetBySourcePath[source] ?? source
                 sourceFileIDByResultPath[
                     FolderScanner.fileSystemIdentityPath(for: target.url)
                 ] = file.id
                 return target.url
             }
-            let knownPairs = Set(effectivePairedFiles.map {
+            let knownPairs = Set(pairedFiles.map {
                 pairedFileKey($0.rawFileID, $0.jpegFileID)
             })
             let projectedPairs = FolderScanner.pairFiles(
                 resultURLs,
                 pairingMode: .together,
-                caseSensitiveNames: volumeSupportsCaseSensitiveNames ?? true
+                caseSensitiveNames: supportsCaseSensitiveNames ?? true
             )
             var projectedPairKeys = Set<String>()
             for projected in projectedPairs {
@@ -702,16 +799,14 @@ enum SourceOrganizationPlanner {
                    let jpegFile = contextFiles.first(where: {
                        $0.id == jpegID
                    }) {
-                    collisions.append(SourceOrganizationCollision(
-                        id: "new-media-family:\(rawID):\(jpegID)",
-                        destination: destination,
-                        sources: [raw.url, jpegFile.url],
-                        message: L10n.text("These files would share the same stem, creating a false RAW + JPEG pair. Add Sequence or choose another name.")
-                    ))
+                    collide(
+                        "new-media-family:\(rawID):\(jpegID)", at: destination, sources: [raw.url, jpegFile.url],
+                        L10n.text("These files would share the same stem, creating a false RAW + JPEG pair. Add Sequence or choose another name.")
+                    )
                 }
             }
             let contextFileIDs = Set(contextFiles.map(\.id))
-            for pair in effectivePairedFiles
+            for pair in pairedFiles
             where contextFileIDs.contains(pair.rawFileID)
                 && contextFileIDs.contains(pair.jpegFileID)
                 && !projectedPairKeys.contains(
@@ -720,294 +815,190 @@ enum SourceOrganizationPlanner {
                 let members = contextFiles.filter {
                     $0.id == pair.rawFileID || $0.id == pair.jpegFileID
                 }
-                collisions.append(SourceOrganizationCollision(
-                    id: "broken-media-family:\(pair.rawFileID):\(pair.jpegFileID)",
-                    destination: members.first?.url ?? sourceFolder,
-                    sources: members.map(\.url),
-                    message: L10n.text("These names would make an existing RAW + JPEG pair ambiguous. Add Sequence or choose another name.")
-                ))
+                collide(
+                    "broken-media-family:\(pair.rawFileID):\(pair.jpegFileID)", at: members.first?.url ?? sourceFolder, sources: members.map(\.url),
+                    L10n.text("These names would make an existing RAW + JPEG pair ambiguous. Add Sequence or choose another name.")
+                )
             }
         }
 
-        // XMP packets move unchanged. A shared one needs its whole family in
-        // scope and going to one folder; otherwise the preview blocks.
-        var parentGroups:
-            [XMPExactFileSystemPath: [XMPStemFamilyMember]] = [:]
-        for item in familyContextItems {
-            if isCancelled() { throw CancellationError() }
-            for member in try item.xmpFamilyMembers(profile: .universal) {
-                parentGroups[member.mediaPath.parent, default: []].append(member)
-            }
-        }
-
-        var mappedSidecars = Set<XMPExactFileSystemPath>()
-        var sidecarFiles = 0
-        var excludedACR = Set<XMPExactFileSystemPath>()
-        for members in parentGroups.values {
-            if isCancelled() { throw CancellationError() }
-            let families = try XMPSidecarResolver.resolve(
-                members: members, purpose: .transferExisting,
-                transferTargets: targetMediaPathBySourceMediaPath
-            )
-            // A packet can be canonical for one family and qualified for
-            // another. Keep all its owners in one journaled rollback group.
-            var firstItemIndexByPacket: [XMPExactFileSystemPath: Int] = [:]
-            for family in families {
+        /// XMP packets move unchanged. A shared one needs its whole family in
+        /// scope and going to one folder; otherwise the preview blocks.
+        mutating func placeSidecars() throws {
+            var parentGroups:
+                [XMPExactFileSystemPath: [XMPStemFamilyMember]] = [:]
+            for item in familyContextItems {
                 if isCancelled() { throw CancellationError() }
-                let packets = family.extensionQualifiedSidecars + [family.canonicalSidecar].compactMap { $0 }
-                for packet in packets {
-                    let owners = family.members.filter {
-                        packet == family.canonicalSidecar || extensionPacket(packet, belongsTo: $0.mediaPath)
-                    }
-                    for owner in owners {
-                        guard let index = selectedItemIndexByMediaPath[owner.mediaPath] else { continue }
-                        if let first = firstItemIndexByPacket[packet] {
-                            disjointSet.union(first, index)
-                        } else {
-                            firstItemIndexByPacket[packet] = index
+                for member in try item.xmpFamilyMembers(profile: .universal) {
+                    parentGroups[member.mediaPath.parent, default: []].append(member)
+                }
+            }
+
+            for members in parentGroups.values {
+                if isCancelled() { throw CancellationError() }
+                let families = try XMPSidecarResolver.resolve(
+                    members: members, purpose: .transferExisting,
+                    transferTargets: targetBySourcePath
+                )
+                // A packet can be canonical for one family and qualified for
+                // another. Keep all its owners in one journaled rollback group.
+                var firstItemIndexByPacket: [XMPExactFileSystemPath: Int] = [:]
+                for family in families {
+                    if isCancelled() { throw CancellationError() }
+                    let packets = family.extensionQualifiedSidecars + [family.canonicalSidecar].compactMap { $0 }
+                    for packet in packets {
+                        let owners = family.members.filter {
+                            packet == family.canonicalSidecar || extensionPacket(packet, belongsTo: $0.mediaPath)
                         }
-                    }
-                }
-            }
-            for family in families {
-                if isCancelled() { throw CancellationError() }
-                let selectedMembers = family.members.filter {
-                    targetDirectoryByMediaPath[$0.mediaPath] != nil
-                }
-                guard !selectedMembers.isEmpty else { continue }
-                if family.disposition == .unsupportedMedia,
-                   configuration.fileNaming == .unchanged { continue }
-                if family.disposition == .filenameCollision {
-                    collisions.append(SourceOrganizationCollision(
-                        id: "xmp-filename:\(selectedMembers[0].mediaPath.bytes.base64EncodedString())",
-                        destination: selectedMembers[0].mediaPath.parent.url,
-                        sources: selectedMembers.map(\.mediaPath.url),
-                        message: L10n.text("This media family has ambiguous XMP filenames.")
-                    ))
-                    continue
-                }
-                let connectedItemIndices = selectedMembers.compactMap {
-                    selectedItemIndexByMediaPath[$0.mediaPath]
-                }
-                if let first = connectedItemIndices.first {
-                    for index in connectedItemIndices.dropFirst() {
-                        disjointSet.union(first, index)
-                    }
-                }
-                for acr in family.excludedACRCompanions {
-                    excludedACR.insert(acr)
-                    if configuration.fileNaming != .unchanged {
-                        collisions.append(SourceOrganizationCollision(
-                            id: "acr-rename:\(acr.bytes.base64EncodedString())",
-                            destination: acr.url,
-                            sources: selectedMembers.map(\.mediaPath.url),
-                            message: L10n.text("This family has a Lightroom .acr companion, which Louppe leaves untouched. Rename it outside Louppe.")
-                        ))
-                    }
-                }
-
-                if let canonical = family.canonicalSidecar,
-                   canonical.entryExists {
-                    let everyMemberSelected = selectedMembers.count
-                        == family.members.count
-                    let targetDirectories = Set(selectedMembers.compactMap {
-                        targetDirectoryByMediaPath[$0.mediaPath]
-                    })
-                    let targetStems = Set(selectedMembers.compactMap {
-                        targetMediaPathBySourceMediaPath[$0.mediaPath].map { Filename.stem($0.lastComponentBytes) }
-                    })
-                    guard everyMemberSelected, targetDirectories.count == 1,
-                          targetStems.count == 1,
-                          let targetDirectory = targetDirectories.first,
-                          let targetStem = targetStems.first else {
-                        collisions.append(SourceOrganizationCollision(
-                            id: "shared-xmp:\(canonical.bytes.base64EncodedString())",
-                            destination: canonical.url,
-                            sources: selectedMembers.map(\.mediaPath.url),
-                            message: L10n.text("A shared XMP sidecar would leave part of its media family or receive mismatched names.")
-                        ))
-                        continue
-                    }
-                    if let first = connectedItemIndices.first {
-                        let targetComponent = configuration.fileNaming
-                            == .unchanged
-                            ? canonical.lastComponentBytes
-                            : targetStem + Filename.suffix(canonical.lastComponentBytes)
-                        let target = try targetDirectory.appending(
-                            componentBytes: targetComponent
-                        )
-                        if mappedSidecars.insert(canonical).inserted {
-                            mappings.append(SourceOrganizationFileMapping(
-                                itemID: selectedItems[first].id,
-                                source: canonical.url,
-                                destination: target.url,
-                                isMedia: false
-                            ))
-                            if reserve(
-                                source: canonical.url,
-                                target: target.url,
-                                isMedia: false,
-                                itemIndex: first
-                            ) {
-                                plannedFilesByItem[first].append(
-                                    ExportWorker.PlannedFile(
-                                        source: canonical.url,
-                                        target: target.url,
-                                        scannedIdentity: try FileOperationJournal
-                                            .captureIdentity(at: canonical.url),
-                                        role: .applicationXMP
-                                    )
-                                )
-                                sidecarFiles += 1
-                                if configuration.destinationMode
-                                    == .organizedFolders {
-                                    destinationDirectories.insert(targetDirectory)
-                                }
+                        for owner in owners {
+                            guard let index = itemIndexBySourcePath[owner.mediaPath] else { continue }
+                            if let first = firstItemIndexByPacket[packet] {
+                                disjointSet.union(first, index)
+                            } else {
+                                firstItemIndexByPacket[packet] = index
                             }
                         }
                     }
                 }
-
-                for packet in family.extensionQualifiedSidecars {
-                    let owners = family.members.filter {
-                        extensionPacket(packet, belongsTo: $0.mediaPath)
+                for family in families {
+                    if isCancelled() { throw CancellationError() }
+                    let selectedMembers = family.members.filter {
+                        targetBySourcePath[$0.mediaPath] != nil
                     }
-                    guard owners.count == 1 else {
-                        collisions.append(SourceOrganizationCollision(
-                            id: "ambiguous-xmp:\(packet.bytes.base64EncodedString())",
-                            destination: packet.url,
-                            sources: owners.map(\.mediaPath.url),
-                            message: L10n.text("An application XMP sidecar could not be associated with exactly one media file.")
-                        ))
+                    guard !selectedMembers.isEmpty else { continue }
+                    if family.disposition == .unsupportedMedia,
+                       configuration.fileNaming == .unchanged { continue }
+                    if family.disposition == .filenameCollision {
+                        collide(
+                            "xmp-filename:\(selectedMembers[0].mediaPath.bytes.base64EncodedString())", at: selectedMembers[0].mediaPath.parent.url, sources: selectedMembers.map(\.mediaPath.url),
+                            L10n.text("This media family has ambiguous XMP filenames.")
+                        )
                         continue
                     }
-                    let owner = owners[0]
-                    guard let targetDirectory = targetDirectoryByMediaPath[
-                              owner.mediaPath
-                          ],
-                          let targetMedia = targetMediaPathBySourceMediaPath[
-                              owner.mediaPath
-                          ],
-                          let itemIndex = selectedItemIndexByMediaPath[
-                              owner.mediaPath
-                          ] else { continue }
-                    let targetComponent = configuration.fileNaming
-                        == .unchanged
-                        ? packet.lastComponentBytes
-                        : targetMedia.lastComponentBytes
-                            + Filename.suffix(packet.lastComponentBytes)
-                    let target = try targetDirectory.appending(
-                        componentBytes: targetComponent
-                    )
-                    guard mappedSidecars.insert(packet).inserted else { continue }
-                    mappings.append(SourceOrganizationFileMapping(
-                        itemID: selectedItems[itemIndex].id,
-                        source: packet.url,
-                        destination: target.url,
-                        isMedia: false
-                    ))
-                    if reserve(
-                        source: packet.url,
-                        target: target.url,
-                        isMedia: false,
-                        itemIndex: itemIndex
-                    ) {
-                        plannedFilesByItem[itemIndex].append(
-                            ExportWorker.PlannedFile(
-                                source: packet.url,
-                                target: target.url,
-                                scannedIdentity: try FileOperationJournal
-                                    .captureIdentity(at: packet.url),
-                                role: .applicationXMP
-                            )
-                        )
-                        sidecarFiles += 1
-                        if configuration.destinationMode == .organizedFolders {
-                            destinationDirectories.insert(targetDirectory)
+                    let connectedItemIndices = selectedMembers.compactMap {
+                        itemIndexBySourcePath[$0.mediaPath]
+                    }
+                    if let first = connectedItemIndices.first {
+                        for index in connectedItemIndices.dropFirst() {
+                            disjointSet.union(first, index)
                         }
+                    }
+                    for acr in family.excludedACRCompanions {
+                        excludedACR.insert(acr)
+                        if configuration.fileNaming != .unchanged {
+                            collide(
+                                "acr-rename:\(acr.bytes.base64EncodedString())", at: acr.url, sources: selectedMembers.map(\.mediaPath.url),
+                                L10n.text("This family has a Lightroom .acr companion, which Louppe leaves untouched. Rename it outside Louppe.")
+                            )
+                        }
+                    }
+
+                    if let canonical = family.canonicalSidecar,
+                       canonical.entryExists {
+                        let everyMemberSelected = selectedMembers.count
+                            == family.members.count
+                        let targets = selectedMembers.compactMap { targetBySourcePath[$0.mediaPath] }
+                        let targetDirectories = Set(targets.map(\.parent))
+                        let targetStems = Set(targets.map { Filename.stem($0.lastComponentBytes) })
+                        guard everyMemberSelected, targetDirectories.count == 1,
+                              targetStems.count == 1,
+                              let targetDirectory = targetDirectories.first,
+                              let targetStem = targetStems.first else {
+                            collide(
+                                "shared-xmp:\(canonical.bytes.base64EncodedString())", at: canonical.url, sources: selectedMembers.map(\.mediaPath.url),
+                                L10n.text("A shared XMP sidecar would leave part of its media family or receive mismatched names.")
+                            )
+                            continue
+                        }
+                        if let first = connectedItemIndices.first {
+                            try moveSidecar(canonical, to: targetDirectory, stem: targetStem, itemIndex: first)
+                        }
+                    }
+
+                    for packet in family.extensionQualifiedSidecars {
+                        let owners = family.members.filter {
+                            extensionPacket(packet, belongsTo: $0.mediaPath)
+                        }
+                        guard owners.count == 1 else {
+                            collide(
+                                "ambiguous-xmp:\(packet.bytes.base64EncodedString())", at: packet.url, sources: owners.map(\.mediaPath.url),
+                                L10n.text("An application XMP sidecar could not be associated with exactly one media file.")
+                            )
+                            continue
+                        }
+                        let owner = owners[0]
+                        guard let target = targetBySourcePath[owner.mediaPath],
+                              let itemIndex = itemIndexBySourcePath[owner.mediaPath] else { continue }
+                        try moveSidecar(
+                            packet, to: target.parent, stem: target.lastComponentBytes, itemIndex: itemIndex
+                        )
                     }
                 }
             }
         }
 
-        var groupedFiles: [Int: [ExportWorker.PlannedFile]] = [:]
-        var groupedItemIDs: [Int: [String]] = [:]
-        for itemIndex in selectedItems.indices {
-            if isCancelled() { throw CancellationError() }
-            let root = disjointSet.find(itemIndex)
-            groupedFiles[root, default: []].append(
-                contentsOf: plannedFilesByItem[itemIndex]
+        private mutating func moveSidecar(
+            _ packet: XMPExactFileSystemPath,
+            to directory: XMPExactFileSystemPath,
+            stem: Data,
+            itemIndex: Int
+        ) throws {
+            let target = try directory.appending(
+                componentBytes: configuration.fileNaming == .unchanged
+                    ? packet.lastComponentBytes
+                    : stem + Filename.suffix(packet.lastComponentBytes)
             )
-            if !plannedFilesByItem[itemIndex].isEmpty {
-                groupedItemIDs[root, default: []].append(
-                    selectedItems[itemIndex].id
+            guard mappedSidecars.insert(packet).inserted else { return }
+            mappings.append(SourceOrganizationFileMapping(
+                itemID: selectedItems[itemIndex].id,
+                source: packet.url,
+                destination: target.url,
+                isMedia: false
+            ))
+            guard reserve(
+                source: packet.url, target: target.url, isMedia: false, itemIndex: itemIndex
+            ) else { return }
+            plannedFilesByItem[itemIndex].append(ExportWorker.PlannedFile(
+                source: packet.url,
+                target: target.url,
+                scannedIdentity: try FileOperationJournal.captureIdentity(at: packet.url),
+                role: .applicationXMP
+            ))
+            sidecarFiles += 1
+            if configuration.destinationMode == .organizedFolders {
+                destinationDirectories.insert(directory)
+            }
+        }
+
+        /// One item for each set of photos that move or stay together.
+        mutating func groupedItems() throws -> [ExportWorker.PlannedItem] {
+            var groupedFiles: [Int: [ExportWorker.PlannedFile]] = [:]
+            var groupedItemIDs: [Int: [String]] = [:]
+            for itemIndex in selectedItems.indices {
+                if isCancelled() { throw CancellationError() }
+                let root = disjointSet.find(itemIndex)
+                groupedFiles[root, default: []].append(
+                    contentsOf: plannedFilesByItem[itemIndex]
+                )
+                if !plannedFilesByItem[itemIndex].isEmpty {
+                    groupedItemIDs[root, default: []].append(
+                        selectedItems[itemIndex].id
+                    )
+                }
+            }
+            return groupedFiles.keys.sorted().compactMap { root ->
+                ExportWorker.PlannedItem? in
+                guard let files = groupedFiles[root], !files.isEmpty else {
+                    return nil
+                }
+                let ids = groupedItemIDs[root] ?? []
+                return ExportWorker.PlannedItem(
+                    itemID: "organize:\(root):\(ids.first ?? "item")",
+                    movedItemIDs: ids,
+                    files: files
                 )
             }
         }
-        let plannedItems = groupedFiles.keys.sorted().compactMap { root ->
-            ExportWorker.PlannedItem? in
-            guard let files = groupedFiles[root], !files.isEmpty else {
-                return nil
-            }
-            let ids = groupedItemIDs[root] ?? []
-            return ExportWorker.PlannedItem(
-                itemID: "organize:\(root):\(ids.first ?? "item")",
-                movedItemIDs: ids,
-                files: files
-            )
-        }
-
-        for index in selectedItems.indices {
-            if isCancelled() { throw CancellationError() }
-            if mediaAlreadyCorrectByItem[index] {
-                alreadyOrganizedItems += 1
-            } else {
-                movingItems += 1
-            }
-        }
-
-        let preview = previewCounts.keys.sorted {
-            $0.localizedStandardCompare($1) == .orderedAscending
-        }.map { path in
-            let count = previewCounts[path]!
-            return SourceOrganizationPreviewGroup(
-                path: path,
-                itemCount: count.items,
-                mediaFileCount: count.mediaFiles
-            )
-        }
-        let uniqueCollisions = Dictionary(
-            grouping: collisions,
-            by: \.id
-        ).values.compactMap(\.first).sorted {
-            $0.destination.path.localizedStandardCompare(
-                $1.destination.path
-            ) == .orderedAscending
-        }
-        return SourceOrganizationPlan(
-            sourceFolder: sourceFolder,
-            sourceFolderIdentity: sourceFolderIdentity,
-            storageSafety: storageSafety,
-            configuration: configuration,
-            sourceItems: selectedItems,
-            workerPlan: ExportWorker.Plan(items: plannedItems),
-            destinationDirectories: destinationDirectories.map(\.url),
-            mappings: mappings,
-            destinationItemIDBySourceItemID: destinationItemIDs,
-            originFolderPathBytesByFileID: origins,
-            previewGroups: preview,
-            collisions: uniqueCollisions,
-            itemCount: selectedItems.count,
-            mediaFileCount: selectedItems.reduce(0) {
-                $0 + $1.individualFiles.count
-            },
-            movingItemCount: movingItems,
-            movingFileCount: movingMediaFiles + sidecarFiles,
-            alreadyOrganizedItemCount: alreadyOrganizedItems,
-            sidecarFileCount: sidecarFiles,
-            excludedACRCompanionCount: excludedACR.count,
-            autoNumberedFileCount: autoNumberedFileCount
-        )
     }
 
     /// Appends a per-conflict number to generated names that would clash.
