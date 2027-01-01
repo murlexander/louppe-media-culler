@@ -17,23 +17,23 @@ struct SortView: View {
                     sortOption(.decision)
                     sortOption(.starRating)
                     sortOption(.colorLabel)
-                    sortOption(.subfolder, disabled: store.availableSubfolders.count <= 1)
+                    sortOption(.subfolder, disabled: store.facets.availableSubfolders.count <= 1)
                     sortOption(.folderHierarchy, disabled: store.reviewsApplePhotos)
                         .help(L10n.text("Review folders before their subfolders; files stay chronological."))
                     sortOption(.fileType, disabled: store.reviewsApplePhotos)
-                    sortOption(.mediaKind, disabled: store.availableMediaKinds.count <= 1)
+                    sortOption(.mediaKind, disabled: store.facets.availableMediaKinds.count <= 1)
                     sortOption(.camera, disabled: store.reviewsApplePhotos)
                     sortOption(.lens, disabled: store.reviewsApplePhotos)
-                    sortOption(.aperture, disabled: store.apertureRange == nil)
-                    sortOption(.shutterSpeed, disabled: store.shutterRange == nil)
-                    sortOption(.iso, disabled: store.isoRange == nil)
-                    sortOption(.duration, disabled: store.durationRange == nil)
+                    sortOption(.aperture, disabled: store.facets.apertureRange == nil)
+                    sortOption(.shutterSpeed, disabled: store.facets.shutterRange == nil)
+                    sortOption(.iso, disabled: store.facets.isoRange == nil)
+                    sortOption(.duration, disabled: store.facets.durationRange == nil)
                     sortOption(.videoResolution,
-                               disabled: store.availableVideoResolutions.count <= 1)
+                               disabled: store.facets.availableVideoResolutions.count <= 1)
                     sortOption(.videoFrameRate,
-                               disabled: store.videoFrameRateRange == nil)
+                               disabled: store.facets.videoFrameRateRange == nil)
                     sortOption(.videoCodec,
-                               disabled: store.availableVideoCodecs.count <= 1)
+                               disabled: store.facets.availableVideoCodecs.count <= 1)
                 }
 
                 pickerRow(L10n.text("Order"),

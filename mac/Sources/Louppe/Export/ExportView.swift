@@ -760,11 +760,11 @@ struct ExportView: View {
             }
         case .fileType:
             Picker(L10n.text("File type"), selection: routingFileTypeBinding(route)) {
-                ForEach(store.availableTypes, id: \.self) { type in
+                ForEach(store.facets.availableTypes, id: \.self) { type in
                     Text(type).tag(type)
                 }
             }
-            .disabled(store.availableTypes.isEmpty)
+            .disabled(store.facets.availableTypes.isEmpty)
         case .mediaKind:
             Picker(L10n.text("Media type"), selection: routingMediaKindBinding(route)) {
                 Text(MediaKind.photo.label).tag(MediaKind.photo)
@@ -795,7 +795,7 @@ struct ExportView: View {
             case .color: route.wrappedValue.predicate = .color(.none)
             case .fileType:
                 route.wrappedValue.predicate = .fileType(
-                    store.availableTypes.first ?? L10n.text("Unknown")
+                    store.facets.availableTypes.first ?? L10n.text("Unknown")
                 )
             case .mediaKind: route.wrappedValue.predicate = .mediaKind(.photo)
             }
@@ -842,7 +842,7 @@ struct ExportView: View {
             if case .fileType(let value) = route.wrappedValue.predicate {
                 return value
             }
-            return store.availableTypes.first ?? L10n.text("Unknown")
+            return store.facets.availableTypes.first ?? L10n.text("Unknown")
         } set: { route.wrappedValue.predicate = .fileType($0) }
     }
 

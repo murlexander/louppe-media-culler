@@ -162,20 +162,20 @@ struct FilterView: View {
                     FilterLocationSection(store: store)
                     decisionSection
 
-                    if store.availableMediaKinds.count > 1 {
+                    if store.facets.availableMediaKinds.count > 1 {
                         Divider()
                         mediaSection
                     }
 
-                    if store.durationRange != nil {
+                    if store.facets.durationRange != nil {
                         Divider()
                         durationSection
                     }
 
                     if !store.reviewsApplePhotos,
-                       !store.availableVideoResolutions.isEmpty
-                        || !store.availableVideoCodecs.isEmpty
-                        || store.videoFrameRateRange != nil {
+                       !store.facets.availableVideoResolutions.isEmpty
+                        || !store.facets.availableVideoCodecs.isEmpty
+                        || store.facets.videoFrameRateRange != nil {
                         Divider()
                         videoDetailsSection
                     }
@@ -185,27 +185,27 @@ struct FilterView: View {
                         fileTypesSection
                     }
 
-                    if store.availableSubfolders.count > 1 {
+                    if store.facets.availableSubfolders.count > 1 {
                         Divider()
                         subfoldersSection
                     }
 
-                    if store.availableCameras.count > 1 {
+                    if store.facets.availableCameras.count > 1 {
                         Divider()
                         camerasSection
                     }
 
-                    if !store.availableFilmSimulations.isEmpty {
+                    if !store.facets.availableFilmSimulations.isEmpty {
                         Divider()
                         filmSimulationsSection
                     }
 
-                    if store.availableLenses.count > 1 {
+                    if store.facets.availableLenses.count > 1 {
                         Divider()
                         lensesSection
                     }
 
-                    if store.apertureRange != nil || store.shutterRange != nil || store.isoRange != nil {
+                    if store.facets.apertureRange != nil || store.facets.shutterRange != nil || store.facets.isoRange != nil {
                         Divider()
                         cameraSettingsSection
                     }
@@ -458,9 +458,9 @@ struct FilterView: View {
     private var mediaSection: some View {
         FilterDisclosureSection(title: L10n.text("Media"), isExpanded: $mediaExpanded) {
             VStack(alignment: .leading, spacing: 7) {
-                ForEach(store.availableMediaKinds, id: \.self) { kind in
+                ForEach(store.facets.availableMediaKinds, id: \.self) { kind in
                     Toggle(isOn: exclusionBinding(kind, \.excludedMediaKinds)) {
-                        labeledCount(kind.localizedLabel, store.mediaKindCounts[kind, default: 0])
+                        labeledCount(kind.localizedLabel, store.facets.mediaKindCounts[kind, default: 0])
                     }
                 }
             }
@@ -501,23 +501,23 @@ struct FilterView: View {
     private var videoDetailsSection: some View {
         FilterDisclosureSection(title: L10n.text("Video details"), isExpanded: $videoDetailsExpanded) {
             VStack(alignment: .leading, spacing: 10) {
-                if !store.availableVideoResolutions.isEmpty {
+                if !store.facets.availableVideoResolutions.isEmpty {
                     videoFacet(
                         title: L10n.text("Resolution"),
-                        values: store.availableVideoResolutions,
-                        counts: store.videoResolutionCounts,
+                        values: store.facets.availableVideoResolutions,
+                        counts: store.facets.videoResolutionCounts,
                         set: \.excludedVideoResolutions
                     )
                 }
-                if !store.availableVideoCodecs.isEmpty {
+                if !store.facets.availableVideoCodecs.isEmpty {
                     videoFacet(
                         title: L10n.text("Codec"),
-                        values: store.availableVideoCodecs,
-                        counts: store.videoCodecCounts,
+                        values: store.facets.availableVideoCodecs,
+                        counts: store.facets.videoCodecCounts,
                         set: \.excludedVideoCodecs
                     )
                 }
-                if store.videoFrameRateRange != nil {
+                if store.facets.videoFrameRateRange != nil {
                     videoFrameRateSetting
                 }
             }
@@ -572,9 +572,9 @@ struct FilterView: View {
     private var cameraSettingsSection: some View {
         FilterDisclosureSection(title: L10n.text("Camera settings"), isExpanded: $cameraSettingsExpanded) {
             VStack(alignment: .leading, spacing: 10) {
-                if store.apertureRange != nil { apertureSetting }
-                if store.shutterRange != nil { shutterSetting }
-                if store.isoRange != nil { isoSetting }
+                if store.facets.apertureRange != nil { apertureSetting }
+                if store.facets.shutterRange != nil { shutterSetting }
+                if store.facets.isoRange != nil { isoSetting }
             }
         }
     }
@@ -666,9 +666,9 @@ struct FilterView: View {
     private var subfoldersSection: some View {
         FilterDisclosureSection(title: L10n.text("Subfolders"), isExpanded: $subfoldersExpanded) {
             VStack(alignment: .leading, spacing: 7) {
-                ForEach(store.availableSubfolders, id: \.self) { subfolder in
+                ForEach(store.facets.availableSubfolders, id: \.self) { subfolder in
                     Toggle(isOn: exclusionBinding(subfolder, \.excludedSubfolders)) {
-                        labeledCount(subfolder == "None" ? L10n.text("None") : subfolder, store.subfolderCounts[subfolder, default: 0])
+                        labeledCount(subfolder == "None" ? L10n.text("None") : subfolder, store.facets.subfolderCounts[subfolder, default: 0])
                     }
                 }
             }
@@ -678,9 +678,9 @@ struct FilterView: View {
     private var fileTypesSection: some View {
         FilterDisclosureSection(title: L10n.text("File types"), isExpanded: $fileTypesExpanded) {
             VStack(alignment: .leading, spacing: 7) {
-                ForEach(store.availableTypes, id: \.self) { type in
+                ForEach(store.facets.availableTypes, id: \.self) { type in
                     Toggle(isOn: exclusionBinding(type, \.excludedTypes)) {
-                        labeledCount(type, store.typeCounts[type, default: 0])
+                        labeledCount(type, store.facets.typeCounts[type, default: 0])
                     }
                 }
             }
@@ -744,9 +744,9 @@ struct FilterView: View {
     private var camerasSection: some View {
         FilterDisclosureSection(title: L10n.text("Camera"), isExpanded: $camerasExpanded) {
             VStack(alignment: .leading, spacing: 7) {
-                ForEach(store.availableCameras, id: \.self) { camera in
+                ForEach(store.facets.availableCameras, id: \.self) { camera in
                     Toggle(isOn: exclusionBinding(camera, \.excludedCameras)) {
-                        labeledCount(camera == "Unknown" ? L10n.text("Unknown") : camera, store.cameraCounts[camera, default: 0])
+                        labeledCount(camera == "Unknown" ? L10n.text("Unknown") : camera, store.facets.cameraCounts[camera, default: 0])
                     }
                 }
             }
@@ -756,9 +756,9 @@ struct FilterView: View {
     private var lensesSection: some View {
         FilterDisclosureSection(title: L10n.text("Lens"), isExpanded: $lensesExpanded) {
             VStack(alignment: .leading, spacing: 7) {
-                ForEach(store.availableLenses, id: \.self) { lens in
+                ForEach(store.facets.availableLenses, id: \.self) { lens in
                     Toggle(isOn: exclusionBinding(lens, \.excludedLenses)) {
-                        labeledCount(lens == "Unknown" ? L10n.text("Unknown") : lens, store.lensCounts[lens, default: 0])
+                        labeledCount(lens == "Unknown" ? L10n.text("Unknown") : lens, store.facets.lensCounts[lens, default: 0])
                     }
                 }
             }
@@ -771,11 +771,11 @@ struct FilterView: View {
                 FilterSelectionActions(selectAllTitle: L10n.text("All"), clearTitle: L10n.text("None")) {
                     store.filter.excludedFilmSimulations = []
                 } clear: {
-                    store.filter.excludedFilmSimulations = Set(store.availableFilmSimulations)
+                    store.filter.excludedFilmSimulations = Set(store.facets.availableFilmSimulations)
                 }
-                ForEach(store.availableFilmSimulations, id: \.self) { simulation in
+                ForEach(store.facets.availableFilmSimulations, id: \.self) { simulation in
                     Toggle(isOn: exclusionBinding(simulation, \.excludedFilmSimulations)) {
-                        labeledCount(simulation.label, store.filmSimulationCounts[simulation, default: 0])
+                        labeledCount(simulation.label, store.facets.filmSimulationCounts[simulation, default: 0])
                     }
                 }
             }
@@ -816,7 +816,7 @@ struct FilterView: View {
 
     private var apertureDraftIsValid: Bool {
         draftIsValid(
-            available: store.apertureRange,
+            available: store.facets.apertureRange,
             currentFrom: store.filter.apertureFrom, currentTo: store.filter.apertureTo,
             isEnabled: store.filter.apertureEnabled,
             fromText: apertureFromText, toText: apertureToText,
@@ -828,7 +828,7 @@ struct FilterView: View {
 
     private var shutterDraftIsValid: Bool {
         draftIsValid(
-            available: store.shutterRange,
+            available: store.facets.shutterRange,
             currentFrom: store.filter.shutterFrom, currentTo: store.filter.shutterTo,
             isEnabled: store.filter.shutterEnabled,
             fromText: shutterFromText, toText: shutterToText,
@@ -840,7 +840,7 @@ struct FilterView: View {
 
     private var isoDraftIsValid: Bool {
         draftIsValid(
-            available: store.isoRange,
+            available: store.facets.isoRange,
             currentFrom: store.filter.isoFrom, currentTo: store.filter.isoTo,
             isEnabled: store.filter.isoEnabled,
             fromText: isoFromText, toText: isoToText,
@@ -852,7 +852,7 @@ struct FilterView: View {
 
     private var durationDraftIsValid: Bool {
         draftIsValid(
-            available: store.durationRange,
+            available: store.facets.durationRange,
             currentFrom: store.filter.durationFrom, currentTo: store.filter.durationTo,
             isEnabled: store.filter.durationEnabled,
             fromText: durationFromText, toText: durationToText,
@@ -864,7 +864,7 @@ struct FilterView: View {
 
     private var videoFrameRateDraftIsValid: Bool {
         draftIsValid(
-            available: store.videoFrameRateRange,
+            available: store.facets.videoFrameRateRange,
             currentFrom: store.filter.videoFrameRateFrom, currentTo: store.filter.videoFrameRateTo,
             isEnabled: store.filter.videoFrameRateEnabled,
             fromText: videoFrameRateFromText, toText: videoFrameRateToText,
@@ -892,7 +892,7 @@ struct FilterView: View {
     }
 
     private func commitApertureDrafts(to filter: inout PhotoFilter) {
-        guard let available = store.apertureRange,
+        guard let available = store.facets.apertureRange,
               let resolved = NumericFilterRangeDraft.resolve(
                 available: available,
                 currentFrom: filter.apertureFrom, currentTo: filter.apertureTo,
@@ -911,7 +911,7 @@ struct FilterView: View {
     }
 
     private func commitShutterDrafts(to filter: inout PhotoFilter) {
-        guard let available = store.shutterRange,
+        guard let available = store.facets.shutterRange,
               let resolved = NumericFilterRangeDraft.resolve(
                 available: available,
                 currentFrom: filter.shutterFrom, currentTo: filter.shutterTo,
@@ -930,7 +930,7 @@ struct FilterView: View {
     }
 
     private func commitISODrafts(to filter: inout PhotoFilter) {
-        guard let available = store.isoRange,
+        guard let available = store.facets.isoRange,
               let resolved = NumericFilterRangeDraft.resolve(
                 available: available,
                 currentFrom: filter.isoFrom, currentTo: filter.isoTo,
@@ -949,7 +949,7 @@ struct FilterView: View {
     }
 
     private func commitDurationDrafts(to filter: inout PhotoFilter) {
-        guard let available = store.durationRange,
+        guard let available = store.facets.durationRange,
               let resolved = NumericFilterRangeDraft.resolve(
                 available: available,
                 currentFrom: filter.durationFrom, currentTo: filter.durationTo,
@@ -968,7 +968,7 @@ struct FilterView: View {
     }
 
     private func commitVideoFrameRateDrafts(to filter: inout PhotoFilter) {
-        guard let available = store.videoFrameRateRange,
+        guard let available = store.facets.videoFrameRateRange,
               let resolved = NumericFilterRangeDraft.resolve(
                 available: available,
                 currentFrom: filter.videoFrameRateFrom, currentTo: filter.videoFrameRateTo,
@@ -988,31 +988,31 @@ struct FilterView: View {
 
     private func syncAllSettingDrafts() {
         editedSettingFields.removeAll()
-        if let range = store.apertureRange {
+        if let range = store.facets.apertureRange {
             let from = store.filter.apertureFrom > 0 ? store.filter.apertureFrom : range.lowerBound
             let to = store.filter.apertureTo > 0 ? store.filter.apertureTo : range.upperBound
             apertureFromText = Self.formatDecimal(from)
             apertureToText = Self.formatDecimal(to)
         }
-        if let range = store.shutterRange {
+        if let range = store.facets.shutterRange {
             let from = store.filter.shutterFrom > 0 ? store.filter.shutterFrom : range.lowerBound
             let to = store.filter.shutterTo > 0 ? store.filter.shutterTo : range.upperBound
             shutterFromText = Self.formatShutter(from)
             shutterToText = Self.formatShutter(to)
         }
-        if let range = store.isoRange {
+        if let range = store.facets.isoRange {
             let from = store.filter.isoFrom > 0 ? store.filter.isoFrom : range.lowerBound
             let to = store.filter.isoTo > 0 ? store.filter.isoTo : range.upperBound
             isoFromText = Self.formatISO(from)
             isoToText = Self.formatISO(to)
         }
-        if let range = store.durationRange {
+        if let range = store.facets.durationRange {
             let from = store.filter.durationEnabled ? store.filter.durationFrom : range.lowerBound
             let to = store.filter.durationEnabled ? store.filter.durationTo : range.upperBound
             durationFromText = Self.formatDuration(from)
             durationToText = Self.formatDuration(to)
         }
-        if let range = store.videoFrameRateRange {
+        if let range = store.facets.videoFrameRateRange {
             let from = store.filter.videoFrameRateEnabled
                 ? store.filter.videoFrameRateFrom : range.lowerBound
             let to = store.filter.videoFrameRateEnabled

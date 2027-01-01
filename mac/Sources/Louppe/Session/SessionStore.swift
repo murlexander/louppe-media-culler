@@ -1282,43 +1282,8 @@ final class SessionStore: ObservableObject {
     private var rawJPEGPairs: [(raw: PhotoFile, jpeg: PhotoFile)] = []
     var rawJPEGPairCount: Int { rawJPEGPairs.count }
 
-    @Announced private(set) var availableTypes: [String] = []
-    @Announced private(set) var availableMediaKinds: [MediaKind] = []
-    @Announced private(set) var availableCameras: [String] = []
-    @Announced private(set) var availableLenses: [String] = []
-    @Announced private(set) var availableFilmSimulations: [FujiFilmSimulation] = []
-    @Announced private(set) var availableSubfolders: [String] = []
-    @Announced private(set) var availableCaptureDates: [Date] = []
-    @Announced private(set) var availableCaptureYears: [CaptureYear] = []
-    @Announced private(set) var captureDateRange: ClosedRange<Date>?
-    @Announced private(set) var apertureRange: ClosedRange<Double>?
-    @Announced private(set) var shutterRange: ClosedRange<Double>?
-    @Announced private(set) var isoRange: ClosedRange<Double>?
-    @Announced private(set) var durationRange: ClosedRange<Double>?
-    @Announced private(set) var videoFrameRateRange: ClosedRange<Double>?
-    @Announced private(set) var typeCounts: [String: Int] = [:]
-    @Announced private(set) var mediaKindCounts: [MediaKind: Int] = [:]
-    @Announced private(set) var cameraCounts: [String: Int] = [:]
-    @Announced private(set) var lensCounts: [String: Int] = [:]
-    @Announced private(set) var filmSimulationCounts: [FujiFilmSimulation: Int] = [:]
-    @Announced private(set) var videoResolutionCounts: [String: Int] = [:]
-    @Announced private(set) var videoCodecCounts: [String: Int] = [:]
-    @Announced private(set) var subfolderCounts: [String: Int] = [:]
-    @Announced private(set) var captureDateCounts: [Date: Int] = [:]
-    @Announced private(set) var captureYearCounts: [CaptureYear: Int] = [:]
-    @Announced private(set) var unknownDateCount = 0
-
-    var availableVideoResolutions: [String] {
-        videoResolutionCounts.keys.sorted {
-            $0.localizedStandardCompare($1) == .orderedAscending
-        }
-    }
-
-    var availableVideoCodecs: [String] {
-        videoCodecCounts.keys.sorted {
-            $0.localizedStandardCompare($1) == .orderedAscending
-        }
-    }
+    /// What the filter and sort choices offer. Replaced as a whole with the items.
+    @Announced private(set) var facets = SessionOpeningFacets(items: [])
 
     nonisolated static let sidecarName = SessionConstants.sidecarName
 
@@ -3186,31 +3151,7 @@ final class SessionStore: ObservableObject {
     ) {
         let facets = openingFacets ?? SessionOpeningFacets(items: items)
         tally = facets.tally
-        typeCounts = facets.typeCounts
-        mediaKindCounts = facets.mediaKindCounts
-        cameraCounts = facets.cameraCounts
-        lensCounts = facets.lensCounts
-        filmSimulationCounts = facets.filmSimulationCounts
-        availableFilmSimulations = facets.availableFilmSimulations
-        videoResolutionCounts = facets.videoResolutionCounts
-        videoCodecCounts = facets.videoCodecCounts
-        subfolderCounts = facets.subfolderCounts
-        availableTypes = facets.availableTypes
-        availableMediaKinds = facets.availableMediaKinds
-        availableCameras = facets.availableCameras
-        availableLenses = facets.availableLenses
-        availableSubfolders = facets.availableSubfolders
-        availableCaptureDates = facets.availableCaptureDates
-        captureDateCounts = facets.captureDateCounts
-        availableCaptureYears = facets.availableCaptureYears
-        captureYearCounts = facets.captureYearCounts
-        unknownDateCount = facets.unknownDateCount
-        captureDateRange = facets.captureDateRange
-        apertureRange = facets.apertureRange
-        shutterRange = facets.shutterRange
-        isoRange = facets.isoRange
-        durationRange = facets.durationRange
-        videoFrameRateRange = facets.videoFrameRateRange
+        self.facets = facets
         if let activeID = videoPlayback.itemID,
            let activeItem = items.first(where: { $0.id == activeID }) {
             if !videoPlayback.represents(activeItem), photosVideoFile.map(videoPlayback.represents) != true {
@@ -3252,18 +3193,18 @@ final class SessionStore: ObservableObject {
     @discardableResult
     private func synchronizeFilterRangesWithAvailableData() -> Bool {
         var updated = filter
-        updated.excludedTypes.formIntersection(availableTypes)
-        updated.excludedMediaKinds.formIntersection(availableMediaKinds)
-        updated.excludedCameras.formIntersection(availableCameras)
-        updated.excludedLenses.formIntersection(availableLenses)
-        updated.excludedFilmSimulations.formIntersection(availableFilmSimulations)
-        updated.excludedVideoResolutions.formIntersection(availableVideoResolutions)
-        updated.excludedVideoCodecs.formIntersection(availableVideoCodecs)
-        updated.excludedSubfolders.formIntersection(availableSubfolders)
-        updated.excludedDates.formIntersection(availableCaptureDates)
-        updated.excludedYears.formIntersection(availableCaptureYears)
+        updated.excludedTypes.formIntersection(facets.availableTypes)
+        updated.excludedMediaKinds.formIntersection(facets.availableMediaKinds)
+        updated.excludedCameras.formIntersection(facets.availableCameras)
+        updated.excludedLenses.formIntersection(facets.availableLenses)
+        updated.excludedFilmSimulations.formIntersection(facets.availableFilmSimulations)
+        updated.excludedVideoResolutions.formIntersection(facets.availableVideoResolutions)
+        updated.excludedVideoCodecs.formIntersection(facets.availableVideoCodecs)
+        updated.excludedSubfolders.formIntersection(facets.availableSubfolders)
+        updated.excludedDates.formIntersection(facets.availableCaptureDates)
+        updated.excludedYears.formIntersection(facets.availableCaptureYears)
 
-        if let available = captureDateRange {
+        if let available = facets.captureDateRange {
             if updated.dateRangeIsNarrowed || (updated.dateMode == .range && updated.dateEnabled) {
                 updated.dateFrom = Self.clamp(updated.dateFrom, to: available)
                 updated.dateTo = Self.clamp(updated.dateTo, to: available)
@@ -3278,7 +3219,7 @@ final class SessionStore: ObservableObject {
             from: updated.apertureFrom,
             to: updated.apertureTo,
             wasActive: updated.apertureEnabled,
-            available: apertureRange
+            available: facets.apertureRange
         )
         updated.apertureFrom = aperture.from
         updated.apertureTo = aperture.to
@@ -3288,7 +3229,7 @@ final class SessionStore: ObservableObject {
             from: updated.shutterFrom,
             to: updated.shutterTo,
             wasActive: updated.shutterEnabled,
-            available: shutterRange
+            available: facets.shutterRange
         )
         updated.shutterFrom = shutter.from
         updated.shutterTo = shutter.to
@@ -3298,7 +3239,7 @@ final class SessionStore: ObservableObject {
             from: updated.isoFrom,
             to: updated.isoTo,
             wasActive: updated.isoEnabled,
-            available: isoRange
+            available: facets.isoRange
         )
         updated.isoFrom = iso.from
         updated.isoTo = iso.to
@@ -3308,7 +3249,7 @@ final class SessionStore: ObservableObject {
             from: updated.durationFrom,
             to: updated.durationTo,
             wasActive: updated.durationEnabled,
-            available: durationRange
+            available: facets.durationRange
         )
         updated.durationFrom = duration.from
         updated.durationTo = duration.to
@@ -3318,7 +3259,7 @@ final class SessionStore: ObservableObject {
             from: updated.videoFrameRateFrom,
             to: updated.videoFrameRateTo,
             wasActive: updated.videoFrameRateEnabled,
-            available: videoFrameRateRange
+            available: facets.videoFrameRateRange
         )
         updated.videoFrameRateFrom = videoFrameRate.from
         updated.videoFrameRateTo = videoFrameRate.to
@@ -3333,27 +3274,27 @@ final class SessionStore: ObservableObject {
     /// folder's range.
     func resetFilter() {
         var reset = PhotoFilter()
-        if let available = captureDateRange {
+        if let available = facets.captureDateRange {
             reset.dateFrom = available.lowerBound
             reset.dateTo = available.upperBound
         }
-        if let available = apertureRange {
+        if let available = facets.apertureRange {
             reset.apertureFrom = available.lowerBound
             reset.apertureTo = available.upperBound
         }
-        if let available = shutterRange {
+        if let available = facets.shutterRange {
             reset.shutterFrom = available.lowerBound
             reset.shutterTo = available.upperBound
         }
-        if let available = isoRange {
+        if let available = facets.isoRange {
             reset.isoFrom = available.lowerBound
             reset.isoTo = available.upperBound
         }
-        if let available = durationRange {
+        if let available = facets.durationRange {
             reset.durationFrom = available.lowerBound
             reset.durationTo = available.upperBound
         }
-        if let available = videoFrameRateRange {
+        if let available = facets.videoFrameRateRange {
             reset.videoFrameRateFrom = available.lowerBound
             reset.videoFrameRateTo = available.upperBound
         }
@@ -3364,13 +3305,13 @@ final class SessionStore: ObservableObject {
     /// replaces the other's choice: "Videos Only" after "JPEG Only" must not
     /// leave an empty view.
     func showOnly(_ kind: MediaKind) {
-        guard availableMediaKinds.contains(kind) else { return }
-        setTypeFilter(excludedKinds: Set(availableMediaKinds).subtracting([kind]))
+        guard facets.availableMediaKinds.contains(kind) else { return }
+        setTypeFilter(excludedKinds: Set(facets.availableMediaKinds).subtracting([kind]))
     }
 
     func showOnly(fileType: String) {
-        guard availableTypes.contains(fileType) else { return }
-        setTypeFilter(excludedTypes: Set(availableTypes).subtracting([fileType]))
+        guard facets.availableTypes.contains(fileType) else { return }
+        setTypeFilter(excludedTypes: Set(facets.availableTypes).subtracting([fileType]))
     }
 
     func showAllTypes() { setTypeFilter() }
@@ -3394,7 +3335,7 @@ final class SessionStore: ObservableObject {
     }
 
     private func dateRangeIsNarrowed(_ candidate: PhotoFilter) -> Bool {
-        guard let available = captureDateRange else { return false }
+        guard let available = facets.captureDateRange else { return false }
         return candidate.dateFrom != available.lowerBound || candidate.dateTo != available.upperBound
     }
 
@@ -3405,10 +3346,10 @@ final class SessionStore: ObservableObject {
             return dateRangeIsNarrowed(candidate)
         case .specificYears:
             return !candidate.excludedYears.isEmpty
-                || (unknownDateCount > 0 && candidate.excludesUnknownYear)
+                || (facets.unknownDateCount > 0 && candidate.excludesUnknownYear)
         case .specificDates:
             return !candidate.excludedDates.isEmpty
-                || (unknownDateCount > 0 && candidate.excludesUnknownDate)
+                || (facets.unknownDateCount > 0 && candidate.excludesUnknownDate)
         }
     }
 
@@ -3440,31 +3381,7 @@ final class SessionStore: ObservableObject {
         tally = ReviewTally()
         itemIndexByFileID = [:]
         rawJPEGPairs = []
-        availableTypes = []
-        availableMediaKinds = []
-        availableCameras = []
-        availableLenses = []
-        availableFilmSimulations = []
-        availableSubfolders = []
-        availableCaptureDates = []
-        availableCaptureYears = []
-        captureDateRange = nil
-        apertureRange = nil
-        shutterRange = nil
-        isoRange = nil
-        durationRange = nil
-        videoFrameRateRange = nil
-        typeCounts = [:]
-        mediaKindCounts = [:]
-        cameraCounts = [:]
-        lensCounts = [:]
-        filmSimulationCounts = [:]
-        videoResolutionCounts = [:]
-        videoCodecCounts = [:]
-        subfolderCounts = [:]
-        captureDateCounts = [:]
-        captureYearCounts = [:]
-        unknownDateCount = 0
+        facets = SessionOpeningFacets(items: [])
     }
 
     // MARK: - Opening a folder

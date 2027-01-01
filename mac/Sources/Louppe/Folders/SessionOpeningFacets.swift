@@ -3,6 +3,7 @@ import Foundation
 /// Immutable counts, filter facets and ranges, prepared before UI publication.
 /// The ordinary structural rebuild uses the same calculation on the main actor.
 struct SessionOpeningFacets: Sendable {
+    /// As counted here; the store moves its own copy along with the marks.
     let tally: ReviewTally
     let typeCounts: [String: Int]
     let mediaKindCounts: [MediaKind: Int]
@@ -11,7 +12,9 @@ struct SessionOpeningFacets: Sendable {
     let filmSimulationCounts: [FujiFilmSimulation: Int]
     let availableFilmSimulations: [FujiFilmSimulation]
     let videoResolutionCounts: [String: Int]
+    let availableVideoResolutions: [String]
     let videoCodecCounts: [String: Int]
+    let availableVideoCodecs: [String]
     let subfolderCounts: [String: Int]
     /// Item-indexed subfolder group IDs: equal IDs mean `subfolderLabel`s
     /// equal under `==`. Shorter than `items` when preparation was cancelled.
@@ -100,7 +103,9 @@ struct SessionOpeningFacets: Sendable {
             return $0.label.localizedStandardCompare($1.label) == .orderedAscending
         } : []
         videoResolutionCounts = videoResolutions
+        availableVideoResolutions = videoResolutions.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         videoCodecCounts = videoCodecs
+        availableVideoCodecs = videoCodecs.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         subfolderCounts = subfolders.mapValues(\.count)
         self.subfolderGroupIDs = subfolderGroupIDs
         availableTypes = types.keys.sorted()

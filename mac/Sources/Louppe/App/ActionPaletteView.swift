@@ -441,7 +441,7 @@ struct ActionPaletteView: View {
                 detail: L10n.text("Order videos by pixel dimensions"),
                 symbol: "rectangle.on.rectangle",
                 keywords: [L10n.text("sort video resolution"), L10n.text("video dimensions"), "4k", "hd"],
-                isEnabled: store.availableVideoResolutions.count > 1
+                isEnabled: store.facets.availableVideoResolutions.count > 1
                     && !store.isFileOperationRunning,
                 perform: { store.sort.key = .videoResolution }
             ),
@@ -452,7 +452,7 @@ struct ActionPaletteView: View {
                 detail: L10n.text("Order videos by frame rate"),
                 symbol: "speedometer",
                 keywords: [L10n.text("sort video frame rate"), L10n.text("video fps"), L10n.text("slow motion")],
-                isEnabled: store.videoFrameRateRange != nil
+                isEnabled: store.facets.videoFrameRateRange != nil
                     && !store.isFileOperationRunning,
                 perform: { store.sort.key = .videoFrameRate }
             ),
@@ -463,7 +463,7 @@ struct ActionPaletteView: View {
                 detail: L10n.text("Order videos by codec"),
                 symbol: "film.stack",
                 keywords: [L10n.text("sort video codec"), "h.264", "hevc", "prores"],
-                isEnabled: store.availableVideoCodecs.count > 1
+                isEnabled: store.facets.availableVideoCodecs.count > 1
                     && !store.isFileOperationRunning,
                 perform: { store.sort.key = .videoCodec }
             ),
@@ -1185,12 +1185,12 @@ struct ActionPaletteView: View {
     /// "Show … Only" for each media kind and file type in the folder, then the
     /// way back. A folder with a single kind or type has nothing to narrow.
     private func typeFilterActions() -> [ActionPaletteAction] {
-        let kinds = store.availableMediaKinds
+        let kinds = store.facets.availableMediaKinds
         // An item without a known format is labeled by its kind, or not at all.
-        let types = store.availableTypes.filter { type in
+        let types = store.facets.availableTypes.filter { type in
             !type.isEmpty && !kinds.contains { $0.label.caseInsensitiveCompare(type) == .orderedSame }
         }
-        guard kinds.count > 1 || store.availableTypes.count > 1 else { return [] }
+        guard kinds.count > 1 || store.facets.availableTypes.count > 1 else { return [] }
 
         func action(
             _ id: String, _ title: String, detail: String = L10n.text("Hide other types; keep other filters"),
@@ -1220,7 +1220,7 @@ struct ActionPaletteView: View {
                        keywords: []) { store.showOnly(.text) }
             }
         } : []
-        let typeActions: [ActionPaletteAction] = store.availableTypes.count > 1 ? types.map { type in
+        let typeActions: [ActionPaletteAction] = store.facets.availableTypes.count > 1 ? types.map { type in
             // Searching for the extension finds the label Louppe shows for it.
             let extensions = switch type {
             case "JPEG": ["jpg"]
