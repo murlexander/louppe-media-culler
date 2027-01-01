@@ -195,10 +195,6 @@ actor ArchiveNavigationPersistence {
          write: @escaping @Sendable (Data, URL) throws -> Void = {
              try DurableFileIO.atomicWrite($0, to: $1, fullSync: true)
          }) {
-#if LOUPPE_TESTING
-        let defaultURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Louppe-TestNavigation-\(UUID()).json")
-#else
         let support = FileManager.default.urls(for: .applicationSupportDirectory,
             in: .userDomainMask).first ?? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
                 .appendingPathComponent("Library/Application Support", isDirectory: true)
@@ -212,7 +208,6 @@ actor ArchiveNavigationPersistence {
         let defaultURL = isTestHost
             ? FileManager.default.temporaryDirectory.appendingPathComponent("Louppe-TestNavigation-\(UUID()).json")
             : support.appendingPathComponent(domain + "/ArchiveNavigation.json")
-#endif
         self.fileURL = fileURL ?? defaultURL
         self.write = write
     }

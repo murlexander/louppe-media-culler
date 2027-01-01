@@ -2,17 +2,13 @@ import Foundation
 import CryptoKit
 import Darwin
 
-/// Homes for rebuildable, identity-validated caches. XCTest and LOUPPE_TESTING
-/// processes get one disposable per-process root, so test runs can neither
-/// evict nor pollute a person's caches. Packaged builds share the user root.
+/// Homes for rebuildable, identity-validated caches. XCTest processes
+/// get one disposable root each, so test runs can neither evict nor pollute a
+/// person's caches. Packaged builds share the user root.
 enum RebuildableCacheLocation {
     static let isTestHost: Bool = {
-#if LOUPPE_TESTING
-        return true
-#else
         return Bundle.allBundles.contains { $0.bundleURL.pathExtension == "xctest" }
             || NSClassFromString("XCTestCase") != nil
-#endif
     }()
 
     /// Stable within one process so tests can still observe warm reuse.

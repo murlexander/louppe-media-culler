@@ -74,11 +74,12 @@ review packaging, signing/notarization, Store packaging, update-feed preparation
 Homebrew maintenance, and credential/localization checks. Shared resource/service
 helpers are used by packaging.
 
-`Tests/run_performance_checks.sh`, `run_scrollbar_checks.sh`, `run_video_checks.sh`,
-and `run_resource_bundle_checks.sh` cover native/filesystem contracts. The last
-two performance checks make a real Trash/restore round trip on disposable files;
-in a restricted sandbox, rerun them with permission to use the Trash
-(`LOUPPE_SKIP_REAL_TRASH=1` skips them, as CI does).
+`Tests/run_resource_bundle_checks.sh` proves the release verifier refuses a damaged
+bundle. Two checks are opt-in and required before a release:
+`LOUPPE_CRASH_CHECK=1 Scripts/test.sh --filter CrashBoundaryTests` kills a real
+process before each flush of Copy, Organize and Move, then recovers;
+`LOUPPE_REAL_TRASH=1 Scripts/test.sh --filter CleanUpWorkerSafetyTests` puts two
+disposable files in the real Trash and back.
 `Tests/run_file_volume_remount_check.py` uses disposable volume images.
 Speed runners and comparisons are described in the speed-test guide above.
 

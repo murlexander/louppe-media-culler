@@ -149,6 +149,105 @@ final class VideoPlayerViewTests: XCTestCase {
         )
     }
 
+    /// The real scanner, thumbnail and player, on a movie made here.
+    func testScannedMovieShowsItsFirstFrameAndSeeksWithoutStartingOrStopping() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("FIRST-FRAME.MOV")
+        try await Self.writeRedThenGreenMovie(to: url)
+        try Data("not a movie".utf8).write(to: folder.appendingPathComponent("BROKEN.MKV"))
+
+        let items = try FolderScanner.scan(folder) { _ in }
+        XCTAssertEqual(items.count, 2)
+        let movie = try XCTUnwrap(items.first { $0.id == "FIRST-FRAME.MOV" })
+        XCTAssertTrue(movie.isVideo && movie.videoIsPlayable)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(movie.duration), 1)
+        XCTAssertEqual(movie.videoDimensions, CGSize(width: 96, height: 64))
+        let broken = try XCTUnwrap(items.first { $0.id == "BROKEN.MKV" }, "a damaged movie stays visible")
+        XCTAssertTrue(broken.isVideo && !broken.videoIsPlayable)
+        XCTAssertEqual(MediaDurationFormat.display(broken.duration), "--:--")
+
+        let loaded = await ImagePipeline.shared.thumbnail(for: movie)
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(loaded?.tiffRepresentation)))
+        let color = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)?
+            .usingColorSpace(.deviceRGB))
+        XCTAssertGreaterThan(color.redComponent, 0.65)
+        XCTAssertLessThan(color.greenComponent, 0.35)
+
+        let playback = VideoPlaybackController()
+        playback.prepare(movie)
+        XCTAssertTrue(playback.seek(movie, by: 0.5))
+        XCTAssertFalse(playback.isPlaying, "seeking a paused movie must not start it")
+        playback.toggle(movie)
+        XCTAssertTrue(playback.seek(movie, by: -0.5))
+        XCTAssertTrue(playback.isPlaying, "seeking a playing movie must not pause it")
+        playback.pause()
+        XCTAssertTrue(!playback.isPlaying && playback.isActive(movie))
+        playback.stop()
+        XCTAssertFalse(playback.isActive(movie))
+    }
+
+    func testScannedAudioSharesThePlayerAndMakesNoThumbnail() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for name in ["TRACK.WAV", "SECOND.WAV"] { try writeSilentWAV(to: folder.appendingPathComponent(name)) }
+        try Data("not audio".utf8).write(to: folder.appendingPathComponent("BROKEN.MP3"))
+
+        let items = try FolderScanner.scan(folder) { _ in }
+        XCTAssertEqual(items.count, 3)
+        let track = try XCTUnwrap(items.first { $0.id == "TRACK.WAV" })
+        XCTAssertTrue(track.isAudio && track.audioIsPlayable)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(track.duration), 1)
+        XCTAssertNotNil(AudioMetadataExtractor.scanInfo(for: track.primaryURL).codec)
+        let broken = try XCTUnwrap(items.first { $0.id == "BROKEN.MP3" }, "damaged audio stays visible")
+        XCTAssertTrue(broken.isAudio && !broken.audioIsPlayable)
+        XCTAssertEqual(MediaDurationFormat.display(broken.duration), "--:--")
+        let thumbnail = await ImagePipeline.shared.thumbnail(for: track)
+        XCTAssertNil(thumbnail)
+
+        let second = try XCTUnwrap(items.first { $0.id == "SECOND.WAV" })
+        let playback = VideoPlaybackController()
+        playback.prepare(track)
+        playback.toggle(track)
+        XCTAssertTrue(playback.isPlaying)
+        playback.prepare(second)
+        XCTAssertTrue(playback.isActive(second))
+        XCTAssertFalse(playback.isActive(track), "two files never play at once")
+        playback.stop()
+    }
+
+    private func makeFolder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("louppe-media-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    nonisolated private static func writeRedThenGreenMovie(to url: URL) async throws {
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.proRes422, AVVideoWidthKey: 96, AVVideoHeightKey: 64])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
+        writer.add(input)
+        XCTAssertTrue(writer.startWriting(), "\(String(describing: writer.error))")
+        writer.startSession(atSourceTime: .zero)
+        for (second, bgra) in [[0, 0, 0xFF, 0xFF], [0, 0xFF, 0, 0xFF]].enumerated() {
+            var created: CVPixelBuffer?
+            CVPixelBufferCreate(nil, 96, 64, kCVPixelFormatType_32BGRA, nil, &created)
+            let buffer = try XCTUnwrap(created)
+            CVPixelBufferLockBaseAddress(buffer, [])
+            let size = CVPixelBufferGetBytesPerRow(buffer) * 64
+            let bytes = try XCTUnwrap(CVPixelBufferGetBaseAddress(buffer)).assumingMemoryBound(to: UInt8.self)
+            for index in 0..<size { bytes[index] = UInt8(bgra[index % 4]) }
+            CVPixelBufferUnlockBaseAddress(buffer, [])
+            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(1)) }
+            XCTAssertTrue(adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(second), timescale: 1)))
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        XCTAssertEqual(writer.status, .completed, "\(String(describing: writer.error))")
+    }
+
     private func makeVideoItem(
         at url: URL,
         modificationDate: Date,
