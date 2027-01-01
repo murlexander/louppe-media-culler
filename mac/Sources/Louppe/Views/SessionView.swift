@@ -731,7 +731,7 @@ struct SessionView: View {
         ToolbarButtonLook(isEnabled: toolbarAvailability.export, symbol: "square.and.arrow.up", title: L10n.text("Export"),
                           help: store.photosBatch == nil
                               ? L10n.text("Copy or move selected media, or write Metadata (XMP) sidecars (\(toolbarShortcutHint(for: .export, command: .export)))")
-                              : L10n.text("Copy selected Photos originals to another folder (\(toolbarShortcutHint(for: .export, command: .export)))"))
+                              : L10n.text("Copy photos and videos to a folder (\(toolbarShortcutHint(for: .export, command: .export)))"))
     }
 
     var leadingPaneLook: ToolbarButtonLook {

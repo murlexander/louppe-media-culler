@@ -218,7 +218,7 @@ struct SessionMenuState: Equatable {
     let isSessionCommandPresentationActive, isFileOperationRunning, isProgressFlowLocking: Bool
     let hasSourceFolder, isPhotosReview, isEmpty: Bool
     let canUndo, hasDecisions, canClearArchiveStarsAndLabels: Bool
-    let canAddToPhotosAlbum, canOrganizeSource, canRenameSource, canExport, canHandOffSelection, canCleanUp, canFindExactDuplicates: Bool
+    let canAddToPhotosAlbum, canOrganizeSource, canRenameSource, canExport, canHandOffSelection, canCleanUp, canFindExactDuplicates, canCompareFiles: Bool
     let viewMode: ViewMode
     let archiveLeadingPane: ArchiveLeadingPane
     let hasArchiveFolders, isLeadingPaneVisible, canExpandAllArchiveFolders, canCollapseAllArchiveFolders: Bool
@@ -246,6 +246,7 @@ struct SessionMenuState: Equatable {
         canHandOffSelection = store.canHandOffOriginals(.selection)
         canCleanUp = store.canCleanUp
         canFindExactDuplicates = store.canFindExactDuplicates
+        canCompareFiles = store.canCompareFiles
         viewMode = store.viewMode
         archiveLeadingPane = store.archiveLeadingPane
         hasArchiveFolders = store.hasArchiveFolders
@@ -600,6 +601,7 @@ private struct FocusedLouppeSessionCommands: Commands {
                 }
                 .disabled(
                     actionable?.isEmpty != false
+                        || actionable?.canCompareFiles == false
                         || actionable?.isFileOperationRunning != false
                         || actionable?.isXMPPublicationRunning == true
                 )
@@ -614,6 +616,7 @@ private struct FocusedLouppeSessionCommands: Commands {
                     Button(L10n.text("Likely Similar Photos")) {
                         actionableStore?.enterGroupedReview(.likelySimilarPhotos)
                     }
+                    .disabled(actionable?.canCompareFiles == false)
                     Button(L10n.text("Capture Bursts")) {
                         actionableStore?.enterGroupedReview(.captureBursts)
                     }
@@ -634,7 +637,7 @@ private struct FocusedLouppeSessionCommands: Commands {
                 Button(L10n.text("Review Group Settings…")) {
                     actionableStore?.isSortPresented = true
                 }
-                .disabled(actionable?.isFileOperationRunning != false)
+                .disabled(actionable?.isFileOperationRunning != false || actionable?.canCompareFiles == false)
             }
         }
     }

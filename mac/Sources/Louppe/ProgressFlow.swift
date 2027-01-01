@@ -129,7 +129,7 @@ extension ProgressPanelState {
             stop: OperationProgressStop(title: cancelling ? L10n.text("Cancelling…") : L10n.text("Cancel"),
                                         isEnabled: !cancelling, action: cancel),
             statuses: cancelling ? [L10n.text("Finishing and checking the current update…")] : [],
-            notes: [L10n.text("Cancel finishes and checks the current update. Completed additions remain in Photos.")]
+            notes: [L10n.text("If you cancel, items already added stay in the album.")]
         )
     }
 
@@ -146,11 +146,10 @@ extension ProgressPanelState {
     /// preparing items, whose count is the headline.
     static func photosOpening(_ progress: PhotosBatchProgress?, cancel: @escaping () -> Void) -> ProgressPanelState {
         let stop = OperationProgressStop(title: L10n.text("Cancel"), action: cancel)
-        let note = L10n.text("Opening the selection does not download its originals.")
         guard let progress else {
             let saving = L10n.text("Saving decisions before opening Photos…")
             return ProgressPanelState(headline: saving, progress: .indeterminate, accessibilityLabel: saving,
-                                      stop: stop, notes: [note])
+                                      stop: stop)
         }
         let preparing = L10n.plural("Preparing %@ of %lld items…", progress.total, arguments: [L10n.number(progress.completed)])
         // The headline is the count, so there is no separate count line.
@@ -158,14 +157,14 @@ extension ProgressPanelState {
             headline: preparing,
             progress: .determinate(value: Double(progress.completed) + progress.downloadFraction,
                                    total: Double(max(1, progress.total)), summary: nil),
-            accessibilityLabel: preparing, stop: stop, notes: [note], step: "photos.preparing")
+            accessibilityLabel: preparing, stop: stop, step: "photos.preparing")
     }
 }
 
 extension ProgressPanelState {
     /// Copy or Move. Copy's ✕ asks first ("Stop copying?"); while that
     /// dialog is open Escape belongs to it. Move can't stop: no ✕.
-    static func export(mode: ExportMode, completedBytes: Int64, totalBytes: Int64, isPhotos: Bool,
+    static func export(mode: ExportMode, completedBytes: Int64, totalBytes: Int64, isPhotos: Bool, downloadsFromICloud: Bool = false,
                        photosOriginalProgress: Double, isStopping: Bool, isConfirmingStop: Bool,
                        requestStop: @escaping () -> Void) -> ProgressPanelState {
         let completed = isPhotos ? completedBytes.formatted(.number.locale(L10n.locale))
@@ -173,11 +172,10 @@ extension ProgressPanelState {
         let total = isPhotos ? totalBytes.formatted(.number.locale(L10n.locale))
             : ByteCountFormatter.string(fromByteCount: max(0, totalBytes), countStyle: .file)
         let value = Double(max(0, completedBytes)) + (isPhotos ? photosOriginalProgress : 0)
-        let working = isPhotos ? L10n.text("Downloading and copying originals…")
-            : mode == .copy ? L10n.text("Copying media…") : L10n.text("Moving media…")
+        let working = mode == .copy ? L10n.text("Copying media…") : L10n.text("Moving media…")
         let stopping = mode == .copy && isStopping
         var notes: [String] = []
-        if isPhotos { notes.append(L10n.text("Progress counts original files. iCloud downloads may take longer.")) }
+        if downloadsFromICloud { notes.append(L10n.text("Photos and videos in iCloud download first.")) }
         notes.append(KeepOpenNote.export(mode))
         return ProgressPanelState(
             headline: stopping ? L10n.text("Stopping…") : working,
@@ -279,7 +277,7 @@ extension SessionStore {
             guard let exporter = exportFlow?.exporter,
                   case .working(let mode, let completed, let total) = exporter.state else { return nil }
             return .export(mode: mode, completedBytes: completed, totalBytes: total,
-                           isPhotos: photosBatch?.mediaSession != nil,
+                           isPhotos: reviewsApplePhotos, downloadsFromICloud: reviewsApplePhotos && photosDownloadsFromICloud,
                            photosOriginalProgress: exporter.photosOriginalProgress,
                            isStopping: exporter.isCancellingCopy,
                            isConfirmingStop: exporter.isCopyStopConfirmationPresented) { [weak exporter] in

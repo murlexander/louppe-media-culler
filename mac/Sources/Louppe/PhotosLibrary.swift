@@ -108,6 +108,9 @@ final class PhotosBatchProgressRecorder: Sendable {
 }
 
 struct PhotosReviewBatch: Sendable {
+    /// Why an action that needs files in a folder is off.
+    static var unavailable: String { L10n.text("Not possible with photos in Apple Photos. Copy your picks to a folder first.") }
+
     let folder: URL
     let snapshot: PhotosLibrarySnapshot
     let range: PhotosBatchRange

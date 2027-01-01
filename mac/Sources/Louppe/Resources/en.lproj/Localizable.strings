@@ -1259,6 +1259,8 @@
 "“{0}” is no longer available. Reconnect it and try again." = "“{0}” is no longer available. Reconnect it and try again.";
 "{0} dBFS" = "{0} dBFS";
 
+"Copy photos and videos to a folder ({0})" = "Copy photos and videos to a folder ({0})";
+"Copy photos and videos to a folder" = "Copy photos and videos to a folder";
 /* Quality cues, capture bursts, and date evidence. */
 " ({0} of {1} shown)" = " ({0} of {1} shown)";
 "% or above" = "% or above";
@@ -1532,26 +1534,18 @@
 
 "Last 7 Days" = "Last 7 Days";
 
-"Copy selected Photos originals to another folder ({0})" = "Copy selected Photos originals to another folder ({0})";
 
 /* Progressive Photos review */
-"Photos originals use one-destination Copy. Choose Copy and a destination folder." = "Photos originals use one-destination Copy. Choose Copy and a destination folder.";
-"Photos review supports Copy of exact originals without XMP." = "Photos review supports Copy of exact originals without XMP.";
-"Original EXIF, size and quality checks unavailable during preview review." = "Original EXIF, size and quality checks unavailable during preview review.";
+"Photos in Apple Photos can only be copied, to one folder and without XMP files." = "Photos in Apple Photos can only be copied, to one folder and without XMP files.";
 "This item is in iCloud. Turn on Download from iCloud in Settings → Permissions, then try again." = "This item is in iCloud. Turn on Download from iCloud in Settings → Permissions, then try again.";
 "Original staging exceeds the 5 GB limit. Close original detail or choose a smaller item, then retry." = "Original staging exceeds the 5 GB limit. Close original detail or choose a smaller item, then retry.";
-"Capture grouping uses Photos dates. Exact and similar-file analysis require local originals." = "Capture grouping uses Photos dates. Exact and similar-file analysis require local originals.";
-"Original quality checks are unavailable during Photos preview review." = "Original quality checks are unavailable during Photos preview review.";
+"Not possible with photos in Apple Photos. Copy your picks to a folder first." = "Not possible with photos in Apple Photos. Copy your picks to a folder first.";
 "Download from iCloud" = "Download from iCloud";
 "Photos and videos that aren’t on this Mac download when you view, play or copy them." = "Photos and videos that aren’t on this Mac download when you view, play or copy them.";
-"Copy downloads exact primary originals one at a time. Review previews are never exported. Total bytes are unknown until originals load; destination space is checked for each file." = "Copy downloads exact primary originals one at a time. Review previews are never exported. Total bytes are unknown until originals load; destination space is checked for each file.";
-"Downloading and copying originals…" = "Downloading and copying originals…";
-"Progress counts original files. iCloud downloads may take longer." = "Progress counts original files. iCloud downloads may take longer.";
-"Unavailable until originals load" = "Unavailable until originals load";
+"Copies full-size files, without edits made in Photos. Their total size isn’t known in advance, so Louppe checks for free space before each one." = "Copies full-size files, without edits made in Photos. Their total size isn’t known in advance, so Louppe checks for free space before each one.";
+"Photos and videos in iCloud download first." = "Photos and videos in iCloud download first.";
 "Louppe needs access to Photos to show your library." = "Louppe needs access to Photos to show your library.";
 "Open System Settings…" = "Open System Settings…";
-"Opening the selection does not download its originals." = "Opening the selection does not download its originals.";
-"Preview review · decisions saved in Louppe" = "Preview review · decisions saved in Louppe";
 "Permissions" = "Permissions";
 "Library access" = "Library access";
 "All photos" = "All photos";
@@ -1611,7 +1605,7 @@
 /* Photos album organization. */
 "Reading Photos albums and folders…" = "Reading Photos albums and folders…";
 "Add to Album" = "Add to Album";
-"Review Album Addition" = "Review Album Addition";
+"Add to this album?" = "Add to this album?";
 "Existing album" = "Existing album";
 "New album" = "New album";
 "Choose an album…" = "Choose an album…";
@@ -1620,25 +1614,22 @@
 "Parent folder" = "Parent folder";
 "Photos Library" = "Photos Library";
 "Choose a folder…" = "Choose a folder…";
-"Photos folders contain albums. Additions keep existing album memberships and leave originals in your library." = "Photos folders contain albums. Additions keep existing album memberships and leave originals in your library.";
 "Reload albums and folders" = "Reload albums and folders";
 "No items in this scope." = "No items in this scope.";
 "Items" = "Items";
 "A new album will be created at this location." = "A new album will be created at this location.";
-"Add these items to this album? Existing album memberships and originals stay unchanged." = "Add these items to this album? Existing album memberships and originals stay unchanged.";
+"These items stay in your library and in their other albums." = "These items stay in your library and in their other albums.";
 "The scope or destination changed. Go back and review again." = "The scope or destination changed. Go back and review again.";
 "Album update progress" = "Album update progress";
 "Finishing and checking the current update…" = "Finishing and checking the current update…";
-"Cancel finishes and checks the current update. Completed additions remain in Photos." = "Cancel finishes and checks the current update. Completed additions remain in Photos.";
+"If you cancel, items already added stay in the album." = "If you cancel, items already added stay in the album.";
 "Requested destination: {0}" = "Requested destination: {0}";
-"Requested" = "Requested";
-"Verified in album" = "Verified in album";
+"In the album" = "In the album";
 "Already in album (included above)" = "Already in album (included above)";
-"Unavailable items" = "Unavailable items";
-"Uncertain memberships" = "Uncertain memberships";
-"Not processed" = "Not processed";
+"Not found in Photos" = "Not found in Photos";
+"Not confirmed by Photos" = "Not confirmed by Photos";
+"Not added" = "Not added";
 "Some additions could not be verified. Check the album in Photos before trying again." = "Some additions could not be verified. Check the album in Photos before trying again.";
-"Verified memberships include items already in the album. Completed additions remain in Photos." = "Verified memberships include items already in the album. Completed additions remain in Photos.";
 "Cancelling…" = "Cancelling…";
 "{0} (ID: {1})" = "{0} (ID: {1})";
 "Album addition incomplete" = "Album addition incomplete";
@@ -1648,8 +1639,8 @@
 "A new album may have been created. Its location could not be verified. Check Photos before trying again." = "A new album may have been created. Its location could not be verified. Check Photos before trying again.";
 "The destination album or its location could not be verified." = "The destination album or its location could not be verified.";
 "Checking Photos items and destination…" = "Checking Photos items and destination…";
-"Updating album membership…" = "Updating album membership…";
-"Checking album membership…" = "Checking album membership…";
+"Adding to the album…" = "Adding to the album…";
+"Checking the album…" = "Checking the album…";
 "Finishing album update…" = "Finishing album update…";
 "Choose photos to add to an album." = "Choose photos to add to an album.";
 "The Photos selection could not be validated." = "The Photos selection could not be validated.";

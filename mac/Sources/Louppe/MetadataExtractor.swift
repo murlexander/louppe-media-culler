@@ -157,16 +157,7 @@ enum MetadataExtractor {
 
     /// Full field list for the metadata panel.
     static func fields(for item: PhotoItem) -> [MetadataField] {
-        if item.primaryFile.photosMedia != nil {
-            var fields = [MetadataField(id: "Filename", label: "Filename", value: item.displayName),
-                MetadataField(id: "Type", label: "Type", value: item.fileTypeLabel),
-                MetadataField(id: "Availability", label: "Availability",
-                    value: L10n.text("Original EXIF, size and quality checks unavailable during preview review."))]
-            if let date = item.captureDate {
-                fields.append(MetadataField(id: "Captured", label: "Captured", value: AppDateFormat.dayAndTime(date)))
-            }
-            return fields
-        }
+        if item.primaryFile.photosMedia != nil { return photosFields(for: item, details: nil) }
         if item.isText {
             return [
                 MetadataField(id: "Filename", label: "Filename", value: item.displayName),
@@ -261,6 +252,29 @@ enum MetadataExtractor {
                                         coordinate: mapsCoordinate(coordinate, gps: gps)))
         }
         guard revision.matchesCurrentFile() else { return changedFileFields(for: item) }
+        return fields
+    }
+
+    /// What Apple Photos knows without opening the file. Unknown rows are left out.
+    static func photosFields(for item: PhotoItem, details: PhotosItemDetails?) -> [MetadataField] {
+        var fields: [MetadataField] = []
+        func add(_ label: String, _ value: String?) {
+            guard let value, !value.isEmpty else { return }
+            fields.append(MetadataField(id: label, label: label, value: value))
+        }
+        add("Filename", details?.filename ?? item.displayName)
+        if let date = item.captureDate { add("Captured", AppDateFormat.dayAndTime(date)) }
+        if item.isVideo { add("Duration", MediaDurationFormat.display(item.duration)) }
+        if let pixels = details?.pixels,
+           let width = MediaNumeric.pixelDimension(pixels.width),
+           let height = MediaNumeric.pixelDimension(pixels.height) {
+            add("Dimensions", "\(width) × \(height)")
+        }
+        let type = details.map { PhotoFile.makeFileTypeLabel(url: URL(fileURLWithPath: $0.filename), mediaKind: item.mediaKind) }
+        add("Type", type.flatMap { $0.isEmpty ? nil : $0 } ?? item.fileTypeLabel)
+        if let location = item.location {
+            fields.append(MetadataField(id: "GPS", label: "GPS", value: location.displayString, coordinate: location))
+        }
         return fields
     }
 

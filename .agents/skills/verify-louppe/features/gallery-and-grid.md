@@ -11,6 +11,7 @@ A user reviews items one at a time in Gallery, with the Browser strip and the In
 - `view-switch` switches views with G, the toolbar control or View, Gallery or Grid.
 - `view-navigate` moves with arrows and J and L. Up and down move by row in Grid.
 - `view-panels` shows or hides Browser with Q, Folders with T and Info with W.
+- `view-photos-info` shows in an Apple Photos review only what Photos knows without a download: file name, date, size in pixels, type and place. Filter and Sort leave out what needs the files.
 - `view-scroll` scrolls Browser and Grid vertically only.
 
 ## How to get to it (user POV)
@@ -33,6 +34,7 @@ Tier B:
 
 - **Grid and scrolling.** Run `Scripts/test.sh --gates`, which includes `BrowserScrollTests`, `GridScrollTests` and `PersistentVerticalScrollerTests`. All pass.
 - **Rendered views.** Run `Scripts/capture_ui.sh --topic verify --pair session-gallery-ready session-grid-ready`. The pair shows the same session in both views, light and dark.
+- **Apple Photos review.** Run `Scripts/capture_ui.sh --topic verify 'session-photos-info*' popover-filter-photos popover-sort-photos`. No row or section says that something is unavailable.
 - **JPEG XL stand-in.** Run `Scripts/test.sh --filter JPEGXLHeaderPreviewTests`. It mounts Gallery offscreen and checks place, shape, colors and replacement. The launch fixtures hold no JPEG XL photos.
 - **Apple Photos items.** Run `Scripts/capture_ui.sh --topic verify 'session-photos-item-*'` and `Scripts/test.sh --filter PhotosPreviewInspectionTests`. The captures use painted photos and a made-up library; never open a real one.
 

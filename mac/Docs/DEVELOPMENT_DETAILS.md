@@ -186,9 +186,14 @@ ceiling. Resource requests follow the same permission and have real cancellation
 Leases retain files through rendering/Copy and remove them on release. Live
 Photos use their still resource; RAW+JPEG assets use Photos' primary original.
 Preview review is unadjusted; no edited rendition silently replaces it. Hidden
-assets retain PhotoKit's exclusion default. Original-only EXIF/size/quality
-checks report unavailable, and exact/similarity analysis cannot sweep the chunk.
-Capture grouping can use Photos dates without original I/O.
+assets retain PhotoKit's exclusion default. Info shows
+what Photos records without a download: date, place, duration and, read for one
+item at a time through `PhotosMediaProvider.details`, the file's own name, type
+and pixel size from its `PHAssetResource`. Exif, file size and quality cues are
+in the file, so their rows, Filter sections and Sort choices are absent or off,
+never shown as unavailable. `SessionStore.canCompareFiles` turns off exact and
+similar groups in Sort, the menu and the palette. Capture grouping uses Photos
+dates without original I/O.
 
 `PhotosReviewDecisions` persists Yes/No, stars, colors, and their timestamps in
 Application Support, keyed by Photos local identifiers. Saves share the existing
@@ -205,7 +210,8 @@ it before the next asset. Existing names are collision-suffixed, completed
 copies survive later failure/cancellation, and progress counts originals with
 per-item download progress. Total bytes are unknown upfront; capacity is checked
 again for each staged original. Photos routing Copy and XMP generation are
-unavailable; representation pixels can never enter an export plan.
+unavailable, so Export has no mode to choose and shows the Download from iCloud
+switch only if it was off; representation pixels can never enter an export plan.
 The central capabilities and execution gates
 refuse the Finder Trash, Move, Rename, Organize, and XMP publication for Photos batches.
 Review, ratings, and Copy do not issue Photos library change requests.

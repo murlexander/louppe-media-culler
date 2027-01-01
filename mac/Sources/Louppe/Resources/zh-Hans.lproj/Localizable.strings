@@ -1259,6 +1259,8 @@
 "“{0}” is no longer available. Reconnect it and try again." = "“{0}”已不可用。请重新连接并重试。";
 "{0} dBFS" = "{0} dBFS";
 
+"Copy photos and videos to a folder ({0})" = "将照片和视频复制到文件夹（{0}）";
+"Copy photos and videos to a folder" = "将照片和视频复制到文件夹";
 /* Quality cues, capture bursts, and date evidence. */
 " ({0} of {1} shown)" = "（显示 {0}/{1}）";
 "% or above" = "% 或以上";
@@ -1536,26 +1538,18 @@
 
 "Last 7 Days" = "最近 7 天";
 
-"Copy selected Photos originals to another folder ({0})" = "将选中的照片原片复制到其他文件夹（{0}）";
 
 /* Progressive Photos review */
-"Photos originals use one-destination Copy. Choose Copy and a destination folder." = "照片原片只能拷贝到一个目标文件夹。请选择“拷贝”和目标文件夹。";
-"Photos review supports Copy of exact originals without XMP." = "照片审阅支持拷贝完全相同的原片，不包含 XMP。";
-"Original EXIF, size and quality checks unavailable during preview review." = "预览审阅时无法获取原片 EXIF、大小和质量检查。";
+"Photos in Apple Photos can only be copied, to one folder and without XMP files." = "Apple“照片”中的照片只能复制到一个文件夹，且不含 XMP 文件。";
 "This item is in iCloud. Turn on Download from iCloud in Settings → Permissions, then try again." = "此项目在 iCloud 中。请在“设置 → 权限”中打开“从 iCloud 下载”，然后重试。";
 "Original staging exceeds the 5 GB limit. Close original detail or choose a smaller item, then retry." = "原片暂存超出 5 GB 上限。请关闭原片细节或选择较小的项目，然后重试。";
-"Capture grouping uses Photos dates. Exact and similar-file analysis require local originals." = "拍摄分组使用“照片”的日期。完全相同和相似文件分析需要本地原片。";
-"Original quality checks are unavailable during Photos preview review." = "照片预览审阅时无法检查原片质量。";
+"Not possible with photos in Apple Photos. Copy your picks to a folder first." = "无法用于 Apple“照片”中的照片。请先将选出的照片复制到文件夹。";
 "Download from iCloud" = "从 iCloud 下载";
 "Photos and videos that aren’t on this Mac download when you view, play or copy them." = "不在这台 Mac 上的照片和视频会在你查看、播放或复制时下载。";
-"Copy downloads exact primary originals one at a time. Review previews are never exported. Total bytes are unknown until originals load; destination space is checked for each file." = "拷贝会逐个下载完全相同的主要原片，绝不导出审阅预览。原片载入前无法得知总大小；每个文件均会检查目标空间。";
-"Downloading and copying originals…" = "正在下载并拷贝原片…";
-"Progress counts original files. iCloud downloads may take longer." = "进度按原片文件计数。iCloud 下载可能需要较长时间。";
-"Unavailable until originals load" = "原片载入前不可用";
+"Copies full-size files, without edits made in Photos. Their total size isn’t known in advance, so Louppe checks for free space before each one." = "复制全尺寸文件，不含在“照片”中所做的编辑。总大小无法提前得知，因此 Louppe 会在复制每个文件前检查可用空间。";
+"Photos and videos in iCloud download first." = "iCloud 中的照片和视频会先下载。";
 "Louppe needs access to Photos to show your library." = "Louppe 需要访问“照片”才能显示你的图库。";
 "Open System Settings…" = "打开系统设置…";
-"Opening the selection does not download its originals." = "打开所选内容不会下载其原片。";
-"Preview review · decisions saved in Louppe" = "预览审阅 · 决定保存在 Louppe";
 "Permissions" = "权限";
 "Library access" = "图库访问权限";
 "All photos" = "所有照片";
@@ -1615,7 +1609,7 @@
 /* Photos album organization. */
 "Reading Photos albums and folders…" = "正在读取照片相簿和文件夹…";
 "Add to Album" = "添加到相簿";
-"Review Album Addition" = "检查相簿添加操作";
+"Add to this album?" = "添加到此相簿？";
 "Existing album" = "现有相簿";
 "New album" = "新建相簿";
 "Choose an album…" = "选择相簿…";
@@ -1624,25 +1618,22 @@
 "Parent folder" = "上级文件夹";
 "Photos Library" = "照片图库";
 "Choose a folder…" = "选择文件夹…";
-"Photos folders contain albums. Additions keep existing album memberships and leave originals in your library." = "照片文件夹用于存放相簿。添加后，项目仍会保留在原有相簿中，原始文件也会保留在图库中。";
 "Reload albums and folders" = "重新加载相簿和文件夹";
 "No items in this scope." = "此范围内没有项目。";
 "Items" = "项目";
 "A new album will be created at this location." = "将在此位置创建新相簿。";
-"Add these items to this album? Existing album memberships and originals stay unchanged." = "将这些项目添加到此相簿？现有相簿归属和原始文件均保持不变。";
+"These items stay in your library and in their other albums." = "这些项目仍会保留在图库和其他相簿中。";
 "The scope or destination changed. Go back and review again." = "范围或目标已更改。请返回并重新检查。";
 "Album update progress" = "相簿更新进度";
 "Finishing and checking the current update…" = "正在完成并检查当前更新…";
-"Cancel finishes and checks the current update. Completed additions remain in Photos." = "取消时会先完成并检查当前更新。已添加的项目会保留在照片中。";
+"If you cancel, items already added stay in the album." = "如果取消，已添加的项目仍会保留在相簿中。";
 "Requested destination: {0}" = "请求的目标：{0}";
-"Requested" = "请求的项目";
-"Verified in album" = "已验证在相簿中";
+"In the album" = "在相簿中";
 "Already in album (included above)" = "已在相簿中（包含在上方计数中）";
-"Unavailable items" = "不可用的项目";
-"Uncertain memberships" = "归属不确定的项目";
-"Not processed" = "未处理";
+"Not found in Photos" = "在“照片”中未找到";
+"Not confirmed by Photos" = "“照片”未确认";
+"Not added" = "未添加";
 "Some additions could not be verified. Check the album in Photos before trying again." = "部分添加操作无法验证。重试前请在照片中检查相簿。";
-"Verified memberships include items already in the album. Completed additions remain in Photos." = "已验证的项目包括原本就在相簿中的项目。已添加的项目会保留在照片中。";
 "Cancelling…" = "正在取消…";
 "{0} (ID: {1})" = "{0}（ID：{1}）";
 "Album addition incomplete" = "相簿添加未完成";
@@ -1652,8 +1643,8 @@
 "A new album may have been created. Its location could not be verified. Check Photos before trying again." = "可能已创建新相簿，但无法验证其位置。重试前请检查照片。";
 "The destination album or its location could not be verified." = "无法验证目标相簿或其位置。";
 "Checking Photos items and destination…" = "正在检查照片项目和目标…";
-"Updating album membership…" = "正在更新相簿归属…";
-"Checking album membership…" = "正在检查相簿归属…";
+"Adding to the album…" = "正在添加到相簿…";
+"Checking the album…" = "正在检查相簿…";
 "Finishing album update…" = "正在完成相簿更新…";
 "Choose photos to add to an album." = "请选择要添加到相簿的照片。";
 "The Photos selection could not be validated." = "无法验证所选照片。";

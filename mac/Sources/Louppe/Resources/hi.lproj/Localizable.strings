@@ -1259,6 +1259,8 @@
 "“{0}” is no longer available. Reconnect it and try again." = "“{0}” अब उपलब्ध नहीं है। फिर जोड़कर आज़माएँ।";
 "{0} dBFS" = "{0} dBFS";
 
+"Copy photos and videos to a folder ({0})" = "फ़ोटो और वीडियो किसी फ़ोल्डर में कॉपी करें ({0})";
+"Copy photos and videos to a folder" = "फ़ोटो और वीडियो किसी फ़ोल्डर में कॉपी करें";
 /* Quality cues, capture bursts, and date evidence. */
 " ({0} of {1} shown)" = " ({1} में से {0} दिखाए गए)";
 "% or above" = "% या उससे अधिक";
@@ -1532,26 +1534,18 @@
 
 "Last 7 Days" = "पिछले 7 दिन";
 
-"Copy selected Photos originals to another folder ({0})" = "तस्वीरों की चुनी हुई मूल फ़ाइलें दूसरे फ़ोल्डर में कॉपी करें ({0})";
 
 /* Progressive Photos review */
-"Photos originals use one-destination Copy. Choose Copy and a destination folder." = "Photos के मूल एक ही गंतव्य पर कॉपी होते हैं। कॉपी और गंतव्य फ़ोल्डर चुनें।";
-"Photos review supports Copy of exact originals without XMP." = "Photos समीक्षा में XMP के बिना हूबहू मूल कॉपी किए जा सकते हैं।";
-"Original EXIF, size and quality checks unavailable during preview review." = "पूर्वावलोकन समीक्षा में मूल EXIF, आकार और गुणवत्ता जाँच उपलब्ध नहीं हैं।";
+"Photos in Apple Photos can only be copied, to one folder and without XMP files." = "Apple Photos की फ़ोटो केवल कॉपी की जा सकती हैं, एक ही फ़ोल्डर में और XMP फ़ाइलों के बिना।";
 "This item is in iCloud. Turn on Download from iCloud in Settings → Permissions, then try again." = "यह आइटम iCloud में है। सेटिंग्स → अनुमतियाँ में “iCloud से डाउनलोड करें” चालू करें, फिर दोबारा कोशिश करें।";
 "Original staging exceeds the 5 GB limit. Close original detail or choose a smaller item, then retry." = "मूल की अस्थायी फ़ाइलें 5 GB सीमा से अधिक हैं। मूल विवरण बंद करें या छोटा आइटम चुनें, फिर पुनः प्रयास करें।";
-"Capture grouping uses Photos dates. Exact and similar-file analysis require local originals." = "कैप्चर समूहीकरण Photos की तारीखें उपयोग करता है। समान और मिलती-जुलती फ़ाइलों के विश्लेषण के लिए स्थानीय मूल चाहिए।";
-"Original quality checks are unavailable during Photos preview review." = "Photos पूर्वावलोकन समीक्षा में मूल गुणवत्ता जाँच उपलब्ध नहीं हैं।";
+"Not possible with photos in Apple Photos. Copy your picks to a folder first." = "Apple Photos की फ़ोटो के साथ यह संभव नहीं है। पहले अपनी चुनी हुई फ़ोटो किसी फ़ोल्डर में कॉपी करें।";
 "Download from iCloud" = "iCloud से डाउनलोड करें";
 "Photos and videos that aren’t on this Mac download when you view, play or copy them." = "जो फ़ोटो और वीडियो इस Mac पर नहीं हैं, वे देखने, चलाने या कॉपी करने पर डाउनलोड होते हैं।";
-"Copy downloads exact primary originals one at a time. Review previews are never exported. Total bytes are unknown until originals load; destination space is checked for each file." = "कॉपी एक-एक करके हूबहू प्राथमिक मूल डाउनलोड करता है। समीक्षा पूर्वावलोकन निर्यात नहीं होते। मूल लोड होने तक कुल बाइट अज्ञात हैं; हर फ़ाइल के लिए गंतव्य स्थान जाँचा जाता है।";
-"Downloading and copying originals…" = "मूल डाउनलोड और कॉपी हो रहे हैं…";
-"Progress counts original files. iCloud downloads may take longer." = "प्रगति मूल फ़ाइलों की गिनती है। iCloud डाउनलोड में अधिक समय लग सकता है।";
-"Unavailable until originals load" = "मूल लोड होने तक अनुपलब्ध";
+"Copies full-size files, without edits made in Photos. Their total size isn’t known in advance, so Louppe checks for free space before each one." = "पूरे आकार की फ़ाइलें कॉपी होती हैं, Photos में किए गए संपादनों के बिना। उनका कुल आकार पहले से पता नहीं होता, इसलिए Louppe हर फ़ाइल से पहले खाली जगह जाँचता है।";
+"Photos and videos in iCloud download first." = "iCloud में मौजूद फ़ोटो और वीडियो पहले डाउनलोड होते हैं।";
 "Louppe needs access to Photos to show your library." = "आपकी लाइब्रेरी दिखाने के लिए Louppe को Photos का ऐक्सेस चाहिए।";
 "Open System Settings…" = "सिस्टम सेटिंग्स खोलें…";
-"Opening the selection does not download its originals." = "चयन खोलने से उसके मूल डाउनलोड नहीं होते।";
-"Preview review · decisions saved in Louppe" = "पूर्वावलोकन समीक्षा · निर्णय Louppe में सहेजे गए";
 "Permissions" = "अनुमतियाँ";
 "Library access" = "लाइब्रेरी का ऐक्सेस";
 "All photos" = "सभी फ़ोटो";
@@ -1611,7 +1605,7 @@
 /* Photos album organization. */
 "Reading Photos albums and folders…" = "Photos के ऐल्बम और फ़ोल्डर पढ़े जा रहे हैं…";
 "Add to Album" = "ऐल्बम में जोड़ें";
-"Review Album Addition" = "ऐल्बम में जोड़ने की समीक्षा करें";
+"Add to this album?" = "इस ऐल्बम में जोड़ें?";
 "Existing album" = "मौजूदा ऐल्बम";
 "New album" = "नया ऐल्बम";
 "Choose an album…" = "ऐल्बम चुनें…";
@@ -1620,25 +1614,22 @@
 "Parent folder" = "मूल फ़ोल्डर";
 "Photos Library" = "Photos लाइब्रेरी";
 "Choose a folder…" = "फ़ोल्डर चुनें…";
-"Photos folders contain albums. Additions keep existing album memberships and leave originals in your library." = "Photos के फ़ोल्डर में ऐल्बम होते हैं। आइटम जोड़ने पर वे मौजूदा ऐल्बम में भी रहते हैं और मूल फ़ाइलें लाइब्रेरी में बनी रहती हैं।";
 "Reload albums and folders" = "ऐल्बम और फ़ोल्डर फिर से लोड करें";
 "No items in this scope." = "इस दायरे में कोई आइटम नहीं है।";
 "Items" = "आइटम";
 "A new album will be created at this location." = "इस स्थान पर नया ऐल्बम बनाया जाएगा।";
-"Add these items to this album? Existing album memberships and originals stay unchanged." = "इन आइटम को इस ऐल्बम में जोड़ें? मौजूदा ऐल्बम सदस्यताएँ और मूल फ़ाइलें अपरिवर्तित रहेंगी।";
+"These items stay in your library and in their other albums." = "ये आइटम आपकी लाइब्रेरी और अपने दूसरे ऐल्बम में बने रहते हैं।";
 "The scope or destination changed. Go back and review again." = "दायरा या गंतव्य बदल गया है। वापस जाकर फिर से समीक्षा करें।";
 "Album update progress" = "ऐल्बम अपडेट की प्रगति";
 "Finishing and checking the current update…" = "वर्तमान अपडेट पूरा करके जाँच की जा रही है…";
-"Cancel finishes and checks the current update. Completed additions remain in Photos." = "रद्द करने पर वर्तमान अपडेट पूरा करके जाँचा जाता है। जोड़े गए आइटम Photos में रहते हैं।";
+"If you cancel, items already added stay in the album." = "रद्द करने पर भी पहले से जोड़े गए आइटम ऐल्बम में रहते हैं।";
 "Requested destination: {0}" = "अनुरोधित गंतव्य: {0}";
-"Requested" = "अनुरोधित";
-"Verified in album" = "ऐल्बम में सत्यापित";
+"In the album" = "ऐल्बम में";
 "Already in album (included above)" = "पहले से ऐल्बम में (ऊपर शामिल)";
-"Unavailable items" = "अनुपलब्ध आइटम";
-"Uncertain memberships" = "अनिश्चित सदस्यताएँ";
-"Not processed" = "संसाधित नहीं हुए";
+"Not found in Photos" = "Photos में नहीं मिले";
+"Not confirmed by Photos" = "Photos ने पुष्टि नहीं की";
+"Not added" = "नहीं जोड़े गए";
 "Some additions could not be verified. Check the album in Photos before trying again." = "कुछ आइटम जोड़े जाने की पुष्टि नहीं हो सकी। दोबारा कोशिश करने से पहले Photos में ऐल्बम जाँचें।";
-"Verified memberships include items already in the album. Completed additions remain in Photos." = "सत्यापित सदस्यताओं में पहले से ऐल्बम में मौजूद आइटम भी शामिल हैं। जोड़े गए आइटम Photos में रहते हैं।";
 "Cancelling…" = "रद्द किया जा रहा है…";
 "{0} (ID: {1})" = "{0} (पहचान: {1})";
 "Album addition incomplete" = "ऐल्बम में जोड़ना अधूरा रहा";
@@ -1648,8 +1639,8 @@
 "A new album may have been created. Its location could not be verified. Check Photos before trying again." = "नया ऐल्बम बन गया हो सकता है। उसका स्थान सत्यापित नहीं हो सका। दोबारा कोशिश करने से पहले Photos जाँचें।";
 "The destination album or its location could not be verified." = "गंतव्य ऐल्बम या उसका स्थान सत्यापित नहीं हो सका।";
 "Checking Photos items and destination…" = "Photos के आइटम और गंतव्य की जाँच हो रही है…";
-"Updating album membership…" = "ऐल्बम सदस्यता अपडेट हो रही है…";
-"Checking album membership…" = "ऐल्बम सदस्यता की जाँच हो रही है…";
+"Adding to the album…" = "ऐल्बम में जोड़ा जा रहा है…";
+"Checking the album…" = "ऐल्बम की जाँच हो रही है…";
 "Finishing album update…" = "ऐल्बम अपडेट पूरा हो रहा है…";
 "Choose photos to add to an album." = "ऐल्बम में जोड़ने के लिए फ़ोटो चुनें।";
 "The Photos selection could not be validated." = "Photos चयन सत्यापित नहीं हो सका।";

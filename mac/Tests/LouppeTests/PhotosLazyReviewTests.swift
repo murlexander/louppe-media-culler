@@ -93,7 +93,6 @@ final class PhotosLazyReviewTests: XCTestCase {
         XCTAssertTrue(store.items.allSatisfy { !FileManager.default.fileExists(atPath: $0.primaryURL.path) })
         XCTAssertTrue(store.canCleanUp)
         XCTAssertTrue(store.canExport)
-        XCTAssertTrue(MetadataExtractor.fields(for: store.items[0]).contains { $0.id == "Availability" })
         XCTAssertFalse(MetadataExtractor.fields(for: store.items[0]).contains { $0.id == "File size" })
         let id = store.items[0].id
         store.rate(.yes, at: 0)
@@ -352,6 +351,9 @@ actor MockPhotosMedia: PhotosMediaProvider {
             await withCheckedContinuation { heldFilename = $0 }
         }
         return resolvedOriginalFilename
+    }
+    func details(assetID: String) -> PhotosItemDetails? {
+        PhotosItemDetails(filename: "IMG_4107.HEIC", pixels: CGSize(width: 4032, height: 3024))
     }
     nonisolated static func originalBytes(_ id: String) -> Data { Data("exact-original-resource:\(id):RAW-not-preview".utf8) }
     nonisolated static func image(pixels: Int) throws -> PhotosReviewImage {

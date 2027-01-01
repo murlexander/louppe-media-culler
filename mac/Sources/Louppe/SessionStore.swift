@@ -1247,6 +1247,7 @@ final class SessionStore: ObservableObject {
     /// Why Rename and Organize are off for a reason the photographer can change.
     var wholeFolderToolsUnavailableReason: String? {
         if camera != nil { return CameraSession.unavailable }
+        if reviewsApplePhotos { return PhotosReviewBatch.unavailable }
         return fileSelection == nil ? nil : L10n.text("Needs the whole folder: choose File → Open Whole Folder")
     }
     var canAddToPhotosAlbum: Bool {
@@ -1255,8 +1256,12 @@ final class SessionStore: ObservableObject {
             && !isNewFileOperationBlocked && !isLegacySessionMigrationConfirmationPresented
     }
     var canRenameSource: Bool { canOrganizeSource }
+    /// Photos gives dates, places and kinds. The rest is in files that may still be in iCloud.
+    var reviewsApplePhotos: Bool { photosBatch?.mediaSession != nil }
+    /// Duplicates and similar photos are found by reading the files.
+    var canCompareFiles: Bool { !reviewsApplePhotos }
     /// It reads every byte of every file, which a cable is too slow for.
-    var canFindExactDuplicates: Bool { camera == nil }
+    var canFindExactDuplicates: Bool { camera == nil && canCompareFiles }
 
     /// Retained for the complete filesystem transaction. This prevents idle
     /// system sleep while Copy, Move, Trash, restore, or recovery is active.
@@ -2248,9 +2253,6 @@ final class SessionStore: ObservableObject {
     }
 
     var duplicateBurstAnalysisSummary: String {
-        if photosBatch?.mediaSession != nil {
-            return L10n.text("Capture grouping uses Photos dates. Exact and similar-file analysis require local originals.")
-        }
         guard let result = duplicateBurstAnalysisResult else {
             return L10n.text("Analyze this folder locally to find exact duplicates, likely similar photos, and capture bursts.")
         }
@@ -2365,9 +2367,6 @@ final class SessionStore: ObservableObject {
     }
 
     var qualityCueCoverageSummary: String {
-        if photosBatch?.mediaSession != nil {
-            return L10n.text("Original quality checks are unavailable during Photos preview review.")
-        }
         return L10n.plural("Image checks: %@ of %lld photos. Some cues may be unavailable.", qualityCuePhotoCount, arguments: [L10n.number(qualityCueMeasuredCount)])
     }
 
@@ -3270,7 +3269,7 @@ final class SessionStore: ObservableObject {
     ) {
         // Exact/similarity analysis needs original bytes. Capture grouping uses
         // known Photos dates and remains available without a download sweep.
-        guard photosBatch?.mediaSession == nil || requestedMode == .captureBursts else { return }
+        guard canCompareFiles || requestedMode == .captureBursts else { return }
         duplicateBurstAnalysisTask?.cancel()
         duplicateBurstAnalysisGeneration &+= 1
         let generation = duplicateBurstAnalysisGeneration

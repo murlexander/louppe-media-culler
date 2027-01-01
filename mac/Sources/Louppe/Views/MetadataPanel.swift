@@ -145,7 +145,8 @@ struct MetadataPanel: View {
     }
 
     private var otherFields: [MetadataField] {
-        fields.filter { !promotedLabels.contains($0.label) }
+        // An Apple Photos item is headed by its number, so its file name has a row.
+        fields.filter { !promotedLabels.contains($0.label) || ($0.label == "Filename" && store.reviewsApplePhotos && $0.value != item.displayName) }
     }
 
     private var metadataLoadID: MetadataLoadID {
@@ -203,9 +204,12 @@ struct MetadataPanel: View {
             guard !Task.isCancelled else { return }
             // The bounded reader retires this waiter on navigation; a queued
             // read never starts, and a running one keeps its own grant lease.
-            let loaded = await MetadataDetailPipeline.shared.fields(
-                for: item, sourceAccess: sourceAccess
-            )
+            let loaded: [MetadataField]?
+            if let reference = item.primaryFile.photosMedia {
+                loaded = MetadataExtractor.photosFields(for: item, details: await reference.session.details(assetID: reference.assetID))
+            } else {
+                loaded = await MetadataDetailPipeline.shared.fields(for: item, sourceAccess: sourceAccess)
+            }
             guard !Task.isCancelled else { return }
             fields = loaded ?? []
             fieldsRevision = requestedRevision
@@ -619,25 +623,28 @@ struct MetadataPanel: View {
 
         MetadataEditingControls(store: store)
 
-        Button(L10n.text("Rename Files…")) {
-            store.presentMetadataFileRenaming()
+        if !store.reviewsApplePhotos {
+            Button(L10n.text("Rename Files…")) {
+                store.presentMetadataFileRenaming()
+            }
+            .disabled(!store.canRenameSource)
+            .help(store.wholeFolderToolsUnavailableReason ?? "")
         }
-        .disabled(!store.canRenameSource)
-        .help(store.wholeFolderToolsUnavailableReason ?? "")
 
         Divider()
 
-        selectionSummaryField(L10n.text("Cameras"), value: summary.cameras.joined(separator: ", "))
-        selectionSummaryField(L10n.text("Lenses"), value: summary.lenses.joined(separator: ", "))
+        if !store.reviewsApplePhotos {
+            selectionSummaryField(L10n.text("Cameras"), value: summary.cameras.joined(separator: ", "))
+            selectionSummaryField(L10n.text("Lenses"), value: summary.lenses.joined(separator: ", "))
+        }
         if !summary.filmSimulations.isEmpty {
             selectionSummaryField(L10n.text("Film simulation"), value: summary.filmSimulations.joined(separator: ", "))
         }
         selectionSummaryField(L10n.text("Captured"), value: captureDateText(for: summary))
-        selectionSummaryField(
-            L10n.text("Total size"),
-            value: store.photosBatch?.mediaSession != nil ? L10n.text("Unavailable until originals load")
-                : ByteCountFormatter.string(fromByteCount: summary.totalBytes, countStyle: .file)
-        )
+        if !store.reviewsApplePhotos {
+            selectionSummaryField(L10n.text("Total size"),
+                                  value: ByteCountFormatter.string(fromByteCount: summary.totalBytes, countStyle: .file))
+        }
         selectionSummaryField(L10n.text("Types"), value: summary.fileTypes.joined(separator: ", "))
     }
 

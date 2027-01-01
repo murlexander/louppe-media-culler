@@ -533,7 +533,7 @@ struct PhotoFile: Identifiable, Equatable, Sendable {
         return String(folder)
     }
 
-    private static func makeFileTypeLabel(url: URL, mediaKind: MediaKind) -> String {
+    static func makeFileTypeLabel(url: URL, mediaKind: MediaKind) -> String {
         let ext = url.pathExtension.lowercased()
         if mediaKind != .photo {
             return ext.isEmpty ? mediaKind.label.uppercased() : ext.uppercased()

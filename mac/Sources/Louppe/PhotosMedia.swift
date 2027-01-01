@@ -43,6 +43,8 @@ protocol PhotosMediaProvider: Sendable {
     func originalFilename(assetID: String) async throws -> String?
     /// The size of the unedited photo, known without a download.
     func pixelSize(assetID: String) async -> CGSize?
+    /// What the library itself records about one item's file. Never downloads.
+    func details(assetID: String) async throws -> PhotosItemDetails?
     func preheat(assetIDs: [String]) async
     func stop() async
 }
@@ -50,6 +52,13 @@ protocol PhotosMediaProvider: Sendable {
 extension PhotosMediaProvider {
     func originalFilename(assetID: String) async throws -> String? { nil }
     func pixelSize(assetID: String) async -> CGSize? { nil }
+    func details(assetID: String) async throws -> PhotosItemDetails? { nil }
+}
+
+/// The file's own name and pixel size, before edits made in Photos.
+struct PhotosItemDetails: Equatable, Sendable {
+    let filename: String
+    let pixels: CGSize
 }
 
 /// Cancellation-aware admission, including a bounded pending queue. A cancelled
@@ -207,6 +216,12 @@ actor PhotosMediaSession {
         clock &+= 1
         cache[key] = (value, clock); cachedBytes += value.cost
         return value
+    }
+
+    /// For Info. Nil when Photos can't tell; Info then leaves the rows out.
+    func details(assetID: String) async -> PhotosItemDetails? {
+        guard !stopped, !Task.isCancelled else { return nil }
+        return try? await provider.details(assetID: assetID)
     }
 
     /// Preheat is always local-only and limited to eight thumbnails, regardless
@@ -425,6 +440,12 @@ final class ApplePhotosMediaProvider: PhotosMediaProvider, @unchecked Sendable {
         try Task.checkCancellation()
         let resource = try originalResource(assetID: assetID)
         return PhotosLibraryService.safeFilename(resource.originalFilename, type: resource.uniformTypeIdentifier)
+    }
+    func details(assetID: String) async throws -> PhotosItemDetails? {
+        try authorize()
+        let resource = try originalResource(assetID: assetID)
+        return PhotosItemDetails(filename: PhotosLibraryService.safeFilename(resource.originalFilename, type: resource.uniformTypeIdentifier),
+                                 pixels: CGSize(width: resource.pixelWidth, height: resource.pixelHeight))
     }
     private func originalResource(assetID: String) throws -> PHAssetResource {
         let asset = try asset(assetID)

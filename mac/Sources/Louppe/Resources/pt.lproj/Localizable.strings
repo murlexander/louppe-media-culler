@@ -1259,6 +1259,8 @@
 "“{0}” is no longer available. Reconnect it and try again." = "“{0}” não está mais disponível. Reconecte e tente novamente.";
 "{0} dBFS" = "{0} dBFS";
 
+"Copy photos and videos to a folder ({0})" = "Copiar fotos e vídeos para uma pasta ({0})";
+"Copy photos and videos to a folder" = "Copiar fotos e vídeos para uma pasta";
 /* Quality cues, capture bursts, and date evidence. */
 " ({0} of {1} shown)" = " ({0} de {1} exibidos)";
 "% or above" = "% ou mais";
@@ -1532,26 +1534,18 @@
 
 "Last 7 Days" = "Últimos 7 dias";
 
-"Copy selected Photos originals to another folder ({0})" = "Copiar os originais selecionados do Fotos para outra pasta ({0})";
 
 /* Progressive Photos review */
-"Photos originals use one-destination Copy. Choose Copy and a destination folder." = "Os originais de Fotografias são copiados para uma pasta. Escolha Copiar e uma pasta de destino.";
-"Photos review supports Copy of exact originals without XMP." = "A revisão de Fotografias permite copiar originais exatos sem XMP.";
-"Original EXIF, size and quality checks unavailable during preview review." = "EXIF, tamanho e verificações de qualidade do original indisponíveis na revisão de pré-visualizações.";
+"Photos in Apple Photos can only be copied, to one folder and without XMP files." = "As fotos do Apple Fotos só podem ser copiadas, para uma única pasta e sem arquivos XMP.";
 "This item is in iCloud. Turn on Download from iCloud in Settings → Permissions, then try again." = "Este item está no iCloud. Ative Baixar do iCloud em Ajustes → Permissões e tente novamente.";
 "Original staging exceeds the 5 GB limit. Close original detail or choose a smaller item, then retry." = "Os originais temporários excedem o limite de 5 GB. Feche o detalhe original ou escolha um item menor e tente novamente.";
-"Capture grouping uses Photos dates. Exact and similar-file analysis require local originals." = "O agrupamento usa as datas de Fotografias. A análise de ficheiros idênticos e semelhantes requer originais locais.";
-"Original quality checks are unavailable during Photos preview review." = "As verificações de qualidade do original estão indisponíveis durante a revisão de pré-visualizações.";
+"Not possible with photos in Apple Photos. Copy your picks to a folder first." = "Não é possível com fotos do Apple Fotos. Copie primeiro as escolhidas para uma pasta.";
 "Download from iCloud" = "Baixar do iCloud";
 "Photos and videos that aren’t on this Mac download when you view, play or copy them." = "As fotos e os vídeos que não estão neste Mac são baixados quando você os vê, reproduz ou copia.";
-"Copy downloads exact primary originals one at a time. Review previews are never exported. Total bytes are unknown until originals load; destination space is checked for each file." = "Copiar transfere os originais principais exatos um a um. As pré-visualizações nunca são exportadas. O tamanho total é desconhecido até carregar os originais; o espaço é verificado por ficheiro.";
-"Downloading and copying originals…" = "A transferir e copiar originais…";
-"Progress counts original files. iCloud downloads may take longer." = "O progresso conta ficheiros originais. As transferências do iCloud podem demorar mais.";
-"Unavailable until originals load" = "Indisponível até carregar os originais";
+"Copies full-size files, without edits made in Photos. Their total size isn’t known in advance, so Louppe checks for free space before each one." = "Copia os arquivos em tamanho completo, sem as edições feitas no Fotos. O tamanho total não é conhecido com antecedência, por isso o Louppe verifica o espaço livre antes de cada um.";
+"Photos and videos in iCloud download first." = "As fotos e os vídeos no iCloud são baixados primeiro.";
 "Louppe needs access to Photos to show your library." = "O Louppe precisa de acesso ao Fotos para mostrar sua fototeca.";
 "Open System Settings…" = "Abrir Ajustes do Sistema…";
-"Opening the selection does not download its originals." = "Abrir a seleção não transfere os originais.";
-"Preview review · decisions saved in Louppe" = "Revisão de pré-visualizações · decisões guardadas no Louppe";
 "Permissions" = "Permissões";
 "Library access" = "Acesso à fototeca";
 "All photos" = "Todas as fotos";
@@ -1611,7 +1605,7 @@
 /* Photos album organization. */
 "Reading Photos albums and folders…" = "A ler álbuns e pastas do Fotos…";
 "Add to Album" = "Adicionar ao álbum";
-"Review Album Addition" = "Rever adição ao álbum";
+"Add to this album?" = "Adicionar a este álbum?";
 "Existing album" = "Álbum existente";
 "New album" = "Novo álbum";
 "Choose an album…" = "Escolha um álbum…";
@@ -1620,25 +1614,22 @@
 "Parent folder" = "Pasta principal";
 "Photos Library" = "Fototeca";
 "Choose a folder…" = "Escolha uma pasta…";
-"Photos folders contain albums. Additions keep existing album memberships and leave originals in your library." = "As pastas do Fotos contêm álbuns. Ao adicionar itens, as associações a álbuns existentes são mantidas e os originais permanecem na fototeca.";
 "Reload albums and folders" = "Recarregar álbuns e pastas";
 "No items in this scope." = "Não há itens neste âmbito.";
 "Items" = "Itens";
 "A new album will be created at this location." = "Será criado um novo álbum neste local.";
-"Add these items to this album? Existing album memberships and originals stay unchanged." = "Adicionar estes itens a este álbum? As associações a álbuns existentes e os originais permanecem inalterados.";
+"These items stay in your library and in their other albums." = "Estes itens permanecem na sua fototeca e nos outros álbuns em que estão.";
 "The scope or destination changed. Go back and review again." = "O âmbito ou o destino mudou. Volte atrás e reveja novamente.";
 "Album update progress" = "Progresso da atualização do álbum";
 "Finishing and checking the current update…" = "A concluir e verificar a atualização atual…";
-"Cancel finishes and checks the current update. Completed additions remain in Photos." = "Cancelar conclui e verifica a atualização atual. As adições concluídas permanecem no Fotos.";
+"If you cancel, items already added stay in the album." = "Se cancelar, os itens já adicionados permanecem no álbum.";
 "Requested destination: {0}" = "Destino pedido: {0}";
-"Requested" = "Pedidos";
-"Verified in album" = "Verificados no álbum";
+"In the album" = "No álbum";
 "Already in album (included above)" = "Já no álbum (incluídos acima)";
-"Unavailable items" = "Itens indisponíveis";
-"Uncertain memberships" = "Associações incertas";
-"Not processed" = "Não processados";
+"Not found in Photos" = "Não encontrados no Fotos";
+"Not confirmed by Photos" = "Não confirmados pelo Fotos";
+"Not added" = "Não adicionados";
 "Some additions could not be verified. Check the album in Photos before trying again." = "Não foi possível verificar algumas adições. Verifique o álbum no Fotos antes de tentar novamente.";
-"Verified memberships include items already in the album. Completed additions remain in Photos." = "As associações verificadas incluem itens já presentes no álbum. As adições concluídas permanecem no Fotos.";
 "Cancelling…" = "A cancelar…";
 "{0} (ID: {1})" = "{0} (identificador: {1})";
 "Album addition incomplete" = "Adição ao álbum incompleta";
@@ -1648,8 +1639,8 @@
 "A new album may have been created. Its location could not be verified. Check Photos before trying again." = "Pode ter sido criado um novo álbum. Não foi possível verificar a sua localização. Verifique no Fotos antes de tentar novamente.";
 "The destination album or its location could not be verified." = "Não foi possível verificar o álbum de destino ou a sua localização.";
 "Checking Photos items and destination…" = "A verificar itens do Fotos e destino…";
-"Updating album membership…" = "A atualizar associações ao álbum…";
-"Checking album membership…" = "A verificar associações ao álbum…";
+"Adding to the album…" = "Adicionando ao álbum…";
+"Checking the album…" = "Verificando o álbum…";
 "Finishing album update…" = "A concluir atualização do álbum…";
 "Choose photos to add to an album." = "Escolha fotografias para adicionar a um álbum.";
 "The Photos selection could not be validated." = "Não foi possível validar a seleção do Fotos.";
