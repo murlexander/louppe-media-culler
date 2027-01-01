@@ -1,8 +1,8 @@
-# Development and release
+# Development
 
-[Documentation](README.md) · [User guide](USER_GUIDE.md) ·
-[Contributing](../../CONTRIBUTING.md) · [Open backlog](../BACKLOG.md) ·
-[Build/test rules](../AGENTS.md) · [Version history](../CHANGELOG.md)
+[Rules](../AGENTS.md) · [Architecture](ARCHITECTURE.md) ·
+[Contributing](../../CONTRIBUTING.md) · [Backlog](../BACKLOG.md) · [Version
+history](../CHANGELOG.md)
 
 ## Build and test
 
@@ -12,75 +12,78 @@ Run these from `mac/`, with full Xcode and the current macOS SDK installed:
 Scripts/doctor.sh                  # toolchain, checkout and desktop state (read-only)
 Scripts/test.sh --filter <regex>   # or --gates, --full; add --foreground only with the desktop
 Scripts/install_local.sh           # gates, build, verified install, background launch check
-Scripts/capture_ui.sh --list       # offscreen screenshots of named UI states
+Scripts/capture_ui.sh --list       # names of the screenshots it can take
 ```
 
-The scripts source `Scripts/lib/xcode_env.sh`, which sets `DEVELOPER_DIR` and
-`SDKROOT` to full Xcode and puts build products in
-`/private/tmp/louppe-build-<checkout>` (`LOUPPE_SCRATCH_PATH`; release builds use
-`LOUPPE_RELEASE_SCRATCH_PATH`). Plain SwiftPM works too:
+Plain SwiftPM works too:
 `swift test --disable-keychain --scratch-path /private/tmp/louppe-build`. Keep
-`--scratch-path` when the checkout is in iCloud Documents or another File
-Provider folder, because the default backend ad-hoc signs debug and test
-bundles. Every script uses SwiftPM's default backend; Xcode 27 deprecates
-`--build-system native`.
+`--scratch-path` if the checkout is in iCloud Documents or another File Provider
+folder.
 
-CI skips the build and tests when a change touches nothing the Mac app needs:
-documentation (except `CHANGELOG.md` and `Docs/UPDATES.md`, which the build and
-tests read), `ios/` or `Casks/`
-([classifier](../../.github/scripts/classify_changes.sh)). The credential scan
-always runs, and the check still reports success. A push that skips the build
-doesn't re-test earlier code, so a red code run stays red on its own commit.
+Guides: [speed and feel tests](SPEED_TESTS.md), [updates and releases](UPDATES.md), [App
+Store](APP_STORE.md), [Homebrew](HOMEBREW.md), [XMP parser](XMP_TOOLKIT_INTEGRATION.md).
 
-Tests that activate the app or make windows key skip unless
-`LOUPPE_FOREGROUND_UI=1` (`test.sh --foreground`; CI sets it). A few older tests
-still order windows onscreen without taking focus. The app writes `.louppe_session.json` into
-an opened folder within a few seconds; launch checks use disposable media,
-`-openFolder`, and `LOUPPE_BACKGROUND_LAUNCH=1` (no activation, no Recents entry).
+## Toolchain
 
-Sparkle is a public, checksum-pinned dependency; the XMP parser sources are vendored.
-The guides below cover affected checks and local app packaging. Optional hardware,
-RAW-corpus, and release acceptance checks document their separate requirements.
+- Use full Xcode with its own SDK. The Command Line Tools lack XCTest and the SwiftUI
+  macros, and an inherited `SDKROOT` breaks the build even when `DEVELOPER_DIR` is
+  right. `Scripts/lib/xcode_env.sh` sets both. Never get around an error with an older
+  SDK, which leaves out the current look.
+- Build products must stay outside iCloud. File Provider adds Finder metadata to
+  bundles, and then signing or `codesign --verify` fails. The scripts use
+  `/private/tmp/louppe-build-<checkout>` (`LOUPPE_SCRATCH_PATH`); release builds use
+  `LOUPPE_RELEASE_SCRATCH_PATH`. Verify and install from a copy outside iCloud. Put
+  fixtures in `/private/tmp` too, or they can come out hidden.
+- `swift test -c release` doesn't compile, because tests use debug hooks. Measure
+  optimized code with the runners in [speed tests](SPEED_TESTS.md).
+- Scripts run in zsh without an agent's helpers. Quote globs, and use `grep` and
+  `find`, since `rg` may be missing.
 
-| Guide | Use |
-| --- | --- |
-| [Development details](DEVELOPMENT_DETAILS.md) | Ownership, file safety, persistence, media, and native UI |
-| [Performance](PERFORMANCE.md) | Resource policies and subsystem limits |
-| [Speed tests](SPEED_TESTS.md) | Repeatable measurements and comparisons |
-| [Review builds](REVIEW_BUILD.md) | Isolated local builds and launch checks |
-| [Automatic updates](UPDATES.md) | Direct-download feed and signing |
-| [App Store](APP_STORE.md) | Sandboxed packaging and submission |
-| [Homebrew](HOMEBREW.md) | Cask maintenance |
-| [XMPCore integration](XMP_TOOLKIT_INTEGRATION.md) | Parser pins, boundaries, and tests |
+## Launching
 
-## Local review build
+- The app writes `.louppe_session.json` into an opened folder within seconds. Use
+  disposable media with `-openFolder` and `LOUPPE_BACKGROUND_LAUNCH=1`, which neither
+  activates the app nor adds to Recents.
+- `open` hands over to a copy that already runs and drops the new environment. Check
+  the process's path before trusting a launch.
+- The official identity shares the person's preferences, recents and folder access.
+- Accessibility and Screen Recording are separate permissions. Ask `doctor.sh` once per
+  session and don't trust an older note.
+- While the screen is locked, window queries return only the application, and clicks
+  miss. Check the lock before suspecting code.
+- Driving the live app takes the desktop. Do it only after the owner handed it over,
+  with Louppe in front and owning the point you click. Use the toolbar's view buttons,
+  not Tab. Close every menu and sheet you opened.
 
-Only when the owner asks for an isolated review copy, run
-`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer ./Scripts/build_review.sh`
-to create `dist/louppe - to review.app` and its ZIP. Its identity, preferences,
-and window state are separate from `Louppe.app`; automatic updates are off.
-`VERSION` still supplies its version. Ratings use the compatible
-`.louppe_session.json`, so experiment with copies of media. See
-[review builds](REVIEW_BUILD.md).
+## Screenshots
 
-## Utilities
+- `Scripts/capture_ui.sh` draws a hidden window, so the window looks inactive, and
+  popovers, sheets and glass are plain. It is for layout only, never for Store, website
+  or README pictures.
+- `--live --foreground` raises real windows and needs the desktop. It restores the app
+  that was in front.
+- `--accent <RRGGBB>` tries a custom accent without saving it, `--language ar` shows
+  Arabic.
+- A window just above the desktop, behind every app, still draws real glass for
+  ScreenCaptureKit.
+- A session toolbar appears only in an `NSHostingController` with
+  `sceneBridgingOptions = [.toolbars, .title]`.
 
-`build_app.sh` builds/packages the app. `Scripts/` contains release verification,
-review packaging, signing/notarization, Store packaging, update-feed preparation,
-Homebrew maintenance, and credential/localization checks. Shared resource/service
-helpers are used by packaging.
+## CI
 
-`Tests/run_resource_bundle_checks.sh` proves the release verifier refuses a damaged
-bundle. Two checks are opt-in and required before a release:
-`LOUPPE_CRASH_CHECK=1 Scripts/test.sh --filter CrashBoundaryTests` kills a real
-process before each flush of Copy, Organize and Move, then recovers;
-`LOUPPE_REAL_TRASH=1 Scripts/test.sh --filter CleanUpWorkerSafetyTests` puts two
-disposable files in the real Trash and back.
-`Tests/run_file_volume_remount_check.py` uses disposable volume images.
-Speed runners and comparisons are described in the speed-test guide above.
+- `.github/workflows/quality.yml` skips the build when a change touches only
+  documentation, `ios/` or `Casks/`
+  ([rules](../../.github/scripts/classify_changes.sh)). `CHANGELOG.md` and
+  `Docs/UPDATES.md` count as code, because the build and tests read them. The
+  credential scan always runs.
+- A skipped push doesn't test earlier code again, so a red run stays red on its own
+  commit.
+- CI sets `LOUPPE_FOREGROUND_UI=1`. Elsewhere, tests that raise windows are skipped,
+  and a skipped test hasn't passed.
 
-## Historical records
+## Old reports
 
-Old reports are in git history: `git ls-tree -r --name-only 6eb18985 Docs/Archive`
-lists them from `mac/`, and `git show 6eb18985:mac/Docs/Archive/<path>` prints one.
-The raw logs, JSON and images some of them name are in `c380b1d7`.
+`git ls-tree -r --name-only 6eb18985 Docs/Archive` lists them from `mac/`, and
+`git show 6eb18985:mac/Docs/Archive/<path>` prints one. The raw logs and pictures some
+of them name are in `c380b1d7`. The pages before this layout are at `81f32bce`, for
+example `git show 81f32bce:mac/Docs/PERFORMANCE.md`.
