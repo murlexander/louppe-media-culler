@@ -2338,51 +2338,24 @@ final class SessionRatingIndex {
     }
 
     func lookup(for file: PhotoFile) -> Lookup {
-        if let exact = exactValuesByFileID[file.id] {
-            guard !requiresPhysicalIdentity else {
-                guard let expected = exact.fileIdentity,
-                      let actual = file.scannedIdentity else {
-                    return .identityConflict(Match(
-                        value: exact,
-                        persistedFileID: file.id
-                    ))
-                }
-                if Self.persistedIdentityMatches(
-                        expected: expected,
-                        actual: actual
-                ) {
-                    return .match(Match(
-                        value: exact,
-                        persistedFileID: file.id
-                    ))
-                }
-                if let renamed = identityMatch(for: actual),
-                   renamed.persistedFileID != file.id {
-                    return .match(renamed)
-                }
-                return .identityConflict(Match(
-                    value: exact,
-                    persistedFileID: file.id
-                ))
+        if let value = exactValuesByFileID[file.id] {
+            let exact = Match(value: value, persistedFileID: file.id)
+            guard requiresPhysicalIdentity else { return .match(exact) }
+            guard let expected = value.fileIdentity, let actual = file.scannedIdentity else {
+                return .identityConflict(exact)
             }
-            return .match(Match(
-                value: exact,
-                persistedFileID: file.id
-            ))
+            if Self.persistedIdentityMatches(expected: expected, actual: actual) { return .match(exact) }
+            if let renamed = identityMatch(for: actual), renamed.persistedFileID != file.id {
+                return .match(renamed)
+            }
+            return .identityConflict(exact)
         }
-        if requiresPhysicalIdentity,
-           let actual = file.scannedIdentity,
-           let renamed = identityMatch(for: actual) {
+        if requiresPhysicalIdentity, let actual = file.scannedIdentity, let renamed = identityMatch(for: actual) {
             return .match(renamed)
         }
         guard allowsLegacyAliases,
-              let legacy = legacyValuesByName[
-                ExactName(file.legacyPersistenceID)
-              ] else { return .absent }
-        return .match(Match(
-            value: legacy,
-            persistedFileID: file.legacyPersistenceID
-        ))
+              let legacy = legacyValuesByName[ExactName(file.legacyPersistenceID)] else { return .absent }
+        return .match(Match(value: legacy, persistedFileID: file.legacyPersistenceID))
     }
 
     func value(for file: PhotoFile) -> Value? {
