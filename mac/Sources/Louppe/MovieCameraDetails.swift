@@ -22,8 +22,3 @@ struct MovieCameraDetails: Equatable, Sendable {
     /// Only when the file itself names the microphone or its input.
     var microphone: String?
 }
-
-enum MovieCameraDetailsReader {
-    /// A few small reads near the movie's header. Nil when the file holds none of it.
-    static func read(from url: URL, isCancelled: () -> Bool = { false }) -> MovieCameraDetails? { nil }
-}
