@@ -6627,28 +6627,11 @@ final class SessionStore: ObservableObject {
 
     private struct SaveRequest: Sendable {
         let folder: URL
-        let payload: SavePayload
-        let sequence: UInt64
+        let capture: SessionSnapshotCapture
+        var sequence: UInt64
         let access: SessionPersistence.AccessContext
         let changeGeneration: UInt64
         let photosDecisions: [String: PhotosReviewDecision]?
-
-        func materialized() -> SaveRequest {
-            guard case .capture(let capture) = payload else { return self }
-            return SaveRequest(
-                folder: folder,
-                payload: .session(capture.makeSession()),
-                sequence: sequence,
-                access: access,
-                changeGeneration: changeGeneration,
-                photosDecisions: photosDecisions
-            )
-        }
-    }
-
-    private enum SavePayload: Sendable {
-        case capture(SessionSnapshotCapture)
-        case session(SessionFile)
     }
 
     private struct SaveOutcome: Sendable {
@@ -6666,10 +6649,6 @@ final class SessionStore: ObservableObject {
         saveRequestedWhilePersistenceBusy = false
         activePersistenceSaveCount += 1
         let task = Task.detached { [persistence, photosDecisions] in
-            let prepared = request.materialized()
-            guard case .session(let session) = prepared.payload else {
-                preconditionFailure("materialized save request has no session")
-            }
             let result: SessionPersistence.SaveResult
             if let decisions = request.photosDecisions {
                 do {
@@ -6681,9 +6660,9 @@ final class SessionStore: ObservableObject {
                 }
             } else {
                 result = await persistence.save(
-                    session, for: request.folder, sequence: request.sequence, access: request.access)
+                    request.capture.makeSession(), for: request.folder, sequence: request.sequence, access: request.access)
             }
-            return SaveOutcome(request: prepared, result: result)
+            return SaveOutcome(request: request, result: result)
         }
         pendingPersistenceTask = task
         Task { @MainActor [weak self] in
@@ -6775,20 +6754,12 @@ final class SessionStore: ObservableObject {
         return durableSessionChangeGeneration >= sessionChangeGeneration
     }
 
+    /// The same snapshot as a newer write.
     private func refreshedSaveRequest(from request: SaveRequest) -> SaveRequest {
-        guard case .session(var session) = request.payload else {
-            preconditionFailure("retry request has no completed session")
-        }
-        session.scannedAt = Date()
         saveSequence &+= 1
-        return SaveRequest(
-            folder: request.folder,
-            payload: .session(session),
-            sequence: saveSequence,
-            access: request.access,
-            changeGeneration: request.changeGeneration,
-            photosDecisions: request.photosDecisions
-        )
+        var request = request
+        request.sequence = saveSequence
+        return request
     }
 
     /// Freezes only the mutable metadata. Building entries, encoding and I/O run
@@ -6812,7 +6783,7 @@ final class SessionStore: ObservableObject {
         saveSequence &+= 1
         return SaveRequest(
             folder: folder,
-            payload: .capture(capture),
+            capture: capture,
             sequence: saveSequence,
             access: access,
             changeGeneration: sessionChangeGeneration,
