@@ -24,14 +24,14 @@ final class ExportWorkerSafetyTests: XCTestCase {
                 [item], to: destination,
                 preparedPlan: plan,
                 journalDirectory: root.appendingPathComponent("Journals"),
-                afterMoveDirectoriesOpened: {
+                testHooks: .init(afterMoveDirectoriesOpened: {
                     try! FileManager.default.moveItem(
                         at: originalParent, to: movedParent
                     )
                     try! FileManager.default.createSymbolicLink(
                         at: originalParent, withDestinationURL: unapproved
                     )
-                },
+                }),
                 progress: { _, _ in }
             )
             XCTAssertEqual(result.movedFiles, 0)
@@ -121,10 +121,10 @@ final class ExportWorkerSafetyTests: XCTestCase {
         try bytes.write(to: source)
         let item = makeItem(id: "PHOTO.JPG", primaryURL: source)
         let result = ExportWorker.copy([item], to: destination, journalDirectory: journals,
-            afterStagedFile: { _ in
+            testHooks: .init(afterStagedFile: { _ in
                 try! FileManager.default.moveItem(at: destination, to: moved)
                 try! FileManager.default.createSymbolicLink(at: destination, withDestinationURL: replacement)
-            }, progress: { _, _ in })
+            }), progress: { _, _ in })
         XCTAssertTrue(result.requiresRecovery)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: replacement.path), [])
         let retained = try FileManager.default.contentsOfDirectory(at: moved, includingPropertiesForKeys: nil)
@@ -194,10 +194,10 @@ final class ExportWorkerSafetyTests: XCTestCase {
             journalDirectory: journals,
             isCancelled: { cancellation.isSet },
             cancellationReason: { cancellation.reason },
-            fileCopier: { from, to in
+            testHooks: .init(fileCopier: { from, to in
                 try FileManager().copyItem(at: from, to: to)
                 XCTAssertTrue(cancellation.request(.userConfirmed))
-            },
+            }),
             progress: { _, _ in }
         )
 
@@ -226,7 +226,7 @@ final class ExportWorkerSafetyTests: XCTestCase {
             [item],
             to: destination,
             journalDirectory: journals,
-            fileCopier: copier.copy
+            testHooks: .init(fileCopier: copier.copy)
         ) { _, _ in }
 
         XCTAssertEqual(copier.attempts, 2)
@@ -256,7 +256,7 @@ final class ExportWorkerSafetyTests: XCTestCase {
             [item],
             to: destination,
             journalDirectory: journals,
-            fileCopier: copier.copy
+            testHooks: .init(fileCopier: copier.copy)
         ) { _, _ in }
 
         XCTAssertEqual(copier.attempts, 1)
@@ -292,7 +292,7 @@ final class ExportWorkerSafetyTests: XCTestCase {
             [item],
             to: destination,
             journalDirectory: journals,
-            afterStagedFile: { _ in
+            testHooks: .init(afterStagedFile: { _ in
                 do {
                     try FileManager.default.moveItem(
                         at: source,
@@ -301,7 +301,7 @@ final class ExportWorkerSafetyTests: XCTestCase {
                 } catch {
                     disconnectError = error
                 }
-            }
+            })
         ) { _, _ in }
         if let disconnectError { throw disconnectError }
 

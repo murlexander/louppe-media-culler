@@ -492,13 +492,13 @@ final class XMPFamilyCensusTests: XCTestCase {
         let xmp = try await XMPExportPlanner.prepare(selected: selected, familyContextItems: selected, profile: .universal, visibleDecisionKeywords: false, allowExternalLabelReplacement: false)
         var boundaries = 0
         let result = ExportWorker.move(selected, to: destination, xmpPlan: xmp,
-            journalDirectory: root.appendingPathComponent("Journals"), beforeXMPSourceRetirement: {
+            journalDirectory: root.appendingPathComponent("Journals"), testHooks: .init(beforeXMPSourceRetirement: {
                 boundaries += 1
                 if boundaries == 2 {
                     XCTAssertFalse(FileManager.default.fileExists(atPath: source.appendingPathComponent("PAIR.NEF").path))
                     try Data("jpeg".utf8).write(to: source.appendingPathComponent("PAIR.JPG"))
                 }
-            }) { _, _ in }
+            })) { _, _ in }
         XCTAssertEqual(boundaries, 2)
         XCTAssertEqual(result.movedItemIDs, [selected[0].id])
         XCTAssertEqual(result.failedPhotos, 1)

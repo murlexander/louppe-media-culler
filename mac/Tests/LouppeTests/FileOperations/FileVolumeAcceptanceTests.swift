@@ -208,13 +208,13 @@ final class FileVolumeAcceptanceTests: XCTestCase {
                 journalDirectory: fixture.journals, journalKind: .organizeSource,
                 directorySyncPolicy: fixture.safety.directorySyncPolicy,
                 renameStrategy: fixture.safety.noOverwriteRenameStrategy,
-                afterMoveDirectoriesOpened: {
+                testHooks: .init(afterMoveDirectoriesOpened: {
                     do {
                         try FileManager.default.moveItem(at: parent, to: retained)
                         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: false)
                         try foreign.write(to: sentinel)
                     } catch { XCTFail("could not inject parent replacement: \(error)") }
-                },
+                }),
                 progress: { _, _ in }
             )
             XCTAssertEqual(result.movedFiles, 0)

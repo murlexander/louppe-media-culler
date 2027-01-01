@@ -249,10 +249,10 @@ final class TransferDurabilityTests: XCTestCase {
         // Stop once the temporary holds everything, lock included.
         let stopped = ExportWorker.copy([item], to: fixture.destination, journalDirectory: fixture.journals,
             isCancelled: { ((try? fixture.regularFiles()) ?? []).contains { $0.pathExtension == "partial" } },
-            fileCopier: { from, to in
+            testHooks: .init(fileCopier: { from, to in
                 try FileManager().copyItem(at: from, to: to)
                 throw DurableFileIO.CopyStopped()
-            }, progress: { _, _ in })
+            }), progress: { _, _ in })
         XCTAssertTrue(stopped.cancelled)
         XCTAssertFalse(stopped.requiresRecovery)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path), [])
@@ -330,7 +330,7 @@ final class TransferDurabilityTests: XCTestCase {
                 ? { @Sendable source, target in try FileManager().copyItem(at: source, to: target) } : nil
             let result = DurableFileIO.observingSyncsForTesting(log.record, sharedSyncError: refusing ? ENOTSUP : 0) {
                 ExportWorker.copy(items, to: fixture.destination,
-                    journalDirectory: fixture.journals, fileCopier: copier,
+                    journalDirectory: fixture.journals, testHooks: .init(fileCopier: copier),
                     progress: { _, _ in })
             }
             XCTAssertEqual(result.copiedFiles, count, result.failureMessage ?? "")

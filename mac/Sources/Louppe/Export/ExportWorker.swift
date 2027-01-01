@@ -11,25 +11,33 @@ enum ExportWorker {
     typealias ByteProgress = @Sendable (_ completedBytes: Int64, _ totalBytes: Int64) -> Void
     typealias FileCopier = @Sendable (_ source: URL, _ destination: URL) throws -> Void
 
+    /// Lets tests act between two steps of a transfer.
+    struct TransferTestHooks {
+        var fileCopier: FileCopier?
+        var afterStagedFile: (Int) -> Void = { _ in }
+        var afterMoveDirectoriesOpened: () -> Void = {}
+        var beforeXMPSourceRetirement: () throws -> Void = {}
+    }
+
     struct CopyResult: Sendable {
-        let copiedFiles: Int
+        var copiedFiles = 0
         /// Photos for which at least one member could not be copied. Any
         /// members already copied for that photo were removed again.
-        let failedPhotos: Int
+        var failedPhotos = 0
         /// Photos whose partial destination copy could not be removed fully.
-        let inconsistentPhotos: Int
+        var inconsistentPhotos = 0
         /// The photographer stopped Copy. Photos completed before cancellation
         /// remain at the destination; the in-progress photo is rolled back.
-        let cancelled: Bool
-        let cancellationReason: CopyCancellationReason?
+        var cancelled = false
+        var cancellationReason: CopyCancellationReason?
         /// Stopped because a recovery checkpoint could not be written.
-        let journalFailure: Bool
+        var journalFailure = false
         /// An active journal remains, and recovery has to reconcile it before
         /// another file operation starts.
-        let requiresRecovery: Bool
+        var requiresRecovery = false
         /// Shown to the photographer: why the first file failed.
-        let failureMessage: String?
-        let xmpSummary: XMPResultSummary?
+        var failureMessage: String?
+        var xmpSummary: XMPResultSummary?
     }
 
     enum CopyCancellationReason: Equatable, Sendable {
@@ -50,16 +58,16 @@ enum ExportWorker {
     struct MoveResult: Sendable {
         /// Photos whose files *all* reached the destination — SessionStore
         /// drops exactly these ids from the session.
-        let movedItemIDs: [String]
-        let movedFiles: Int
+        var movedItemIDs: [String] = []
+        var movedFiles = 0
         /// Photos rolled back and left untouched in the source folder.
-        let failedPhotos: Int
+        var failedPhotos = 0
         /// Rollback also failed — a pair may be split across both folders.
-        let inconsistentPhotos: Int
-        let journalFailure: Bool
-        let requiresRecovery: Bool
-        let failureMessage: String?
-        let xmpSummary: XMPResultSummary?
+        var inconsistentPhotos = 0
+        var journalFailure = false
+        var requiresRecovery = false
+        var failureMessage: String?
+        var xmpSummary: XMPResultSummary?
         /// What this worker verified at the destination. Undo needs it, so that
         /// it never adopts a later occupant by name.
         var completedFileIdentities: [Data: FileOperationJournal.FileIdentity] = [:]
@@ -201,6 +209,44 @@ enum ExportWorker {
         }
 
         var totalFiles: Int { items.reduce(0) { $0 + $1.files.count } }
+
+        fileprivate var isVerifiable: Bool {
+            items.allSatisfy { $0.files.allSatisfy { $0.scannedIdentity != nil } }
+        }
+
+        fileprivate var journalSeeds: [FileOperationJournal.Seed] {
+            items.flatMap { item in
+                item.files.map {
+                    FileOperationJournal.Seed(
+                        itemID: item.itemID,
+                        source: $0.source,
+                        destination: $0.target,
+                        expectedIdentity: $0.scannedIdentity,
+                        role: $0.role,
+                        expectedSourceDigest: $0.expectedSourceDigest,
+                        preparedContentDigest: $0.preparedContents.map {
+                            Data(SHA256.hash(data: $0))
+                        }
+                    )
+                }
+            }
+        }
+
+        /// The folder of every target, by its exact path. Throws where a file
+        /// could be overwritten.
+        fileprivate func collisionSafeFolders() throws -> [Data: DurableFileIO.DirectoryBinding] {
+            var folders: [Data: DurableFileIO.DirectoryBinding] = [:]
+            for file in items.flatMap(\.files) {
+                let parent = try XMPExactFileSystemPath(url: file.target).parent
+                guard folders[parent.bytes] == nil else { continue }
+                let binding = try destinationBindings.first {
+                    FileOperationJournal.exactPathsEqual($0.url, parent.url)
+                } ?? DurableFileIO.DirectoryBinding(url: parent.url)
+                try ExportDestinationValidator.requireCollisionSafePublication(at: binding)
+                folders[parent.bytes] = binding
+            }
+            return folders
+        }
 
         var totalTransferBytes: Int64 {
             items.reduce(into: Int64(0)) { total, item in
@@ -483,12 +529,19 @@ enum ExportWorker {
         journalDirectory: URL? = nil,
         isCancelled: @escaping @Sendable () -> Bool = { false },
         cancellationReason: @escaping @Sendable () -> CopyCancellationReason? = { nil },
-        fileCopier: FileCopier? = nil,
-        afterStagedFile: (Int) -> Void = { _ in },
+        testHooks: TransferTestHooks = .init(),
         progress: @escaping Progress,
         byteProgress: @escaping ByteProgress = { _, _ in }
     ) -> CopyResult {
         var xmpSummary = xmpPlan.map(XMPResultSummary.init(plan:))
+        func refused(
+            _ message: String, journalFailure: Bool = true, requiresRecovery: Bool = false
+        ) -> CopyResult {
+            CopyResult(
+                failedPhotos: items.count, journalFailure: journalFailure,
+                requiresRecovery: requiresRecovery, failureMessage: message, xmpSummary: xmpSummary
+            )
+        }
         let plan: Plan
         do {
             plan = try preparedPlan ?? makePlan(
@@ -501,88 +554,40 @@ enum ExportWorker {
                 )
         } catch is CancellationError {
             return CopyResult(
-                copiedFiles: 0, failedPhotos: 0, inconsistentPhotos: 0,
                 cancelled: true,
                 cancellationReason: cancellationReason() ?? .unrecorded,
-                journalFailure: false, requiresRecovery: false,
-                failureMessage: nil, xmpSummary: xmpSummary
-            )
-        } catch {
-            return CopyResult(
-                copiedFiles: 0,
-                failedPhotos: items.count,
-                inconsistentPhotos: 0,
-                cancelled: false,
-                cancellationReason: nil,
-                journalFailure: true,
-                requiresRecovery: false,
-                failureMessage: copyFailureMessage(
-                    for: error,
-                    phase: .planning
-                ),
                 xmpSummary: xmpSummary
             )
+        } catch {
+            return refused(copyFailureMessage(for: error, phase: .planning))
         }
         if preparedPlan != nil,
            !confirmedPlanTargetsRemainAvailable(plan) {
-            return CopyResult(
-                copiedFiles: 0,
-                failedPhotos: items.count,
-                inconsistentPhotos: 0,
-                cancelled: false,
-                cancellationReason: nil,
-                journalFailure: false,
-                requiresRecovery: false,
-                failureMessage: L10n.text("A destination name was claimed after confirmation. Review and confirm a fresh export plan."),
-                xmpSummary: xmpSummary
+            return refused(
+                L10n.text("A destination name was claimed after confirmation. Review and confirm a fresh export plan."),
+                journalFailure: false
             )
         }
         xmpSummary?.recordUnplannedFamilies(plan.unplannedSidecarFamilyCount)
-        guard plan.items.allSatisfy({ item in
-            item.files.allSatisfy { $0.scannedIdentity != nil }
-        }) else {
-            return CopyResult(
-                copiedFiles: 0,
-                failedPhotos: items.count,
-                inconsistentPhotos: 0,
-                cancelled: false,
-                cancellationReason: nil,
-                journalFailure: true,
-                requiresRecovery: false,
-                failureMessage: L10n.text("One or more source files could not be verified before copying"),
-                xmpSummary: xmpSummary
-            )
+        guard plan.isVerifiable else {
+            return refused(L10n.text("One or more source files could not be verified before copying"))
         }
         let boundDirectories: [Data: DurableFileIO.BoundDirectory]
         do {
-            var directories: [Data: DurableFileIO.BoundDirectory] = [:]
-            for file in plan.items.flatMap(\.files) {
-                let parentPath = try XMPExactFileSystemPath(url: file.target).parent
-                let parent = parentPath.url
-                let key = parentPath.bytes
-                if directories[key] != nil { continue }
-                let binding = try plan.destinationBindings.first {
-                    FileOperationJournal.exactPathsEqual($0.url, parent)
-                } ?? DurableFileIO.DirectoryBinding(url: parent)
-                try ExportDestinationValidator.requireCollisionSafePublication(at: binding)
-                directories[key] = try DurableFileIO.BoundDirectory(binding)
-            }
-            boundDirectories = directories
+            boundDirectories = try plan.collisionSafeFolders().mapValues(DurableFileIO.BoundDirectory.init)
         } catch {
-            return CopyResult(copiedFiles: 0, failedPhotos: items.count,
-                inconsistentPhotos: 0, cancelled: false, cancellationReason: nil,
-                journalFailure: false, requiresRecovery: false,
-                failureMessage: error.localizedDescription, xmpSummary: xmpSummary)
+            return refused(error.localizedDescription, journalFailure: false)
         }
         let inFileCopy = InFileCopyMonitor(isCancelled: isCancelled)
+        let injectedCopier = testHooks.fileCopier
         let protectedCopier: @Sendable (URL, URL, FileOperationJournal.FileIdentity, Bool) throws -> Void = { source, temporary, identity, flushes in
             let key = try XMPExactFileSystemPath(url: temporary).parent.bytes
             guard let directory = boundDirectories[key] else {
                 throw DurableFileIO.DestinationChanged()
             }
             try directory.binding.requireCurrentPath()
-            if let fileCopier {
-                try fileCopier(source, temporary)
+            if let injectedCopier {
+                try injectedCopier(source, temporary)
                 try directory.binding.requireCurrentPath()
                 // An injected copier writes through pathnames, without flushes.
                 try DurableFileIO.syncFile(at: temporary)
@@ -600,38 +605,13 @@ enum ExportWorker {
         do {
             writer = try FileOperationJournal.start(
                 kind: .exportCopy,
-                seeds: plan.items.flatMap { item in
-                    item.files.map {
-                        FileOperationJournal.Seed(
-                            itemID: item.itemID,
-                            source: $0.source,
-                            destination: $0.target,
-                            expectedIdentity: $0.scannedIdentity,
-                            role: $0.role,
-                            expectedSourceDigest: $0.expectedSourceDigest,
-                            preparedContentDigest: $0.preparedContents.map {
-                                Data(SHA256.hash(data: $0))
-                            }
-                        )
-                    }
-                },
+                seeds: plan.journalSeeds,
                 directory: journalDirectory
             )
         } catch {
-            return CopyResult(
-                copiedFiles: 0,
-                failedPhotos: items.count,
-                inconsistentPhotos: 0,
-                cancelled: false,
-                cancellationReason: nil,
-                journalFailure: true,
-                requiresRecovery:
-                    FileOperationJournal.errorRequiresRecovery(error),
-                failureMessage: copyFailureMessage(
-                    for: error,
-                    phase: .safetyRecord
-                ),
-                xmpSummary: xmpSummary
+            return refused(
+                copyFailureMessage(for: error, phase: .safetyRecord),
+                requiresRecovery: FileOperationJournal.errorRequiresRecovery(error)
             )
         }
         let byteReporter = ThrottledByteProgress(
@@ -690,19 +670,11 @@ enum ExportWorker {
 
         func publishFailed(_ error: Error, _ position: Int, temporary: URL) {
             job.failureMessage = job.failureMessage ?? copyFailureMessage(for: error, phase: .publishingDestination)
-            let file = job.files[position].file
-            if let identity = job.files[position].identity {
-                let reconciled = reconcileExportRename(
-                    expectedIdentity: identity,
-                    source: temporary,
-                    destination: file.target,
-                    sourceLocation: .temporary(temporary)
-                )
-                job.files[position].location = reconciled.location
-                job.files[position].identity = reconciled.identity
-            } else {
-                job.files[position].location = .ambiguous
-            }
+            job.reconcile(
+                position, expected: job.files[position].identity,
+                from: temporary, .temporary(temporary),
+                to: job.files[position].file.target, .destination
+            )
             job.giveUp(position)
         }
 
@@ -714,13 +686,6 @@ enum ExportWorker {
             let temporaries = job.files.map { writer.temporaryURL(at: $0.index) }
             let directories = job.files.map { file in
                 (try? XMPExactFileSystemPath(url: file.file.target).parent.bytes).flatMap { boundDirectories[$0] }
-            }
-            /// One flush for the folders these files are in.
-            func flush(_ positions: [Int]) throws {
-                var folders: [DurableFileIO.BoundDirectory] = []
-                for case let directory? in positions.map({ directories[$0] })
-                where !folders.contains(where: { $0 === directory }) { folders.append(directory) }
-                try DurableFileIO.BoundDirectory.flush(folders)
             }
 
             for step in steps {
@@ -809,28 +774,8 @@ enum ExportWorker {
                             // A pathname can no longer identify our created file.
                             // Preserve the record; never adopt a replacement.
                             job.files[position].location = .ambiguous
-                        } else if case .none = job.files[position].location,
-                           isVisible(temporary) {
-                            // A failed copy may leave a partial file. Record
-                            // its exact inode first, so that rollback removes
-                            // only that and never a late file of this name.
-                            do {
-                                let partialIdentity = try FileOperationJournal
-                                    .captureIdentity(at: temporary)
-                                try writer.mark(
-                                    .started,
-                                    fileAt: fileIndex,
-                                    identityAt: temporary,
-                                    expectedIdentity: partialIdentity,
-                                    includeStatusChange: false
-                                )
-                                job.files[position].location = .temporary(temporary)
-                                job.files[position].identity = partialIdentity
-                                job.files[position].isIncompleteCopy = true
-                            } catch {
-                                job.journalFailure = true
-                                job.files[position].location = .ambiguous
-                            }
+                        } else {
+                            job.recordPartialCopy(position, at: temporary, in: directory)
                         }
                         byteReporter.clearInFlight()
                         copyFailed(error, position)
@@ -838,75 +783,39 @@ enum ExportWorker {
                 }
                 if isBatch {
                     let copies = job.live(step)
-                    do { try flush(copies) } catch {
+                    do { try TransferJob.flush(copies.compactMap { directories[$0] }) } catch {
                         for position in copies where job.isLive(position) { copyFailed(error, position) }
                     }
                 }
 
                 job.record(.staged, step, check: { position in
-                    guard let identity = job.files[position].identity, let temporary = temporaries[position] else {
-                        throw ExportWorkerError.missingTouchedIdentity
-                    }
-                    try FileOperationJournal.requireIdentity(
-                        identity,
-                        at: temporary,
-                        includeStatusChange: false
-                    )
-                    if job.files[position].file.preparedContents != nil {
-                        try writer.requirePreparedContent(
-                            at: job.files[position].index,
-                            fileURL: temporary
-                        )
-                    }
-                    return (temporary, identity, false)
+                    let subject = try job.subject(position, at: temporaries[position], includeStatusChange: false)
+                    try job.requirePreparedContent(position, at: subject.url)
+                    return subject
                 }, failed: recordFailed)
-                for position in job.live(step) { afterStagedFile(job.files[position].index) }
+                for position in job.live(step) { testHooks.afterStagedFile(job.files[position].index) }
 
-                /// The file under its final name is still the one that was staged.
-                func confirmPublished(_ position: Int) throws {
-                    guard let identity = job.files[position].identity else {
-                        throw ExportWorkerError.missingTouchedIdentity
-                    }
-                    let file = job.files[position].file
-                    job.files[position].identity = try verifiedIdentity(
-                        matching: identity,
-                        at: file.target
-                    )
-                    if file.preparedContents != nil {
-                        try writer.requirePreparedContent(
-                            at: job.files[position].index,
-                            fileURL: file.target
-                        )
-                    }
-                }
                 for position in step where job.isLive(position) {
                     guard let temporary = temporaries[position], let directory = directories[position] else { continue }
                     do {
-                        guard let identity = job.files[position].identity else {
-                            throw ExportWorkerError.missingTouchedIdentity
-                        }
-                        try FileOperationJournal.requireIdentity(
-                            identity,
-                            at: temporary,
-                            includeStatusChange: false
-                        )
+                        try job.subject(position, at: temporary, includeStatusChange: false)
                         // `publish` renames inside the held destination
                         // folder, which the temporary always shares. A lone
                         // file's folder is flushed before it returns.
                         try directory.publish(from: temporary, to: job.files[position].file.target, flushes: !isBatch)
                         job.files[position].location = .destination
-                        if !isBatch { try confirmPublished(position) }
+                        if !isBatch { try job.confirmPublished(position) }
                     } catch { publishFailed(error, position, temporary: temporary) }
                 }
                 if isBatch {
                     let published = job.live(step)
-                    let flushed = Result { try flush(published) }
+                    let flushed = Result { try TransferJob.flush(published.compactMap { directories[$0] }) }
                     for position in published where job.isLive(position) {
                         guard let temporary = temporaries[position] else { continue }
                         do {
                             try flushed.get()
                             try directories[position]?.requireCurrentPath()
-                            try confirmPublished(position)
+                            try job.confirmPublished(position)
                         } catch { publishFailed(error, position, temporary: temporary) }
                     }
                 }
@@ -915,17 +824,8 @@ enum ExportWorker {
                     // The source was checked before the staged checkpoint. Don't
                     // ask it again: ejecting its drive after a valid copy must
                     // not turn success into a rollback.
-                    job.record(.completed, [position], check: { position in
-                        guard let identity = job.files[position].identity else {
-                            throw ExportWorkerError.missingTouchedIdentity
-                        }
-                        let target = job.files[position].file.target
-                        try FileOperationJournal.requireIdentity(
-                            identity,
-                            at: target,
-                            includeStatusChange: false
-                        )
-                        return (target, identity, false)
+                    job.record(.completed, [position], check: {
+                        try job.subject($0, at: job.files[$0].file.target, includeStatusChange: false)
                     }, failed: recordFailed)
                     guard job.isLive(position) else { continue }
                     job.files[position].isReported = true
@@ -983,27 +883,28 @@ enum ExportWorker {
             .exclusivePOSIX,
         prepareDestinationDirectories: @escaping () throws -> Void = {},
         sourceFolderIdentity: SessionPersistence.SourceFolderIdentity? = nil,
-        afterMoveDirectoriesOpened: () -> Void = {},
-        beforeXMPSourceRetirement: () throws -> Void = {},
+        testHooks: TransferTestHooks = .init(),
         progress: @escaping Progress,
         byteProgress: @escaping ByteProgress = { _, _ in }
     ) -> MoveResult {
         var xmpSummary = xmpPlan.map(XMPResultSummary.init(plan:))
+        func refused(
+            _ message: String, journalFailure: Bool = true, requiresRecovery: Bool = false
+        ) -> MoveResult {
+            MoveResult(
+                failedPhotos: items.count, journalFailure: journalFailure,
+                requiresRecovery: requiresRecovery, failureMessage: message, xmpSummary: xmpSummary
+            )
+        }
         // Across volumes a move would be an unchecked copy and delete.
         guard journalKind != .exportMove
                 || ExportDestinationValidator.moveCanUseAtomicRename(
                     items: items,
                     destination: destination
                 ) else {
-            return MoveResult(
-                movedItemIDs: [],
-                movedFiles: 0,
-                failedPhotos: items.count,
-                inconsistentPhotos: 0,
-                journalFailure: false,
-                requiresRecovery: false,
-                failureMessage: L10n.text("Move requires the source and destination to be on the same storage volume"),
-                xmpSummary: xmpSummary
+            return refused(
+                L10n.text("Move requires the source and destination to be on the same storage volume"),
+                journalFailure: false
             )
         }
         let sourceFiles = items.flatMap(\.individualFiles)
@@ -1018,16 +919,7 @@ enum ExportWorker {
         )
         guard sourcePathPairs.count == sourceFiles.count,
               sourceFilesByPath.count == sourceFiles.count else {
-            return MoveResult(
-                movedItemIDs: [],
-                movedFiles: 0,
-                failedPhotos: items.count,
-                inconsistentPhotos: 0,
-                journalFailure: true,
-                requiresRecovery: false,
-                failureMessage: L10n.text("Louppe could not preserve the exact source paths safely"),
-                xmpSummary: xmpSummary
-            )
+            return refused(L10n.text("Louppe could not preserve the exact source paths safely"))
         }
         let plan: Plan
         do {
@@ -1039,67 +931,25 @@ enum ExportWorker {
                     destinationBinding: destinationBinding
                 )
         } catch {
-            return MoveResult(
-                movedItemIDs: [],
-                movedFiles: 0,
-                failedPhotos: items.count,
-                inconsistentPhotos: 0,
-                journalFailure: true,
-                requiresRecovery: false,
-                failureMessage: copyFailureMessage(
-                    for: error,
-                    phase: .planning
-                ),
-                xmpSummary: xmpSummary
-            )
+            return refused(copyFailureMessage(for: error, phase: .planning))
         }
         if preparedPlan != nil,
            !confirmedPlanTargetsRemainAvailable(plan) {
-            return MoveResult(
-                movedItemIDs: [],
-                movedFiles: 0,
-                failedPhotos: items.count,
-                inconsistentPhotos: 0,
-                journalFailure: false,
-                requiresRecovery: false,
-                failureMessage: L10n.text("A destination name was claimed after confirmation. Review and confirm a fresh export plan."),
-                xmpSummary: xmpSummary
+            return refused(
+                L10n.text("A destination name was claimed after confirmation. Review and confirm a fresh export plan."),
+                journalFailure: false
             )
         }
         xmpSummary?.recordUnplannedFamilies(plan.unplannedSidecarFamilyCount)
-        guard plan.items.allSatisfy({ item in
-            item.files.allSatisfy { $0.scannedIdentity != nil }
-        }) else {
-            return MoveResult(
-                movedItemIDs: [],
-                movedFiles: 0,
-                failedPhotos: items.count,
-                inconsistentPhotos: 0,
-                journalFailure: true,
-                requiresRecovery: false,
-                failureMessage: L10n.text("One or more source files could not be verified before moving"),
-                xmpSummary: xmpSummary
-            )
+        guard plan.isVerifiable else {
+            return refused(L10n.text("One or more source files could not be verified before moving"))
         }
         // Organize and Rename have their own, separately probed ExFAT fallback.
         if journalKind == .exportMove {
             do {
-                var checkedParents = Set<Data>()
-                for file in plan.items.flatMap(\.files) {
-                    let parent = try XMPExactFileSystemPath(url: file.target).parent
-                    guard checkedParents.insert(parent.bytes).inserted else { continue }
-                    let binding = try plan.destinationBindings.first {
-                        FileOperationJournal.exactPathsEqual($0.url, parent.url)
-                    } ?? DurableFileIO.DirectoryBinding(url: parent.url)
-                    try ExportDestinationValidator.requireCollisionSafePublication(at: binding)
-                }
+                _ = try plan.collisionSafeFolders()
             } catch {
-                return MoveResult(
-                    movedItemIDs: [], movedFiles: 0, failedPhotos: items.count,
-                    inconsistentPhotos: 0, journalFailure: false,
-                    requiresRecovery: false, failureMessage: error.localizedDescription,
-                    xmpSummary: xmpSummary
-                )
+                return refused(error.localizedDescription, journalFailure: false)
             }
         }
         let writer: FileOperationJournal.Writer
@@ -1107,37 +957,13 @@ enum ExportWorker {
             for binding in plan.destinationBindings { try binding.requireCurrentPath() }
             writer = try FileOperationJournal.start(
                 kind: journalKind,
-                seeds: plan.items.flatMap { item in
-                    item.files.map {
-                        FileOperationJournal.Seed(
-                            itemID: item.itemID,
-                            source: $0.source,
-                            destination: $0.target,
-                            expectedIdentity: $0.scannedIdentity,
-                            role: $0.role,
-                            expectedSourceDigest: $0.expectedSourceDigest,
-                            preparedContentDigest: $0.preparedContents.map {
-                                Data(SHA256.hash(data: $0))
-                            }
-                        )
-                    }
-                },
+                seeds: plan.journalSeeds,
                 directory: journalDirectory
             )
         } catch {
-            return MoveResult(
-                movedItemIDs: [],
-                movedFiles: 0,
-                failedPhotos: items.count,
-                inconsistentPhotos: 0,
-                journalFailure: true,
-                requiresRecovery:
-                    FileOperationJournal.errorRequiresRecovery(error),
-                failureMessage: copyFailureMessage(
-                    for: error,
-                    phase: .safetyRecord
-                ),
-                xmpSummary: xmpSummary
+            return refused(
+                copyFailureMessage(for: error, phase: .safetyRecord),
+                requiresRecovery: FileOperationJournal.errorRequiresRecovery(error)
             )
         }
         var sourceRootDirectory: DurableFileIO.BoundDirectory?
@@ -1177,15 +1003,10 @@ enum ExportWorker {
                 writer,
                 operationIsConsistent: true
             )
-            return MoveResult(
-                movedItemIDs: [],
-                movedFiles: 0,
-                failedPhotos: items.count,
-                inconsistentPhotos: 0,
+            return refused(
+                L10n.text("No photos were moved. \(error.localizedDescription)"),
                 journalFailure: !journalFinalized,
-                requiresRecovery: !journalFinalized,
-                failureMessage: L10n.text("No photos were moved. \(error.localizedDescription)"),
-                xmpSummary: xmpSummary
+                requiresRecovery: !journalFinalized
             )
         }
         let byteReporter = ThrottledByteProgress(
@@ -1294,14 +1115,6 @@ enum ExportWorker {
 
             for step in steps {
                 let isBatch = step.count > 1
-                /// One flush for these folders, in the order given.
-                func flush(_ directories: [DurableFileIO.BoundDirectory]) throws {
-                    var folders: [DurableFileIO.BoundDirectory] = []
-                    for directory in directories
-                    where !folders.contains(where: { $0 === directory }) { folders.append(directory) }
-                    try DurableFileIO.BoundDirectory.flush(folders)
-                }
-
                 for position in step where job.isLive(position) {
                     let file = job.files[position].file
                     // "Moving" a file into the folder it already lives in would
@@ -1330,14 +1143,11 @@ enum ExportWorker {
                 }
                 func stagingFailed(_ error: Error, _ position: Int, temporary: URL) {
                     if case .temporary = job.files[position].location {
-                        let reconciled = reconcileFirstMoveRename(
-                            writer: writer,
-                            fileIndex: job.files[position].index,
-                            source: job.files[position].file.source,
-                            temporary: temporary
+                        job.reconcile(
+                            position, expected: try? writer.plannedIdentity(at: job.files[position].index),
+                            from: job.files[position].file.source, .none,
+                            to: temporary, .temporary(temporary)
                         )
-                        job.files[position].location = reconciled.location
-                        job.files[position].identity = reconciled.identity
                     }
                     failed(.staging)(error, position)
                     job.giveUp(position)
@@ -1357,7 +1167,7 @@ enum ExportWorker {
                         job.files[position].folders = folders
                         if !didOpenMoveDirectories {
                             didOpenMoveDirectories = true
-                            afterMoveDirectoriesOpened()
+                            testHooks.afterMoveDirectoriesOpened()
                         }
                         if position == 0 || job.files[position - 1].item != job.files[position].item {
                             try item.xmpMembership?.validate()
@@ -1392,35 +1202,14 @@ enum ExportWorker {
                                 fileURL: temporary
                             )
                         } catch {
-                            if case .none = job.files[position].location {
-                                do {
-                                    try folders.temporary.requireCurrentPath()
-                                    if isVisible(temporary) {
-                                        let partialIdentity = try FileOperationJournal
-                                            .captureIdentity(at: temporary)
-                                        try writer.mark(
-                                            .started,
-                                            fileAt: fileIndex,
-                                            identityAt: temporary,
-                                            expectedIdentity: partialIdentity,
-                                            includeStatusChange: false
-                                        )
-                                        job.files[position].location = .temporary(temporary)
-                                        job.files[position].identity = partialIdentity
-                                        job.files[position].isIncompleteCopy = true
-                                    }
-                                } catch {
-                                    job.journalFailure = true
-                                    job.files[position].location = .ambiguous
-                                }
-                            }
+                            job.recordPartialCopy(position, at: temporary, in: folders.temporary)
                             failed(.staging)(error, position)
                             job.giveUp(position)
                         }
                     } else {
                         do {
                             if file.role == .retiredXMPSource || file.role == .applicationXMP {
-                                if file.role == .retiredXMPSource { try beforeXMPSourceRetirement() }
+                                if file.role == .retiredXMPSource { try testHooks.beforeXMPSourceRetirement() }
                                 var moved = Set<XMPExactFileSystemPath>()
                                 for prior in job.files[..<position]
                                 where prior.item == job.files[position].item && prior.file.role == .media {
@@ -1465,7 +1254,7 @@ enum ExportWorker {
                     // New names first, then the old ones gone, as in `syncRename`.
                     let staged = job.live(step)
                     let folders = staged.compactMap { job.files[$0].folders }
-                    let flushed = Result { try flush(folders.map(\.temporary) + folders.map(\.source)) }
+                    let flushed = Result { try TransferJob.flush(folders.map(\.temporary) + folders.map(\.source)) }
                     for position in staged where job.isLive(position) {
                         guard let temporary = temporaries[position] else { continue }
                         do {
@@ -1478,54 +1267,23 @@ enum ExportWorker {
                 }
 
                 job.record(.staged, step, check: { position in
-                    guard let identity = job.files[position].identity, let temporary = temporaries[position] else {
-                        throw ExportWorkerError.missingTouchedIdentity
-                    }
-                    let isPrepared = job.files[position].file.role == .preparedXMP
-                    try FileOperationJournal.requireIdentity(
-                        identity,
-                        at: temporary,
-                        includeStatusChange: !isPrepared
+                    let subject = try job.subject(
+                        position, at: temporaries[position],
+                        includeStatusChange: job.files[position].file.role != .preparedXMP
                     )
-                    if isPrepared {
-                        try writer.requirePreparedContent(
-                            at: job.files[position].index,
-                            fileURL: temporary
-                        )
-                    }
-                    return (temporary, identity, !isPrepared)
+                    try job.requirePreparedContent(position, at: subject.url)
+                    return subject
                 }, failed: failed(.safetyRecord))
 
-                /// The file under its final name is still the one that was staged.
-                func confirmPublished(_ position: Int) throws {
-                    guard let identity = job.files[position].identity else {
-                        throw ExportWorkerError.missingTouchedIdentity
-                    }
-                    let file = job.files[position].file
-                    job.files[position].identity = try verifiedIdentity(
-                        matching: identity,
-                        at: file.target
-                    )
-                    if file.role == .preparedXMP {
-                        try writer.requirePreparedContent(
-                            at: job.files[position].index,
-                            fileURL: file.target
-                        )
-                    }
-                }
                 func publishFailed(_ error: Error, _ position: Int, temporary: URL) {
-                    if case .destination = job.files[position].location,
-                       let identity = job.files[position].identity {
-                        let reconciled = reconcileExportRename(
-                            expectedIdentity: identity,
-                            source: temporary,
-                            destination: job.files[position].file.target,
-                            sourceLocation: .temporary(temporary)
+                    var wasRenamed = false
+                    if case .destination = job.files[position].location { wasRenamed = true }
+                    if wasRenamed || job.files[position].identity == nil {
+                        job.reconcile(
+                            position, expected: job.files[position].identity,
+                            from: temporary, .temporary(temporary),
+                            to: job.files[position].file.target, .destination
                         )
-                        job.files[position].location = reconciled.location
-                        job.files[position].identity = reconciled.identity
-                    } else if job.files[position].identity == nil {
-                        job.files[position].location = .ambiguous
                     }
                     failed(.publishing)(error, position)
                     job.giveUp(position)
@@ -1533,12 +1291,8 @@ enum ExportWorker {
                 for position in step where job.isLive(position) {
                     guard let temporary = temporaries[position] else { continue }
                     do {
-                        guard let identity = job.files[position].identity else {
-                            throw ExportWorkerError.missingTouchedIdentity
-                        }
-                        try FileOperationJournal.requireIdentity(
-                            identity,
-                            at: temporary,
+                        try job.subject(
+                            position, at: temporary,
                             includeStatusChange: job.files[position].file.role != .preparedXMP
                         )
                         guard let folders = job.files[position].folders else {
@@ -1558,36 +1312,30 @@ enum ExportWorker {
                             try folders.temporary.requireCurrentPath()
                             try folders.target.requireCurrentPath()
                         }
-                        try confirmPublished(position)
+                        try job.confirmPublished(position)
                     } catch { publishFailed(error, position, temporary: temporary) }
                 }
                 if isBatch {
                     let published = job.live(step)
                     let folders = published.compactMap { job.files[$0].folders }
-                    let flushed = Result { try flush(folders.map(\.target) + folders.map(\.temporary)) }
+                    let flushed = Result { try TransferJob.flush(folders.map(\.target) + folders.map(\.temporary)) }
                     for position in published where job.isLive(position) {
                         guard let temporary = temporaries[position] else { continue }
                         do {
                             try flushed.get()
                             try job.files[position].folders?.temporary.requireCurrentPath()
                             try job.files[position].folders?.target.requireCurrentPath()
-                            try confirmPublished(position)
+                            try job.confirmPublished(position)
                         } catch { publishFailed(error, position, temporary: temporary) }
                     }
                 }
 
                 for position in step where job.isLive(position) {
                     job.record(.completed, [position], check: { position in
-                        guard let identity = job.files[position].identity else {
-                            throw ExportWorkerError.missingTouchedIdentity
-                        }
                         let file = job.files[position].file
-                        try FileOperationJournal.requireIdentity(
-                            identity,
-                            at: file.target,
-                            includeStatusChange: file.role != .preparedXMP
+                        return try job.subject(
+                            position, at: file.target, includeStatusChange: file.role != .preparedXMP
                         )
-                        return (file.target, identity, file.role != .preparedXMP)
                     }, failed: failed(.safetyRecord))
                     guard job.isLive(position) else { continue }
                     job.files[position].countsBytes = true
@@ -1736,11 +1484,97 @@ enum ExportWorker {
 
         func live(_ step: [Int]) -> [Int] { step.filter(isLive) }
 
+        typealias Subject = (url: URL, identity: FileOperationJournal.FileIdentity, includeStatusChange: Bool)
+
+        /// The file Louppe staged, if it is still the one at `url`.
+        @discardableResult
+        func subject(_ position: Int, at url: URL?, includeStatusChange: Bool) throws -> Subject {
+            guard let identity = files[position].identity, let url else {
+                throw ExportWorkerError.missingTouchedIdentity
+            }
+            try FileOperationJournal.requireIdentity(
+                identity, at: url, includeStatusChange: includeStatusChange
+            )
+            return (url, identity, includeStatusChange)
+        }
+
+        func requirePreparedContent(_ position: Int, at url: URL) throws {
+            guard files[position].file.preparedContents != nil else { return }
+            try writer.requirePreparedContent(at: files[position].index, fileURL: url)
+        }
+
+        /// The file under its final name is still the one that was staged.
+        func confirmPublished(_ position: Int) throws {
+            guard let identity = files[position].identity else {
+                throw ExportWorkerError.missingTouchedIdentity
+            }
+            let target = files[position].file.target
+            files[position].identity = try verifiedIdentity(matching: identity, at: target)
+            try requirePreparedContent(position, at: target)
+        }
+
+        /// A failed write may leave a partial file. Records its exact inode first,
+        /// so that rollback removes only that and never a late file of this name.
+        func recordPartialCopy(_ position: Int, at temporary: URL, in folder: DurableFileIO.BoundDirectory) {
+            guard case .none = files[position].location else { return }
+            do {
+                try folder.requireCurrentPath()
+                guard isVisible(temporary) else { return }
+                let partial = try FileOperationJournal.captureIdentity(at: temporary)
+                try writer.mark(
+                    .started,
+                    fileAt: files[position].index,
+                    identityAt: temporary,
+                    expectedIdentity: partial,
+                    includeStatusChange: false
+                )
+                files[position].location = .temporary(temporary)
+                files[position].identity = partial
+                files[position].isIncompleteCopy = true
+            } catch {
+                journalFailure = true
+                files[position].location = .ambiguous
+            }
+        }
+
+        /// Finds out where a rename left the file after an error. Only the path that
+        /// still has the exact file is rolled back; a stranger at the other path stays.
+        func reconcile(
+            _ position: Int, expected: FileOperationJournal.FileIdentity?,
+            from start: URL, _ startLocation: ExportFileLocation,
+            to end: URL, _ endLocation: ExportFileLocation
+        ) {
+            func identity(at url: URL, includeStatusChange: Bool) -> FileOperationJournal.FileIdentity? {
+                expected.flatMap {
+                    try? FileOperationJournal.requireIdentity($0, at: url, includeStatusChange: includeStatusChange)
+                }
+            }
+            switch (identity(at: start, includeStatusChange: true), identity(at: end, includeStatusChange: false)) {
+            case (let identity?, nil):
+                files[position].location = startLocation
+                files[position].identity = identity
+            case (nil, let identity?):
+                files[position].location = endLocation
+                files[position].identity = identity
+            default:
+                files[position].location = .ambiguous
+                files[position].identity = nil
+            }
+        }
+
+        /// One flush for these folders, in the order given.
+        static func flush(_ directories: [DurableFileIO.BoundDirectory]) throws {
+            var folders: [DurableFileIO.BoundDirectory] = []
+            for directory in directories
+            where !folders.contains(where: { $0 === directory }) { folders.append(directory) }
+            try DurableFileIO.BoundDirectory.flush(folders)
+        }
+
         /// Writes `state` for the step's files. A lone file is recorded by `mark`,
         /// as always; a batch shares the flush. `check` runs right before each record.
         func record(
             _ state: FileOperationJournal.StepState, _ step: [Int],
-            check: (Int) throws -> (url: URL, identity: FileOperationJournal.FileIdentity, includeStatusChange: Bool)?,
+            check: (Int) throws -> Subject?,
             failed: (Error, Int) -> Void
         ) {
             var prepared: [(position: Int, mark: FileOperationJournal.Writer.PreparedMark)] = []
@@ -1902,12 +1736,11 @@ enum ExportWorker {
         _ touched: TouchedExportFile,
         temporary: URL?
     ) -> Bool {
-        let artifact: URL?
+        let artifact: URL
         let quarantine: URL?
         switch touched.location {
         case .none:
-            artifact = nil
-            quarantine = nil
+            return true
         case .temporary(let url):
             artifact = url
             quarantine = touched.file.target
@@ -1917,7 +1750,6 @@ enum ExportWorker {
         case .ambiguous:
             return false
         }
-        guard let artifact else { return true }
         guard let quarantine,
               let artifactIdentity = touched.identity,
               let sourceIdentity = touched.file.scannedIdentity else {
@@ -1984,10 +1816,10 @@ enum ExportWorker {
         renameStrategy: DurableFileIO.NoOverwriteRenameStrategy =
             .exclusivePOSIX
     ) -> Bool {
-        let movedURL: URL?
+        let movedURL: URL
         switch touched.location {
         case .none:
-            movedURL = nil
+            return true
         case .temporary(let url):
             movedURL = url
         case .destination:
@@ -1995,7 +1827,6 @@ enum ExportWorker {
         case .ambiguous:
             return false
         }
-        guard let movedURL else { return true }
         guard let identity = touched.identity else { return false }
         do {
             try FileRetirement.bringHome(
@@ -2013,77 +1844,6 @@ enum ExportWorker {
         }
     }
 
-    private struct ReconciledLocation {
-        let location: ExportFileLocation
-        let identity: FileOperationJournal.FileIdentity?
-    }
-
-    /// Where a rename left the file after an error. Only the path that still has
-    /// the exact file is rolled back; a stranger at the other path stays.
-    private static func reconcileExportRename(
-        expectedIdentity: FileOperationJournal.FileIdentity,
-        source: URL,
-        destination: URL,
-        sourceLocation: ExportFileLocation
-    ) -> ReconciledLocation {
-        let sourceIdentity = matchingIdentity(
-            expectedIdentity,
-            at: source,
-            includeStatusChange: true
-        )
-        let destinationIdentity = matchingIdentity(
-            expectedIdentity,
-            at: destination,
-            includeStatusChange: false
-        )
-        switch (sourceIdentity, destinationIdentity) {
-        case (.some(let identity), .none):
-            return ReconciledLocation(
-                location: sourceLocation,
-                identity: identity
-            )
-        case (.none, .some(let identity)):
-            return ReconciledLocation(
-                location: .destination,
-                identity: identity
-            )
-        default:
-            return ReconciledLocation(location: .ambiguous, identity: nil)
-        }
-    }
-
-    private static func reconcileFirstMoveRename(
-        writer: FileOperationJournal.Writer,
-        fileIndex: Int,
-        source: URL,
-        temporary: URL
-    ) -> ReconciledLocation {
-        guard let planned = try? writer.plannedIdentity(at: fileIndex) else {
-            return ReconciledLocation(location: .ambiguous, identity: nil)
-        }
-        let sourceIdentity = matchingIdentity(
-            planned,
-            at: source,
-            includeStatusChange: true
-        )
-        let temporaryIdentity = matchingIdentity(
-            planned,
-            at: temporary,
-            includeStatusChange: false
-        )
-        switch (sourceIdentity, temporaryIdentity) {
-        case (.some, .none):
-            return ReconciledLocation(location: .none, identity: nil)
-        case (.none, .some(let identity)):
-            return ReconciledLocation(
-                location: .temporary(temporary),
-                identity: identity
-            )
-        default:
-            return ReconciledLocation(location: .ambiguous, identity: nil)
-        }
-    }
-
     private static func verifiedIdentity(
         matching expected: FileOperationJournal.FileIdentity,
         at url: URL
@@ -2095,22 +1855,6 @@ enum ExportWorker {
             includeStatusChange: false
         ) else {
             throw ExportWorkerError.copiedFileChanged
-        }
-        return actual
-    }
-
-    private static func matchingIdentity(
-        _ expected: FileOperationJournal.FileIdentity,
-        at url: URL,
-        includeStatusChange: Bool
-    ) -> FileOperationJournal.FileIdentity? {
-        guard let actual = try? FileOperationJournal.captureIdentity(at: url),
-              FileOperationJournal.identitiesMatch(
-                expected: expected,
-                actual: actual,
-                includeStatusChange: includeStatusChange
-              ) else {
-            return nil
         }
         return actual
     }
