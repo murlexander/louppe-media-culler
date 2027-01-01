@@ -9,6 +9,7 @@ dist/
 local.nosync/
 DerivedData/
 xcuserdata/
+__pycache__/
 *.xcuserstate
 
 # Git data kept out of iCloud
