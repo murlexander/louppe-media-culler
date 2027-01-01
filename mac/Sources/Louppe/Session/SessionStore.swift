@@ -587,7 +587,7 @@ final class SessionStore: ObservableObject {
     /// An opening that ended without a review (Cancel or a failure) returns
     /// to the chooser once the window has no sheet (`RootView`).
     @Announced private(set) var isPhotosChooserReturnPending = false
-    @Announced private(set) var photosBatch: PhotosReviewBatch?
+    @Announced var photosBatch: PhotosReviewBatch?
     /// Only these files of `sourceFolder` are open; nil reviews the folder.
     @Announced private(set) var fileSelection: FileSelection?
     @Announced private(set) var photosDownloadPermission = PhotosDownloadPermission.notAsked
@@ -2507,72 +2507,6 @@ final class SessionStore: ObservableObject {
     // MARK: - Command Palette
 
     // MARK: What `SessionStore+PhotosDeletion` changes here
-
-    func beginPhotosDeletion(check: CancelFlag? = nil) {
-        photosDeletionCheck = check
-        activeFileOperation = .photosDeletion
-        beginProgressFlow(.photosDeletion, origin: .sheet)
-    }
-
-    func endPhotosDeletion() {
-        endProgressFlow()
-        photosDeletionCheck = nil
-        activeFileOperation = nil
-    }
-
-    /// The next Rescan asks Photos again: the list still names deleted items.
-    func photosReviewIsOutdated() { photosBatch?.hasDeletedItems = true }
-
-    /// Items that Photos no longer has leave the review. Nothing brings them back here, so there is no Undo
-    /// step, and earlier steps only about them go too. Their saved decisions stay: an item recovered in Photos
-    /// gets its marks back.
-    func removeDeletedPhotos(_ assetIDs: Set<String>) async {
-        photosReviewIsOutdated()
-        let before = items, sort = sort
-        // The file-operation gate keeps the items as they are meanwhile.
-        let (kept, facets, index) = await Task.detached(priority: .userInitiated) {
-            let kept = before.filter { !($0.primaryFile.photosMedia.map { assetIDs.contains($0.assetID) } ?? false) }
-            let facets = SessionOpeningFacets(items: kept)
-            var index = PreparedSessionIndex()
-            index.rebuildItems(kept, sort: sort, subfolderGroupIDs: facets.subfolderGroupIDs)
-            return (kept, facets, index)
-        }.value
-        let previousItemID = currentItemID, previousIndex = currentIndex
-        let removedBefore = items.prefix(previousIndex).count { $0.primaryFile.photosMedia.map { assetIDs.contains($0.assetID) } ?? false }
-        clearSelection()
-        groupedReview.invalidate(rebuildLayout: false)
-        items = kept
-        emptySessionReason = items.isEmpty ? .deletedFromPhotos : nil
-        rebuildDerivedData(physicalPairs: [], openingFacets: facets, openingIndex: index, openingSort: sort)
-        restoreCurrentItem(itemID: previousItemID, fallbackIndex: previousIndex - removedBefore)
-        undoHistory.keepMarks(ofFiles: { itemIndexByFileID[$0] != nil })
-        applyFilterToAvailableData()
-        markSessionChanged()
-        saveSession()
-    }
-
-    /// Projects the current pairing mode again after one member of a pair leaves or
-    /// returns. The scanner stays the only authority on what pairs.
-    func reprojectItems(
-        adding addedItems: [PhotoItem],
-        removingFileIDs: Set<String> = [],
-        loadMissingMetadata: Bool = true
-    ) -> FolderScanner.PairingProjection? {
-        guard let sourceFolder else { return nil }
-        let physicalItems = (items + addedItems).flatMap { item in
-            item.individualFiles.compactMap { file in
-                removingFileIDs.contains(file.id)
-                    ? nil
-                    : PhotoItem(primaryFile: file)
-            }
-        }
-        return try? FolderScanner.projectPairingMode(
-            rawJPEGPairingMode,
-            from: physicalItems,
-            root: sourceFolder,
-            loadMissingMetadata: loadMissingMetadata
-        )
-    }
 
     // MARK: - Apple Photos album organization
 
