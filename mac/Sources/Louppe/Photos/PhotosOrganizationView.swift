@@ -254,12 +254,12 @@ struct PhotosOrganizationView: View {
 
     private var currentReview: Review? {
         guard model.hierarchyError == nil, count(for: scope) > 0 else { return nil }
-        let destination: PhotosOrganizationDraftDestination
+        let destination: PhotosOrganizationDestination
         let path: String
         switch destinationMode {
         case .existingAlbum:
             guard let option = albumIdentifier.flatMap({ model.choices.albumsByID[$0] }) else { return nil }
-            destination = .existingAlbum(id: option.id)
+            destination = .existingAlbum(localIdentifier: option.id)
             path = option.label
         case .newAlbum:
             let title = albumTitle.trimmingCharacters(in: .whitespacesAndNewlines)

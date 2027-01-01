@@ -381,7 +381,7 @@ private actor NativePhotosOrganizationLibrary: PhotosOrganizationLibrary {
                         try PhotosOrganizationBatchPolicy.validate(assetIdentifiers: ids, destination: destination,
                             album: album.map { Self.node($0, parent: nil) }, folder: folder.map { Self.node($0, parent: nil) })
                         let assets = Self.assets(ids)
-                        let membership = album.map { PHAsset.fetchAssets(in: $0, options: Self.membershipOptions()) }
+                        let membership = album.map { PHAsset.fetchAssets(in: $0, options: .everyAsset()) }
                         let available = ids.filter { assets[$0] != nil }
                         let already = available.filter { id in assets[id].map { membership?.contains($0) == true } ?? false }
                         let alreadySet = Set(already)
@@ -467,7 +467,7 @@ private actor NativePhotosOrganizationLibrary: PhotosOrganizationLibrary {
                              placementMatches: false, presentAssetIdentifiers: [])
             }
             let assets = Self.assets(ids)
-            let membership = PHAsset.fetchAssets(in: album, options: Self.membershipOptions())
+            let membership = PHAsset.fetchAssets(in: album, options: .everyAsset())
             let present = Set(ids.filter { id in assets[id].map { membership.contains($0) } ?? false })
             let placementMatches: Bool
             switch placement {
@@ -501,7 +501,7 @@ private actor NativePhotosOrganizationLibrary: PhotosOrganizationLibrary {
     }
 
     private static func assets(_ ids: [String]) -> [String: PHAsset] {
-        let result = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: membershipOptions())
+        let result = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: .everyAsset())
         let requested = Set(ids)
         var assets: [String: PHAsset] = [:]
         for index in 0..<result.count {
@@ -509,14 +509,6 @@ private actor NativePhotosOrganizationLibrary: PhotosOrganizationLibrary {
             if requested.contains(asset.localIdentifier) { assets[asset.localIdentifier] = asset }
         }
         return assets
-    }
-
-    private static func membershipOptions() -> PHFetchOptions {
-        let options = PHFetchOptions()
-        options.includeHiddenAssets = true
-        options.includeAllBurstAssets = true
-        options.includeAssetSourceTypes = [.typeUserLibrary, .typeCloudShared, .typeiTunesSynced]
-        return options
     }
 
     private static func node(_ album: PHAssetCollection, parent: String?) -> PhotosOrganizationCollection {
@@ -537,4 +529,15 @@ private final class PhotosOrganizationTransactionState: @unchecked Sendable {
     private var report = PhotosOrganizationBatchResult(status: .rejected(.requestUnavailable))
     func set(_ value: PhotosOrganizationBatchResult) { lock.withLock { report = value } }
     func get() -> PhotosOrganizationBatchResult { lock.withLock { report } }
+}
+
+extension PHFetchOptions {
+    /// Hidden photos, every shot of a burst, and shared or synced items too.
+    static func everyAsset() -> PHFetchOptions {
+        let options = PHFetchOptions()
+        options.includeHiddenAssets = true
+        options.includeAllBurstAssets = true
+        options.includeAssetSourceTypes = [.typeUserLibrary, .typeCloudShared, .typeiTunesSynced]
+        return options
+    }
 }

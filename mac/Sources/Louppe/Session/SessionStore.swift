@@ -7114,11 +7114,7 @@ final class SessionStore: ObservableObject {
                 requested: count, message: L10n.text("No items in this scope.")))
             return
         }
-        let destination: PhotosOrganizationDestination
-        switch draft.destination {
-        case .existingAlbum(let id): destination = .existingAlbum(localIdentifier: id)
-        case .newAlbum(let title, let parent): destination = .newAlbum(title: title, parentFolderIdentifier: parent)
-        }
+        let destination = draft.destination
         let destinationPath = PhotosOrganizationPresentation.destinationPath(
             destination, choices: photosOrganizationModel.choices)
         photosOrganizationLoadTask?.cancel()

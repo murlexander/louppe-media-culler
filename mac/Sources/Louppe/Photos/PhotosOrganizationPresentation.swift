@@ -5,29 +5,18 @@ import Combine
 @MainActor
 final class PhotosOrganizationReviewModel: ObservableObject {
     @Published var hierarchy: [PhotosOrganizationCollection]
-    @Published var choices: PhotosOrganizationChoices
+    @Published var choices: PhotosOrganizationChoices = .empty
     @Published var scopeCounts: [SourceOrganizationScope: Int]
-    @Published var selectionLabel: String
+    @Published var selectionLabel = L10n.text("Selected")
     @Published var phase: PhotosOrganizationPhase
     @Published var hierarchyError: String?
-    @Published var canCreateTopLevelAlbum: Bool
+    @Published var canCreateTopLevelAlbum = true
 
-    init(
-        hierarchy: [PhotosOrganizationCollection] = [],
-        choices: PhotosOrganizationChoices = .empty,
-        scopeCounts: [SourceOrganizationScope: Int] = [:],
-        selectionLabel: String = L10n.text("Selected"),
-        phase: PhotosOrganizationPhase = .loading,
-        hierarchyError: String? = nil,
-        canCreateTopLevelAlbum: Bool = true
-    ) {
+    init(hierarchy: [PhotosOrganizationCollection] = [], scopeCounts: [SourceOrganizationScope: Int] = [:],
+         phase: PhotosOrganizationPhase = .loading) {
         self.hierarchy = hierarchy
-        self.choices = choices
         self.scopeCounts = scopeCounts
-        self.selectionLabel = selectionLabel
         self.phase = phase
-        self.hierarchyError = hierarchyError
-        self.canCreateTopLevelAlbum = canCreateTopLevelAlbum
     }
 }
 
@@ -49,34 +38,13 @@ struct PhotosOrganizationReport: Equatable {
     let missing: Int
     let uncertain: Int
     let unprocessed: Int
-    let message: String?
-    let destinationPath: String?
-
-    init(
-        disposition: Disposition, requested: Int, verified: Int, alreadyPresent: Int,
-        missing: Int, uncertain: Int, unprocessed: Int,
-        message: String? = nil, destinationPath: String? = nil
-    ) {
-        self.disposition = disposition
-        self.requested = requested
-        self.verified = verified
-        self.alreadyPresent = alreadyPresent
-        self.missing = missing
-        self.uncertain = uncertain
-        self.unprocessed = unprocessed
-        self.message = message
-        self.destinationPath = destinationPath
-    }
+    var message: String?
+    var destinationPath: String?
 }
 
 struct PhotosOrganizationDraft: Equatable {
     let scope: SourceOrganizationScope
-    let destination: PhotosOrganizationDraftDestination
-}
-
-enum PhotosOrganizationDraftDestination: Equatable {
-    case existingAlbum(id: String)
-    case newAlbum(title: String, parentFolderIdentifier: String?)
+    let destination: PhotosOrganizationDestination
 }
 
 /// A single replaceable progress value keeps large-library UI publication bounded.
