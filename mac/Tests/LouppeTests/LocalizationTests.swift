@@ -117,10 +117,8 @@ final class LocalizationTests: XCTestCase {
     }
 
     func testSourcePluralKeysHaveCatalogEntries() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let files = try XCTUnwrap(FileManager.default.enumerator(
-            at: root.appendingPathComponent("Sources/Louppe"), includingPropertiesForKeys: nil))
+            at: repositoryRoot.appendingPathComponent("Sources/Louppe"), includingPropertiesForKeys: nil))
         let expression = try NSRegularExpression(pattern: #"L10n\.plural\(\s*"([^"]+)""#)
         let catalog = try pluralCatalog("en")
         for case let file as URL in files where file.pathExtension == "swift" {
@@ -213,19 +211,15 @@ final class LocalizationTests: XCTestCase {
     }
 
     func testSourceLiteralsHaveEnglishCatalogEntries() throws {
-        let repository = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        process.arguments = [repository.appendingPathComponent("Scripts/check_localization_sources.py").path]
+        process.arguments = [repositoryRoot.appendingPathComponent("Scripts/check_localization_sources.py").path]
         try process.run()
         process.waitUntilExit()
         XCTAssertEqual(process.terminationStatus, 0, "A literal L10n call is missing from the English catalog")
     }
 
     func testNativeFinderServiceUsesCatalogLabelsWithoutChangingItsRoute() throws {
-        let repository = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("LouppeServices-\(UUID())")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -238,8 +232,8 @@ final class LocalizationTests: XCTestCase {
         try PropertyListSerialization.data(fromPropertyList: ["NSServices": [service]], format: .xml, options: 0).write(to: plist)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        process.arguments = [repository.appendingPathComponent("Scripts/localize_services.sh").path,
-                             plist.path, repository.appendingPathComponent("Sources/Louppe/Resources").path]
+        process.arguments = [repositoryRoot.appendingPathComponent("Scripts/localize_services.sh").path,
+                             plist.path, repositoryRoot.appendingPathComponent("Sources/Louppe/Resources").path]
         try process.run()
         process.waitUntilExit()
         XCTAssertEqual(process.terminationStatus, 0)

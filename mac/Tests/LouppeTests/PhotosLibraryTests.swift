@@ -339,8 +339,8 @@ final class PhotosLibraryTests: XCTestCase {
             ordinaryFolder = root.appendingPathComponent("Ordinary")
             decisionsDirectory = root.appendingPathComponent("Decisions")
             decisions = PhotosReviewDecisions(directory: decisionsDirectory)
-            let image = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent("Fixtures/ModernImages/square.webp")
+            let image = repositoryRoot
+                .appendingPathComponent("Tests/Fixtures/ModernImages/square.webp")
             library = FakePhotosLibrary(root: root, image: image, total: total, decisions: decisions)
             suite = "LouppePhotosTests-\(UUID().uuidString)"
             defaults = UserDefaults(suiteName: suite)!

@@ -354,9 +354,7 @@ final class XMPSecurityTests: XCTestCase {
     }
 
     private func fixture(_ name: String) throws -> Data {
-        try Data(contentsOf: URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Fixtures/XMP/\(name)"))
+        try Data(contentsOf: repositoryRoot.appendingPathComponent("Tests/Fixtures/XMP/\(name)"))
     }
 
     private static let capacityKey = "Louppe has read too many different XMP namespaces since it opened. Quit and reopen Louppe to read this sidecar. Its metadata was left unchanged; you can still export the media without XMP."
