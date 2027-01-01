@@ -67,7 +67,7 @@ struct MediaSourceRevision: Sendable {
 enum MetadataExtractor {
     /// Bump when scan/Fuji/movie/audio interpretation changes. Old observations
     /// then rebuild without affecting sidecar or preview cache schemas.
-    static let archiveSchemaVersion = 4
+    static let archiveSchemaVersion = 5
 
     /// The metadata read once per file during the folder scan.
     struct ScanInfo: Sendable {
@@ -88,7 +88,8 @@ enum MetadataExtractor {
     /// Read-only opening details use already prepared observations. Never
     /// reopen ImageIO/AVAsset here or wait for unrelated metadata workers.
     static func openingFields(for item: PhotoItem) -> [MetadataField] {
-        if item.isText || item.isVideo || item.isAudio { return fields(for: item) }
+        if item.isVideo { return videoFields(for: item, details: nil) }
+        if item.isText || item.isAudio { return fields(for: item) }
         var result: [MetadataField] = []
         func add(_ label: String, _ value: String?) {
             guard let value, !value.isEmpty else { return }
@@ -165,7 +166,13 @@ enum MetadataExtractor {
                 MetadataField(id: "Size", label: "Size", value: ByteCountFormatter.string(fromByteCount: item.fileSize, countStyle: .file)),
             ]
         }
-        if item.isVideo { return videoFields(for: item) }
+        if item.isVideo {
+            let revision = MediaSourceRevision(item)
+            guard revision.matchesCurrentFile() else { return changedFileFields(for: item) }
+            let details = VideoMetadataExtractor.details(for: item.primaryURL)
+            guard revision.matchesCurrentFile() else { return changedFileFields(for: item) }
+            return videoFields(for: item, details: details)
+        }
         if item.isAudio { return audioFields(for: item) }
         var fields: [MetadataField] = []
         func add(_ label: String, _ value: String?) {
@@ -198,35 +205,14 @@ enum MetadataExtractor {
         add("Lens", exif[kCGImagePropertyExifLensModel] as? String)
         add("Film simulation", item.filmSimulation?.label)
 
-        if let focal = MediaNumeric.focalLength(
-            finiteNumericValue(exif[kCGImagePropertyExifFocalLength])
-        ) {
-            add("Focal length", String(format: "%.0f mm", focal))
-        }
-        if let fNumber = MediaNumeric.aperture(
-            finiteNumericValue(exif[kCGImagePropertyExifFNumber])
-        ) {
-            add("Aperture", String(format: "f/%.1f", fNumber))
-        }
-        if let exposure = MediaNumeric.shutterSpeed(
-            finiteNumericValue(exif[kCGImagePropertyExifExposureTime])
-        ) {
-            add("Shutter", formatShutter(exposure))
-        }
-        if let iso = iso(exif) {
-            add("ISO", String(format: "%.0f", iso))
-        }
-        if let bias = MediaNumeric.exposureCompensation(
-            finiteNumericValue(exif[kCGImagePropertyExifExposureBiasValue])
-        ) {
-            add(
-                "Exposure comp.",
-                bias == 0 ? "0 EV" : String(format: "%+.1f EV", bias)
-            )
-        }
-        if let wb = exif[kCGImagePropertyExifWhiteBalance] as? Int {
-            add("White balance", wb == 0 ? L10n.text("Auto") : L10n.text("Manual"))
-        }
+        fields += settingFields(
+            focalLength: finiteNumericValue(exif[kCGImagePropertyExifFocalLength]),
+            aperture: finiteNumericValue(exif[kCGImagePropertyExifFNumber]),
+            shutterSpeed: finiteNumericValue(exif[kCGImagePropertyExifExposureTime]),
+            iso: iso(exif),
+            exposureCompensation: finiteNumericValue(exif[kCGImagePropertyExifExposureBiasValue]),
+            isWhiteBalanceAutomatic: (exif[kCGImagePropertyExifWhiteBalance] as? Int).map { $0 == 0 }
+        )
         if let widthValue = finiteNumericValue(
             props[kCGImagePropertyPixelWidth]
         ),
@@ -285,7 +271,31 @@ enum MetadataExtractor {
         ]
     }
 
-    private static func videoFields(for item: PhotoItem) -> [MetadataField] {
+    /// The camera's settings, worded alike for photos and videos.
+    private static func settingFields(
+        focalLength: Double?, aperture: Double?, shutterSpeed: Double?, iso: Double?,
+        exposureCompensation: Double?, isWhiteBalanceAutomatic: Bool?
+    ) -> [MetadataField] {
+        var fields: [MetadataField] = []
+        func add(_ label: String, _ value: String?) {
+            guard let value else { return }
+            fields.append(MetadataField(id: label, label: label, value: value))
+        }
+        add("Focal length", MediaNumeric.focalLength(focalLength).map { String(format: "%.0f mm", $0) })
+        add("Aperture", MediaNumeric.aperture(aperture).map { String(format: "f/%.1f", $0) })
+        add("Shutter", MediaNumeric.shutterSpeed(shutterSpeed).map(formatShutter))
+        add("ISO", MediaNumeric.iso(iso).map { String(format: "%.0f", $0) })
+        add("Exposure comp.", MediaNumeric.exposureCompensation(exposureCompensation).map {
+            $0 == 0 ? "0 EV" : String(format: "%+.1f EV", $0)
+        })
+        add("White balance", isWhiteBalanceAutomatic.map { $0 ? L10n.text("Auto") : L10n.text("Manual") })
+        return fields
+    }
+
+    /// `details` come from the file when Info opens. Without them, the rows hold
+    /// what the scan already knows.
+    private static func videoFields(for item: PhotoItem, details: VideoDetails?) -> [MetadataField] {
+        let camera = details?.camera
         var fields: [MetadataField] = [
             MetadataField(id: "Filename", label: "Filename", value: item.displayName),
         ]
@@ -294,7 +304,20 @@ enum MetadataExtractor {
             fields.append(MetadataField(id: label, label: label, value: value))
         }
         if let date = item.captureDate { add("Captured", AppDateFormat.dayAndTime(date)) }
-        add("Duration", MediaDurationFormat.display(item.duration))
+        add("Camera", camera?.cameraModel ?? item.cameraModel)
+        add("Lens", camera?.lensModel ?? item.lensModel)
+        if let film = camera?.filmSimulation ?? item.filmSimulation, film != .unknown, film != .notRecorded {
+            add("Film simulation", film.label)
+        }
+        fields += settingFields(
+            focalLength: camera?.focalLength,
+            aperture: camera?.aperture ?? item.aperture,
+            shutterSpeed: camera?.shutterSpeed ?? item.shutterSpeed,
+            iso: camera?.iso ?? item.iso,
+            exposureCompensation: camera?.exposureCompensation,
+            isWhiteBalanceAutomatic: camera?.isWhiteBalanceAutomatic
+        )
+        add("Duration", MediaNumeric.duration(item.duration).map(MediaDurationFormat.display))
         if let size = item.videoDimensions,
            let width = MediaNumeric.pixelDimension(size.width),
            let height = MediaNumeric.pixelDimension(size.height) {
@@ -306,9 +329,27 @@ enum MetadataExtractor {
         ) {
             add("Frame rate", String(format: "%.2f fps", frameRate).replacingOccurrences(of: ".00 ", with: " "))
         }
+        add("Picture profile", camera?.pictureProfile)
+        add("Color", details?.color == camera?.pictureProfile ? nil : details?.color) // HLG is both.
+        add("Bit rate", details?.bitRate.map { String(format: $0 < 10_000_000 ? "%.1f Mbps" : "%.0f Mbps", $0 / 1_000_000) })
+        add("Audio", details?.audio.map(audioLine))
+        add("Microphone", camera?.microphone)
         add("File size", formattedFileSize(item.fileSize))
         add("Type", item.fileTypeLabel)
+        if let location = item.location {
+            fields.append(MetadataField(id: "GPS", label: "GPS", value: location.displayString, coordinate: location))
+        }
         return fields
+    }
+
+    private static func audioLine(_ audio: VideoDetails.Audio) -> String {
+        var parts = [audio.codec == "Linear PCM" ? "PCM" : audio.codec, String(format: "%g kHz", audio.sampleRate / 1_000)]
+        if let depth = audio.bitDepth { parts.append(L10n.text("\(String(depth))-bit")) }
+        parts.append(L10n.plural("%lld channels", audio.channels))
+        if audio.tracks > 1 { parts.append(L10n.plural("%lld tracks", audio.tracks)) }
+        // Each part keeps its own order in an Arabic line.
+        return L10n.isRightToLeft ? L10n.paragraph(parts.map { "\u{2068}\($0)\u{2069}" }.joined(separator: " · "))
+            : parts.joined(separator: " · ")
     }
 
     private static func audioFields(for item: PhotoItem) -> [MetadataField] {

@@ -246,9 +246,10 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
     }
 
     enum MissReason: String, Sendable, Hashable {
-        /// `priorSchema`: written before locations were read (2), or while a date
-        /// with an offset was moved to the Mac's zone (3). The rest is still
-        /// right, so it is reused and re-read after Ready like osBuild.
+        /// `priorSchema`: written before locations were read (2), while a date
+        /// with an offset was moved to the Mac's zone (3), or before the camera's
+        /// facts of movies were read (4). The rest is still right, so it is
+        /// reused and re-read after Ready like osBuild.
         case hit, none, schema, zone, osBuild, priorSchema, identity
 
         fileprivate var needsRecheck: Bool { self == .osBuild || self == .priorSchema }
@@ -256,14 +257,14 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
 
     private(set) var snapshotReason: MissReason = .none
     /// The snapshot is usable now, but its headers are read once more after
-    /// Ready: another OS build, or one of the two earlier schemas.
+    /// Ready: another OS build, or an earlier schema.
     private(set) var needsOSBuildRecheck = false
 
     private static func contextDifference(_ saved: String, _ current: String) -> MissReason {
         if saved == current { return .hit }
         let old = saved.components(separatedBy: "|")
         let new = current.components(separatedBy: "|")
-        let isPriorSchema = ["2", "3"].contains(old.first) && new.first == "4"
+        let isPriorSchema = ["2", "3", "4"].contains(old.first) && new.first == "5"
         guard old.first == new.first || isPriorSchema else { return .schema }
         guard old.count >= 2, new.count >= 2, old[1] == new[1] else { return .zone }
         // Only the stable four-field context is eligible; other layouts stay cold.

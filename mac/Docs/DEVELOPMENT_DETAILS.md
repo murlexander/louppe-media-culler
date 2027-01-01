@@ -57,7 +57,8 @@ in `SessionStoreOwner`, which never publishes, and passes it to every view.
 | `Sources/Louppe/ZoomViewport.swift` | Pure backing-scale/normalized-position geometry and persistent non-published 100% viewport state |
 | `Sources/Louppe/TextPreviewLoader.swift` | Bounded actor-based Unicode text loading and native Markdown parsing for the current document |
 | `Sources/Louppe/Views/TextPreviewView.swift` | Read-only serif NSTextView with selection, scrolling, and web/email links |
-| `Sources/Louppe/VideoSupport.swift` | Native movie metadata loading, duration formatting |
+| `Sources/Louppe/VideoSupport.swift` | Native movie metadata loading, Info's movie details, duration formatting |
+| `Sources/Louppe/MovieCameraDetails.swift` | What a camera wrote into a movie: model, lens, exposure, film simulation, profile |
 | `Sources/Louppe/VideoPlaybackController.swift` | One shared AVPlayer for Gallery/Grid playback |
 | `Sources/Louppe/MetadataExtractor.swift` | EXIF reading for capture dates + info panel |
 | `Sources/Louppe/ExportManager.swift` | Export dialog state machine: destination prompt, copy/move orchestration |
@@ -1659,6 +1660,14 @@ precedence over the remembered position; it keeps the opening's verified folder.
   `MapsLauncher` only on click: `MKMapItem(location:address:)` on macOS 26+,
   a placemark item before, `openInMaps(launchOptions:completionHandler:)` on
   14.4+ and the synchronous call on 14.0–14.3. No geocoding or logging.
+- **Camera facts of movies.** The scan asks `MovieCameraDetailsReader` after AVFoundation, as a
+  bounded read of its own (`NativeMediaHeaderRead`). If it doesn't answer, the movie opens without
+  these facts and isn't stored in the index, so the next opening asks again. Model, lens, aperture,
+  shutter, ISO and film simulation go into the `PhotoFile` properties that photos use, so filters, sorts, groups,
+  search, Rename and Organize need no movie code. Quality cues and capture bursts stay photo-only.
+  `ArchiveMetadataIndex` schema 5 holds them; older records open warm and are re-read after Ready.
+  `VideoDetails` (focal length, white balance, profile, color, bit rate, sound) is read only when Info opens,
+  in `MetadataDetailPipeline`, and is neither scanned nor stored.
 - **Map view** (`ViewMode.map`, M). `PhotoFile.location` comes from the header read that
   opening already does: `MetadataExtractor` for images, asset metadata (ISO 6709) for video,
   `PHAsset.location` for Apple Photos. There is no second pass. `ArchiveMetadataIndex` schema 3

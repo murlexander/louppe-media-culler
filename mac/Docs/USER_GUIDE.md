@@ -219,6 +219,10 @@ unavailable files must be made accessible in Photos first.
 - Fuji film simulation appears in Info and **Filter → Film simulation**. Include
   any combination of the recorded simulations, including monochrome and ACROS
   variants; hidden photos keep their decisions. **All** restores that facet.
+- Info shows a video's camera, lens and exposure like a photo's, and its picture
+  profile, color, bit rate and sound, when the camera wrote them in the file.
+  Exposure can change while recording; Info shows the start of the recording.
+  Filter, Sort, Rename and Organize use a video's camera details too.
 - **Map** (**M**) shows the items where they were taken. See [Map](#map).
 - **Sort → Folder hierarchy** shows root files, then each folder before its
   descendants. Reversing changes sibling order; headers show relative paths.

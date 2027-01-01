@@ -1892,3 +1892,7 @@
 "Cancel the check or wait for it to finish, then quit." = "请取消检查或等待检查完成，然后再退出。";
 "Everything here was deleted" = "此处的全部项目均已删除";
 "Photos keeps the items in Recently Deleted for about 30 days." = "“照片”会将这些项目在“最近删除”中保留大约 30 天。";
+"Bit rate" = "码率";
+"Microphone" = "麦克风";
+"Picture profile" = "图片配置文件";
+"{0}-bit" = "{0} 位";
