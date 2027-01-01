@@ -270,7 +270,7 @@ processing; the first delivery is unaffected.
 ## Screenshots
 
 Store and website screenshots come from a committed SHA after UI work has
-stopped (`git log <sha>..origin/main -- Sources/Louppe/Views` is empty), and
+stopped (`git log <sha>..origin/main -- Sources/Louppe` is empty), and
 they must show the **active** window: colored traffic lights, accent-colored
 selection, live Liquid Glass. Offscreen captures (`Scripts/capture_ui.sh`)
 always render inactive, so they are for layout review only. Active captures need
