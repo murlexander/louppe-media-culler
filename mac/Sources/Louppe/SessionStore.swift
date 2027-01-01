@@ -8703,13 +8703,12 @@ final class SessionStore: ObservableObject {
 
     // MARK: - Saved decision recovery
 
-#if LOUPPE_TEST_SEAMS
+    /// For checks; the speed checks build without the test seams.
     func toggleSessionContentChecks() {
         sessionContentChecksPaused.toggle()
         if sessionContentChecksPaused { pauseSessionContentChecks() }
         else { startSessionContentChecks() }
     }
-#endif
 
     private func pauseSessionContentChecks() {
         discardPendingContentResults()
