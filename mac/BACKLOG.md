@@ -21,9 +21,10 @@ publicity plans and CAS notes stay in Obsidian.
 
 ## Release 1.16
 
-Alex, 1 January 2027: submit it in the morning after his final OK. On 2 January he
-said yes to four parts: the website goes live just before the app, the current preview video
-stays for this version, Apple's reviewer gets `sample-media.zip`, and the Korean subtitle has no stars. Follow the
+Alex, 2 January 2027: he tries the installed version first, and the app goes out only after his
+OK. The website may go live whenever it fits; plan: right after that OK, because its pages describe
+1.16. Decided: this version keeps the current preview video, Apple's reviewer gets
+`sample-media.zip`, and the Korean subtitle has no stars. Follow the
 [release procedure](#release-procedure); these are the steps only 1.16 needs.
 
 - [ ] **Build.** No 1.16 build was ever uploaded, so build number 21 is free. Build, sign and notarize from `main`. The changelog is dated 2 January 2027; correct it if the release moves. The GitHub notes are ready in `dist/release-preparation/1.16.0-21-2027-01-02/texts`.
