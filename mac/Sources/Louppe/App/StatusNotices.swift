@@ -130,5 +130,4 @@ enum SessionStatusNotice: Equatable, Identifiable {
         if case .sourceOperation = self { return false }
         return true
     }
-
 }

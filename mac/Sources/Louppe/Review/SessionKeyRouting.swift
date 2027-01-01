@@ -216,6 +216,5 @@ struct SessionKeyEventMonitor: NSViewRepresentable {
             SessionKeyMonitorTestProbe.didRemove()
 #endif
         }
-
     }
 }

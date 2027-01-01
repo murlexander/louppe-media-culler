@@ -314,9 +314,7 @@ struct SessionView: View {
         case .off: return "rectangle.3.group"
         }
     }
-
 }
-
 
 /// Info of the current photo, followed here and not by the window.
 private struct CurrentItemInfo: View {

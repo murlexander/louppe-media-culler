@@ -1,8 +1,6 @@
 import SwiftUI
 
 extension SessionView {
-    // MARK: - Clean up confirmation
-
     var clearAllRatingsMessage: String {
         L10n.plural("Clear Yes/No decisions from %lld items. Stars and color labels stay unchanged. Undo with ⌘Z.",
                     store.clearAllRatingsConfirmationCount)

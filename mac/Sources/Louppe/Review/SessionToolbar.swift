@@ -49,8 +49,6 @@ extension SessionView {
         )
     }
 
-    // MARK: - Toolbar
-
     private var folderButtonTitle: String {
         if let batch = store.photosBatch { return batch.snapshot.title }
         guard let folder = store.sourceFolder?.lastPathComponent else { return L10n.text("Folder") }

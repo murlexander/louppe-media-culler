@@ -49,7 +49,6 @@ struct CameraQualityWarningsSettingsView: View {
                        accessibilityName: L10n.text("Near-black area threshold in percent"))
             }
             .disabled(!isEnabled)
-
         }
         .tint(Color.louppeAccent)
     }

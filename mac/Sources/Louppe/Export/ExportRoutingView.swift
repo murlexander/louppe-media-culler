@@ -2,8 +2,6 @@ import AppKit
 import SwiftUI
 
 extension ExportView {
-    // MARK: - Multi-destination Copy
-
     var routingSummaryView: some View {
         SheetForm(title: L10n.text("Route Copies"), layout: .grouped) {
             Group {

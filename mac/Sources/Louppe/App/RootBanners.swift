@@ -86,8 +86,6 @@ private struct PersistenceWarningBanner: View {
 }
 
 extension RootView {
-    // MARK: - Banners
-
     var banners: some View {
         VStack(spacing: 0) {
             if let error = folderOpening.error {

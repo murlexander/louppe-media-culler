@@ -143,7 +143,6 @@ struct MetadataEditingControls: View {
             return .secondary
         }
     }
-
 }
 
 struct MetadataDecisionButton: View {

@@ -2,8 +2,6 @@ import AppKit
 import SwiftUI
 
 extension SessionView {
-    // MARK: - Keyboard shortcuts
-
     func handleKey(
         _ event: NSEvent,
         context: SessionKeyRoutingContext,

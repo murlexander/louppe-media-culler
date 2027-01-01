@@ -20,7 +20,6 @@ struct ScanningView: View {
 
             Text(progressText)
                 .foregroundStyle(.secondary)
-
         }
         .padding(.horizontal, 40)
         .toolbar {
