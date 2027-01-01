@@ -55,7 +55,6 @@ struct ZoomTileCoordinate: Hashable, Sendable {
 }
 
 struct ZoomImageTile: @unchecked Sendable {
-    let coordinate: ZoomTileCoordinate
     let pixelRect: CGRect
     let image: CGImage
 }
@@ -484,10 +483,6 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
         withStateLock { sourceInFlight[Self.sourceKey(for: item, decoder: decoder)]?.waiters.count ?? 0 }
     }
 
-    var prefetchLaneForTesting: (held: Bool, parked: Int) {
-        withStateLock { (prefetchLane.isHeld, prefetchLane.parkedCount) }
-    }
-
     func sourceIsCachedForTesting(for item: PhotoItem, decoder: AppleRawDecoder = .appleDefault) -> Bool {
         withStateLock { sourceCache[Self.sourceKey(for: item, decoder: decoder)] != nil }
     }
@@ -708,8 +703,7 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
         // pixels and tiles meet without seams. Without clipping the strokes
         // render in the same pass as the photo.
         if showsClippingWarnings, showsFocusPeaking {
-            return clippingAndPeakingTile(source: source, rect: coreImageRect, topLeftRect: topLeftRect,
-                                          coordinate: coordinate)
+            return clippingAndPeakingTile(source: source, rect: coreImageRect, topLeftRect: topLeftRect)
         }
         let photo = showsFocusPeaking
             ? FocusPeakingProcessor.overlay(for: source.image, linearLight: true).composited(over: source.image)
@@ -722,11 +716,7 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
             else { return nil }
             image = warned
         }
-        return ZoomImageTile(
-            coordinate: coordinate,
-            pixelRect: topLeftRect,
-            image: image
-        )
+        return ZoomImageTile(pixelRect: topLeftRect, image: image)
     }
 
     /// Peaking reaches this far beyond a tile: noise blur, Sobel, the
@@ -740,8 +730,7 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
     private func clippingAndPeakingTile(
         source: ZoomImageSource,
         rect: CGRect,
-        topLeftRect: CGRect,
-        coordinate: ZoomTileCoordinate
+        topLeftRect: CGRect
     ) -> ZoomImageTile? {
         let padded = rect.insetBy(dx: -Self.peakingTileMargin, dy: -Self.peakingTileMargin)
             .intersection(CGRect(origin: .zero, size: source.pixelSize))
@@ -755,7 +744,7 @@ final class HighResolutionImagePipeline: @unchecked Sendable {
             .transformed(by: CGAffineTransform(translationX: rect.minX, y: rect.minY))
         guard let combined = render(FocusPeakingProcessor.overlay(for: photo, linearLight: true).composited(over: tinted),
                                     from: rect, decoder: source.decoder) else { return nil }
-        return ZoomImageTile(coordinate: coordinate, pixelRect: topLeftRect, image: combined)
+        return ZoomImageTile(pixelRect: topLeftRect, image: combined)
     }
 
     private func render(_ image: CIImage, from rect: CGRect, decoder: AppleRawDecoder,

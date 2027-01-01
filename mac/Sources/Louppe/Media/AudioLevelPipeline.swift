@@ -97,30 +97,6 @@ enum AudioLevelProcessor {
             maximumTemporalBinCount
         )
     }
-
-    static func analyze(
-        channels: [[Float]],
-        binCount: Int = defaultEnvelopeBinCount
-    ) -> AudioLevelAnalysis? {
-        guard !channels.isEmpty,
-              let frames = channels.map(\.count).max(),
-              frames > 0
-        else { return nil }
-        var accumulator = AudioLevelAccumulator(
-            channelCount: channels.count,
-            binCount: binCount
-        )
-        for frame in 0..<frames {
-            let values = channels.map { channel in
-                channel.indices.contains(frame) ? channel[frame] : 0
-            }
-            accumulator.append(
-                values: values,
-                normalizedPosition: Double(frame) / Double(frames)
-            )
-        }
-        return accumulator.analysis
-    }
 }
 
 private struct AudioLevelAccumulator {
@@ -151,24 +127,6 @@ private struct AudioLevelAccumulator {
             count: channelCount
         )
         peaks = Array(repeating: 0, count: channelCount)
-    }
-
-    mutating func append(values: [Float], normalizedPosition: Double) {
-        guard values.count == peaks.count else { return }
-        let boundedPosition = min(max(normalizedPosition, 0), 1)
-        let bin = min(
-            binCount - 1,
-            Int((boundedPosition * Double(binCount)).rounded(.down))
-        )
-        for channel in values.indices {
-            let value = Self.sanitized(values[channel])
-            minimums[channel][bin] = min(minimums[channel][bin], value)
-            maximums[channel][bin] = max(maximums[channel][bin], value)
-            sumSquares[channel][bin] += Double(value * value)
-            sampleCounts[channel][bin] += 1
-            peaks[channel] = max(peaks[channel], abs(value))
-        }
-        hasSamples = true
     }
 
     mutating func append(

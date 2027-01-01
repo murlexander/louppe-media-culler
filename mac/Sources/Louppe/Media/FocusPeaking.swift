@@ -146,16 +146,15 @@ enum FocusPeakingProcessor {
         .applyingFilter("CIMinimumComponent")
     }
 
-    /// Opaque peaking strokes over `background` (transparent by default),
-    /// each on a dark keyline one pixel wider where the photo is light: the
-    /// tint alone is too close in lightness to white, skin, lilac and sunset
-    /// tones to carry a thin stroke there. On mid-grey and shadows the tint
-    /// is already the lightest thing around, and a keyline would only fill
-    /// the gaps between dense strokes with grey. The keyline reads the
-    /// whole image like the strokes, so 100% tiles still meet. Pass
-    /// `linearLight` when Core Image composites the result over the photo.
-    static func overlay(for image: CIImage, over background: CIImage = .empty(),
-                        linearLight: Bool = false) -> CIImage {
+    /// Opaque peaking strokes over nothing, each on a dark keyline one pixel
+    /// wider where the photo is light: the tint alone is too close in lightness
+    /// to white, skin, lilac and sunset tones to carry a thin stroke there. On
+    /// mid-grey and shadows the tint is already the lightest thing around, and
+    /// a keyline would only fill the gaps between dense strokes with grey. The
+    /// keyline reads the whole image like the strokes, so 100% tiles still
+    /// meet. Pass `linearLight` when Core Image composites the result over the
+    /// photo.
+    static func overlay(for image: CIImage, linearLight: Bool = false) -> CIImage {
         let extent = image.extent
         let strokes = strength(of: image)
         var keylineMask = keylineRing(around: strokes)
@@ -174,7 +173,7 @@ enum FocusPeakingProcessor {
         let keyline = CIImage(color: CIColor(red: 0, green: 0, blue: 0))
             .cropped(to: extent)
             .applyingFilter("CIBlendWithMask", parameters: [
-                kCIInputBackgroundImageKey: background,
+                kCIInputBackgroundImageKey: CIImage.empty(),
                 kCIInputMaskImageKey: keylineMask,
             ])
         return CIImage(color: strokeColor)

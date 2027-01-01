@@ -290,8 +290,10 @@ final class PinnedFolderPreparation {
         }
     }
 
+    #if LOUPPE_TEST_SEAMS
     var isRunningForTesting: Bool { running != nil }
     var queuedForTesting: [UUID] { queue }
+    #endif
 
     private var isDisabled: Bool { configuration == nil || defaults.bool(forKey: Self.disabledDefaultsKey) }
     private var canRun: Bool { !isDisabled && isEligible() }
@@ -387,11 +389,11 @@ final class PinnedFolderPreparation {
         return running?.task
     }
 
-    /// Cancels, then waits for the job's exit for at most `timeout`. A job is
+    /// Cancels, then waits for the job's exit for at most two seconds. A job is
     /// cancelled between files, so the wait is normally milliseconds.
-    func cancelAndWait(timeout: Duration = .seconds(2)) async {
+    func cancelAndWait() async {
         guard let task = cancel() else { return }
-        await Self.awaitExit(task, timeout: timeout)
+        await Self.awaitExit(task, timeout: .seconds(2))
     }
 
     nonisolated static func awaitExit(_ task: Task<Void, Never>, timeout: Duration) async {

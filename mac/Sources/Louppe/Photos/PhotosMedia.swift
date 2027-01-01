@@ -122,7 +122,6 @@ actor PhotosMediaSession {
     static let memoryLimit = 96 * 1024 * 1024
     static let thumbnailPixels = 384
     static let maximumPreviewPixels = 2048
-    let id = UUID()
     private let provider: any PhotosMediaProvider
     private let scanVideo: @Sendable (URL) -> VideoScanInfo
     nonisolated let folder: URL

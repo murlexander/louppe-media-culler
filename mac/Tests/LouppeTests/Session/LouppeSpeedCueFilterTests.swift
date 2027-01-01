@@ -11,7 +11,7 @@ final class LouppeSpeedCueFilterTests: XCTestCase {
             let domain = "CueFilterSpeed.\(UUID())"
             let defaults = UserDefaults(suiteName: domain)!
             defer { defaults.removePersistentDomain(forName: domain) }
-            CameraQualityWarningPreferences(isClippingEnabled: false).save(to: defaults)
+            CameraQualityWarningPreferences(isHighlightClippingEnabled: false, isShadowClippingEnabled: false).save(to: defaults)
             let store = SessionStore(reviewDefaults: defaults)
             let items = (0..<count).map { i in
                 PhotoItem(primaryFile: PhotoFile(

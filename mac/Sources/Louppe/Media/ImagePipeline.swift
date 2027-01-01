@@ -297,7 +297,6 @@ final class ImagePipeline: @unchecked Sendable {
         }
     }
     private let testingDecoder: (@Sendable (URL, CGFloat) -> CGImage?)?
-    private let testingDiskWriter: (@Sendable (CGImage, URL) -> Void)?
     private let testingDiskRemover: (@Sendable (URL) throws -> Void)?
     private static let maintenanceLogger = Logger(subsystem: "com.alexandermarkin.louppe",
                                                   category: "ThumbnailCacheMaintenance")
@@ -343,7 +342,7 @@ final class ImagePipeline: @unchecked Sendable {
         // Test hosts get a disposable per-process root and no daily pruning,
         // so hidden test decodes cannot fill or evict a person's thumbnails.
         self.init(
-            diskCacheRoot: Self.sharedDiskCacheRoot,
+            testingDiskCacheRoot: Self.sharedDiskCacheRoot,
             schedulesMaintenance: !RebuildableCacheLocation.isTestHost
         )
     }
@@ -353,10 +352,11 @@ final class ImagePipeline: @unchecked Sendable {
             .appendingPathComponent("Louppe/Thumbnails", isDirectory: true)
     }
 
-    /// Isolated cache instance for focused tests. Production code always uses
-    /// `shared`; this initializer deliberately skips UserDefaults and pruning.
-    convenience init(
-        testingDiskCacheRoot: URL,
+    /// Production code always uses `shared`. Tests call this directly and so
+    /// skip UserDefaults and pruning.
+    init(
+        testingDiskCacheRoot diskCacheRoot: URL,
+        schedulesMaintenance: Bool = false,
         thumbnailConcurrency: Int? = nil,
         fullConcurrency: Int? = nil,
         foregroundWork: ForegroundWorkCoordinator = .shared,
@@ -364,62 +364,13 @@ final class ImagePipeline: @unchecked Sendable {
         fullCacheByteLimit: Int = ImagePipeline.fullCacheByteLimit,
         liveMaintenanceWriteInterval: Int64? = nil,
         decoder: (@Sendable (URL, CGFloat) -> CGImage?)? = nil,
-        // After `decoder`, so existing trailing decoder closures still bind to it.
+        // After `decoder`, so trailing decoder closures bind to it.
         diskCacheRemover: (@Sendable (URL) throws -> Void)? = nil
-    ) {
-        self.init(
-            diskCacheRoot: testingDiskCacheRoot,
-            schedulesMaintenance: false,
-            foregroundWork: foregroundWork,
-            diskCacheByteLimit: diskCacheByteLimit,
-            fullCacheByteLimit: fullCacheByteLimit,
-            liveMaintenanceWriteInterval: liveMaintenanceWriteInterval,
-            testingDiskRemover: diskCacheRemover,
-            testingDecoder: decoder
-        )
-        if let thumbnailConcurrency {
-            thumbnailDecodeQueue.maxConcurrentOperationCount = max(1, thumbnailConcurrency)
-        }
-        if let fullConcurrency {
-            fullDecodeQueue.maxConcurrentOperationCount = max(1, fullConcurrency)
-        }
-    }
-
-    convenience init(
-        testingDiskCacheRoot: URL,
-        thumbnailConcurrency: Int? = nil,
-        fullConcurrency: Int? = nil,
-        foregroundWork: ForegroundWorkCoordinator = .shared,
-        testingDiskWriter: @escaping @Sendable (CGImage, URL) -> Void,
-        decoder: (@Sendable (URL, CGFloat) -> CGImage?)? = nil
-    ) {
-        self.init(
-            diskCacheRoot: testingDiskCacheRoot,
-            schedulesMaintenance: false,
-            foregroundWork: foregroundWork,
-            testingDiskWriter: testingDiskWriter,
-            testingDecoder: decoder
-        )
-        if let thumbnailConcurrency { thumbnailDecodeQueue.maxConcurrentOperationCount = max(1, thumbnailConcurrency) }
-        if let fullConcurrency { fullDecodeQueue.maxConcurrentOperationCount = max(1, fullConcurrency) }
-    }
-
-    private init(
-        diskCacheRoot: URL,
-        schedulesMaintenance: Bool,
-        foregroundWork: ForegroundWorkCoordinator = .shared,
-        diskCacheByteLimit: Int64 = ImagePipeline.diskCacheByteLimit,
-        fullCacheByteLimit: Int = ImagePipeline.fullCacheByteLimit,
-        liveMaintenanceWriteInterval: Int64? = nil,
-        testingDiskWriter: (@Sendable (CGImage, URL) -> Void)? = nil,
-        testingDiskRemover: (@Sendable (URL) throws -> Void)? = nil,
-        testingDecoder: (@Sendable (URL, CGFloat) -> CGImage?)? = nil
     ) {
         self.foregroundWork = foregroundWork
         self.diskCacheRoot = diskCacheRoot
-        self.testingDecoder = testingDecoder
-        self.testingDiskWriter = testingDiskWriter
-        self.testingDiskRemover = testingDiskRemover
+        testingDecoder = decoder
+        testingDiskRemover = diskCacheRemover
         diskByteLimit = max(1, diskCacheByteLimit)
         fullCache = FitPreviewCache(countLimit: 8, costLimit: fullCacheByteLimit)
         // Test hosts never prune unless a focused test injects small limits.
@@ -429,6 +380,8 @@ final class ImagePipeline: @unchecked Sendable {
         maintenanceRecordsDefaults = schedulesMaintenance
         thumbCache.countLimit = 1200
         thumbCache.totalCostLimit = 256 * 1024 * 1024
+        if let thumbnailConcurrency { thumbnailDecodeQueue.maxConcurrentOperationCount = max(1, thumbnailConcurrency) }
+        if let fullConcurrency { fullDecodeQueue.maxConcurrentOperationCount = max(1, fullConcurrency) }
         try? FileManager.default.createDirectory(at: diskCacheRoot, withIntermediateDirectories: true)
         guard schedulesMaintenance else { return }
         let lastPrunedAt = UserDefaults.standard.object(
@@ -689,7 +642,7 @@ final class ImagePipeline: @unchecked Sendable {
             overlapsVisibleDecode: overlapsVisibleDecode,
             onRegistered: onRegistered
         ) { [self] in
-            loadFullSync(revision: revision, key: key, rendersRAW: rendersRAW, sizing: sizing, decoder: decoder)
+            loadFullSync(revision: revision, rendersRAW: rendersRAW, sizing: sizing, decoder: decoder)
         }
     }
 
@@ -1116,10 +1069,6 @@ final class ImagePipeline: @unchecked Sendable {
             await withCheckedContinuation { continuation in
                 diskQueue.async { [self] in
                     let written: Int64 = autoreleasepool {
-                        if let testingDiskWriter {
-                            testingDiskWriter(write.image, write.url)
-                            return Int64((try? write.url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
-                        }
                         let rep = NSBitmapImageRep(cgImage: write.image)
                         guard let jpeg = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.8]),
                               (try? jpeg.write(to: write.url, options: .atomic)) != nil else { return 0 }
@@ -1237,7 +1186,7 @@ final class ImagePipeline: @unchecked Sendable {
         return DecodedImage(cgImage)
     }
 
-    private func loadFullSync(revision: MediaSourceRevision, key: String, rendersRAW: Bool, sizing: FitDecodeSizing, decoder: AppleRawDecoder) -> DecodedImage? {
+    private func loadFullSync(revision: MediaSourceRevision, rendersRAW: Bool, sizing: FitDecodeSizing, decoder: AppleRawDecoder) -> DecodedImage? {
         #if LOUPPE_TEST_SEAMS
         inFlightLock.withLock { fullSourceDecodes += 1 }
         #endif
@@ -1947,8 +1896,6 @@ final class ImagePipeline: @unchecked Sendable {
             self.fm = fm
             if let remover { remove = remover } else { remove = { try fm.removeItem(at: $0) } }
         }
-
-        var succeeded: Bool { listingSucceeded && failedDeletions == 0 }
 
         /// `completed` is false when admission ended the pass early.
         func result(completed: Bool) -> DiskPruneResult {

@@ -179,7 +179,7 @@ final class LouppeSpeedClippingFilterTests: XCTestCase {
 
     private func clippingPreferences() -> CameraQualityWarningPreferences {
         CameraQualityWarningPreferences(isHighISOEnabled: false, isSlowShutterEnabled: false,
-            isClippingEnabled: true, highlightPercentageThreshold: 10, shadowPercentageThreshold: 10)
+            highlightPercentageThreshold: 10, shadowPercentageThreshold: 10)
     }
 
     private func histogram(shadows: Int = 0, highlights: Int = 0) -> HistogramAnalysis {

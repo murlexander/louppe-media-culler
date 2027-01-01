@@ -159,7 +159,6 @@ struct PinnedFolderOpenRequest: Sendable {
 /// Read authority for background preparation. Unlike `PinnedFolderOpenRequest`
 /// it comes with no bookmark refresh or document write.
 struct PinnedFolderPreparationAccess: Sendable {
-    let pinID: UUID
     let authorityURL: URL
     let expectedIdentity: PinnedFolderIdentity
 }
@@ -688,7 +687,7 @@ actor PinnedFoldersPersistence {
         let pin = try await storedPin(id: id)
         let url = try pin.resolve().url
         try pin.withScope(url) { try Self.verify(url, identity: pin.identity) }
-        return .init(pinID: id, authorityURL: url, expectedIdentity: pin.identity)
+        return .init(authorityURL: url, expectedIdentity: pin.identity)
     }
 
     func savePosition(_ position: PinnedFolderPosition, for identity: PinnedFolderIdentity) throws -> Snapshot {
@@ -831,8 +830,10 @@ final class PinnedFoldersStore: ObservableObject {
         statusMessage = message
     }
 
-    /// Test seam for the workspace observers above.
+    #if LOUPPE_TEST_SEAMS
+    /// Stands in for the workspace observers above.
     func noteVolumeEventForTesting(_ event: PinnedFolderVolumeEvent) { volumeEvents.send(event) }
+    #endif
 
     /// Silent: no status message, no working state and no published snapshot.
     func preparationAccess(id: UUID) async -> PinnedFolderPreparationAccess? {

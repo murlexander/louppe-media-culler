@@ -23,7 +23,8 @@ enum PhotosRecentDateRange: CaseIterable, Hashable {
         }
     }
 
-    func interval(relativeTo date: Date = Date(), calendar: Calendar = .current) -> DateInterval? {
+    func interval() -> DateInterval? {
+        let date = Date(), calendar = Calendar.current
         switch self {
         case .lastWeek:
             guard let currentWeek = calendar.dateInterval(of: .weekOfYear, for: date),

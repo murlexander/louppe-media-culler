@@ -53,20 +53,10 @@ struct CameraQualityWarningPreferences: Equatable, Sendable {
     var isSlowShutterEnabled: Bool
     var isHighlightClippingEnabled: Bool
     var isShadowClippingEnabled: Bool
-    // Compatibility for callers and old preference domains. New controls use
-    // the independent rules; legacy values seed each rule only once.
-    var isClippingEnabled: Bool {
-        get { isHighlightClippingEnabled && isShadowClippingEnabled }
-        set { isHighlightClippingEnabled = newValue; isShadowClippingEnabled = newValue }
-    }
     var highISOThreshold: Double
     var slowShutterThreshold: Double
     var highlightPercentageThreshold: Double
     var shadowPercentageThreshold: Double
-    var clippingPercentageThreshold: Double {
-        get { highlightPercentageThreshold }
-        set { highlightPercentageThreshold = newValue; shadowPercentageThreshold = newValue }
-    }
 
     var needsHistogram: Bool {
         isEnabled && (isHighlightClippingEnabled || isShadowClippingEnabled)
@@ -80,38 +70,36 @@ struct CameraQualityWarningPreferences: Equatable, Sendable {
         isEnabled: Bool = true,
         isHighISOEnabled: Bool = true,
         isSlowShutterEnabled: Bool = true,
-        isClippingEnabled: Bool = true,
+        isHighlightClippingEnabled: Bool = true,
+        isShadowClippingEnabled: Bool = true,
         highISOThreshold: Double = Self.defaultHighISOThreshold,
         slowShutterThreshold: Double = Self.defaultSlowShutterThreshold,
-        clippingPercentageThreshold: Double = Self.defaultClippingPercentageThreshold,
-        isHighlightClippingEnabled: Bool? = nil,
-        isShadowClippingEnabled: Bool? = nil,
-        highlightPercentageThreshold: Double? = nil,
-        shadowPercentageThreshold: Double? = nil
+        highlightPercentageThreshold: Double = Self.defaultClippingPercentageThreshold,
+        shadowPercentageThreshold: Double = Self.defaultClippingPercentageThreshold
     ) {
         self.isEnabled = isEnabled
         self.isHighISOEnabled = isHighISOEnabled
         self.isSlowShutterEnabled = isSlowShutterEnabled
-        self.isHighlightClippingEnabled = isHighlightClippingEnabled ?? isClippingEnabled
-        self.isShadowClippingEnabled = isShadowClippingEnabled ?? isClippingEnabled
+        self.isHighlightClippingEnabled = isHighlightClippingEnabled
+        self.isShadowClippingEnabled = isShadowClippingEnabled
         self.highISOThreshold = Self.validISOThreshold(highISOThreshold)
         self.slowShutterThreshold = Self.validSlowShutterThreshold(
             slowShutterThreshold
         )
         self.highlightPercentageThreshold = Self.validClippingThreshold(
-            highlightPercentageThreshold ?? clippingPercentageThreshold
+            highlightPercentageThreshold
         )
         self.shadowPercentageThreshold = Self.validClippingThreshold(
-            shadowPercentageThreshold ?? clippingPercentageThreshold
+            shadowPercentageThreshold
         )
     }
 
     static func load(from defaults: UserDefaults = .standard) -> Self {
-        // Persist the split only when absent, preserving every legacy cutoff
-        // and disabled flag. Later launches never overwrite independent edits.
+        // One rule and one threshold covered highlights and shadows at first.
+        // They seed the two rules once; later edits are never overwritten.
         for key in [Keys.isHighlightClippingEnabled, Keys.isShadowClippingEnabled]
             where defaults.object(forKey: key) == nil {
-            defaults.set(bool(for: Keys.isClippingEnabled, in: defaults, fallback: true), forKey: key)
+            defaults.set(isOn(Keys.isClippingEnabled, in: defaults), forKey: key)
         }
         for key in [Keys.highlightPercentageThreshold, Keys.shadowPercentageThreshold]
             where defaults.object(forKey: key) == nil {
@@ -119,31 +107,14 @@ struct CameraQualityWarningPreferences: Equatable, Sendable {
                                 fallback: defaultClippingPercentageThreshold), forKey: key)
         }
         return Self(
-            isEnabled: bool(
-                for: Keys.isEnabled,
-                in: defaults,
-                fallback: true
-            ),
-            isHighISOEnabled: bool(for: Keys.isHighISOEnabled, in: defaults, fallback: true),
-            isSlowShutterEnabled: bool(for: Keys.isSlowShutterEnabled, in: defaults, fallback: true),
-            isClippingEnabled: bool(for: Keys.isClippingEnabled, in: defaults, fallback: true),
-            highISOThreshold: double(
-                for: Keys.highISOThreshold,
-                in: defaults,
-                fallback: defaultHighISOThreshold
-            ),
-            slowShutterThreshold: double(
-                for: Keys.slowShutterThreshold,
-                in: defaults,
-                fallback: defaultSlowShutterThreshold
-            ),
-            clippingPercentageThreshold: double(
-                for: Keys.clippingPercentageThreshold,
-                in: defaults,
-                fallback: defaultClippingPercentageThreshold
-            ),
+            isEnabled: isOn(Keys.isEnabled, in: defaults),
+            isHighISOEnabled: isOn(Keys.isHighISOEnabled, in: defaults),
+            isSlowShutterEnabled: isOn(Keys.isSlowShutterEnabled, in: defaults),
             isHighlightClippingEnabled: defaults.bool(forKey: Keys.isHighlightClippingEnabled),
             isShadowClippingEnabled: defaults.bool(forKey: Keys.isShadowClippingEnabled),
+            highISOThreshold: double(for: Keys.highISOThreshold, in: defaults, fallback: defaultHighISOThreshold),
+            slowShutterThreshold: double(for: Keys.slowShutterThreshold, in: defaults,
+                                         fallback: defaultSlowShutterThreshold),
             highlightPercentageThreshold: defaults.double(forKey: Keys.highlightPercentageThreshold),
             shadowPercentageThreshold: defaults.double(forKey: Keys.shadowPercentageThreshold)
         )
@@ -159,19 +130,13 @@ struct CameraQualityWarningPreferences: Equatable, Sendable {
         defaults.set(shadowPercentageThreshold, forKey: Keys.shadowPercentageThreshold)
         defaults.set(highISOThreshold, forKey: Keys.highISOThreshold)
         defaults.set(slowShutterThreshold, forKey: Keys.slowShutterThreshold)
-        defaults.set(
-            clippingPercentageThreshold,
-            forKey: Keys.clippingPercentageThreshold
-        )
+        // For versions from before the split.
+        defaults.set(highlightPercentageThreshold, forKey: Keys.clippingPercentageThreshold)
     }
 
-    private static func bool(
-        for key: String,
-        in defaults: UserDefaults,
-        fallback: Bool
-    ) -> Bool {
-        guard defaults.object(forKey: key) != nil else { return fallback }
-        return defaults.bool(forKey: key)
+    /// Every rule is on until someone turns it off.
+    private static func isOn(_ key: String, in defaults: UserDefaults) -> Bool {
+        defaults.object(forKey: key) == nil || defaults.bool(forKey: key)
     }
 
     private static func double(

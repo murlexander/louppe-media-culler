@@ -1809,7 +1809,7 @@ final class CaptureScenariosTests: XCTestCase {
                 try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
                 return ConnectedDrive(id: .init(volumeUUID: "capture-\(index)", mediaUUID: nil,
                     bsdName: "capture\(index)", mountURL: url), name: name,
-                    availableBytes: 32_000_000_000, totalBytes: 64_000_000_000, isRemovable: index == 0)
+                    availableBytes: 32_000_000_000, totalBytes: 64_000_000_000)
             }
             let drives = ConnectedDrivesStore(loader: { mounted })
             self.drives = drives

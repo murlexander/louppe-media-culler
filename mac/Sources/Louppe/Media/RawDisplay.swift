@@ -8,7 +8,6 @@ enum RawDisplayMode: String, CaseIterable, Sendable {
     case raw
 
     static let preferenceKey = "review.rawDisplayMode"
-    var title: String { self == .fast ? L10n.text("Fast") : "RAW" }
 
     func rendersRAW(for item: PhotoItem) -> Bool {
         self == .raw && item.isRaw && item.mediaKind == .photo

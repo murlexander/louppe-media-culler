@@ -114,7 +114,7 @@ final class MediaRevisionTests: XCTestCase {
         let audioPipeline = AudioLevelPipeline { url, _, _ in
             audioCalls.increment()
             try? Data("replacement bytes".utf8).write(to: url, options: .atomic)
-            return AudioLevelProcessor.analyze(channels: [[0.5]], binCount: 1)
+            return AudioLevelAnalysis(channels: [AudioLevelChannel(envelope: [], peak: 0.5)])
         }
         let changedAudio = await audioPipeline.analysis(for: audio)
         XCTAssertNil(changedAudio)

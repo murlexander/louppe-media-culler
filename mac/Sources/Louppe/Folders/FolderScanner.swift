@@ -1205,18 +1205,10 @@ enum FolderScanner {
         private let lock = NSLock()
         private var first: Error?
 
-        var hasFailed: Bool { lock.lock(); defer { lock.unlock() }; return first != nil }
-        var error: Error? { lock.lock(); defer { lock.unlock() }; return first }
+        var error: Error? { lock.withLock { first } }
+        var hasFailed: Bool { error != nil }
 
-        /// Returns true for the first error only.
-        @discardableResult
-        func record(_ error: Error) -> Bool {
-            lock.lock()
-            defer { lock.unlock() }
-            guard first == nil else { return false }
-            first = error
-            return true
-        }
+        func record(_ error: Error) { lock.withLock { first = first ?? error } }
     }
 
     private static func prepareMissingMetadata(
@@ -1617,15 +1609,8 @@ enum FolderScanner {
         let root = rootPath.trimmingCharacters(
             in: CharacterSet(charactersIn: "/")
         )
-        let rootedPrefix = root.isEmpty ? "/" : "/\(root)/"
-        if path.hasPrefix(rootedPrefix) {
-            return String(path.dropFirst(rootedPrefix.count))
-        }
-        let absoluteRoot = root.isEmpty ? "/" : "/\(root)"
-        if path.hasPrefix(absoluteRoot + "/") {
-            return String(path.dropFirst(absoluteRoot.count + 1))
-        }
-        return nil
+        let prefix = root.isEmpty ? "/" : "/\(root)/"
+        return path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : nil
     }
 }
 

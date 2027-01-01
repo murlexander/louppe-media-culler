@@ -81,7 +81,6 @@ struct PhotosOrganizationResult: Equatable, Sendable {
     var unprocessedAssetIdentifiers: [String] = []
 
     var verifiedCount: Int { verifiedAssetIdentifiers.count }
-    var processedCount: Int { requestedCount - unprocessedAssetIdentifiers.count }
 }
 
 protocol PhotosLibraryOrganizationClient: Sendable {

@@ -1,5 +1,3 @@
-import Foundation
-
 /// Small evidence index: the session holds one value per photo and
 /// `QualityCueEvidenceCache` keeps complete ones across openings. Histograms
 /// remain in the existing bounded pipeline caches; folder indexing retains

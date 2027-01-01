@@ -629,11 +629,7 @@ enum RawHistogramProcessor {
         width: Int,
         height: Int
     ) -> HistogramAnalysis? {
-        guard width > 0, height > 0,
-              width <= Int.max / height,
-              width * height <= Int.max / 4,
-              pixels.count == width * height * 4
-        else { return nil }
+        guard width > 0, height > 0, pixels.count == width * height * 4 else { return nil }
 
         var bins = Array(repeating: 0, count: 256)
         var sampleCount = 0
@@ -727,9 +723,7 @@ enum RawHistogramProcessor {
         let height = Int(ceil(extent.height))
         guard width > 0, height > 0,
               width <= Int(RawHistogramPipeline.analysisPixelSize) + 1,
-              height <= Int(RawHistogramPipeline.analysisPixelSize) + 1,
-              width <= Int.max / height,
-              width * height <= Int.max / 4
+              height <= Int(RawHistogramPipeline.analysisPixelSize) + 1
         else { return nil }
 
         var pixels = Array(repeating: Float(0), count: width * height * 4)
@@ -802,9 +796,6 @@ final class RawHistogramPipeline: @unchecked Sendable {
     private var inFlight: [String: PendingAnalysis] = [:]
     /// Retired requests cannot publish/cache or be confused with a renewed key.
     private var retiredWaiters: [UUID: [CheckedContinuation<HistogramAnalysis?, Never>]] = [:]
-    #if LOUPPE_TEST_SEAMS
-    private var sourceDecodes = 0
-    #endif
 
     init(
         delayNanoseconds: UInt64 = analysisDelayNanoseconds,
@@ -903,9 +894,6 @@ final class RawHistogramPipeline: @unchecked Sendable {
                     guard let self, let operation, !operation.isCancelled
                     else { return }
                     defer { readAccess.finish() }
-                    #if LOUPPE_TEST_SEAMS
-                    self.lock.withLock { self.sourceDecodes += 1 }
-                    #endif
                     let result = autoreleasepool {
                         revision.read { self.decoder(revision.url) }
                     }
@@ -954,9 +942,6 @@ final class RawHistogramPipeline: @unchecked Sendable {
         let key = ImagePipeline.cacheKey(for: item) + "|" + Self.analysisVersion
         return lock.withLock { inFlight[key]?.waiters.count ?? 0 }
     }
-
-    /// RAW renders this pipeline started; cached results do not count.
-    var sourceDecodesForTesting: Int { lock.withLock { sourceDecodes } }
     #endif
 
     private func finish(key: String, operation: BlockOperation, result: HistogramAnalysis?) {
