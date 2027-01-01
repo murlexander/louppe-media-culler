@@ -1,13 +1,15 @@
 # Louppe for iPhone and iPad: guidance for AI assistants
 
-Read [README.md](README.md) for what the app does and why. The rules shared with the Mac app are in [../AGENTS.md](../AGENTS.md). The two apps share a name, an App Store record and no code.
+Read [README.md](README.md) for what the app does and how to run it, and the page in `Docs/` for the part you change. Those pages hold the rules and the numbers behind them, so change them with the code. The rules shared with the Mac app are in [../AGENTS.md](../AGENTS.md). The two apps share a name, an App Store record and no code.
 
 ## Entry points
 
 | Task | Start at |
 | --- | --- |
-| Home, grid, viewer | `Louppe/Views/`, and `Views/Flow/` for the thumb |
-| Cards, cameras, import | `Louppe/Cards/` |
+| Home | `Docs/Home.md`, `Louppe/Views/Home*.swift`, `Calendar*.swift`, `TripsScreen.swift` |
+| Grid, holding a photo, filter | `Docs/Grid.md`, `Louppe/Views/Grid*.swift`, `Hold*.swift`, `FilterPanel.swift` |
+| Viewer | `Docs/Viewer.md`, `Louppe/Views/ViewerScreen.swift`, and `Views/Flow/` for the thumb |
+| Cards, cameras, import | `Docs/Cards.md`, `Louppe/Cards/` |
 | Photos library, trips, deleting | `Louppe/Library/` |
 | Marks, filters | `Louppe/Model/` |
 | Tips and the five counts | `Louppe/Support/` |
