@@ -841,6 +841,76 @@ final class SessionStore: ObservableObject {
 
     nonisolated static let sidecarName = SessionConstants.sidecarName
 
+#if LOUPPE_TEST_SEAMS
+    /// Keeps worker-backed tests inside disposable Trash and journal folders.
+    var makeCleanUpFileManagerForTesting: (@Sendable () -> FileManager)?
+    var cleanUpJournalDirectoryForTesting: URL?
+
+    /// The reference for differential tests: every decision under a decision
+    /// filter projects the whole session again.
+    var reprojectsEveryDecisionForTesting = false
+    var keptDecisionProjectionsForTesting = 0
+    /// The reference for Undo's counts: map and re-read every changed file.
+    var undoRereadsDecisionsForTesting = false
+    /// Decision publications that mapped and re-read their files.
+    var generalDecisionPublicationsForTesting = 0
+#endif
+
+    /// `Calendar.current` at the last projection. A change since then can move the
+    /// bounds of a date range.
+    var projectedCalendar: Calendar?
+
+#if LOUPPE_TEST_SEAMS
+    var metadataRecheckDeferralsForTesting = 0
+#endif
+
+    @Announced var isClearAllRatingsConfirmationPresented = false
+    var clearAllRatingsConfirmationCount = 0
+
+    @Announced var isClearStarsAndLabelsConfirmationPresented = false
+    var clearStarsAndLabelsConfirmationCount = 0
+
+    @Announced var pendingCleanUp: CleanUpMode?
+    /// A Clean Up or its undo left some files behind.
+    @Announced var cleanUpError: String?
+    /// A stale scan can be recovered by saving and scanning again. That never
+    /// repeats the Clean Up.
+    @Announced var cleanUpStalePhotos: [StaleCleanUpPhoto] = []
+    /// "Move Selected" ignores this and always takes the effective selection.
+    @Announced var cleanUpScope: CleanUpScope = .filtered
+    @Announced var cleanUpProgress: CleanUpProgress? {
+        didSet {
+            switch (oldValue, cleanUpProgress) {
+            case (nil, let progress?):
+                beginProgressFlow(.cleanUp, origin: progress.action == .restoring ? .undo : .sheet)
+            case (.some, nil):
+                endProgressFlow()
+            default:
+                break
+            }
+        }
+    }
+    /// The job the progress panel reports and that locks the window. Its `id`, not
+    /// any sheet flag, identifies it across sheet handoffs.
+    @Published var progressFlow: ProgressFlow?
+    /// A quick job never flashes a panel, takes VoiceOver focus or announces.
+    var progressPanelMountDelay: Duration = .milliseconds(250)
+
+    var cleanUpAvailability = CleanUpAvailability()
+
+    /// The Apple Photos video someone asked to play. Gallery loads its file.
+    @Announced var photosVideoToPlay: PhotoContentRevision?
+    /// That file, for as long as Gallery holds it.
+    @Announced var photosVideoFile: PhotoItem?
+
+    /// Pending IDs checked per main-actor turn. A cohort this small is admitted in
+    /// the turn that starts the queue.
+    var sessionContentAdmissionTurn = 512
+#if LOUPPE_TEST_SEAMS
+    /// Awaited by each large cohort's planner before it orders the IDs.
+    var sessionContentPlanningGateForTesting: (@Sendable () async -> Void)?
+#endif
+
     init(
         persistence: any SessionPersistenceClient = SessionPersistence(),
         photosDecisions: PhotosReviewDecisions = .shared,
@@ -960,114 +1030,9 @@ final class SessionStore: ObservableObject {
         return scanTask == nil && items.isEmpty && photosBatch == nil && !isFileOperationRunning
     }
 
-    // MARK: - Interrupted file-operation recovery
-
-#if LOUPPE_TEST_SEAMS
-
-    /// Keeps worker-backed tests inside disposable Trash and journal folders.
-    var makeCleanUpFileManagerForTesting: (@Sendable () -> FileManager)?
-    var cleanUpJournalDirectoryForTesting: URL?
-
-    /// The reference for differential tests: every decision under a decision
-    /// filter projects the whole session again.
-    var reprojectsEveryDecisionForTesting = false
-    var keptDecisionProjectionsForTesting = 0
-    /// The reference for Undo's counts: map and re-read every changed file.
-    var undoRereadsDecisionsForTesting = false
-    /// Decision publications that mapped and re-read their files.
-    var generalDecisionPublicationsForTesting = 0
-#endif
-
-    // MARK: - Counts
-
     func visibleItem(at index: Int) -> PhotoItem? {
         guard !followed.hidesEveryItem, items.indices.contains(index),
               preparedIndex.location(forItemIndex: index) != nil else { return nil }
         return items[index]
     }
-
-    // MARK: - Filtering
-
-    /// `Calendar.current` at the last projection. A change since then can move the
-    /// bounds of a date range.
-    var projectedCalendar: Calendar?
-
-    // MARK: - Opening a folder
-
-    #if LOUPPE_TEST_SEAMS
-    var metadataRecheckDeferralsForTesting = 0
-    #endif
-
-    // MARK: - Multi-selection
-
-    // MARK: - Rating
-
-    @Announced var isClearAllRatingsConfirmationPresented = false
-    var clearAllRatingsConfirmationCount = 0
-
-    @Announced var isClearStarsAndLabelsConfirmationPresented = false
-    var clearStarsAndLabelsConfirmationCount = 0
-
-    // MARK: - Clean up (move rejected files to the Trash)
-
-    @Announced var pendingCleanUp: CleanUpMode?
-    /// A Clean Up or its undo left some files behind.
-    @Announced var cleanUpError: String?
-    /// A stale scan can be recovered by saving and scanning again. That never
-    /// repeats the Clean Up.
-    @Announced var cleanUpStalePhotos: [StaleCleanUpPhoto] = []
-    /// "Move Selected" ignores this and always takes the effective selection.
-    @Announced var cleanUpScope: CleanUpScope = .filtered
-    @Announced var cleanUpProgress: CleanUpProgress? {
-        didSet {
-            switch (oldValue, cleanUpProgress) {
-            case (nil, let progress?):
-                beginProgressFlow(.cleanUp, origin: progress.action == .restoring ? .undo : .sheet)
-            case (.some, nil):
-                endProgressFlow()
-            default:
-                break
-            }
-        }
-    }
-    /// The job the progress panel reports and that locks the window. Its `id`, not
-    /// any sheet flag, identifies it across sheet handoffs.
-    @Published var progressFlow: ProgressFlow?
-    /// A quick job never flashes a panel, takes VoiceOver focus or announces.
-    var progressPanelMountDelay: Duration = .milliseconds(250)
-
-    var cleanUpAvailability = CleanUpAvailability()
-
-    // MARK: - Command Palette
-
-    // MARK: What `SessionStore+PhotosDeletion` changes here
-
-    // MARK: - Apple Photos album organization
-
-    // MARK: - Source organization
-
-    // MARK: - Export
-
-    // MARK: - Navigation (moves through *visible* photos only)
-
-    /// The Apple Photos video someone asked to play. Gallery loads its file.
-    @Announced var photosVideoToPlay: PhotoContentRevision?
-    /// That file, for as long as Gallery holds it.
-    @Announced var photosVideoFile: PhotoItem?
-
-    // MARK: - Saved decision recovery
-
-    /// Pending IDs checked per main-actor turn. A cohort this small is admitted in
-    /// the turn that starts the queue.
-    var sessionContentAdmissionTurn = 512
-#if LOUPPE_TEST_SEAMS
-    /// Awaited by each large cohort's planner before it orders the IDs.
-    var sessionContentPlanningGateForTesting: (@Sendable () async -> Void)?
-#endif
-
-    // MARK: - Session persistence
-
-    // MARK: - Pinned folders and browsing positions
-
-    // MARK: - Going back to the welcome screen
 }
