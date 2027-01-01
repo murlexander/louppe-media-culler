@@ -62,6 +62,8 @@ struct GridScreen: View {
     /// Unmarked, where the grid showed those before one of the two sets in the bar.
     @State private var before: GridFilter.Mark?
     @State private var showsPanel = false
+    /// Counted as the panel opens, and again a moment after the last change: it goes over every photo.
+    @State private var cleanup: [FilterPanel.Cleanup] = []
     @State private var showsAlbums = false
     @State private var showsImport = false
     @State private var notice: String?
@@ -134,6 +136,11 @@ struct GridScreen: View {
         } message: { Text($0.explanation(inAlbum: isAlbum)) }
         .onChange(of: model.decisions) { scan.take(model.decisions) }
         .onChange(of: isGrouped) { scan.isGrouped = isGrouped }
+        .task(id: WaysReading(decisions: model.decisions, filter: scan.filter, photos: scan.photoCount, isRead: scan.isRead, known: scan.canDelete.count, imported: model.cards.importer.imported.count)) {
+            guard showsPanel else { return }
+            try? await Task.sleep(for: .milliseconds(250))
+            if !Task.isCancelled { cleanup = ways }
+        }
         // The bar goes, and the panel with it.
         .onChange(of: source.photos.isEmpty) { if source.photos.isEmpty { showsPanel = false } }
         // A sheet, an import or iOS's question about deleting: the held photo goes back, and nothing is chosen.
@@ -186,6 +193,9 @@ struct GridScreen: View {
         let viewed = viewing.map { Whereabouts.Tile(photo: $0.viewer.photo.id, date: $0.viewer.photo.date, part: 0.5) }
         return Whereabouts(id: source.id, kind: source.kind, title: source.title, tile: viewed ?? proxy.controller?.whereabouts)
     }
+
+    /// What `ways` goes by.
+    private struct WaysReading: Equatable { let decisions: Decisions, filter: GridFilter, photos: Int, isRead: Bool, known: Int, imported: Int }
 
     private struct CardReading: Equatable { var state: CardSession.State?, isGrouped: Bool }
 
@@ -329,7 +339,8 @@ struct GridScreen: View {
     }
 
     private var bar: some ToolbarContent {
-        GridBar(counts: scan.counts, filter: scan.filter, actions: actions, hidesActions: showsPanel && isNarrow, isOpen: $showsPanel, show: show) { panel }
+        let actions = actions, rows = cleanup, isOpen = Binding { showsPanel } set: { if $0 { cleanup = ways }; showsPanel = $0 }
+        return GridBar(counts: scan.counts, filter: scan.filter, actions: actions, hidesActions: showsPanel && isNarrow, isOpen: isOpen, show: show) { panel(rows, actions) }
     }
 
     /// Whether the panel is about as wide as the bar.
@@ -344,7 +355,7 @@ struct GridScreen: View {
     }
 
     /// It stays open while he tries one choice after the other. A tap beside it closes it.
-    private var panel: some View {
+    private func panel(_ cleanup: [FilterPanel.Cleanup], _ actions: GridActions) -> some View {
         let content = FilterPanel(counts: scan.counts, filter: Bindable(scan).filter, isGrouped: $isGrouped, pairs: pairs, isOnCard: isOnCard, isListing: isListing, cleanup: cleanup)
             .padding(.top, 12)
         let pull = DragGesture(minimumDistance: 24).onEnded { if $0.translation.height > max(40, 2 * abs($0.translation.width)) { showsPanel = false } }
@@ -375,7 +386,7 @@ struct GridScreen: View {
     }
 
     /// The ways to clean up, in the panel. Delete No stands in the bar, and here only when it can't be done, to say why.
-    private var cleanup: [FilterPanel.Cleanup] {
+    private var ways: [FilterPanel.Cleanup] {
         var all: [FilterPanel.Cleanup] = []
         for removal in model.isWaitingForFile ? [] : scan.removals(model.decisions) where removal.what != .no || removal.ids.isEmpty {
             all.append(.init(title: removal.name, detail: removal.detail(inAlbum: isAlbum), role: .destructive, isOn: !removal.isWaiting && !removal.ids.isEmpty) { leavePanel { asked = removal } })
