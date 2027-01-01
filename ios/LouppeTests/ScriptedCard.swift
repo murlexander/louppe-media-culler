@@ -24,10 +24,8 @@ final class ScriptedCard: Card, @unchecked Sendable {
     private var contents: [String: Data]
     private var isPulled = false
     private var log: [(name: String, offset: Int64, count: Int)] = []
-    private var closes = 0
 
     var reads: [(name: String, offset: Int64, count: Int)] { lock.withLock { log } }
-    var isClosed: Bool { lock.withLock { closes > 0 } }
 
     convenience init(_ files: [(path: String, data: Data)], portion: Int = 100) { self.init("X-T50", files, portion: portion) }
 
@@ -83,7 +81,7 @@ final class ScriptedCard: Card, @unchecked Sendable {
 
     func address(of file: CardFile) async throws -> URL? { nil }
     func thumbnail(of file: CardFile, side: Int) async throws -> Data? { Shots.jpeg(0.5, width: 160, height: 120, date: nil) }
-    func close() { lock.withLock { closes += 1 } }
+    func close() {}
 }
 
 /// Files as cameras write them, made up.

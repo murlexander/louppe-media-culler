@@ -290,7 +290,7 @@ private final class Gate: @unchecked Sendable {
         return session
     }
 
-    private let jpegOnly = FileKind(still: "JPEG"), rawOnly = FileKind(hasRaw: true), both = FileKind(hasRaw: true, still: "JPEG")
+    private let jpegOnly = FileKind(still: "JPEG")
 
     /// The cable was out for a moment, and the card names its JPEGs first. No tile goes, and none takes the place of another.
     func testATileStaysWhileItsCardComesBack() async {

@@ -10,17 +10,7 @@ private func photo(_ id: String, minutes: Double = 0, _ files: FileKind? = nil, 
     return photo
 }
 
-private let pair = FileKind(hasRaw: true, still: "JPEG"), raw = FileKind(hasRaw: true), jpeg = FileKind(still: "JPEG"), mov = FileKind(video: "MOV"), mp4 = FileKind(video: "MP4")
-
-final class GridFilterTests: XCTestCase {
-    /// Two pairs, a RAW, a JPEG and two videos.
-    private let card = [photo("p1", pair), photo("p2", pair), photo("r", raw), photo("j", jpeg), photo("v1", mov), photo("v2", mov)]
-
-    private func result(_ filter: GridFilter, _ marks: [String: Decision] = [:], settled: [String: Decision]? = nil) -> Filtered {
-        Filtered(card, filter, marks: marks, settled: settled ?? marks)
-    }
-    private func ids(_ filter: GridFilter, _ marks: [String: Decision] = [:], settled: [String: Decision]? = nil) -> [String] { result(filter, marks, settled: settled).shown.map(\.id) }
-}
+private let pair = FileKind(hasRaw: true, still: "JPEG"), raw = FileKind(hasRaw: true), mov = FileKind(video: "MOV")
 
 @MainActor final class ScanTests: XCTestCase {
     private func source(_ photos: [Photo], card: String? = nil) -> Source { Source(id: "test", kind: card.map(Source.Kind.card) ?? .album("test"), title: "", dates: "", photos: photos) }
