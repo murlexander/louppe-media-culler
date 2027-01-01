@@ -27,7 +27,7 @@ final class LouppeSpeedSessionTests: XCTestCase {
             }
             store.rebuildDerivedDataForTesting()
             store.phase = .ready
-            store.pauseQualityCueAnalysis()
+            store.qualityCues.pause()
             XCTAssertEqual(store.visibleIndices.count, count)
             var publishes = 0
             let subscription = store.objectWillChange.merge(with: store.reviewWillChange).sink { _ in publishes += 1 }
@@ -81,7 +81,7 @@ final class LouppeSpeedSessionTests: XCTestCase {
 
             var text = ""
             try report.measure(name: "quality.coverage.unmeasured-read", count: count) {
-                text = store.qualityCueCoverageSummary
+                text = store.qualityCues.coverageSummary
             }
             XCTAssertFalse(text.isEmpty)
             var highISO = false

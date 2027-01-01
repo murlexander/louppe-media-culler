@@ -36,7 +36,7 @@ final class LouppeSpeedLargeFolderTests: XCTestCase {
             store.items = items
             store.rebuildDerivedDataForTesting()
             store.phase = .ready
-            store.pauseQualityCueAnalysis(userInitiated: true)
+            store.qualityCues.pause(userInitiated: true)
             defer { store.beginTerminationPreparation() }
 
             for browser in [false, true] {

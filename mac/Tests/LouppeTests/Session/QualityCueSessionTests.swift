@@ -56,8 +56,8 @@ final class QualityCueSessionTests: XCTestCase {
         store.phase = .ready
         store.showMetadataPanel = false
         store.rebuildDerivedDataForTesting()
-        store.startQualityCueAnalysis()
-        await waitUntil { store.qualityCueEvidence.count == 3 }
+        store.qualityCues.start()
+        await waitUntil { store.qualityCues.evidenceByID.count == 3 }
         store.filter.selectedQualityCues = [.highISO, .highlightClipping]
         XCTAssertEqual(store.visibleIndices, [0, 1])
         store.filter.excludedDecisionStates = [.yes]
@@ -85,7 +85,7 @@ final class QualityCueSessionTests: XCTestCase {
         store.rebuildDerivedDataForTesting()
         store.filter.selectedQualityCues = [.highlightClipping]
         XCTAssertTrue(store.visibleIndices.isEmpty)
-        store.startQualityCueAnalysis()
+        store.qualityCues.start()
         await gate.release()
         await waitUntil { store.visibleIndices == [1] }
         XCTAssertEqual(store.currentIndex, 0, "completion must not select a different photo")
@@ -122,8 +122,8 @@ final class QualityCueSessionTests: XCTestCase {
         await Task.detached {
             NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil)
         }.value
-        await waitUntil { store.qualityCuePreferences.highlightPercentageThreshold == 21.125 }
-        XCTAssertEqual(store.qualityCuePreferences.shadowPercentageThreshold, 10)
+        await waitUntil { store.qualityCues.preferences.highlightPercentageThreshold == 21.125 }
+        XCTAssertEqual(store.qualityCues.preferences.shadowPercentageThreshold, 10)
     }
 
     func testRealFolderHistogramWithInfoClosedLeavesOriginalsAndRatingsIntact() async throws {
@@ -149,8 +149,8 @@ final class QualityCueSessionTests: XCTestCase {
         store.phase = .ready
         store.showMetadataPanel = false
         store.rebuildDerivedDataForTesting()
-        store.startQualityCueAnalysis()
-        await waitUntil { store.qualityCueEvidence.count == 3 }
+        store.qualityCues.start()
+        await waitUntil { store.qualityCues.evidenceByID.count == 3 }
         store.filter.selectedQualityCues = [.highlightClipping]
         XCTAssertEqual(store.visibleIndices.map { store.items[$0].displayName }, ["White.png"])
         store.filter.selectedQualityCues = [.shadowClipping]

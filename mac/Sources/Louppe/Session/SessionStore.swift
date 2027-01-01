@@ -51,7 +51,7 @@ final class SessionStore: ObservableObject {
         didSet {
             if case .ready = phase { prefetchAroundCurrent() }
             else { neighbourPrefetch.cancel() }
-            if sourceFolder != nil { startQualityCueAnalysis() }
+            if sourceFolder != nil { qualityCues.start() }
             if case .welcome = phase { pinnedFolderPreparation.welcomeDidAppear() }
             else { pinnedFolderPreparation.cancel() }
             // Closing the folder or opening another retires the notice; a
@@ -155,8 +155,7 @@ final class SessionStore: ObservableObject {
             cleanUpAvailability = CleanUpAvailability()
             preparedIndex.invalidateItemOrder()
             itemStructureNeedsRebuild = true
-            invalidateQualityCueAnalysis()
-            qualityCueInterestReset &+= 1
+            qualityCues.itemsDidChange()
         }
     }
     private let followed = FollowedState()
@@ -219,19 +218,19 @@ final class SessionStore: ObservableObject {
                 to: items[currentIndex], mode: neighbourPrefetch.settings.mode, decoder: neighbourPrefetch.settings.decoder)
         }
         videoPlayback.stop()
-        qualityCueShownPhotoDidChange()
+        qualityCues.shownPhotoDidChange()
     }
     @Announced var viewMode: ViewMode = .gallery {
         didSet {
             if viewMode != oldValue {
                 if viewMode == .map { mapReview.previousView = oldValue }
                 prefetchAroundCurrent()
-                qualityCueShownPhotoDidChange()
+                qualityCues.shownPhotoDidChange()
             }
         }
     }
     @Announced var showMetadataPanel = true {
-        didSet { if showMetadataPanel != oldValue { qualityCueShownPhotoDidChange() } }
+        didSet { if showMetadataPanel != oldValue { qualityCues.shownPhotoDidChange() } }
     }
     @Announced var showBrowser = true
     /// Remembered per Mac. Flat shoots still show only the Browser.
@@ -367,69 +366,8 @@ final class SessionStore: ObservableObject {
         }
     }
     let groupedReview: GroupedReview
-    @Announced private(set) var qualityCuePreferences = CameraQualityWarningPreferences()
-    // Publishes in batches: inserting into a growing @Published dictionary
-    // was measured to cost quadratic time.
-    private(set) var qualityCueEvidence: [String: QualityCueEvidence] = [:]
-    private(set) var qualityCueCheckingIDs: Set<String> = []
-    let qualityCuePublication = QualityCuePublication()
-    @Announced private(set) var isQualityCueAnalysisPaused = false
-    private let usesDefaultQualityCueMeasurement: Bool
-    private let qualityCueMeasurement: @Sendable (PhotoItem) async -> QualityCueEvidence
-    private var qualityCueTask: Task<Void, Never>?
-    private var qualityCueTaskID: UUID?
-    private var qualityCueRestartRequested = false
-    private var qualityCueFilterNeedsRefresh = false
-    // One byte per item, in physical item order. The prepared index borrows it
-    // only during a synchronous projection: a retained copy would make each
-    // accepted evidence edit copy it.
-    private var qualityCueMatchCache: [QualityCueMatch]?
-    private var qualityCueUserPaused = false
-    private var qualityCueRestTask: Task<Void, Never>?
-    private var qualityCueInterestGeneration: UInt64 = 0
-    private var qualityCueSelectionOrder: [Int]?
-    private var qualityCueSelectionCursor = 0
-    private let qualityCueResources: @Sendable () -> QualityCueWorkPolicy.Resources
-    private let qualityCueRest: @Sendable (Duration) async -> Void
-    #if LOUPPE_TEST_SEAMS
-    private(set) var qualityCueSelectionProbesForTesting = 0
-    private(set) var qualityCueMatchBuildsForTesting = 0
-    private(set) var qualityCueMatchUpdatesForTesting = 0
-    #endif
-    private var qualityCueGeneration: UInt64 = 0
-    private var qualityCueCursor = 0
-    private var qualityCuePhotoCount = 0
-    private var qualityCueMeasuredCount = 0
-    private(set) var qualityCueInterestIDs: [String] = []
-    /// Tiles on screen register again when this changes.
-    private(set) var qualityCueInterestReset: UInt64 = 0
-    private var qualityCuePreferencesObserver: AnyCancellable?
-    /// The walk's cheap estimate. Nil uses the thumbnail estimate; with an
-    /// injected exact measurement and no estimate, tests walk exactly.
-    var qualityCueApproximateMeasurement: (@Sendable (PhotoItem) async -> QualityCueEvidence?)?
-    /// Tile interest retries an estimate that returned no source.
-    private var qualityCueDeferredIDs: Set<String> = []
-    /// One exact measurement per shown photo and session, even when it fails.
-    private var qualityCueExactAttemptIDs: Set<String> = []
-    /// The shown photo's exact request in flight, retired when another photo
-    /// is shown or none is inspected.
-    private var qualityCueShownRequest: (id: String, task: Task<QualityCueEvidence?, Never>)?
-    /// Counts Gallery's published previews. A JPEG XL photo found without a
-    /// Fit preview to share waits for the next one instead of decoding.
-    private var qualityCueFitSignal: UInt64 = 0
-    private var qualityCueFitWait: (id: String, signal: UInt64)?
-    /// Rebuildable evidence for the open folder, read and written only while
-    /// a clipping cue is on. Nil directory: the shared rebuildable cache root.
-    private var qualityCueEvidenceCache: QualityCueEvidenceCache?
-    private var qualityCueEvidenceRestored = false
-    private var qualityCueEvidenceFlushTask: Task<Void, Never>?
-    private var qualityCueEvidenceFlushID: UUID?
-    private var qualityCueEvidenceFlushDelayTask: Task<Void, Never>?
-    var qualityCueEvidenceCacheDirectory: URL?
-    var qualityCueEvidenceFlushDelay: Duration = .seconds(10)
-    static let qualityCueApproximateBatchSize = 32
-    static let qualityCueRestoreBatchSize = 2_048
-    static let qualityCueSweepLimit = 2_048
+    let qualityCues: QualityCueWalk
+    private var defaultsObserver: AnyCancellable?
 
     /// Decode count, fitted detail and fitted scale publish on their own
     /// object: they change several times per Gallery step.
@@ -448,9 +386,7 @@ final class SessionStore: ObservableObject {
         guard currentItem?.contentRevision == revision else { return }
         galleryActivity.setPhotoRepresentation(representation, revision: revision)
         if representation == .preview || representation == .raw {
-            // Gallery's Fit is there to share: a waiting exact cue asks again.
-            qualityCueFitSignal &+= 1
-            if qualityCueFitWait != nil, needsQualityCueMeasurement(at: currentIndex) { wakeQualityCueRest() }
+            qualityCues.fitPreviewDidArrive()
         }
     }
     @Announced var scanError: String?
@@ -635,11 +571,7 @@ final class SessionStore: ObservableObject {
             cachedSelectionSummary = nil
             cachedSelectionMarks = nil
             cleanUpAvailability.setSelected(effectiveSelection)
-            qualityCueSelectionOrder = nil
-            qualityCueSelectionCursor = 0
-            // Info inspects one photo only: the count decides its exact measurement.
-            qualityCueShownPhotoDidChange()
-            if selectedIndices.contains(where: { needsQualityCueMeasurement(at: $0) }) { wakeQualityCueRest() }
+            qualityCues.selectionDidChange()
         }
     }
 
@@ -763,11 +695,11 @@ final class SessionStore: ObservableObject {
                 dismissStatusNotice()
                 let leavesItems = activeFileOperation == .photosOrganization || activeFileOperation == .photosDeletion
                 if activeFileOperation == .exportCopy || leavesItems {
-                    pauseQualityCueAnalysis()
+                    qualityCues.pause()
                 } else {
                     // Rollback may refresh shared file identity without an
                     // items assignment. Retire evidence before that mutation.
-                    invalidateQualityCueAnalysis(keepingPaused: true)
+                    qualityCues.invalidate(keepingPaused: true)
                     if !filter.selectedQualityCues.isEmpty { applyFilter(preservingCurrent: true) }
                 }
                 pauseSessionContentChecks()
@@ -775,7 +707,7 @@ final class SessionStore: ObservableObject {
                     groupedReview.invalidate(rebuildLayout: true)
                 }
             } else {
-                startQualityCueAnalysis()
+                qualityCues.start()
                 startSessionContentChecks()
             }
         }
@@ -788,11 +720,11 @@ final class SessionStore: ObservableObject {
         didSet {
             if isSessionTransitioning {
                 neighbourPrefetch.cancel()
-                pauseQualityCueAnalysis()
+                qualityCues.pause()
                 pauseSessionContentChecks()
             } else if sourceFolder != nil {
                 prefetchAroundCurrent()
-                startQualityCueAnalysis()
+                qualityCues.start()
                 startSessionContentChecks()
             }
         }
@@ -802,11 +734,11 @@ final class SessionStore: ObservableObject {
         didSet {
             updateFileOperationPowerActivity()
             if isRecoveringInterruptedOperations {
-                invalidateQualityCueAnalysis(keepingPaused: true)
+                qualityCues.invalidate(keepingPaused: true)
                 if !filter.selectedQualityCues.isEmpty { applyFilter(preservingCurrent: true) }
                 pauseSessionContentChecks()
             } else {
-                startQualityCueAnalysis()
+                qualityCues.start()
                 startSessionContentChecks()
             }
         }
@@ -1104,14 +1036,14 @@ final class SessionStore: ObservableObject {
     private let operationJournalDirectory: URL?
     /// Keeps the folder readable while it is open. Only the App Store build has
     /// a security scope to balance.
-    private var sourceFolderAccess: SecurityScopedFolderAccess?
+    var sourceFolderAccess: SecurityScopedFolderAccess?
     private let sourceResourceAccess: SecurityScopedResourceAccess
     var mediaReadAccess: MediaReadAccess? { sourceFolderAccess?.makeReadAuthority() }
     /// Export destinations, opened only while Recovery checks its journal.
     private var recoveryDestinationAccesses: [SecurityScopedFolderAccess] = []
     private var saveSequence: UInt64 = 0
     private var latestReportedSaveSequence: UInt64 = 0
-    private var persistenceAccess: SessionPersistence.AccessContext?
+    var persistenceAccess: SessionPersistence.AccessContext?
     private var scanGeneration: UInt64 = 0
     private(set) var folderOpenGeneration: UInt64 = 0
     private var cleanUpGeneration: UInt64 = 0
@@ -1140,8 +1072,8 @@ final class SessionStore: ObservableObject {
         let identity: SessionPersistence.SourceFolderIdentity
     }
     private var recoveryRescanTarget: RecoveryRescanTarget?
-    private var preparedIndex = PreparedSessionIndex()
-    private var itemStructureNeedsRebuild = true
+    var preparedIndex = PreparedSessionIndex()
+    var itemStructureNeedsRebuild = true
 #if LOUPPE_TEST_SEAMS
     private(set) var structuralIndexGenerationForTesting: UInt64 = 0
     var pendingContentFileIDsForTesting: Set<String> { sessionContentPendingFileIDs }
@@ -1288,17 +1220,14 @@ final class SessionStore: ObservableObject {
         self.photosDeletion = photosDeletion
         self.photosBrowser = PhotosLibraryBrowser(defaults: reviewDefaults, service: photosLibrary)
         self.sessionContentVerification = sessionContentVerification
-        self.usesDefaultQualityCueMeasurement = qualityCueMeasurement == nil
-        self.qualityCueMeasurement = qualityCueMeasurement ?? { await QualityCueEvidence.measure($0) }
-        self.qualityCueResources = qualityCueResources
-        self.qualityCueRest = qualityCueRest
+        qualityCues = QualityCueWalk(defaults: reviewDefaults, measurement: qualityCueMeasurement,
+                                     resources: qualityCueResources, rest: qualityCueRest)
         groupedReview = GroupedReview(defaults: reviewDefaults, grouping: duplicateBurstGrouping)
         self.reviewDefaults = reviewDefaults
         recents = RecentFolders(defaults: reviewDefaults, operations: recentFolderOperations)
         self.usageCounts = UsageCounts(defaults: reviewDefaults, sender: usageCountsSender)
         self.supportAsks = SupportAsks(defaults: reviewDefaults)
         photosDownloadPermission = PhotosDownloadPermission.load(from: reviewDefaults)
-        qualityCuePreferences = CameraQualityWarningPreferences.load(from: reviewDefaults)
         let preferences = ReviewPreferences.load(from: reviewDefaults)
         viewMode = preferences.defaultView
         if Self.remembersLeadingPane(in: reviewDefaults),
@@ -1319,15 +1248,16 @@ final class SessionStore: ObservableObject {
         self.operationJournalDirectory = operationJournalDirectory
         // ImageIO's RAW reader can register defaults on a metadata worker.
         // Combine does not move notification delivery to the owner's actor.
-        qualityCuePreferencesObserver = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+        defaultsObserver = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 Task { @MainActor [weak self] in
-                    self?.reloadQualityCuePreferences()
+                    self?.qualityCues.reloadPreferences()
                     if let self, self.neighbourPrefetch.reloadSettings() { self.prefetchAroundCurrent() }
                 }
             }
         groupedReview.store = self
+        qualityCues.store = self
         recents.load(following: self.pinnedFolders.volumeEvents, announcingTo: objectWillChange)
         pinnedFolderPreparation.isEligible = { [weak self] in self?.isWelcomeIdleForPreparation ?? false }
         pinnedFolderPreparation.pairingMode = { [weak self] in self?.rawJPEGPairingMode ?? .separate }
@@ -1471,21 +1401,6 @@ final class SessionStore: ObservableObject {
     }
 
 #if LOUPPE_TEST_SEAMS
-    var qualityCueCoverageCountsForTesting: (measured: Int, total: Int) {
-        (qualityCueMeasuredCount, qualityCuePhotoCount)
-    }
-
-    var qualityCueEvidenceCacheForTesting: QualityCueEvidenceCache? { qualityCueEvidenceCache }
-    var isQualityCueWalkIdleForTesting: Bool { qualityCueTask == nil }
-
-    func flushQualityCueEvidenceForTesting() async {
-        flushQualityCueEvidence(immediately: true)
-        while let task = qualityCueEvidenceFlushTask {
-            await task.value
-            if qualityCueEvidenceFlushTask == task { return }
-        }
-    }
-
     /// The same derived-data boundary as a completed scan, without files.
     func rebuildDerivedDataForTesting(sourceFolder: URL? = nil) {
         if let sourceFolder { self.sourceFolder = sourceFolder }
@@ -1546,8 +1461,6 @@ final class SessionStore: ObservableObject {
     var undoRereadsDecisionsForTesting = false
     /// Decision publications that mapped and re-read their files.
     private(set) var generalDecisionPublicationsForTesting = 0
-    /// Arriving cue evidence changed membership; its projection is paced.
-    func markQualityCueFilterStaleForTesting() { qualityCueFilterNeedsRefresh = true }
     /// Saved decision history, indexed as an opening indexes it.
     func replaceSessionRecoveryEntriesForTesting(_ entries: [SessionRecoveryEntry]) {
         sessionRecoveryEntryStorage = entries
@@ -1691,563 +1604,17 @@ final class SessionStore: ObservableObject {
         currentIndex = items.isEmpty ? 0 : index ?? min(max(fallbackIndex, 0), items.count - 1)
     }
 
-    // MARK: - Quality cues
-
-    func qualityEvidence(for item: PhotoItem) -> QualityCueEvidence? {
-        guard let evidence = qualityCueEvidence[item.id],
-              evidence.revision == item.contentRevision else { return nil }
-        return evidence
-    }
-
-    func qualityCues(for item: PhotoItem) -> [CameraQualityWarning] {
-        CameraQualityWarning.warnings(
-            for: item, analysis: qualityEvidence(for: item)?.analysis,
-            preferences: qualityCuePreferences
-        )
-    }
-
-    private func qualityCueMatch(
-        for item: PhotoItem,
-        preferences: CameraQualityWarningPreferences
-    ) -> QualityCueMatch {
-        guard preferences.hasEnabledRules, item.mediaKind == .photo else { return [] }
-        // The index holds only revision-accepted evidence: replacing items or a
-        // changed source clears it and the masks together, so no revision check here.
-        return CameraQualityWarning.matchingKinds(
-            for: item, analysis: preferences.needsHistogram ? qualityCueEvidence[item.id]?.analysis : nil,
-            preferences: preferences
-        )
-    }
-
-    private func preparedQualityCueMatches() -> [QualityCueMatch] {
-        if let qualityCueMatchCache { return qualityCueMatchCache }
-        // Read observable preferences once, outside the per-photo loop.
-        let preferences = qualityCuePreferences
-        let matches = items.map { qualityCueMatch(for: $0, preferences: preferences) }
-        qualityCueMatchCache = matches
-        #if LOUPPE_TEST_SEAMS
-        qualityCueMatchBuildsForTesting += 1
-        #endif
-        return matches
-    }
-
-    var qualityCueCoverageSummary: String {
-        return L10n.plural("Image checks: %@ of %lld photos. Some cues may be unavailable.", qualityCuePhotoCount, arguments: [L10n.number(qualityCueMeasuredCount)])
-    }
-
-    func updateQualityCuePreferences(_ value: CameraQualityWarningPreferences) {
-        guard value != qualityCuePreferences else { return }
-        qualityCueMatchCache = nil
-        qualityCuePreferences = value
-        value.save(to: reviewDefaults)
-        if !filter.selectedQualityCues.isEmpty { applyFilter() }
-        qualityCueAvailabilityDidChange()
-    }
-
-    private func reloadQualityCuePreferences() {
-        let value = CameraQualityWarningPreferences.load(from: reviewDefaults)
-        guard value != qualityCuePreferences else { return }
-        qualityCueMatchCache = nil
-        qualityCuePreferences = value
-        if !filter.selectedQualityCues.isEmpty { applyFilter() }
-        qualityCueAvailabilityDidChange()
-    }
-
-    /// Cues off stop the walk and retire pending snapshot writes; cues on write
-    /// the evidence kept in memory meanwhile.
-    private func qualityCueAvailabilityDidChange() {
-        if qualityCuePreferences.needsHistogram {
-            startQualityCueAnalysis()
-            flushQualityCueEvidence(immediately: false)
-        } else {
-            pauseQualityCueAnalysis()
-        }
-    }
-
-    /// One priority list, not a task per tile.
-    func prioritizeQualityCues(for item: PhotoItem) {
-        qualityCueInterestIDs.removeAll { $0 == item.id }
-        qualityCueInterestIDs.insert(item.id, at: 0)
-        if qualityCueInterestIDs.count > 64 { qualityCueInterestIDs.removeLast() }
-        // The tile's thumbnail may have arrived since the walk passed it.
-        qualityCueDeferredIDs.remove(item.id)
-        if qualityEvidence(for: item) == nil { wakeQualityCueRest() }
-    }
-
-    /// The walk estimates from thumbnails unless a test injected only an
-    /// exact measurement.
-    private var qualityCueWalkIsApproximate: Bool {
-        usesDefaultQualityCueMeasurement || qualityCueApproximateMeasurement != nil
-    }
-
-    /// Gallery shows the current photo; in Grid, Info draws a histogram for
-    /// one inspected photo only (`MetadataPanel.showsHistogram`).
-    private var showsExactQualityCue: Bool {
-        viewMode == .gallery || (showMetadataPanel && selectedIndices.count <= 1)
-    }
-
-    /// Once per shown photo: in Gallery, or beside Info, whose histogram asks for
-    /// the same result.
-    private func wantsExactQualityCue(at index: Int, evidence: QualityCueEvidence?) -> Bool {
-        guard index == currentIndex, showsExactQualityCue, evidence?.isApproximate != false else { return false }
-        let id = items[index].id
-        if let wait = qualityCueFitWait, wait.id == id, wait.signal == qualityCueFitSignal { return false }
-        return !qualityCueExactAttemptIDs.contains(id)
-    }
-
-    /// Retires an exact request for a photo no longer shown and points the walk at
-    /// the one shown now.
-    private func qualityCueShownPhotoDidChange() {
-        if let shown = qualityCueShownRequest,
-           !(showsExactQualityCue && items.indices.contains(currentIndex) && items[currentIndex].id == shown.id) {
-            shown.task.cancel()
-            qualityCueShownRequest = nil
-        }
-        qualityCueFitWait = nil
-        // The running batch may hold this photo as an estimate: end it early.
-        if needsQualityCueMeasurement(at: currentIndex)
-            || (items.indices.contains(currentIndex) && qualityCueCheckingIDs.contains(items[currentIndex].id)) {
-            wakeQualityCueRest()
-        }
-    }
-
-    private func needsQualityCueMeasurement(at index: Int) -> Bool {
-        guard items.indices.contains(index) else { return false }
-        let item = items[index]
-        guard item.mediaKind == .photo, item.isSupported, !qualityCueCheckingIDs.contains(item.id) else { return false }
-        let evidence = qualityEvidence(for: item)
-        guard qualityCueWalkIsApproximate else { return evidence == nil }
-        return wantsExactQualityCue(at: index, evidence: evidence)
-            || (evidence == nil && !qualityCueDeferredIDs.contains(item.id))
-    }
-
-    /// Also starts a finished walk again: a shown photo still needs its exact
-    /// measurement.
-    private func wakeQualityCueRest() {
-        qualityCueInterestGeneration &+= 1
-        qualityCueRestTask?.cancel()
-        if qualityCueTask == nil, sourceFolder != nil { startQualityCueAnalysis() }
-    }
-
-    /// The user's own Pause stays separate from automatic suspension.
-    func pauseQualityCueAnalysis(userInitiated: Bool = false) {
-        if userInitiated { qualityCueUserPaused = true }
-        qualityCueGeneration &+= 1
-        qualityCueRestartRequested = false
-        qualityCueTask?.cancel()
-        qualityCueRestTask?.cancel()
-        // Keep the task and its lease until the group exits: an immediate Resume
-        // must not add a pair while cancelled measurements still retire.
-        qualityCueCheckingIDs.removeAll(keepingCapacity: true)
-        qualityCueCursor = 0
-        qualityCueSelectionOrder = nil
-        qualityCueSelectionCursor = 0
-        if qualityCueFilterNeedsRefresh, case .ready = phase, !itemStructureNeedsRebuild {
-            applyFilter(preservingCurrent: true)
-        }
-        if !isQualityCueAnalysisPaused { isQualityCueAnalysisPaused = true }
-        // Pause, file work, Close and Quit keep what was measured so far.
-        flushQualityCueEvidence(immediately: true)
-    }
-
-    func resumeQualityCueAnalysis() {
-        qualityCueUserPaused = false
-        startQualityCueAnalysis()
-    }
-
-    private func invalidateQualityCueAnalysis(keepingPaused: Bool = false) {
-        qualityCueFilterNeedsRefresh = false
-        pauseQualityCueAnalysis()
-        qualityCuePublication.objectWillChange.send()
-        qualityCueEvidence.removeAll()
-        qualityCueEvidenceRestored = false
-        qualityCueDeferredIDs.removeAll()
-        qualityCueExactAttemptIDs.removeAll()
-        qualityCueFitWait = nil
-        qualityCueMatchCache = nil
-        qualityCueMeasuredCount = 0
-        qualityCuePhotoCount = items.reduce(0) { $0 + ($1.mediaKind == .photo ? 1 : 0) }
-        qualityCueInterestIDs = []
-        isQualityCueAnalysisPaused = keepingPaused || qualityCueUserPaused
-    }
-
-    /// Persisted evidence first, then thumbnail estimates in batches and the shown
-    /// photo measured exactly, with adaptive rest between batches. The selection
-    /// keeps its cursor, so Select All never restarts an O(n) walk.
-    func startQualityCueAnalysis() {
-        guard photosBatch?.mediaSession == nil, case .ready = phase, !isFileOperationRunning,
-              qualityCuePreferences.needsHistogram, !qualityCueUserPaused else { return }
-        if let task = qualityCueTask {
-            if task.isCancelled { qualityCueRestartRequested = true }
-            return
-        }
-        if isQualityCueAnalysisPaused { isQualityCueAnalysisPaused = false }
-        let generation = qualityCueGeneration
-        let taskID = UUID()
-        qualityCueTaskID = taskID
-        let authority = mediaReadAccess
-        // Nil: a JPEG XL photo in Gallery whose Fit preview is not there yet.
-        let measure: @Sendable (PhotoItem, _ sharesGalleryFit: Bool) async -> QualityCueEvidence?
-        if usesDefaultQualityCueMeasurement {
-            measure = { item, sharesGalleryFit in
-                sharesGalleryFit ? await QualityCueEvidence.measureSharedFit(item, sourceAccess: authority)
-                    : await QualityCueEvidence.measure(item, sourceAccess: authority)
-            }
-        } else {
-            let injected = qualityCueMeasurement
-            measure = { item, _ in await injected(item) }
-        }
-        let approximate: @Sendable (PhotoItem) async -> QualityCueEvidence?
-        if let injected = qualityCueApproximateMeasurement {
-            approximate = injected
-        } else {
-            approximate = { await QualityCueEvidence.approximate($0, sourceAccess: authority) }
-        }
-        let rest = qualityCueRest
-        let lease = sourceFolderAccess?.makeIndependentAccess()
-        qualityCueTask = Task { @MainActor [weak self] in
-            defer {
-                lease?.stop()
-                self?.finishQualityCueTask(taskID)
-            }
-            guard await self?.restoreQualityCueEvidence(generation: generation) == true else { return }
-            var lastFilterRefresh = ContinuousClock.now
-            while !Task.isCancelled {
-                guard await ForegroundWorkCoordinator.shared.waitForBackgroundAdmission(),
-                      !Task.isCancelled else { return }
-                guard let self else { break }
-                let cursors = (self.qualityCueCursor, self.qualityCueSelectionCursor)
-                guard let batch = self.nextQualityCueBatch(generation: generation) else { break }
-                if batch.isEmpty {
-                    // The bounded sweep passed only measured photos so far.
-                    guard self.qualityCueCursor < self.items.count else { break }
-                    await Task.yield()
-                    continue
-                }
-                let interestGeneration = self.qualityCueInterestGeneration
-                let workStart = ContinuousClock.now
-                let shown = self.qualityCueWalkIsApproximate ? batch.first(where: \.exact) : nil
-                let shownTask = shown.map { request in
-                    Task.detached(priority: .utility) { await measure(request.item, request.sharesGalleryFit) }
-                }
-                if let shown, let shownTask { self.qualityCueShownRequest = (shown.item.id, shownTask) }
-                let fitSignal = self.qualityCueFitSignal
-                // Two at a time. The batch ends as soon as the hand moves or a photo
-                // comes into view, so what it measured shows at once and the shown
-                // photo goes next. Two photos always get through.
-                let results = await withTaskGroup(of: (QualityCueRequest, QualityCueEvidence?).self) { group in
-                    var results: [(QualityCueRequest, QualityCueEvidence?)] = []
-                    var next = 0
-                    repeat {
-                        while next < batch.count, next - results.count < 2, !Task.isCancelled,
-                              next < 2 || (self.qualityCueInterestGeneration == interestGeneration
-                                && ForegroundWorkCoordinator.shared.shouldAdmitBackgroundWork(deferredSince: .now)) {
-                            let request = batch[next]
-                            next += 1
-                            group.addTask(priority: .utility) {
-                                guard request.exact else {
-                                    return (request, await approximate(request.item))
-                                }
-                                guard let shownTask else { return (request, await measure(request.item, false)) }
-                                return (request, await withTaskCancellationHandler { await shownTask.value }
-                                    onCancel: { shownTask.cancel() })
-                            }
-                        }
-                        if let result = await group.next() { results.append(result) }
-                    } while results.count < next
-                    return results
-                }
-                if results.count < batch.count, self.qualityCueGeneration == generation {
-                    // The next batch passes the measured ones again and finds the others.
-                    for request in batch { self.qualityCueCheckingIDs.remove(request.item.id) }
-                    (self.qualityCueCursor, self.qualityCueSelectionCursor) = cursors
-                }
-                let retired = shownTask?.isCancelled == true
-                if let shownTask, self.qualityCueShownRequest?.task == shownTask { self.qualityCueShownRequest = nil }
-                guard !Task.isCancelled, self.qualityCueGeneration == generation else { return }
-                var measured: [(String, QualityCueEvidence)] = []
-                for (request, evidence) in results {
-                    self.qualityCueCheckingIDs.remove(request.item.id)
-                    if request.exact, shownTask != nil, evidence == nil || (retired && evidence?.sampleCount == 0) {
-                        // Retired, or no Fit preview to share yet: not an
-                        // attempt. Gallery's next preview asks again; outside
-                        // Gallery the next batch measures without it.
-                        if !retired, self.viewMode == .gallery {
-                            self.qualityCueFitWait = (request.item.id, fitSignal)
-                        }
-                        continue
-                    }
-                    if request.exact, self.qualityCueWalkIsApproximate {
-                        self.qualityCueExactAttemptIDs.insert(request.item.id)
-                    }
-                    if let evidence {
-                        measured.append((request.item.id, evidence))
-                    } else {
-                        self.qualityCueDeferredIDs.insert(request.item.id)
-                    }
-                }
-                if !measured.isEmpty {
-                    self.qualityCuePublication.objectWillChange.send()
-                    self.applyQualityCueResults(measured, persisting: true)
-                    self.flushQualityCueEvidence(immediately: false)
-                }
-                if self.qualityCueFilterNeedsRefresh, lastFilterRefresh.duration(to: .now) >= .milliseconds(100) {
-                    self.applyFilter(preservingCurrent: true)
-                    lastFilterRefresh = .now
-                }
-                if self.qualityCueInterestGeneration == interestGeneration {
-                    // Known matches show before a long rest or the next RAW batch.
-                    if self.qualityCueFilterNeedsRefresh {
-                        self.applyFilter(preservingCurrent: true)
-                        lastFilterRefresh = .now
-                    }
-                    let duration = QualityCueWorkPolicy.rest(
-                        after: workStart.duration(to: .now), resources: self.qualityCueResources())
-                    let sleeper = Task { await rest(duration) }
-                    self.qualityCueRestTask = sleeper
-                    await withTaskCancellationHandler {
-                        await sleeper.value
-                    } onCancel: {
-                        sleeper.cancel()
-                    }
-                    self.qualityCueRestTask = nil
-                }
-            }
-            guard let self, !Task.isCancelled, self.qualityCueGeneration == generation else { return }
-            if self.qualityCueFilterNeedsRefresh { self.applyFilter(preservingCurrent: true) }
-        }
-    }
-
-    private func finishQualityCueTask(_ taskID: UUID) {
-        guard qualityCueTaskID == taskID else { return }
-        qualityCueTask = nil
-        qualityCueTaskID = nil
-        qualityCueRestTask = nil
-        let restart = qualityCueRestartRequested
-        qualityCueRestartRequested = false
-        if restart { startQualityCueAnalysis() }
-    }
-
-    /// Exact evidence always wins: an estimate or a failed measurement never
-    /// replaces evidence with samples. The caller publishes.
-    private func applyQualityCueResults(_ results: some Sequence<(String, QualityCueEvidence)>, persisting: Bool) {
-        let items = self.items
-        let preferences = qualityCuePreferences
-        let selectedCues = QualityCueMatch(filter.selectedQualityCues)
-        for (id, evidence) in results {
-            guard let index = preparedIndex.itemIndex(forID: id),
-                  items[index].contentRevision == evidence.revision else { continue }
-            let existing = qualityCueEvidence[id]
-            if let existing, existing.sampleCount > 0,
-               evidence.sampleCount == 0 || (evidence.isApproximate && !existing.isApproximate) { continue }
-            let previouslyMatched = !selectedCues.isEmpty
-                && !(qualityCueMatchCache?[index] ?? qualityCueMatch(for: items[index], preferences: preferences))
-                    .intersection(selectedCues).isEmpty
-            let wasMeasured = (existing?.sampleCount ?? 0) > 0
-            let isMeasured = evidence.sampleCount > 0
-            if items[index].mediaKind == .photo, wasMeasured != isMeasured {
-                qualityCueMeasuredCount += isMeasured ? 1 : -1
-            }
-            qualityCueEvidence[id] = evidence
-            if persisting { qualityCueEvidenceCache?.record(evidence, for: items[index]) }
-            if qualityCueMatchCache != nil || !selectedCues.isEmpty {
-                let matches = qualityCueMatch(for: items[index], preferences: preferences)
-                if qualityCueMatchCache != nil {
-                    qualityCueMatchCache?[index] = matches
-                    #if LOUPPE_TEST_SEAMS
-                    qualityCueMatchUpdatesForTesting += 1
-                    #endif
-                }
-                let currentlyMatches = !matches.intersection(selectedCues).isEmpty
-                if !selectedCues.isEmpty, previouslyMatched != currentlyMatches {
-                    qualityCueFilterNeedsRefresh = true
-                }
-            }
-        }
-    }
-
-    /// Applies this folder's persisted evidence, read off the main actor, in a few
-    /// large publications. False when the walk was paused or superseded meanwhile.
-    private func restoreQualityCueEvidence(generation: UInt64) async -> Bool {
-        guard !qualityCueEvidenceRestored else { return true }
-        // A walk paused before it ran reads no snapshot.
-        guard !Task.isCancelled, qualityCueGeneration == generation, qualityCuePreferences.needsHistogram
-        else { return false }
-        guard let folder = sourceFolder else {
-            qualityCueEvidenceCache = nil
-            qualityCueEvidenceRestored = true
-            return true
-        }
-        let identity = persistenceAccess?.folderIdentity
-        let directory = qualityCueEvidenceCacheDirectory
-        let existing = qualityCueEvidenceCache
-        let items = self.items
-        let known = qualityCueEvidence
-        let isPartOfFolder = fileSelection != nil
-        let loading = Task.detached(priority: .utility) { () -> (QualityCueEvidenceCache?, [(String, QualityCueEvidence)])? in
-            guard !Task.isCancelled else { return nil }
-            // A folder left a moment ago may still hold unsaved evidence:
-            // `open` returns that instance instead of an older snapshot.
-            let cache = existing.flatMap { $0.serves(folder: folder, folderIdentity: identity, cacheDirectory: directory) ? $0 : nil }
-                ?? QualityCueEvidenceCache.open(folder: folder, folderIdentity: identity, cacheDirectory: directory)
-            let hits = cache?.evidence(for: items, excluding: known, keepsOtherFiles: isPartOfFolder,
-                                       isCancelled: { Task.isCancelled }) ?? []
-            if !hits.isEmpty, !Task.isCancelled { cache?.noteUsed() }
-            return (cache, hits)
-        }
-        let loaded = await withTaskCancellationHandler { await loading.value } onCancel: { loading.cancel() }
-        guard let (cache, hits) = loaded else { return false }
-        // A superseded walk keeps the snapshot it read for the same folder.
-        if sourceFolder == folder {
-            // Evidence kept in memory while cues were off is written, not dropped.
-            if qualityCueEvidenceCache !== cache { flushQualityCueEvidence(immediately: true) }
-            qualityCueEvidenceCache = cache
-        }
-        guard !Task.isCancelled, qualityCueGeneration == generation else { return false }
-        var start = 0
-        while start < hits.count {
-            let end = min(start + Self.qualityCueRestoreBatchSize, hits.count)
-            qualityCuePublication.objectWillChange.send()
-            applyQualityCueResults(hits[start..<end], persisting: false)
-            start = end
-            if start < hits.count {
-                await Task.yield()
-                guard !Task.isCancelled, qualityCueGeneration == generation else { return false }
-            }
-        }
-        qualityCueEvidenceRestored = true
-        // A selected cue filter shows restored matches before any measuring.
-        if qualityCueFilterNeedsRefresh { applyFilter(preservingCurrent: true) }
-        return true
-    }
-
-    /// Coalesces snapshot writes; `immediately` also ends a pending delay. With
-    /// clipping cues off, unsaved evidence stays in memory until they are on.
-    private func flushQualityCueEvidence(immediately: Bool) {
-        guard qualityCuePreferences.needsHistogram else {
-            qualityCueEvidenceFlushTask?.cancel()
-            qualityCueEvidenceFlushDelayTask?.cancel()
-            qualityCueEvidenceFlushTask = nil
-            qualityCueEvidenceFlushDelayTask = nil
-            qualityCueEvidenceFlushID = nil
-            return
-        }
-        guard let cache = qualityCueEvidenceCache, cache.hasUnsavedChanges else { return }
-        let previous = qualityCueEvidenceFlushTask
-        if immediately { qualityCueEvidenceFlushDelayTask?.cancel() } else if previous != nil { return }
-        let id = UUID()
-        qualityCueEvidenceFlushID = id
-        let delay = immediately ? nil : Task { [delay = qualityCueEvidenceFlushDelay] in
-            _ = try? await Task.sleep(for: delay)
-        }
-        qualityCueEvidenceFlushDelayTask = delay
-        qualityCueEvidenceFlushTask = Task { @MainActor [weak self] in
-            // Cancellation retires this write and the ones it waits for.
-            await withTaskCancellationHandler { await previous?.value } onCancel: { previous?.cancel() }
-            await delay?.value
-            if !Task.isCancelled, self?.qualityCuePreferences.needsHistogram != false {
-                let write = Task.detached(priority: .utility) {
-                    if !Task.isCancelled { _ = cache.flush() }
-                }
-                await withTaskCancellationHandler { await write.value } onCancel: { write.cancel() }
-            }
-            guard let self, self.qualityCueEvidenceFlushID == id else { return }
-            self.qualityCueEvidenceFlushTask = nil
-            self.qualityCueEvidenceFlushDelayTask = nil
-            // Evidence recorded while the snapshot was being written.
-            self.flushQualityCueEvidence(immediately: false)
-        }
-    }
-
-    private struct QualityCueRequest: Sendable {
-        let item: PhotoItem
-        /// The full measurement for the shown photo; otherwise the estimate.
-        let exact: Bool
-        /// A JPEG XL photo shown in Gallery: measured from Gallery's Fit
-        /// preview only, so the photo is not decoded a second time.
-        let sharesGalleryFit: Bool
-    }
-
-    /// The shown photo's exact measurement with at most one other photo, else a
-    /// batch of thumbnail estimates. A whole-image photo goes alone: its decode
-    /// shares lanes with Gallery's Fit, and its missing thumbnail decodes whole.
-    private func nextQualityCueBatch(generation: UInt64) -> [QualityCueRequest]? {
-        guard qualityCueGeneration == generation else { return nil }
-        let approximates = qualityCueWalkIsApproximate
-        var batch: [QualityCueRequest] = []
-        var capacity = 2
-        /// False only when a whole-image photo must wait for the next batch,
-        /// so a cursor does not step past it.
-        @discardableResult func append(_ index: Int) -> Bool {
-            guard batch.count < capacity, items.indices.contains(index) else { return true }
-            let item = items[index]
-            guard item.mediaKind == .photo, item.isSupported,
-                  !qualityCueCheckingIDs.contains(item.id),
-                  !batch.contains(where: { $0.item.id == item.id }) else { return true }
-            let evidence = qualityEvidence(for: item)
-            let exact: Bool
-            if !approximates {
-                guard evidence == nil else { return true }
-                exact = true
-            } else if wantsExactQualityCue(at: index, evidence: evidence) {
-                exact = true
-            } else {
-                guard evidence == nil, !qualityCueDeferredIDs.contains(item.id) else { return true }
-                exact = false
-            }
-            let wholeImage = ImagePipeline.decodesWholeImage(item)
-            if wholeImage {
-                guard batch.isEmpty else { return false }
-                capacity = 1
-            } else if !exact, batch.isEmpty {
-                capacity = Self.qualityCueApproximateBatchSize
-            }
-            batch.append(QualityCueRequest(item: item, exact: exact, sharesGalleryFit:
-                exact && viewMode == .gallery && wholeImage))
-            return true
-        }
-        append(currentIndex)
-        if qualityCueSelectionOrder == nil {
-            qualityCueSelectionOrder = Array(selectedIndices)
-            qualityCueSelectionCursor = 0
-        }
-        while batch.count < capacity, let order = qualityCueSelectionOrder,
-              qualityCueSelectionCursor < order.count {
-            let index = order[qualityCueSelectionCursor]
-            #if LOUPPE_TEST_SEAMS
-            qualityCueSelectionProbesForTesting += 1
-            #endif
-            guard append(index) else { break }
-            qualityCueSelectionCursor += 1
-        }
-        for id in qualityCueInterestIDs {
-            if let index = preparedIndex.itemIndex(forID: id) { append(index) }
-            if batch.count == capacity { break }
-        }
-        for offset in [1, -1, 2, -2, 3] { append(currentIndex + offset) }
-        // Bounded per turn: a restored folder has thousands of measured photos.
-        var probes = 0
-        while batch.count < capacity, qualityCueCursor < items.count,
-              probes < Self.qualityCueSweepLimit, append(qualityCueCursor) {
-            qualityCueCursor += 1
-            probes += 1
-        }
-        for request in batch { qualityCueCheckingIDs.insert(request.item.id) }
-        return batch
-    }
-
     // MARK: - Filtering
 
     func applyFilter(preservingCurrent: Bool = false) {
-        qualityCueFilterNeedsRefresh = false
+        qualityCues.filterIsStale = false
         projectedCalendar = Calendar.current
-        let cueMatches = filter.selectedQualityCues.isEmpty ? nil : preparedQualityCueMatches()
         preparedIndex.applyFilter(
             filter,
             to: items,
             sort: sort,
             isGroupingEnabled: isGroupingEnabled,
-            qualityCueMatches: cueMatches,
+            qualityCueMatches: filter.selectedQualityCues.isEmpty ? nil : qualityCues.matches(),
             candidateIndices: archiveScopeIndices
         )
         if let groups = groupedReview.shownGroups { preparedIndex.applyGroupedReview(groups, to: items) }
@@ -2576,7 +1943,7 @@ final class SessionStore: ObservableObject {
         if reprojectsEveryDecisionForTesting { return false }
 #endif
         return !itemStructureNeedsRebuild && filterDebounce == nil
-            && !qualityCueFilterNeedsRefresh && !contentResultsNeedProjection
+            && !qualityCues.filterIsStale && !contentResultsNeedProjection
             && (!filter.dateEnabled || projectedCalendar == Calendar.current)
     }
 
@@ -2638,7 +2005,7 @@ final class SessionStore: ObservableObject {
         if openingIndex == nil, let index = archiveFolderIndex {
             replaceArchiveFolderIndex(index.reproject(items: items), keepingViewport: keepingArchiveViewport)
         }
-        if sourceFolder != nil { startQualityCueAnalysis() }
+        if sourceFolder != nil { qualityCues.start() }
         if let physicalPairs {
             rawJPEGPairs = physicalPairs
         } else if let sourceFolder {
@@ -3555,16 +2922,11 @@ final class SessionStore: ObservableObject {
         }
         neighbourPrefetch.cancel()
         clearSelection()
-        let evidence = qualityCueEvidence
+        let evidence = qualityCues.evidenceByID
         self.items = FolderScanner.sortItems(items.map {
             PhotoItem(primaryFile: updated($0.primaryFile), pairedFile: $0.pairedFile.map(updated))
         })
-        // Content didn't change, so measurements of the same revision stay valid.
-        for item in self.items {
-            guard let retained = evidence[item.id], retained.revision == item.contentRevision else { continue }
-            qualityCueEvidence[item.id] = retained
-            if retained.sampleCount > 0 { qualityCueMeasuredCount += 1 }
-        }
+        qualityCues.keep(evidence)
         rebuildDerivedData(keepingArchiveViewport: true)
         restoreCurrentItem(itemID: currentID, fallbackIndex: fallbackIndex)
         applyFilterToAvailableData()
@@ -7235,7 +6597,7 @@ final class SessionStore: ObservableObject {
     func beginTerminationPreparation() {
         capturePinnedPosition()
         photosOpeningTask?.cancel()
-        pauseQualityCueAnalysis()
+        qualityCues.pause()
         pauseSessionContentChecks()
         isPreparingForTermination = true
         neighbourPrefetch.cancel()
@@ -7247,7 +6609,7 @@ final class SessionStore: ObservableObject {
     func cancelTerminationPreparation() {
         isPreparingForTermination = false
         prefetchAroundCurrent()
-        startQualityCueAnalysis()
+        qualityCues.start()
         startSessionContentChecks()
         if case .welcome = phase { pinnedFolderPreparation.welcomeDidAppear() }
     }

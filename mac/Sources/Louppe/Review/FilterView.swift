@@ -232,10 +232,10 @@ struct FilterView: View {
                 QualityCueCoverageText(store: store)
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if store.qualityCuePreferences.needsHistogram {
-                    Button(store.isQualityCueAnalysisPaused ? L10n.text("Resume checks") : L10n.text("Pause checks")) {
-                        if store.isQualityCueAnalysisPaused { store.resumeQualityCueAnalysis() }
-                        else { store.pauseQualityCueAnalysis(userInitiated: true) }
+                if store.qualityCues.preferences.needsHistogram {
+                    Button(store.qualityCues.isPaused ? L10n.text("Resume checks") : L10n.text("Pause checks")) {
+                        if store.qualityCues.isPaused { store.qualityCues.resume() }
+                        else { store.qualityCues.pause(userInitiated: true) }
                     }
                     .buttonStyle(.borderless)
                     .tint(Color.primary)

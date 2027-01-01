@@ -8,12 +8,12 @@ struct QualityCueDetailsView: View {
 
     init(store: SessionStore, item: PhotoItem) {
         self.store = store
-        cuePublication = store.qualityCuePublication
+        cuePublication = store.qualityCues.publication
         self.item = item
     }
 
     var body: some View {
-        let cues = store.qualityCues(for: item)
+        let cues = store.qualityCues.warnings(for: item)
         if !cues.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text(L10n.text("Quality cues"))
@@ -106,11 +106,11 @@ struct QualityCueCoverageText: View {
 
     init(store: SessionStore) {
         self.store = store
-        cuePublication = store.qualityCuePublication
+        cuePublication = store.qualityCues.publication
     }
 
     var body: some View {
-        Text(store.qualityCueCoverageSummary)
+        Text(store.qualityCues.coverageSummary)
     }
 }
 
@@ -122,12 +122,12 @@ struct QualityCueDivider: View {
 
     init(store: SessionStore, item: PhotoItem) {
         self.store = store
-        cuePublication = store.qualityCuePublication
+        cuePublication = store.qualityCues.publication
         self.item = item
     }
 
     var body: some View {
-        if !store.qualityCues(for: item).isEmpty { Divider() }
+        if !store.qualityCues.warnings(for: item).isEmpty { Divider() }
     }
 }
 

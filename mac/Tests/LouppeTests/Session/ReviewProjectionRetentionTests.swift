@@ -361,7 +361,7 @@ final class ReviewProjectionRetentionTests: XCTestCase {
         store.items = items
         store.rebuildDerivedDataForTesting()
         store.phase = .ready
-        store.pauseQualityCueAnalysis()
+        store.qualityCues.pause()
         return (store, {
             store.beginTerminationPreparation()
             defaults.removePersistentDomain(forName: defaultsName)

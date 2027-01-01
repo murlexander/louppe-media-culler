@@ -634,7 +634,7 @@ final class DecisionPathEquivalenceTests: XCTestCase {
         store.filter.excludedDecisionStates = [.no]
         store.flushPendingFilter()
         store.setIndex(try XCTUnwrap(store.visibleIndices.first { store.items[$0].ratingState == .undecided }))
-        store.markQualityCueFilterStaleForTesting()
+        store.qualityCues.filterIsStale = true
         store.rate(.yes)
         XCTAssertEqual(store.keptDecisionProjectionsForTesting, 0, "a stale cue projection takes the full path")
         // Search typed just before the decision is applied first, then kept.
@@ -842,7 +842,7 @@ final class DecisionPathEquivalenceTests: XCTestCase {
         store.items = items
         store.rebuildDerivedDataForTesting(sourceFolder: root)
         store.phase = .ready
-        store.pauseQualityCueAnalysis()
+        store.qualityCues.pause()
         return (store, {
             store.beginTerminationPreparation()
             defaults.removePersistentDomain(forName: name)

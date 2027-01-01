@@ -38,11 +38,11 @@ final class LouppeSpeedQualityResourceTests: XCTestCase {
                 var publications = 0
                 let completion = QualityBenchmarkCompletion()
                 // Cue results publish on their own object, not the store.
-                let subscription = store.qualityCuePublication.objectWillChange.sink { _ in
+                let subscription = store.qualityCues.publication.objectWillChange.sink { _ in
                     publications += 1
                     // willChange precedes the change, so look one turn later.
                     Task { @MainActor in
-                        if store.qualityCueEvidence.count == count { completion.finish(true) }
+                        if store.qualityCues.evidenceByID.count == count { completion.finish(true) }
                     }
                 }
                 let timeout = Task {
@@ -57,7 +57,7 @@ final class LouppeSpeedQualityResourceTests: XCTestCase {
                 }
                 let cpuStart = try processCPUMilliseconds()
                 let start = ContinuousClock.now
-                store.startQualityCueAnalysis()
+                store.qualityCues.start()
                 let completed = await completion.wait()
                 let wall = SpeedBenchmark.milliseconds(start)
                 let cpu = try processCPUMilliseconds() - cpuStart
@@ -65,15 +65,15 @@ final class LouppeSpeedQualityResourceTests: XCTestCase {
                     XCTFail("Quality scheduler did not complete the bounded fixture")
                     throw NSError(domain: "LouppeSpeedQualityResource", code: 1)
                 }
-                XCTAssertEqual(store.qualityCueEvidence.count, count)
-                XCTAssertEqual(store.qualityCueCoverageCountsForTesting.measured, count)
-                XCTAssertEqual(store.qualityCueCoverageCountsForTesting.total, count)
-                XCTAssertTrue(store.qualityCueCheckingIDs.isEmpty)
-                XCTAssertLessThanOrEqual(store.qualityCueSelectionProbesForTesting, count)
+                XCTAssertEqual(store.qualityCues.evidenceByID.count, count)
+                XCTAssertEqual(store.qualityCues.coverageCountsForTesting.measured, count)
+                XCTAssertEqual(store.qualityCues.coverageCountsForTesting.total, count)
+                XCTAssertTrue(store.qualityCues.checkingIDs.isEmpty)
+                XCTAssertLessThanOrEqual(store.qualityCues.selectionProbesForTesting, count)
                 XCTAssertLessThanOrEqual(publications, count + 2,
                     "At most one admission and one coherent-result publication per pair")
                 for item in items {
-                    XCTAssertEqual(store.qualityEvidence(for: item)?.revision, item.contentRevision)
+                    XCTAssertEqual(store.qualityCues.evidence(for: item)?.revision, item.contentRevision)
                 }
                 subscription.cancel()
                 store.beginTerminationPreparation()

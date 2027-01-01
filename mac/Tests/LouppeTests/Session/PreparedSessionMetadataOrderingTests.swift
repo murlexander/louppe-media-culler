@@ -55,7 +55,7 @@ final class PreparedSessionMetadataOrderingTests: XCTestCase {
             let store = SessionStore()
             store.items = items
             store.rebuildDerivedDataForTesting(sourceFolder: root)
-            store.pauseQualityCueAnalysis()
+            store.qualityCues.pause()
             XCTAssertEqual(store.rawJPEGPairCount, 1)
             XCTAssertEqual(Set(store.visibleIndices), Set(items.indices))
             store.beginTerminationPreparation()

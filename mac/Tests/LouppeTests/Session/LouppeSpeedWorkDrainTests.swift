@@ -62,23 +62,23 @@ final class LouppeSpeedWorkDrainTests: XCTestCase {
             store.setIndex(target)
             try await pixels(store.items[target], in: host)
         }
-        store.pauseQualityCueAnalysis(userInitiated: true)
-        store.resumeQualityCueAnalysis()
+        store.qualityCues.pause(userInitiated: true)
+        store.qualityCues.resume()
         let drainDeadline = ContinuousClock.now.advanced(by: .seconds(180))
         var previous = ContinuousClock.now
         var maximumGapMS = 0.0
         while ContinuousClock.now < drainDeadline {
-            let coverage = store.qualityCueCoverageCountsForTesting
+            let coverage = store.qualityCues.coverageCountsForTesting
             if coverage.measured == count, case .finished = store.sessionContentCheck { break }
             try await Task.sleep(for: .milliseconds(20))
             maximumGapMS = max(maximumGapMS, SpeedBenchmark.milliseconds(previous))
             previous = .now
         }
-        XCTAssertEqual(store.qualityCueCoverageCountsForTesting.measured, count)
-        XCTAssertEqual(store.qualityCueCoverageCountsForTesting.total, count)
+        XCTAssertEqual(store.qualityCues.coverageCountsForTesting.measured, count)
+        XCTAssertEqual(store.qualityCues.coverageCountsForTesting.total, count)
         if case .finished = store.sessionContentCheck {} else { XCTFail("Fingerprint work did not finish") }
         print("BACKGROUND_DRAIN count=\(count) completed-ms=\(SpeedBenchmark.milliseconds(started)) max-mainactor-poll-gap-ms=\(maximumGapMS) artificial-delay=false physical-frame-measurement=false")
-        store.pauseQualityCueAnalysis(userInitiated: true)
+        store.qualityCues.pause(userInitiated: true)
         store.beginTerminationPreparation()
         let result = await store.saveSessionForTermination()
         XCTAssertNotEqual(result?.canDiscardInMemoryState, false)

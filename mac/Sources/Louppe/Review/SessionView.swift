@@ -116,7 +116,7 @@ struct SessionView: View {
         // Ready is to the opening, and then the whole toolbar is made again.
         ZStack { mainContent }
             // Guards Ready itself; the phase change starts it after opening.
-            .onAppear { store.startQualityCueAnalysis() }
+            .onAppear { store.qualityCues.start() }
             .toolbar { toolbarContent }
             // One inspector host for Opening and Ready, outside the Gallery/Grid switch.
             .inspector(isPresented: infoPresented) {

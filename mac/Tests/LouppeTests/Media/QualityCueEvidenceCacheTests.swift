@@ -32,9 +32,9 @@ final class QualityCueEvidenceCacheTests: XCTestCase {
                 qualityCueMeasurement: { await measurements.exact($0) },
                 qualityCueResources: { .init(lowPower: false, thermal: .nominal) },
                 qualityCueRest: { _ in await measurements.rest() })
-            store.qualityCueApproximateMeasurement = { await measurements.approximate($0) }
-            store.qualityCueEvidenceCacheDirectory = cache
-            store.qualityCueEvidenceFlushDelay = .milliseconds(1)
+            store.qualityCues.approximateMeasurement = { await measurements.approximate($0) }
+            store.qualityCues.cacheDirectory = cache
+            store.qualityCues.flushDelay = .milliseconds(1)
             store.openFolder(media)
             try await waitUntil {
                 if case .ready = store.phase { return true }
@@ -46,7 +46,7 @@ final class QualityCueEvidenceCacheTests: XCTestCase {
         func closed(_ store: SessionStore) async {
             store.beginTerminationPreparation()
             _ = await store.saveSessionForTermination()
-            await store.flushQualityCueEvidenceForTesting()
+            await store.qualityCues.flushForTesting()
         }
 
         let first = CueMeasurements()
@@ -55,7 +55,7 @@ final class QualityCueEvidenceCacheTests: XCTestCase {
         XCTAssertEqual(firstCalls.exact.count, 1, "The shown photo")
         XCTAssertEqual(firstCalls.approximate.count, 3)
         let states = cueStates(opened)
-        XCTAssertEqual(opened.qualityCueEvidenceCacheForTesting?.storedRecordsForTesting()?.map(\.path),
+        XCTAssertEqual(opened.qualityCues.evidenceCacheForTesting?.storedRecordsForTesting()?.map(\.path),
                        ["A/Nested/two.jpg", "A/one.jpg", "B/three.jpg", "root.jpg"])
         await closed(opened)
 
@@ -64,7 +64,7 @@ final class QualityCueEvidenceCacheTests: XCTestCase {
         let secondCalls = await second.snapshot
         XCTAssertEqual(secondCalls.approximate + secondCalls.exact, [])
         XCTAssertEqual(cueStates(reopened), states)
-        XCTAssertEqual(reopened.qualityCueEvidenceCacheForTesting?.snapshotWritesForTesting, 0)
+        XCTAssertEqual(reopened.qualityCues.evidenceCacheForTesting?.snapshotWritesForTesting, 0)
         await closed(reopened)
 
         XCTAssertEqual(try snapshotFiles(in: cache).count, 1)
@@ -267,14 +267,14 @@ final class QualityCueEvidenceCacheTests: XCTestCase {
 
     /// The walk has finished, the expected evidence is in, the snapshot is written.
     private func settle(_ store: SessionStore, evidence count: Int) async throws {
-        try await waitUntil { store.isQualityCueWalkIdleForTesting && store.qualityCueEvidence.count == count }
-        await store.flushQualityCueEvidenceForTesting()
+        try await waitUntil { store.qualityCues.isIdleForTesting && store.qualityCues.evidenceByID.count == count }
+        await store.qualityCues.flushForTesting()
     }
 
     private func cueStates(_ store: SessionStore) -> [String] {
         store.items.map { item in
-            let evidence = store.qualityEvidence(for: item)
-            let cues = store.qualityCues(for: item).map { "\($0.kind):\($0.measuredValue)" }.joined(separator: ",")
+            let evidence = store.qualityCues.evidence(for: item)
+            let cues = store.qualityCues.warnings(for: item).map { "\($0.kind):\($0.measuredValue)" }.joined(separator: ",")
             return "\(item.displayName) \(evidence?.isApproximate ?? false) "
                 + "\(evidence?.sampleCount ?? -1)/\(evidence?.shadowCount ?? -1)/\(evidence?.highlightCount ?? -1) "
                 + "\(evidence?.width ?? -1)x\(evidence?.height ?? -1) [\(cues)]"

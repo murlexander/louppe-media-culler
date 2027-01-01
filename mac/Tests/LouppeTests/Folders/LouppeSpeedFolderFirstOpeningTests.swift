@@ -43,7 +43,7 @@ final class LouppeSpeedFolderFirstOpeningTests: XCTestCase {
             reviewDefaults: defaults,
             archiveNavigationPersistence: ArchiveNavigationPersistence(
                 fileURL: state.appendingPathComponent("navigation.json")))
-        store.pauseQualityCueAnalysis(userInitiated: true)
+        store.qualityCues.pause(userInitiated: true)
 
         let controller = NSHostingController(rootView: SessionView(store: store))
         controller.sceneBridgingOptions = [.toolbars, .title]

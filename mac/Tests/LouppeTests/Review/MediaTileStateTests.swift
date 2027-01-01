@@ -68,7 +68,7 @@ final class MediaTileStateTests: XCTestCase {
             rules.isEnabled = true
             rules.isHighlightClippingEnabled = false
             rules.isShadowClippingEnabled = false
-            test.store.updateQualityCuePreferences(rules)
+            test.store.qualityCues.updatePreferences(rules)
         },
         Change(name: "room for cues", index: 3, before: { test in
             // On a low photo the badges make way for the cues.
@@ -77,17 +77,17 @@ final class MediaTileStateTests: XCTestCase {
             test.store.setColorLabel(.red, at: 3)
             test.store.setStarRating(.five, at: 3)
         }) { test in
-            var rules = test.store.qualityCuePreferences
+            var rules = test.store.qualityCues.preferences
             rules.isEnabled = true
             rules.isHighlightClippingEnabled = false
             rules.isShadowClippingEnabled = false
-            test.store.updateQualityCuePreferences(rules)
+            test.store.qualityCues.updatePreferences(rules)
         },
         Change(name: "cue results", index: 3) { test in
-            var rules = test.store.qualityCuePreferences
+            var rules = test.store.qualityCues.preferences
             rules.isEnabled = true
-            test.store.updateQualityCuePreferences(rules)
-            try await test.waitUntil { test.store.qualityCueEvidence.count == 3 }
+            test.store.qualityCues.updatePreferences(rules)
+            try await test.waitUntil { test.store.qualityCues.evidenceByID.count == 3 }
         },
         Change(name: "playing", index: 2, modes: [.grid]) { test in
             test.store.videoPlayback.toggle(test.store.items[2])
@@ -299,9 +299,9 @@ final class MediaTileStateTests: XCTestCase {
             case 11: name = "sort"; store.sort = PhotoSort(key: .name, ascending: !store.sort.ascending)
             case 12:
                 name = "cue rules"
-                var rules = store.qualityCuePreferences
+                var rules = store.qualityCues.preferences
                 rules.isEnabled.toggle()
-                store.updateQualityCuePreferences(rules)
+                store.qualityCues.updatePreferences(rules)
             case 13:
                 name = "pair \(index)"
                 let old = store.items[index]

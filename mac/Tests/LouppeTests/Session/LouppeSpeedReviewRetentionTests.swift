@@ -269,7 +269,7 @@ final class LouppeSpeedReviewRetentionTests: XCTestCase {
                         })
                     store.openFolder(photos)
                     try await wait(seconds: 120) { if case .ready = store.phase { return true }; return false }
-                    store.pauseQualityCueAnalysis()
+                    store.qualityCues.pause()
                     let start = ContinuousClock.now
                     try await wait(seconds: 900) { store.sessionContentCheck == .finished }
                     let elapsed = SpeedBenchmark.milliseconds(start)
@@ -325,7 +325,7 @@ final class LouppeSpeedReviewRetentionTests: XCTestCase {
         }
         store.rebuildDerivedDataForTesting()
         store.phase = .ready
-        store.pauseQualityCueAnalysis()
+        store.qualityCues.pause()
         return (store, { defaults.removePersistentDomain(forName: defaultsName) })
     }
 

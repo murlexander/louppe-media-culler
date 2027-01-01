@@ -36,7 +36,7 @@ final class QualityCueFilterProjectionTests: XCTestCase {
             XCTAssertEqual(visibleIDs(store), fixture.map(\.id).filter(expected.contains),
                            "Wrong OR membership for \(selected)")
         }
-        XCTAssertNil(store.qualityEvidence(for: fixture.first { $0.id == "UNSUPPORTED.unknown" }!))
+        XCTAssertNil(store.qualityCues.evidence(for: fixture.first { $0.id == "UNSUPPORTED.unknown" }!))
         XCTAssertEqual(fixture.first { $0.id == "PAIR.NEF" }?.ratingState, .mixed)
         XCTAssertEqual(fixture.first { $0.id == "RAW.NEF" }?.ratingState, .mixed)
         XCTAssertEqual(fixture.flatMap(\.individualFiles).map(\.metadataSnapshot), before,
@@ -53,7 +53,7 @@ final class QualityCueFilterProjectionTests: XCTestCase {
         store.filter.selectedQualityCues = [.highISO, .highlightClipping]
         XCTAssertEqual(visibleIDs(store), ["A.JPG"])
         store.setSelection([0])
-        store.startQualityCueAnalysis()
+        store.qualityCues.start()
         try await waitUntil { await probe.totalCalls == 2 }
         await probe.release(["A.JPG", "B.JPG"])
         try await waitUntil { visibleIDs(store) == ["A.JPG", "B.JPG"] }
@@ -96,19 +96,19 @@ final class QualityCueFilterProjectionTests: XCTestCase {
         XCTAssertEqual(visibleIDs(store), ["A.JPG"])
         store.filter.selectedQualityCues = [.highISO]
         XCTAssertEqual(visibleIDs(store), ["A.JPG"])
-        store.pauseQualityCueAnalysis(userInitiated: true)
+        store.qualityCues.pause(userInitiated: true)
         store.items = [photo("B.JPG", order: 0, iso: 12_800, bytes: 2),
                        photo("A.JPG", order: 1, bytes: 2)]
         store.rebuildDerivedDataForTesting()
         XCTAssertEqual(visibleIDs(store), ["B.JPG"], "Immutable camera metadata must follow the replacement, not its old ID/index.")
         store.filter.selectedQualityCues = [.highlightClipping]
         XCTAssertTrue(store.visibleIndices.isEmpty, "The replacement cannot inherit an old file's image evidence.")
-        XCTAssertNil(store.qualityEvidence(for: original[0]))
-        XCTAssertNil(store.qualityEvidence(for: store.items[0]))
-        store.resumeQualityCueAnalysis()
-        try await waitUntil { store.qualityCueEvidence.count == 2 && visibleIDs(store) == ["A.JPG"] }
-        XCTAssertNil(store.qualityEvidence(for: original[0]))
-        XCTAssertNotNil(store.qualityEvidence(for: store.items[1]))
+        XCTAssertNil(store.qualityCues.evidence(for: original[0]))
+        XCTAssertNil(store.qualityCues.evidence(for: store.items[0]))
+        store.qualityCues.resume()
+        try await waitUntil { store.qualityCues.evidenceByID.count == 2 && visibleIDs(store) == ["A.JPG"] }
+        XCTAssertNil(store.qualityCues.evidence(for: original[0]))
+        XCTAssertNotNil(store.qualityCues.evidence(for: store.items[1]))
         store.filter.selectedQualityCues = [.highISO]
         XCTAssertEqual(visibleIDs(store), ["B.JPG"])
         store.filter.selectedQualityCues = [.highISO, .highlightClipping]
@@ -188,8 +188,8 @@ final class QualityCueFilterProjectionTests: XCTestCase {
 
     private func measureAllSupportedPhotos(_ store: SessionStore) async throws {
         let count = store.items.filter { $0.mediaKind == .photo && $0.isSupported }.count
-        store.startQualityCueAnalysis()
-        try await waitUntil { store.qualityCueEvidence.count == count && store.qualityCueCheckingIDs.isEmpty }
+        store.qualityCues.start()
+        try await waitUntil { store.qualityCues.evidenceByID.count == count && store.qualityCues.checkingIDs.isEmpty }
     }
 
     private func waitUntil(_ predicate: () async -> Bool) async throws {
