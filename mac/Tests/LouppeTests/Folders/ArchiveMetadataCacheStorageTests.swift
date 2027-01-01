@@ -184,8 +184,8 @@ enum SyntheticArchiveEntries {
             let folder = String(format: "%04d/%02d%%20shoot%%20%04d", parts.tm_year + 1900, parts.tm_mon + 1, index / 400)
             let path = "\(root)/\(folder)/DSCF\(String(format: "%06d", index)).\(extensions[index % 4])"
             let copied = 1_700_000_000 + Int64(index / 10)
-            let identity = FileOperationJournal.FileIdentity(volumeRootPath: "/Volumes/WORK_FAST_A",
-                volumeUUIDString: "E639F2A1-9378-30D5-9F66-48893D73FC6C", systemNumber: 16_777_239,
+            let identity = FileOperationJournal.FileIdentity(volumeRootPath: "/Volumes/ARCHIVE",
+                volumeUUIDString: "11111111-2222-3333-4444-555555555555", systemNumber: 16_777_239,
                 fileNumber: inode, logicalSize: 20_000_000 + Int64(roll % 40_000_000),
                 modificationTime: .init(seconds: unix, nanoseconds: 0),
                 statusChangeTime: .init(seconds: copied, nanoseconds: 0),
