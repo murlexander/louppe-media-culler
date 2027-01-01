@@ -90,7 +90,7 @@ final class SourceConventionsTests: XCTestCase {
     func testEnglishOnlyPluralBranchesDoNotGrow() throws {
         // Every source file must use app-language rules for count agreement.
         let files = try swiftFiles(in: "Sources/Louppe") + [repositoryRoot.appendingPathComponent(
-            "Tests/LouppeTests/CaptureScenariosTests.swift")]
+            "Tests/LouppeTests/Support/CaptureScenariosTests.swift")]
         for file in files {
             let source = try String(contentsOf: file, encoding: .utf8)
             XCTAssertEqual(try englishPluralBranchCount(in: source), 0,

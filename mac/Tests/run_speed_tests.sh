@@ -21,7 +21,7 @@ find Sources Tests/LouppeTests -name '*.swift' -type f -print0 | \
     git status --short
     git diff --stat
     git diff --binary | shasum -a 256
-    shasum -a 256 Tests/LouppeTests/*Speed*.swift
+    shasum -a 256 Tests/LouppeTests/**/*Speed*.swift
     print "Sizes: ${LOUPPE_SPEED_SIZES:-1000,10000,100000}"
     print "Repetitions: ${LOUPPE_SPEED_REPETITIONS:-7}; warmups: 1"
     print "Filter: ${LOUPPE_SPEED_FILTER:-LouppeSpeed}"
