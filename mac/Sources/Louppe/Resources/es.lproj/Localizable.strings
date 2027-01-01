@@ -968,7 +968,6 @@
 "This media file couldn't be played." = "No se pudo reproducir este archivo de medios.";
 "This pair spans source folders. Both sidecars stay at the source because they cannot safely share one destination name." = "Este par abarca varias carpetas de origen. Los dos archivos auxiliares quedan en el origen porque no pueden compartir un nombre de destino con seguridad.";
 "This replaces this folder’s saved decisions and opens its files as Unmarked. Photos and videos stay unchanged." = "Esto sustituye las decisiones guardadas de esta carpeta y abre sus archivos sin marcar. Las fotos y vídeos no cambian.";
-"This session came from another location, and no exact originals could be verified here. Saved decisions remain untouched. Open as New Session replaces them and opens the current files as Unmarked." = "Esta sesión viene de otra ubicación y no se pudieron verificar aquí los originales exactos. Las decisiones guardadas no cambian. Abrir como nueva sesión las sustituye y abre los archivos actuales sin marcar.";
 "This storage does not support the collision-safe rename needed to move {0}." = "Esta unidad no permite el cambio de nombre sin colisiones necesario para trasladar {0}.";
 "This video's format or codec isn't supported by macOS." = "macOS no admite el formato o códec de este vídeo.";
 "This view is already selected" = "Esta vista ya está seleccionada";

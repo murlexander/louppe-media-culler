@@ -4603,8 +4603,8 @@ final class SessionStore: ObservableObject {
         // The folder that holds the saved files may have lost its readable name
         // since the choice was offered, so check it again.
         let wouldDiscardLeftOutDecisions = !leftOut.folders.isEmpty
-            && (restoration.requiresNewSessionConfirmation || replaceSavedSession)
-        if restoration.requiresNewSessionConfirmation || wouldDiscardLeftOutDecisions {
+            && (restoration.relocatedLegacySessionHasNoFilenameMatch || replaceSavedSession)
+        if restoration.relocatedLegacySessionHasNoFilenameMatch || wouldDiscardLeftOutDecisions {
             items = []
             resetDerivedData()
             visibleIndices = []
@@ -4616,11 +4616,7 @@ final class SessionStore: ObservableObject {
             pendingLegacySidecarRelocationAuthorization =
                 legacySidecarRelocationAuthorization
             canOpenIdentityConflictAsNewSession = true
-            if restoration.relocatedLegacySessionHasNoFilenameMatch {
-                scanError = L10n.text("No saved filenames match this folder. Saved decisions remain untouched. Open as New Session replaces them and opens the current files as Unmarked.")
-            } else {
-                scanError = L10n.text("This session came from another location, and no exact originals could be verified here. Saved decisions remain untouched. Open as New Session replaces them and opens the current files as Unmarked.")
-            }
+            scanError = L10n.text("No saved filenames match this folder. Saved decisions remain untouched. Open as New Session replaces them and opens the current files as Unmarked.")
             return
         }
         resetArchiveNavigation()

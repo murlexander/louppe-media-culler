@@ -968,7 +968,6 @@
 "This media file couldn't be played." = "यह मीडिया फ़ाइल नहीं चल सकी।";
 "This pair spans source folders. Both sidecars stay at the source because they cannot safely share one destination name." = "यह जोड़ी अलग स्रोत फ़ोल्डर में है। दोनों साइडकार स्रोत पर रहेंगे, क्योंकि वे एक ही गंतव्य नाम सुरक्षित रूप से नहीं ले सकते।";
 "This replaces this folder’s saved decisions and opens its files as Unmarked. Photos and videos stay unchanged." = "यह इस फ़ोल्डर के सहेजे निर्णय बदलकर उसकी फ़ाइलें अचिह्नित खोलेगा। फोटो और वीडियो नहीं बदलेंगे।";
-"This session came from another location, and no exact originals could be verified here. Saved decisions remain untouched. Open as New Session replaces them and opens the current files as Unmarked." = "यह सत्र दूसरी जगह से है, और यहाँ ठीक वही मूल फ़ाइलें सत्यापित नहीं हो सकीं। सहेजे निर्णय नहीं बदले हैं। नया सत्र खोलें उन्हें बदलकर वर्तमान फ़ाइलें अचिह्नित खोलेगा।";
 "This storage does not support the collision-safe rename needed to move {0}." = "यह स्टोरेज {0} स्थानांतरित करने के लिए ज़रूरी टकराव-सुरक्षित नाम बदलना समर्थित नहीं करता।";
 "This video's format or codec isn't supported by macOS." = "macOS इस वीडियो का फ़ॉर्मैट या कोडेक समर्थित नहीं करता।";
 "This view is already selected" = "यह दृष्टिकोण पहले से ही चुना गया है";
