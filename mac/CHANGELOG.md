@@ -18,6 +18,7 @@ Hey, Alex here. Louppe 1.16 gets you to your best photos faster. You wait less i
 - See what Louppe may use, and take it back, in the new Settings → Permissions: Apple Photos, folders and cameras, Apple’s map and anonymous stats.
 - See the file name, size in pixels and place of an Apple Photos item in Info, without downloading it. Filter, Sort and Export show only what works there.
 - Never check a list of old decisions again. When another app writes a location or caption into your photos, Louppe keeps their marks by itself. After a new export under the same name, stars and color labels stay, and Yes or No starts fresh. Before, a window could ask you to go through hundreds of photos one by one.
+- Press Esc to close the panel that tells you a job is done, such as Organize, Rename or Export. Before, only its ✕ did.
 - Use less battery while you choose. Playing a video takes about a fifth of the energy it did, and so does checking a JPEG for blur and exposure.
 - See the ISO of Canon CR3 photos in Info. Before, it could be missing.
 - Keep choosing in Grid when you start one video after another. Louppe could quit at that moment.

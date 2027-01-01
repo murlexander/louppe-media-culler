@@ -14,7 +14,7 @@ import AppKit
 ///   Tab/G switch view · M map · Z/⌘Z undo · ⌘+/⌘− grid size or map zoom
 ///   ⌘←/→ slower/faster media (photo: prev/next) · ⌘A select all
 ///   ⌘⇧←/→ select to first/last
-///   Esc clear selection
+///   Esc close a result panel, then clear selection
 ///   ⌘F Filter search · ⌘K Command Palette
 ///   ⌘⌫ trash selection (no confirmation — ⌘Z restores; a camera or Apple Photos asks first)
 ///   (⇧-click range and ⌘-click add/remove live in the thumbnail views)
@@ -860,6 +860,13 @@ struct SessionView: View {
         let shortcut = (shortcutPreferences ?? shortcuts).match(
             for: event, context: reviewShortcutContext
         )
+
+        // Esc closes a result panel before it means anything else.
+        if event.keyCode == 53, store.hasStatusNotice, !store.isProgressFlowLocking,
+           context.acceptsReviewShortcuts, acceptsNavigationModifiers {
+            store.dismissStatusNotice()
+            return true
+        }
 
         if let openingState {
             return handleOpeningKey(

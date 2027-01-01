@@ -572,7 +572,7 @@ assignments and their view/media contexts, including customized keys.
 | **⌘⇧← / ⌘⇧→** | Select from the current item to the first / last |
 | **⌘,** | Open Settings |
 | **⌘W / ⌘Q** | Close the window / quit Louppe |
-| **Esc** | Cancel a scan or clear the current selection |
+| **Esc** | Close a result panel, cancel a scan or clear the current selection |
 | **⌘⌫** | Trash selected items without a dialog; asks first for a camera or Apple Photos |
 
 When macOS Keyboard Navigation is on, Tab and Shift-Tab move focus between
