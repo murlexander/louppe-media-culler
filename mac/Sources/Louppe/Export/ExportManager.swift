@@ -575,9 +575,7 @@ final class ExportManager: ObservableObject {
         onOperationDidFinish: @escaping DidFinish
     ) -> Bool {
         let destination = destinations[0]
-        let totalFiles = preparedPlan?.totalFiles
-            ?? selected.reduce(0) { $0 + $1.allURLs.count }
-        guard totalFiles > 0, onOperationWillStart(mode) else {
+        guard onOperationWillStart(mode) else {
             state = .failed(L10n.text("Another file operation is already running. Wait for it to finish, then try again."))
             return false
         }
