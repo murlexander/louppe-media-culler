@@ -294,7 +294,7 @@ final class QualityCueFilterProjectionTests: XCTestCase {
         store.startQualityCueAnalysis()
         await gate.release()
         try await waitUntil { store.visibleIndices == [1] }
-        XCTAssertEqual(store.currentIndex, 0, "completion must not select a different cuePhoto")
+        XCTAssertEqual(store.currentIndex, 0, "completion must not select a different photo")
         XCTAssertNil(store.currentItem, "a hidden current index must not appear in Gallery or Info")
         XCTAssertTrue(store.effectiveSelection.isEmpty)
         store.rate(.yes)
