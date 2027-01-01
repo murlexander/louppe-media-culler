@@ -11,10 +11,7 @@ final class ExportSelectionConfigurationTests: XCTestCase {
             item("UNRATED.JPG", decision: .yes),
             item("OUTSIDE.JPG", decision: .yes),
         ]
-        let configuration = ExportSelectionConfiguration.initial(
-            hasExplicitSelection: true,
-            keepersOnly: false
-        )
+        let configuration = ExportSelectionConfiguration.initial(hasExplicitSelection: true)
 
         XCTAssertEqual(configuration.scope, .selected)
         XCTAssertEqual(
@@ -47,38 +44,13 @@ final class ExportSelectionConfigurationTests: XCTestCase {
         )
     }
 
-    func testKeepersCompletionOverridesSelectionAndCurrentFilter() {
-        let items = [
-            item("HIDDEN_KEEPER.JPG", decision: .yes),
-            item("VISIBLE_KEEPER.JPG", decision: .yes, stars: .two),
-            item("SELECTED_NO.JPG", decision: .no, stars: .five),
-        ]
-        let configuration = ExportSelectionConfiguration.initial(
-            hasExplicitSelection: true,
-            keepersOnly: true
-        )
-
-        XCTAssertEqual(configuration.scope, .all)
-        XCTAssertEqual(
-            configuration.snapshot(
-                items: items,
-                filtered: [1, 2],
-                selected: [2]
-            ).itemIndices,
-            [0, 1]
-        )
-    }
-
     func testOrdinaryExportWithoutSelectionStartsWithFilteredKeepers() {
         let items = [
             item("VISIBLE_KEEPER.JPG", decision: .yes),
             item("HIDDEN_KEEPER.JPG", decision: .yes),
             item("VISIBLE_NO.JPG", decision: .no),
         ]
-        let configuration = ExportSelectionConfiguration.initial(
-            hasExplicitSelection: false,
-            keepersOnly: false
-        )
+        let configuration = ExportSelectionConfiguration.initial(hasExplicitSelection: false)
 
         XCTAssertEqual(configuration.scope, .filtered)
         XCTAssertEqual(

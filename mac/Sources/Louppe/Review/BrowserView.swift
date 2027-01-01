@@ -21,7 +21,6 @@ struct BrowserView: View {
         GeometryReader { geometry in
             BrowserCollectionContent(
                 store: store,
-                entries: store.browserEntries,
                 viewportSize: geometry.size,
                 locale: locale,
                 onPlainClick: { index in
@@ -36,10 +35,10 @@ struct BrowserView: View {
             .frame(width: geometry.size.width, height: geometry.size.height)
             .onAppear {
                 collectionController.onViewportChange = { receipt in
-                            store.recordPinnedViewport(physicalFileID: receipt.physicalFileID,
-                                                       topOffset: Double(receipt.topOffset), surface: .browser,
-                                                       archiveGeneration: archiveGeneration)
-                        }
+                    store.recordPinnedViewport(physicalFileID: receipt.physicalFileID,
+                                               topOffset: Double(receipt.topOffset), surface: .browser,
+                                               archiveGeneration: archiveGeneration)
+                }
                 collectionController.onViewportRestored = { receipt in
                     guard archiveGeneration == store.archiveViewportGeneration else { return }
                     onViewportRestored?(receipt)
@@ -77,7 +76,6 @@ struct BrowserCollectionContent: View, Equatable {
     }
     @State private var projectionCache = ReviewCollectionProjectionCache<ProjectionSource>()
     let store: SessionStore
-    let entries: [PreparedSessionIndex.VisibleEntry]
     let viewportSize: CGSize
     let locale: Locale
     let onPlainClick: (Int) -> Void
@@ -88,15 +86,13 @@ struct BrowserCollectionContent: View, Equatable {
         lhs.store === rhs.store
             && lhs.viewportSize == rhs.viewportSize
             && lhs.locale == rhs.locale
-            && lhs.entries == rhs.entries
             && lhs.groups == rhs.groups
     }
 
-    var controller: ReviewCollectionController? = nil
-    var groups: [PreparedSessionIndex.VisibleGroup]? = nil
+    let controller: ReviewCollectionController
+    let groups: [PreparedSessionIndex.VisibleGroup]
 
     var body: some View {
-        let groups = groups ?? store.gridGroups
         let source = ProjectionSource(owner: ObjectIdentifier(store), groups: groups)
         let projection = projectionCache.resolve(for: source) {
             return ReviewCollectionProjection(groups: groups, items: store.items, owner: source.owner)

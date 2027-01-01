@@ -535,25 +535,14 @@ struct WindowContentLayout: NSViewRepresentable {
     /// (`performClose`) closes the window mid-job.
     var locksClose = false
     var onAvailableContentSizeChange: (CGSize) -> Void = { _ in }
-    var onCurrentContentSizeChange: (CGSize) -> Void = { _ in }
 
-    func makeNSView(context: Context) -> NSView {
-        let view = Configurator()
+    func makeNSView(context: Context) -> Configurator { Configurator() }
+
+    func updateNSView(_ view: Configurator, context: Context) {
         view.windowLayout = layout
         view.minimumContentSize = minimumContentSize
         view.locksClose = locksClose
         view.onAvailableContentSizeChange = onAvailableContentSizeChange
-        view.onCurrentContentSizeChange = onCurrentContentSizeChange
-        return view
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {
-        guard let view = nsView as? Configurator else { return }
-        view.windowLayout = layout
-        view.minimumContentSize = minimumContentSize
-        view.locksClose = locksClose
-        view.onAvailableContentSizeChange = onAvailableContentSizeChange
-        view.onCurrentContentSizeChange = onCurrentContentSizeChange
         view.apply()
     }
 
@@ -566,8 +555,6 @@ struct WindowContentLayout: NSViewRepresentable {
         private var sessionFrame: CGRect?
         private var hasManuallyResizedWelcome = false
         var onAvailableContentSizeChange: (CGSize) -> Void = { _ in }
-        var onCurrentContentSizeChange: (CGSize) -> Void = { _ in }
-        private var reportedCurrentContentSize: CGSize?
         private var isApplying = false
         private var reportedAvailableContentSize: CGSize?
         private var shouldFitToCurrentScreen = false
@@ -576,31 +563,21 @@ struct WindowContentLayout: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            NotificationCenter.default.removeObserver(
-                self, name: NSWindow.didChangeScreenNotification, object: nil
-            )
-            NotificationCenter.default.removeObserver(
-                self, name: NSApplication.didChangeScreenParametersNotification, object: nil
-            )
-            NotificationCenter.default.removeObserver(
-                self, name: NSWindow.willStartLiveResizeNotification, object: nil
-            )
+            let notifications = NotificationCenter.default
+            for name in [NSWindow.didChangeScreenNotification, NSApplication.didChangeScreenParametersNotification,
+                         NSWindow.willStartLiveResizeNotification] {
+                notifications.removeObserver(self, name: name, object: nil)
+            }
             if let window {
                 window.autorecalculatesKeyViewLoop = true
-                NotificationCenter.default.addObserver(
-                    self, selector: #selector(screenChanged),
-                    name: NSWindow.didChangeScreenNotification, object: window
-                )
+                notifications.addObserver(self, selector: #selector(screenChanged),
+                                          name: NSWindow.didChangeScreenNotification, object: window)
                 // Resolution, scaling, and display arrangement can change
                 // while this window remains on the same NSScreen instance.
-                NotificationCenter.default.addObserver(
-                    self, selector: #selector(screenChanged),
-                    name: NSApplication.didChangeScreenParametersNotification, object: nil
-                )
-                NotificationCenter.default.addObserver(
-                    self, selector: #selector(liveResizeStarted),
-                    name: NSWindow.willStartLiveResizeNotification, object: window
-                )
+                notifications.addObserver(self, selector: #selector(screenChanged),
+                                          name: NSApplication.didChangeScreenParametersNotification, object: nil)
+                notifications.addObserver(self, selector: #selector(liveResizeStarted),
+                                          name: NSWindow.willStartLiveResizeNotification, object: window)
             }
             apply()
             // SwiftUI may install the native toolbar after attaching this
@@ -634,17 +611,6 @@ struct WindowContentLayout: NSViewRepresentable {
                 self.onAvailableContentSizeChange(size)
             }
         }
-
-        private func reportCurrentContentSize(_ size: CGSize) {
-            guard size != reportedCurrentContentSize else { return }
-            reportedCurrentContentSize = size
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.reportedCurrentContentSize == size,
-                      self.window != nil else { return }
-                self.onCurrentContentSizeChange(size)
-            }
-        }
-
 
         func apply() {
             guard let window, !isApplying else { return }
@@ -684,7 +650,6 @@ struct WindowContentLayout: NSViewRepresentable {
 
             let current = window.contentRect(forFrameRect: window.frame).size
             let usable = window.contentLayoutRect.size
-            reportCurrentContentSize(usable)
             let covered = CGSize(
                 width: max(0, current.width - usable.width),
                 height: max(0, current.height - usable.height)

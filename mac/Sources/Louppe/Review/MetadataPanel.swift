@@ -802,18 +802,18 @@ struct MetadataPanel: View {
                 .frame(maxWidth: .infinity)
                 .textSelection(.enabled)
             VStack(spacing: 2) {
-                if let cameraName { metadataValue(cameraName, emphasized: true) }
-                if let lensName { metadataValue(lensName, emphasized: true) }
+                if let cameraName { metadataValue(cameraName) }
+                if let lensName { metadataValue(lensName) }
             }
         }
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
     }
 
-    private func metadataValue(_ value: String, emphasized: Bool = false) -> some View {
+    private func metadataValue(_ value: String) -> some View {
         Text(value)
-            .font(emphasized ? .subheadline : .callout)
-            .foregroundStyle(emphasized ? Color.primary : Color.secondary)
+            .font(.subheadline)
+            .foregroundStyle(Color.primary)
             .frame(maxWidth: .infinity)
             .lineLimit(2)
             .multilineTextAlignment(.center)

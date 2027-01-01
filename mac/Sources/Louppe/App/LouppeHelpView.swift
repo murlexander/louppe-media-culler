@@ -161,7 +161,7 @@ struct LouppeHelpView: View {
 
                 Divider()
 
-                Link(L10n.text("Contact Alex · alex@louppe.eu"), destination: URL(string: "mailto:alex@louppe.eu")!)
+                Link(L10n.text("Contact Alex · alex@louppe.eu"), destination: AppBuildInfo.contactURL)
                     .tint(Color.primary)
             }
             .frame(maxWidth: 570, alignment: .leading)

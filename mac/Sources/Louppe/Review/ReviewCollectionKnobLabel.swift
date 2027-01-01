@@ -32,8 +32,6 @@ final class ReviewCollectionKnobLabel {
     /// The scroller's own value description, restored when the drag ends.
     private var priorValueDescription: String??
     private(set) var text: String?
-    var isShowing: Bool { !overlay.isHidden }
-    var frame: CGRect { overlay.frame }
 
     init(scroll: ReviewCollectionScrollView) {
         self.scroll = scroll

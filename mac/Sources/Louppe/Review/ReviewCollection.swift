@@ -208,8 +208,6 @@ final class ReviewCollectionDocument: NSView {
     private(set) var projectionGeneration = 0
     private(set) var createdHostCount = 0
     private(set) var realizedItemCount = 0
-    private(set) var viewportRealizationCount = 0
-    private(set) var templateMeasurementCount = 0
     private(set) var contentBindCount = 0
     var retainedHostCount: Int { hosts.count + pendingHosts.count + reusePool.count }
     var pendingTileCount: Int { pendingElements.count }
@@ -432,7 +430,6 @@ final class ReviewCollectionDocument: NSView {
     }
 
     private func measure(_ view: AnyView, width: CGFloat) -> CGFloat {
-        templateMeasurementCount += 1
         guard let look else { return 0 }
         measurement.rootView = look.hosted(view.frame(width: width).fixedSize(horizontal: false, vertical: true))
         measurement.invalidateIntrinsicContentSize()
@@ -458,7 +455,6 @@ final class ReviewCollectionDocument: NSView {
         // After anything but a scroll, a tile outside the overscan is stale.
         let keepsSpares = !realizedElements.isEmpty && !needsCellRebind
         realizedElements = elements
-        viewportRealizationCount += 1
         let needed = Set(elements.map(\.key))
         spareKeys = hosts.filter { !needed.contains($0.key) }
             .sorted { abs($0.value.host.frame.midY - visible.midY) < abs($1.value.host.frame.midY - visible.midY) }

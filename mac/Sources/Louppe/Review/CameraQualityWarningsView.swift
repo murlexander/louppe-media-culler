@@ -42,31 +42,22 @@ final class HoverLabel: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
-/// The cue icons and their 36-point hover area. `wraps` flows them onto more
-/// rows within the offered width (Browser); otherwise one row (Grid).
+/// The cue icons and their 36-point hover area, flowing onto more rows where
+/// the offered width is narrow (Browser).
 struct QualityCueIconRow: View {
     let symbols: [String]
-    var wraps = false
 
     var body: some View {
-        Group {
-            if wraps {
-                CueIconFlowLayout { icons }
-            } else {
-                HStack(spacing: TileBadgeLayout.spacing) { icons }
+        CueIconFlowLayout {
+            ForEach(Array(symbols.enumerated()), id: \.offset) { _, symbol in
+                Image(systemName: symbol)
+                    .frame(width: TileBadgeLayout.height, height: TileBadgeLayout.height)
+                    .mediaBadgeBackdrop(Circle(), role: .glyph)
+                    .accessibilityHidden(true)
             }
         }
         .font(.system(size: TileBadgeLayout.iconSize, weight: .medium))
         .frame(minWidth: 36, minHeight: TileBadgeLayout.cueTargetHeight, alignment: .bottomLeading)
-    }
-
-    private var icons: some View {
-        ForEach(Array(symbols.enumerated()), id: \.offset) { _, symbol in
-            Image(systemName: symbol)
-                .frame(width: TileBadgeLayout.height, height: TileBadgeLayout.height)
-                .mediaBadgeBackdrop(Circle(), role: .glyph)
-                .accessibilityHidden(true)
-        }
     }
 }
 

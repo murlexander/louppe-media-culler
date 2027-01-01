@@ -166,25 +166,9 @@ final class MenuShortcutColumns {
     ) -> [Entry] {
         func entry(_ title: L10n.Message, action: ReviewShortcutAction? = nil,
                    command: CommandShortcutAction? = nil) -> Entry {
-            let assignments = action.map { action in
-                preferences.assignments(for: action).filter {
-                    preferences.effectiveContexts(for: action, scope: $0.scope).contains(context)
-                }
-            } ?? []
             // Physical mode's longer "F position" explanation belongs in Help,
             // while the menu uses the compact physical keycap label.
-            var hints: [String] = []
-            for assignment in assignments {
-                let binding = assignment.binding
-                let label: String
-                if preferences.interpretation == .physicalPosition,
-                   let position = ReviewShortcutBinding.positionLabels[binding.keyCode] {
-                    label = position.uppercased()
-                } else {
-                    label = preferences.display(for: binding)
-                }
-                if !hints.contains(label) { hints.append(label) }
-            }
+            var hints = action.map { preferences.compactHints(for: $0, context: context) } ?? []
             let commandHint = command.map { commandPreferences.hint(for: $0) } ?? ""
             if !commandHint.isEmpty { hints.append(commandHint) }
             let explanation = [action.map { preferences.hint(for: $0, context: context) } ?? "", commandHint]

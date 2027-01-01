@@ -101,7 +101,7 @@ struct MetadataEditingControls: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 ColorLabelMark(state: color)
-                ValueMenu(L10n.text("Color label"), value: colorLabelText(for: color), selection: Binding(
+                ValueMenu(L10n.text("Color label"), value: color.displayName, selection: Binding(
                     get: { color },
                     set: { state in
                         switch state {
@@ -140,21 +140,12 @@ struct MetadataEditingControls: View {
         switch state {
         case .stars(let selected) where selected.count >= rating.count:
             return .louppeAccent
-        case .mixed:
-            return .secondary
         default:
             // Available empty stars stay readable, not disabled-looking.
             return .secondary
         }
     }
 
-    private func colorLabelText(for state: PhotoItemColorLabelState) -> String {
-        switch state {
-        case .none: return L10n.text("None")
-        case .label(let label): return label.localizedDisplayName
-        case .mixed: return L10n.text("Mixed")
-        }
-    }
 }
 
 /// The one decision control used in both the filename row and batch editor.
@@ -242,7 +233,7 @@ struct TileColorLabelBadge: View {
                 .frame(width: TileBadgeLayout.height, height: TileBadgeLayout.height)
                 .mediaBadgeBackdrop(RoundedRectangle(cornerRadius: 6, style: .continuous), role: .text)
         } else if showsName, !isCompact {
-            Text(title)
+            Text(state.displayName)
                 .font(.caption2.weight(.semibold))
                 .lineLimit(1)
                 .padding(.horizontal, 5)
@@ -252,14 +243,6 @@ struct TileColorLabelBadge: View {
             ColorLabelMark(state: state)
                 .frame(width: TileBadgeLayout.height, height: TileBadgeLayout.height)
                 .mediaBadgeBackdrop(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        }
-    }
-
-    private var title: String {
-        switch state {
-        case .none: L10n.text("None")
-        case .mixed: L10n.text("Mixed")
-        case .label(let label): label.localizedDisplayName
         }
     }
 }

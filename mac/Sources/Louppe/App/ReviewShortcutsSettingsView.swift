@@ -170,7 +170,6 @@ struct ReviewShortcutsSettingsView: View {
                     }
                 }
                 .help(L10n.text("Restore defaults for this action"))
-                .accessibilityLabel(L10n.text("Restore defaults for \(action.title)"))
             }
             ForEach(preferences.assignments(for: action)) { assignment in
                 HStack(spacing: 8) {
@@ -195,7 +194,6 @@ struct ReviewShortcutsSettingsView: View {
                         clearError()
                     }
                     .help(L10n.text("Remove shortcut"))
-                    .accessibilityLabel(L10n.text("Remove \(preferences.display(for: assignment.binding)) from \(action.title)"))
                 }
             }
             if draftAction == action {

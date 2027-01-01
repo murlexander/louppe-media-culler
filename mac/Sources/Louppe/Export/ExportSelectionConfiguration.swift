@@ -10,24 +10,15 @@ struct ExportSelectionConfiguration: Equatable {
     var scope: CleanUpScope
     var predicate: ExportSelectionPredicate
 
-    static func initial(
-        hasExplicitSelection: Bool,
-        keepersOnly: Bool
-    ) -> Self {
-        if keepersOnly {
-            return preset(.keepers, keeperScope: .all)
-        }
-        return preset(hasExplicitSelection ? .allSelected : .keepers)
+    static func initial(hasExplicitSelection: Bool) -> Self {
+        preset(hasExplicitSelection ? .allSelected : .keepers)
     }
 
-    static func preset(
-        _ pick: ExportQuickPick,
-        keeperScope: CleanUpScope = .filtered
-    ) -> Self {
+    static func preset(_ pick: ExportQuickPick) -> Self {
         switch pick {
         case .keepers:
             return Self(
-                scope: keeperScope,
+                scope: .filtered,
                 predicate: ExportSelectionPredicate(decisions: [.yes])
             )
         case .fourFiveStars:
@@ -50,9 +41,9 @@ struct ExportSelectionConfiguration: Equatable {
 
     /// The preset this configuration equals, or nil (Custom). All Selected
     /// counts only while something is selected.
-    func matchingPreset(hasSelection: Bool, keeperScope: CleanUpScope) -> ExportQuickPick? {
+    func matchingPreset(hasSelection: Bool) -> ExportQuickPick? {
         if hasSelection, self == .preset(.allSelected) { return .allSelected }
-        if self == .preset(.keepers, keeperScope: keeperScope) { return .keepers }
+        if self == .preset(.keepers) { return .keepers }
         if self == .preset(.fourFiveStars) { return .fourFiveStars }
         return nil
     }

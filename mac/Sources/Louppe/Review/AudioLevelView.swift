@@ -122,10 +122,7 @@ private struct AudioLoudnessMeter: View {
 
     private var levelFraction: CGFloat {
         guard let decibels, decibels.isFinite else { return 0 }
-        return CGFloat(min(max(
-            (decibels - minimumDecibels) / -minimumDecibels,
-            0
-        ), 1))
+        return fraction(for: decibels)
     }
 
     var body: some View {

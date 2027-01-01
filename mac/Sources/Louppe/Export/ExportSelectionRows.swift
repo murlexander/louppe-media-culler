@@ -7,13 +7,9 @@ import SwiftUI
 struct ExportPresetPicker: View {
     @Binding var configuration: ExportSelectionConfiguration
     let hasSelection: Bool
-    /// Export Keepers… opens on the whole folder, so Keepers keeps that scope.
-    let keepersFromWholeFolder: Bool
-
-    private var keeperScope: CleanUpScope { keepersFromWholeFolder ? .all : .filtered }
 
     private var activePreset: ExportQuickPick? {
-        configuration.matchingPreset(hasSelection: hasSelection, keeperScope: keeperScope)
+        configuration.matchingPreset(hasSelection: hasSelection)
     }
 
     var body: some View {
@@ -37,15 +33,13 @@ struct ExportPresetPicker: View {
         // All Selected has nothing to export without a selection; its menu
         // item is disabled then.
         guard pick != .allSelected || hasSelection else { return }
-        configuration = .preset(pick, keeperScope: keeperScope)
+        configuration = .preset(pick)
     }
 
     private var help: String {
         switch activePreset {
         case .keepers:
-            keepersFromWholeFolder
-                ? L10n.text("Yes decisions, with any stars or colors, from the whole folder")
-                : L10n.text("Yes decisions, with any stars or colors, from the current filter")
+            L10n.text("Yes decisions, with any stars or colors, from the current filter")
         case .fourFiveStars:
             L10n.text("4 or 5 stars with any decision or color, from the current filter")
         case .allSelected:

@@ -269,7 +269,7 @@ final class MediaTilePictures {
                 TileColorLabelBadge(state: state, showsName: environment.accessibilityDifferentiateWithoutColor, isCompact: isCompact)
                     .foregroundStyle(.white).shadow(radius: 1)
             case .cues(let symbols, let columns):
-                QualityCueIconRow(symbols: symbols, wraps: true).foregroundStyle(.white)
+                QualityCueIconRow(symbols: symbols).foregroundStyle(.white)
                     .frame(width: Self.cueSize(count: symbols.count, columns: columns).width, alignment: .bottomLeading)
             case .dashedOutline(let size, let isActive):
                 Color.clear.frame(width: size.width, height: size.height)

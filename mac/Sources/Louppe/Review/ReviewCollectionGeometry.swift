@@ -122,14 +122,12 @@ struct ReviewCollectionGeometry {
     let itemHeight: CGFloat
     let horizontalOrigin: CGFloat
     let contentHeight: CGFloat
-    let width: CGFloat
     let spacing: CGFloat
     let rightToLeft: Bool
 
     init(projection: ReviewCollectionProjection, style: ReviewCollectionStyle,
          width: CGFloat, captionHeight: CGFloat, headerHeight: CGFloat,
          rightToLeft: Bool) {
-        self.width = max(1, width)
         self.rightToLeft = rightToLeft
         spacing = style.spacing
         let available: CGFloat

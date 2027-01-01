@@ -84,10 +84,6 @@ enum MediaTileAccessibility {
         }
     }
 
-    static func ratingActions(canRate: Bool) -> [RatingAction] {
-        canRate ? RatingAction.allCases : []
-    }
-
     static func actionHint(canRate: Bool) -> String {
         canRate
             ? L10n.text("Use actions to show, open, change decision, stars, or color label, or select this item.")

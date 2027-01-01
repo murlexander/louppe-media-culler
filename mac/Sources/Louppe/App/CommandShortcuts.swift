@@ -40,9 +40,7 @@ struct CommandShortcutBinding: Codable, Equatable, Hashable, Sendable {
         return modifiers.display + label
     }
     static func capture(_ event: NSEvent) -> Self? {
-        var flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock)
-        // AppKit adds these flags to ordinary directional events.
-        if (123...126).contains(event.keyCode) { flags.subtract([.numericPad, .function]) }
+        let flags = event.shortcutModifiers
         guard let modifiers = CommandShortcutModifiers.allCases.first(where: { $0.flags == flags }) else { return nil }
         guard let character = Self.special[event.keyCode] ?? event.charactersIgnoringModifiers?.lowercased() else { return nil }
         let binding = Self(character: character, keyCode: event.keyCode, modifiers: modifiers)
@@ -161,29 +159,28 @@ struct CommandShortcutPreferences: Codable, Equatable, Sendable {
         CommandShortcutAction.allCases.map { ($0, makeDefaultBindings(for: $0)) }
     )
     private static func makeDefaultBindings(for action: CommandShortcutAction) -> [CommandShortcutBinding] {
-        let key: String
-        let modifiers: CommandShortcutModifiers
-        switch action {
-        case .enclosingFolder: key = "↑"; modifiers = .command
-        case .export: key = "e"; modifiers = .command
-        case .commandPalette: key = "k"; modifiers = .command
-        case .rescan: key = "r"; modifiers = .command
-        case .openFolder: key = "o"; modifiers = .command
-        case .settings: key = ","; modifiers = .command
-        case .undo: key = "z"; modifiers = .command
-        case .selectAll: key = "a"; modifiers = .command
-        case .closeWindow: key = "w"; modifiers = .command
-        case .quit: key = "q"; modifiers = .command
-        case .filterSearch: key = "f"; modifiers = .command
-        case .trash: key = "⌫"; modifiers = .command
-        case .zoomIn: key = "="; modifiers = .command
-        case .zoomOut: key = "-"; modifiers = .command
-        case .slower: key = "←"; modifiers = .command
-        case .faster: key = "→"; modifiers = .command
-        case .selectFirst: key = "←"; modifiers = .commandShift
-        case .selectLast: key = "→"; modifiers = .commandShift
-        case .seekBackward: key = "←"; modifiers = .shift
-        case .seekForward: key = "→"; modifiers = .shift
+        let key = switch action {
+        case .enclosingFolder: "↑"
+        case .export: "e"
+        case .commandPalette: "k"
+        case .rescan: "r"
+        case .openFolder: "o"
+        case .settings: ","
+        case .undo: "z"
+        case .selectAll: "a"
+        case .closeWindow: "w"
+        case .quit: "q"
+        case .filterSearch: "f"
+        case .trash: "⌫"
+        case .zoomIn: "="
+        case .zoomOut: "-"
+        case .slower, .selectFirst, .seekBackward: "←"
+        case .faster, .selectLast, .seekForward: "→"
+        }
+        let modifiers: CommandShortcutModifiers = switch action {
+        case .selectFirst, .selectLast: .commandShift
+        case .seekBackward, .seekForward: .shift
+        default: .command
         }
         let special: [String: UInt16] = ["⌫": 51, "←": 123, "→": 124, "↓": 125, "↑": 126]
         let code = special[key] ?? ReviewShortcutBinding.positionLabels.first { $0.value == key }!.key

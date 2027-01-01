@@ -64,8 +64,7 @@ struct ExportView: View {
         _flow = StateObject(wrappedValue: owner)
         _mode = State(initialValue: owner.mode)
         _isRoutingCopies = State(initialValue: routesCopies)
-        let selection = ExportSelectionConfiguration.initial(hasExplicitSelection: !store.selectedIndices.isEmpty,
-                                                             keepersOnly: store.exportKeepersRequested)
+        let selection = ExportSelectionConfiguration.initial(hasExplicitSelection: !store.selectedIndices.isEmpty)
         _selectedRatings = State(initialValue: selection.predicate.decisions)
         _selectedStars = State(initialValue: selection.predicate.starStates)
         _selectedColors = State(initialValue: selection.predicate.colorStates)
@@ -342,8 +341,7 @@ struct ExportView: View {
                     ArchiveActionScopeNote(store: store)
                     ExportPresetPicker(
                         configuration: Binding(get: { currentConfiguration }, set: applyConfiguration),
-                        hasSelection: !store.selectedIndices.isEmpty,
-                        keepersFromWholeFolder: store.exportKeepersRequested
+                        hasSelection: !store.selectedIndices.isEmpty
                     )
 
                     exportScopeRow

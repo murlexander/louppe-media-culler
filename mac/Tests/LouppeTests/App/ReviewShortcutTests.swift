@@ -2,6 +2,14 @@ import AppKit
 import XCTest
 @testable import Louppe
 
+extension ReviewShortcutPreferences {
+    /// Replaces an action's first key, or adds one where it has none.
+    mutating func set(_ binding: ReviewShortcutBinding, for action: ReviewShortcutAction) -> Bool {
+        if let first = assignments(for: action).first { return replace(first.id, with: binding, for: action, scope: first.scope) }
+        return add(binding, for: action, scope: action.defaultScope)
+    }
+}
+
 @MainActor
 final class ReviewShortcutTests: XCTestCase {
     func testSavedLayoutChoiceAndBothAliasMapsSurviveNewPhysicalDefault() {

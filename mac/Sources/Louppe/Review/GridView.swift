@@ -53,9 +53,9 @@ struct GridView: View {
                                                        archiveGeneration: archiveGeneration)
                         }
                         collectionController.onViewportRestored = { receipt in
-                    guard archiveGeneration == store.archiveViewportGeneration else { return }
-                    onViewportRestored?(receipt)
-                }
+                            guard archiveGeneration == store.archiveViewportGeneration else { return }
+                            onViewportRestored?(receipt)
+                        }
                         updateColumnCount(for: geometry.size.width)
                         // A restored receipt positions the viewport without following;
                         // the current tile still needs tracking for later reorders.
@@ -222,8 +222,6 @@ struct TilePlayButton: View {
 /// recognizer failed. Here the first click selects immediately; a second click
 /// arrives with `clickCount == 2` and opens the already-selected item.
 class TileClickView: NSView {
-    private static let dragThresholdSquared: CGFloat = 8 * 8
-
     var onSingleClick: (NSEvent.ModifierFlags) -> Void
     var onDoubleClick: (() -> Void)?
     var dragPlan: (@MainActor (CGPoint, CGRect) -> OriginalFileDragArm.Resolver?)?
@@ -299,7 +297,7 @@ class TileClickView: NSView {
         let current = convert(event.locationInWindow, from: nil)
         let dx = current.x - start.x
         let dy = current.y - start.y
-        if dx * dx + dy * dy >= Self.dragThresholdSquared {
+        if dx * dx + dy * dy >= OriginalFileDragArm.thresholdSquared {
             exceededDragThreshold = true
         }
         dragArm.dragged(event, to: current, in: self)
@@ -316,7 +314,7 @@ class TileClickView: NSView {
         let dx = end.x - start.x
         let dy = end.y - start.y
         guard !exceededDragThreshold,
-              dx * dx + dy * dy < Self.dragThresholdSquared else {
+              dx * dx + dy * dy < OriginalFileDragArm.thresholdSquared else {
             return
         }
         if event.clickCount >= 2, let onDoubleClick {
@@ -326,6 +324,7 @@ class TileClickView: NSView {
         }
     }
 }
+
 /// The actions shared by the Grid's pointer and accessibility entry points.
 /// Keeping them separate from the view makes the hit-target behavior directly
 /// regression-testable without duplicating SessionStore mutations in tests.
@@ -335,22 +334,18 @@ struct GridCellActions {
     let index: Int
     var onPointerCurrentChange: () -> Void = {}
 
-    func makeCurrent() {
-        store.setIndex(index)
-    }
-
     func selectPhoto(
         modifiers: NSEvent.ModifierFlags = NSEvent.modifierFlags
     ) {
         store.handleThumbnailClick(at: index, modifiers: modifiers) {
             let changesCurrent = index != store.currentIndex
-            makeCurrent()
+            store.setIndex(index)
             if changesCurrent { onPointerCurrentChange() }
         }
     }
 
     func openInGallery() {
-        makeCurrent()
+        store.setIndex(index)
         store.viewMode = .gallery
     }
 

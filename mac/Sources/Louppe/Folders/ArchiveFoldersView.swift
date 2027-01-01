@@ -31,7 +31,7 @@ struct ArchiveFoldersView: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
-        coordinator.dismantle(scroll)
+        coordinator.dismantle()
     }
 
     @MainActor
@@ -200,7 +200,7 @@ struct ArchiveFoldersView: NSViewRepresentable {
             id.isEmpty ? 0 : id.utf8.reduce(1) { $1 == UInt8(ascii: "/") ? $0 + 1 : $0 }
         }
 
-        func dismantle(_ scroll: NSScrollView) {
+        func dismantle() {
             applying = true
             outline?.contextMenu = nil
             outline?.onExpansionBatchEnd = nil

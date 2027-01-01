@@ -83,15 +83,7 @@ enum AppDateFormat {
         formatter.locale = .current
         formatter.calendar = dayFormatter.calendar
         formatter.timeZone = dayFormatter.timeZone
-        formatter.dateFormat = yearAndMonthPattern(
-            from: dayFormatter.dateFormat
-                ?? DateFormatter.dateFormat(
-                    fromTemplate: "yMd",
-                    options: 0,
-                    locale: .current
-                )
-                ?? "y-MM-dd"
-        )
+        formatter.dateFormat = yearAndMonthPattern(from: dayFormatter.dateFormat)
         return formatter
     }()
 
@@ -100,9 +92,7 @@ enum AppDateFormat {
         formatter.locale = .current
         formatter.calendar = dayFormatter.calendar
         formatter.timeZone = dayFormatter.timeZone
-        formatter.dateFormat = yearField(
-            in: dayFormatter.dateFormat ?? "y"
-        ) ?? "y"
+        formatter.dateFormat = yearField(in: dayFormatter.dateFormat) ?? "y"
         return formatter
     }()
 
@@ -151,14 +141,8 @@ enum AppDateFormat {
         let ordered = [year, month].sorted {
             $0.range.lowerBound < $1.range.lowerBound
         }
-        let separator = preferredDateSeparator(
-            in: pattern,
-            fields: fields,
-            between: ordered[0],
-            and: ordered[1]
-        )
         return String(pattern[ordered[0].range])
-            + separator
+            + separator(in: pattern, fields: fields, from: ordered[0], to: ordered[1])
             + String(pattern[ordered[1].range])
     }
 
@@ -206,31 +190,15 @@ enum AppDateFormat {
         return result
     }
 
-    private static func preferredDateSeparator(
-        in pattern: String,
-        fields: [PatternField],
-        between first: PatternField,
-        and second: PatternField
+    /// The first punctuation between two of the pattern's fields.
+    private static func separator(
+        in pattern: String, fields: [PatternField], from first: PatternField, to last: PatternField
     ) -> String {
-        let ordered = fields.sorted {
-            $0.range.lowerBound < $1.range.lowerBound
+        let between = fields.filter {
+            $0.range.lowerBound >= first.range.lowerBound && $0.range.lowerBound <= last.range.lowerBound
         }
-        guard let firstIndex = ordered.firstIndex(where: {
-                  $0.range == first.range
-              }),
-              let secondIndex = ordered.firstIndex(where: {
-                  $0.range == second.range
-              }) else { return "." }
-        let lower = min(firstIndex, secondIndex)
-        let upper = max(firstIndex, secondIndex)
-        for index in lower..<upper {
-            let left = ordered[index]
-            let right = ordered[index + 1]
-            let literal = String(
-                pattern[left.range.upperBound..<right.range.lowerBound]
-            )
-            if !literal.isEmpty { return literal }
-        }
-        return "."
+        return zip(between, between.dropFirst())
+            .map { String(pattern[$0.range.upperBound..<$1.range.lowerBound]) }
+            .first { !$0.isEmpty } ?? "."
     }
 }

@@ -281,8 +281,6 @@ struct WelcomeView: View {
         if path.hasPrefix(home + "/") { return "~" + path.dropFirst(home.count) }
         return path
     }
-
-
 }
 
 /// The bookmark, availability and error publications belong to the pins owner,

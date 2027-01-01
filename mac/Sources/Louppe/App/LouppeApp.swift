@@ -20,26 +20,20 @@ struct LouppeApp: App {
     @StateObject private var owner = SessionStoreOwner(
         store: SessionStore(automaticallyRecoversInterruptedOperations: false)
     )
+    @StateObject private var tipStore = TipStore()
     #else
     @StateObject private var owner = SessionStoreOwner(
         store: SessionStore(automaticallyRecoversInterruptedOperations: true)
     )
-    #endif
-    private var store: SessionStore { owner.store }
-    #if APP_STORE
-    @StateObject private var tipStore = TipStore()
-    #endif
-    #if !APP_STORE
     private let updaterController: SPUStandardUpdaterController
     /// Not observed here: only the menu item and Settings follow it.
     private let updates: CheckForUpdatesViewModel
     #endif
+    private var store: SessionStore { owner.store }
 
     init() {
         #if LOUPPE_TEST_SEAMS
         AppSceneDriver.prepare()
-        #endif
-        #if LOUPPE_TEST_SEAMS
         let isDriven = AppSceneDriver.isRunning
         #else
         let isDriven = false
@@ -148,11 +142,11 @@ struct LouppeApp: App {
 
         Settings {
             Group {
-            #if !APP_STORE
-            LouppeSettingsView(store: store, updates: updates)
-            #else
-            LouppeSettingsView(store: store)
-            #endif
+                #if APP_STORE
+                LouppeSettingsView(store: store)
+                #else
+                LouppeSettingsView(store: store, updates: updates)
+                #endif
             }
             .localizedInterface()
         }
@@ -184,18 +178,18 @@ struct LouppeApp: App {
         credits.append(NSAttributedString(string: L10n.text("Privacy Policy"), attributes: link))
         credits.append(NSAttributedString(string: "\n", attributes: base))
 
-        link[.link] = URL(string: "https://github.com/murlexander/louppe-media-culler/releases")!
+        link[.link] = AppBuildInfo.releaseHistoryURL
         credits.append(NSAttributedString(string: L10n.text("Version History"), attributes: link))
         credits.append(NSAttributedString(string: "\n\n", attributes: base))
 
         credits.append(NSAttributedString(
             string: L10n.text("Created by Alex Markin\n"), attributes: base))
 
-        link[.link] = URL(string: "mailto:alex@louppe.eu")!
+        link[.link] = AppBuildInfo.contactURL
         credits.append(NSAttributedString(string: "alex@louppe.eu", attributes: link))
         credits.append(NSAttributedString(string: "\n", attributes: base))
 
-        link[.link] = URL(string: "https://github.com/murlexander/louppe-media-culler")!
+        link[.link] = AppBuildInfo.sourceCodeURL
         credits.append(NSAttributedString(string: "GitHub", attributes: link))
 
         return credits
