@@ -31,7 +31,7 @@ import XCTest
         XCTAssertTrue(app.buttons["filter type"].waitForExistence(timeout: 10))
     }
 
-    private var notice: String { app.staticTexts.matching(NSPredicate(format: "identifier == 'notice'")).firstMatch.label }
+    private var notice: String { app.notice.label }
     private func value(inFrame frame: CGRect) -> String? { app.tiles().first { $0.frame == frame }?.value }
 
     /// The value of a tile found again by its label, since cells are reused.

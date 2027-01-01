@@ -3,8 +3,6 @@ import SwiftUI
 /// Lets SwiftUI ask the grid where things are, and the grid say which days are in view.
 @MainActor @Observable final class GridProxy {
     @ObservationIgnored weak var controller: GridController?
-    /// The open panel of the bar.
-    @ObservationIgnored weak var panel: UIViewController?
     /// Carries a photo between its tile and the viewer.
     @ObservationIgnored let flight = Flight()
     /// Nil at the end of the grid. Only `TitleLine` reads it, because it changes while the grid scrolls.
@@ -20,7 +18,6 @@ struct GridView: UIViewControllerRepresentable {
     let focus: String?
     var onCard: (String) -> GridCell.CardState? = { _ in nil }
     var bars = UIEdgeInsets.zero
-    let covered: CGFloat
     let isCovered: Bool
     let proxy: GridProxy
     @Binding var density: Int
@@ -38,7 +35,6 @@ struct GridView: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: GridController, context: Context) {
         controller.bars = bars
-        controller.covered = covered
         controller.isCovered = isCovered
         controller.act = act
         controller.chose = chose
@@ -66,7 +62,6 @@ struct GridScreen: View {
     /// Unmarked, where the grid showed those before one of the two sets in the bar.
     @State private var before: GridFilter.Mark?
     @State private var showsPanel = false
-    @State private var panelHeight: CGFloat = 0
     @State private var showsAlbums = false
     @State private var showsImport = false
     @State private var notice: String?
@@ -78,8 +73,6 @@ struct GridScreen: View {
     @State private var follows = 0
     /// What the buttons beside the title take of a bar.
     private static let barButtons: CGFloat = 150
-    /// Of the glass at the bottom, out of which the panel grows.
-    private static let barHeight: CGFloat = 48
 
     /// The tile to open at, after iOS had closed the app.
     private let start: Whereabouts.Tile?
@@ -116,7 +109,8 @@ struct GridScreen: View {
         grid
         .ignoresSafeArea(.keyboard)
         .navigationTitle(source.title)
-        .modifier(TitleLine(title: textSize.isAccessibilitySize ? nil : title, width: width - Self.barButtons, proxy: proxy))
+        .modifier(TitleLine(title: textSize.isAccessibilitySize ? nil : title, notice: model.telling(notice), width: width - Self.barButtons, proxy: proxy))
+        .says($notice)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         // The choice itself is heard from its button. What came of it stands far above.
         .onChange(of: scan.filter) {
@@ -154,7 +148,8 @@ struct GridScreen: View {
         .sheet(isPresented: $showsAlbums) { albumSheet }
         .onChange(of: ending, initial: true) {
             guard let ending, let session else { return }
-            notice = CardWords.ending(ending, device: UIDevice.current.model).line
+            let words = CardWords.ending(ending, device: UIDevice.current.model)
+            notice = ending.arrived == ending.total ? words.title : words.line
             model.cards.importer.told(session)
         }
         .task(id: isGrouped) {
@@ -262,7 +257,7 @@ struct GridScreen: View {
 
     @ViewBuilder private var grid: some View {
         ZStack {
-            GridView(scan: scan, decisions: model.decisions, focus: focus, onCard: onCard, bars: bars, covered: showsPanel ? max(0, panelHeight - Self.barHeight) : 0, isCovered: isCovered, proxy: proxy, density: $density, start: start,
+            GridView(scan: scan, decisions: model.decisions, focus: focus, onCard: onCard, bars: bars, isCovered: isCovered, proxy: proxy, density: $density, start: start,
                      focusLeft: { focus = nil }, act: act, chose: chose)
                 .modifier(BesideTheBar())
             ZStack {
@@ -276,7 +271,6 @@ struct GridScreen: View {
             VStack(spacing: 6) {
                 // Large text leaves no room for this under the title.
                 if textSize.isAccessibilitySize, scan.progress != nil { Text(title.wordings.last!).font(.body).padding(10).glassEffect(.regular, in: .capsule).dynamicTypeSize(.accessibility1) }
-                Notices(text: $notice)
             }
             .padding(.bottom, 6)
         }
@@ -335,14 +329,21 @@ struct GridScreen: View {
     }
 
     private var bar: some ToolbarContent {
-        let post = post, yes = isOnCard || scan.filter.mark == .yes ? shared(post).count : 0
-        let toImport = post.flatMap { $0.left.isEmpty ? nil : $0.open.count }
-        return GridBar(counts: scan.counts, filter: scan.filter, toImport: toImport, shared: yes, toAlbum: toImport == nil ? yes : 0,
-                       rejects: scan.filter.mark != .no || model.isWaitingForFile ? 0 : scan.countOfNo(model.decisions), isAlbum: isAlbum, isOpen: $showsPanel,
-                       show: show, share: share, album: { leavePanel { showsAlbums = true } }, start: { leavePanel { showsImport = true } }, delete: deleteNo) { panel }
+        GridBar(counts: scan.counts, filter: scan.filter, actions: actions, hidesActions: showsPanel && isNarrow, isOpen: $showsPanel, show: show) { panel }
     }
 
-    /// It stays open while he tries one choice after the other, scrolls and marks: touches beside it reach the grid.
+    /// Whether the panel is about as wide as the bar.
+    private var isNarrow: Bool { width < 500 }
+
+    private var actions: GridActions {
+        let post = post, yes = scan.filter.mark == .yes ? shared(post).count : 0
+        let toImport = post.flatMap { $0.left.isEmpty ? nil : $0.open.count }
+        return GridActions(toImport: toImport, shared: yes, toAlbum: toImport == nil ? yes : 0,
+                           rejects: scan.filter.mark != .no || model.isWaitingForFile ? 0 : scan.countOfNo(model.decisions), isAlbum: isAlbum,
+                           onShare: share, onAlbum: { leavePanel { showsAlbums = true } }, onImport: { leavePanel { showsImport = true } }, onDelete: deleteNo)
+    }
+
+    /// It stays open while he tries one choice after the other. A tap beside it closes it.
     private var panel: some View {
         let content = FilterPanel(counts: scan.counts, filter: Bindable(scan).filter, isGrouped: $isGrouped, pairs: pairs, isOnCard: isOnCard, isListing: isListing, cleanup: cleanup)
             .padding(.top, 12)
@@ -352,22 +353,17 @@ struct GridScreen: View {
                 content.contentShape(.rect).simultaneousGesture(pull)
                 ScrollView { content }.defaultScrollAnchor(.bottom)
             }
-            BarInPanel(counts: scan.counts, filter: scan.filter, hidesYes: isOnCard && post?.left.isEmpty == false, close: { showsPanel = false }, show: show)
+            BarInPanel(counts: scan.counts, filter: scan.filter, actions: actions, hasActions: isNarrow, close: { showsPanel = false }, show: show)
                 .contentShape(.rect).simultaneousGesture(pull)
         }
             .frame(idealWidth: 372)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { panelHeight = $0 }
-            .background { Passing(proxy: proxy) }
             .presentationCompactAdaptation(.popover)
-            // Or it would close as soon as the grid is scrolled.
-            .interactiveDismissDisabled()
-            .accessibilityAction(.escape) { showsPanel = false }
     }
 
     /// Nothing can be shown over the panel, so it goes first, and at once: of an animated way out UIKit says only
     /// a second later that it has ended.
     private func leavePanel(_ then: @escaping () -> Void) {
-        guard showsPanel, let panel = proxy.panel, panel.presentingViewController != nil else {
+        guard showsPanel, let panel = proxy.controller?.presentedViewController else {
             showsPanel = false
             return then()
         }
@@ -386,7 +382,7 @@ struct GridScreen: View {
         }
         let marked = model.decisions.marked(in: scan.ids), yes = marked.count { model.decisions[$0] == .yes }
         // Not in red: it takes no photo away, and Undo brings the marks back.
-        if !marked.isEmpty { all.append(.init(title: "Clear All Marks", detail: "\(yes) Yes, \(marked.count - yes) No") {
+        if !marked.isEmpty { all.append(.init(title: "Clear All Marks", detail: [yes > 0 ? "\(yes) Yes" : nil, marked.count > yes ? "\(marked.count - yes) No" : nil].compactMap(\.self).joined(separator: ", ")) {
             showsPanel = false
             clear()
         }) }
@@ -405,7 +401,6 @@ struct GridScreen: View {
         case .open:
             // Gone a moment ago, while its tile still stood in a grid that a finger holds.
             guard scan.stacks.contains(where: { $0.photos.contains { $0.id == shown } }) else { return }
-            guard showsPanel else { return open(stack, shown) }
             leavePanel { open(stack, shown) }
         case .yes: model.change { $0.mark([shown], .yes) }
         case .no: model.change { $0.mark([shown], .no) }
@@ -611,11 +606,18 @@ private struct GridKeys: View {
 
 /// The line under the title. It stands apart so that scrolling, which changes the dates in it, does not draw the screen again.
 private struct TitleLine: ViewModifier {
+    /// Nil where large text leaves no room for it.
     let title: GridTitle?
+    let notice: String?
     let width: CGFloat
     let proxy: GridProxy
 
-    func body(content: Content) -> some View { content.navigationSubtitle(title?.text(width: width, dates: proxy.dates) ?? "") }
+    func body(content: Content) -> some View {
+        let fits = title != nil && notice.map { GridTitle.fits($0, width) } == true
+        content
+            .navigationSubtitle(fits ? notice! : title?.text(width: width, dates: proxy.dates) ?? "")
+            .toolbar { if let notice, !fits { ToolbarItem(placement: .principal) { NoticeText(text: notice).frame(maxWidth: width) } } }
+    }
 }
 
 /// The grid goes from edge to edge. Where the bar stands at a side of the screen, as on a closed iPhone
@@ -681,47 +683,4 @@ private struct OpenViewer: View, @MainActor Equatable {
 struct Viewing: Identifiable {
     let id = UUID()
     let viewer: Viewer
-}
-
-private struct Passing: UIViewRepresentable {
-    let proxy: GridProxy
-
-    final class Seeker: UIView {
-        weak var proxy: GridProxy?
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            guard window != nil else { return }
-            pass()
-            // For a popover out of a bar, iOS puts the views of that bar there once it stands.
-            DispatchQueue.main.async { [self] in
-                pass()
-                panel?.transitionCoordinator?.animate(alongsideTransition: nil) { [weak self] _ in self?.pass() }
-            }
-        }
-
-        private var panel: UIViewController? {
-            var next: UIResponder? = self
-            while let one = next {
-                if let controller = one as? UIViewController, controller.presentingViewController != nil { return controller }
-                next = one.next
-            }
-            return nil
-        }
-
-        private func pass() {
-            guard let proxy, let panel, let all = proxy.controller?.view.window?.rootViewController?.view else { return }
-            proxy.panel = panel
-            panel.popoverPresentationController?.passthroughViews = [all]
-        }
-    }
-
-    func makeUIView(context: Context) -> Seeker {
-        let view = Seeker()
-        view.proxy = proxy
-        view.isUserInteractionEnabled = false
-        return view
-    }
-
-    func updateUIView(_ view: Seeker, context: Context) {}
 }

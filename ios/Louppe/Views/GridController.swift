@@ -64,21 +64,6 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     private var isBack = false
     /// The heights of what SwiftUI lays over the grid above and below. It does not tell a controller.
     var bars = UIEdgeInsets.zero { didSet { if bars != oldValue { additionalSafeAreaInsets = bars } } }
-    /// How much of its end the open panel covers. The grid stays where it is, and goes that much further.
-    var covered: CGFloat = 0 {
-        didSet {
-            guard covered != oldValue else { return }
-            isCovering = true
-            collectionView.contentInset.bottom = covered
-            isCovering = false
-            returnToEnd()
-        }
-    }
-    /// The panel has gone, and the grid had been scrolled as far as it allowed.
-    private func returnToEnd() {
-        if covered == 0, !collectionView.isTracking, collectionView.contentOffset.y > layout.end { collectionView.setContentOffset(CGPoint(x: 0, y: layout.end), animated: true) }
-    }
-    private var isCovering = false
     private var size = CGSize.zero
     private let impact = UIImpactFeedbackGenerator(style: .medium)
     private let lightImpact = UIImpactFeedbackGenerator(style: .light)
@@ -152,7 +137,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     }
 
     /// The height between the bars.
-    private var room: CGFloat { collectionView.bounds.height - collectionView.adjustedContentInset.top - collectionView.adjustedContentInset.bottom + covered }
+    private var room: CGFloat { collectionView.bounds.height - collectionView.adjustedContentInset.top - collectionView.adjustedContentInset.bottom }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
@@ -618,11 +603,14 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     // MARK: Holding a photo
 
+    /// In the window. Without naming it, iOS answers for the upright device: on a turned iPad up would be left.
+    private func place(of press: UIGestureRecognizer) -> CGPoint { press.location(in: view.window) }
+
     /// A finger that rests on a photo lifts it and gets Yes, No and Delete, to slide to in the same touch.
     @objc private func held(_ press: UILongPressGestureRecognizer) {
         switch press.state {
-        case .began: if let pressed { open(pressed, finger: press.location(in: nil)) }
-        case .changed: hold?.moved(to: press.location(in: nil))
+        case .began: if let pressed { open(pressed, finger: place(of: press)) }
+        case .changed: hold?.moved(to: place(of: press))
         case .ended:
             guard let hold else { return }
             switch hold.lifted() {
@@ -891,7 +879,6 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
     }
     /// The bars come a moment after the grid, and one may come later. A grid at its end stays there, and one at its top too.
     override func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) {
-        guard !isCovering else { return }
         let top = -collectionView.adjustedContentInset.top, wasAtTop = collectionView.contentOffset.y <= restingTop + 1
         restingTop = top
         if isHeld { return takeInAtRest() }
@@ -904,7 +891,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         showDates()
     }
     override func scrollViewDidScrollToTop(_ scrollView: UIScrollView) { hasMoved = true; cameToRest() }
-    override func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { if !decelerate { returnToEnd(); rest(); cameToRest() } }
+    override func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { if !decelerate { rest(); cameToRest() } }
     override func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) { note(); showDates(); flash() }
     override func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { rest(); cameToRest() }
 

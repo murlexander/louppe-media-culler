@@ -161,13 +161,13 @@ extension Removal {
         case .no, .chosen: inAlbum ? "\(ids.count) from Photos, not only the album" : CardWords.count(ids.count)
         case .noAndUnmarked: (no.isEmpty ? "" : "\(no.count) No, ") + "\(unmarked.count) Unmarked"
         }
-        return count + (locked == 0 ? "" : ". \(locked) can’t be deleted") + (covers == 0 ? "" : covers == 1 ? ". 1 burst cover stays" : ". \(covers) burst covers stay")
+        return count + left
     }
 
     var question: String { "Delete \(CardWords.count(ids.count).capitalized)?" }
 
     func explanation(inAlbum: Bool) -> String {
-        "\(no.count) marked No, \(unmarked.count) unmarked. " + (ids.count == 1 ? "It is" : "They are") + " deleted from Photos" + (inAlbum ? ", not only from this album." : ".")
+        (no.isEmpty ? "" : "\(no.count) marked No, ") + "\(unmarked.count) unmarked. " + (ids.count == 1 ? "It is" : "They are") + " deleted from Photos" + (inAlbum ? ", not only from this album." : ".")
             + (locked == 0 ? "" : " \(locked) more can’t be deleted.") + stay
     }
 
@@ -175,10 +175,11 @@ extension Removal {
         covers == 0 ? "" : covers == 1 ? " 1 burst cover stays, because iOS would delete the rest of its burst with it." : " \(covers) burst covers stay, because iOS would delete the rest of their bursts with them."
     }
 
+    private var left: String { (locked == 0 ? "" : ". \(locked) can’t be deleted") + (covers == 0 ? "" : covers == 1 ? ". 1 burst cover stays" : ". \(covers) burst covers stay") }
+
+    /// Short, for the title line. That they stay in Recently Deleted iOS has said in its question.
     func result(deleted: Int, failure: Int?) -> String {
         guard deleted > 0 else { return "Nothing was deleted. " + (failure.map { "Photos reported error \($0)." } ?? "Photos still has \(ids.count == 1 ? "it" : "them").") }
-        return "Deleted " + (deleted < ids.count ? "\(deleted) of \(CardWords.count(ids.count))" : CardWords.count(deleted)) + ". "
-            + (deleted == 1 ? "It stays" : "They stay") + " in Recently Deleted in Photos for 30 days."
-            + (locked == 0 ? "" : " \(locked) can’t be deleted.") + stay
+        return "Deleted " + (deleted < ids.count ? "\(deleted) of \(CardWords.count(ids.count))" : CardWords.count(deleted)) + left
     }
 }

@@ -9,6 +9,7 @@ import XCTest
 
     override func setUp() async throws {
         continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
         #if !targetEnvironment(simulator)
         throw XCTSkip("Photos are deleted only in a simulator")
         #endif
@@ -157,7 +158,7 @@ import XCTest
         for _ in 0..<4 where button.exists { button.tap(); sleep(1) }
     }
 
-    private var notice: XCUIElement { app.staticTexts["notice"].firstMatch }
+    private var notice: XCUIElement { app.notice }
 
     /// Two are Yes, one of them in a burst. Everything else goes in two steps.
     func testDeletingNoAndThenTheUnmarked() async throws {
@@ -181,7 +182,7 @@ import XCTest
         bin.tap()
         answer("Delete", count: 3)
         XCTAssertTrue(notice.waitForExistence(timeout: 5))
-        XCTAssertEqual(notice.label, "Deleted 3 items. They stay in Recently Deleted in Photos for 30 days."); shot("delete-3-deleted")
+        XCTAssertEqual(notice.label, "Deleted 3 items"); shot("delete-3-deleted")
         // Nothing is marked No any more, so the others are shown again.
         waitForTiles(["Yes", "Unmarked", "Unmarked", "Yes", "Unmarked"])
         XCTAssertEqual(left(ids), [0, 3, 4, 5, 7], "the other shots of the burst stay")
@@ -266,6 +267,12 @@ import XCTest
         hold(middle, to: CGPoint(x: middle.x + 45, y: middle.y))
         waitForTiles(["Unmarked", "Unmarked", "Unmarked", "Unmarked", "Yes", "Unmarked"])
         XCTAssertFalse(yes.exists)
+        // On its side left is still left: iOS gives a finger's place for the upright device unless asked for the window.
+        XCUIDevice.shared.orientation = .landscapeLeft; sleep(2)
+        let side = app.tiles()[3].frame, from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: side.midX, dy: side.midY))
+        from.press(forDuration: 1.2, thenDragTo: from.withOffset(CGVector(dx: -60, dy: 0)), withVelocity: 200, thenHoldForDuration: 0.3)
+        waitForTiles(["Unmarked", "Unmarked", "Unmarked", "No", "Yes", "Unmarked"])
+        XCUIDevice.shared.orientation = .portrait; sleep(2)
         // Delete is iOS’s question about that one photo.
         let first = app.tiles()[0].frame
         hold(CGPoint(x: first.midX, y: first.midY))

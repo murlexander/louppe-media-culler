@@ -62,6 +62,11 @@ extension XCUIApplication {
         return descendants(matching: .any).matching(NSPredicate(format: "elementType IN %@ AND (label == %@ OR label BEGINSWITH %@)", types, name, name + ",")).firstMatch
     }
 
+    /// What just happened: a short one is the line under the title, which the system makes, a long one the app's own text.
+    var notice: XCUIElement {
+        staticTexts.matching(NSPredicate(format: "identifier == 'notice' OR label BEGINSWITH 'Deleted ' OR label BEGINSWITH 'Nothing was ' OR label BEGINSWITH 'Undid ' OR label BEGINSWITH 'Put back '")).firstMatch
+    }
+
     /// Opens or closes the panel with the filter button, unless it is so already.
     func panel(isOpen: Bool, line: UInt = #line) {
         let group = control("group")

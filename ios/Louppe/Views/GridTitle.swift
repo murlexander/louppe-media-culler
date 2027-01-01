@@ -50,7 +50,10 @@ struct GridTitle {
 
     /// The bar gives this line what its buttons leave, and cuts off the end of a longer one.
     private func text(width: CGFloat) -> String {
-        let font = UIFont.preferredFont(forTextStyle: .caption1)
-        return wordings.first { ($0 as NSString).size(withAttributes: [.font: font]).width <= width } ?? wordings.last!
+        wordings.first { Self.fits($0, width) } ?? wordings.last!
+    }
+
+    static func fits(_ text: String, _ width: CGFloat) -> Bool {
+        (text as NSString).size(withAttributes: [.font: UIFont.preferredFont(forTextStyle: .caption1)]).width <= width
     }
 }
