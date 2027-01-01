@@ -152,6 +152,36 @@ final class ArchiveMetadataIndexTests: XCTestCase {
         }
     }
 
+    /// Discovery with the index and `prepareMetadata` with it agree on every
+    /// field, a hidden pair partner stays bare, and nothing cached is read.
+    func testIndexedDiscoveryBuildsTheSameFilesOnce() throws {
+        let fixture = try ArchiveMetadataFixture(names: ["2026/PAIR.RAF", "2026/PAIR.JPG", "A b.JPG", "clip.MOV", "note.txt"])
+        defer { fixture.remove() }
+        let reads = ArchiveMetadataReads()
+        for mode in [RawJPEGPairingMode.separate, .together] {
+            _ = try fixture.prepare(FolderScanner.discoverInventory(fixture.source, pairingMode: mode), reads: reads)
+            let warmReads = reads.total
+            let bare = try fixture.prepare(FolderScanner.discoverInventory(fixture.source, pairingMode: mode), reads: reads)
+            let indexed = try FolderScanner.discoverInventory(fixture.source, pairingMode: mode, metadataIndex: fixture.index())
+            XCTAssertTrue(indexed.items.contains(where: \.primaryFile.metadataIsLoaded))
+            XCTAssertTrue(indexed.items.allSatisfy { $0.pairedFile?.metadataIsLoaded != true })
+            let recorder = SessionOpeningRecorder()
+            let once = try FolderScanner.prepareMetadata(in: indexed, recorder: recorder,
+                metadataReaderForTesting: { url in reads.read(url) }, metadataIndex: fixture.index())
+            XCTAssertEqual(reads.total, warmReads, "\(mode)")
+            XCTAssertEqual(recorder.snapshot().metadataIndexHits,
+                           indexed.items.count(where: \.primaryFile.metadataIsLoaded), "\(mode)")
+            XCTAssertEqual(fields(once), fields(bare), "\(mode)")
+        }
+        // Changed bytes are a miss: the file is built bare and read again.
+        let changed = fixture.source.appendingPathComponent("A b.JPG")
+        try ArchiveMetadataFixture.jpeg(camera: "Changed camera").write(to: changed, options: .atomic)
+        let fresh = try FolderScanner.discoverInventory(fixture.source, metadataIndex: fixture.index())
+        let file = try XCTUnwrap(fresh.items.first { $0.displayName == "A b.JPG" }).primaryFile
+        XCTAssertFalse(file.metadataIsLoaded)
+        XCTAssertNil(file.cameraModel)
+    }
+
     func testAtomicSamePathReplacementCannotInheritMetadataEvenWithSameSizeAndMtime() throws {
         let fixture = try ArchiveMetadataFixture(names: ["A.JPG"])
         defer { fixture.remove() }

@@ -73,6 +73,27 @@ final class ArchiveNavigationMemoryTests: XCTestCase {
         XCTAssertTrue(reconciled.entries.isEmpty)
     }
 
+    func testEncodedUnicodeFolderIDsStayIndependent() throws {
+        let fixture = try NavigationFixture()
+        defer { fixture.remove() }
+        let first = try FileOperationJournal.captureIdentity(at: fixture.source.appendingPathComponent("2024"))
+        let second = try FileOperationJournal.captureIdentity(at: fixture.source.appendingPathComponent("20240"))
+        let index = ArchiveFolderIndex(root: fixture.source, directories: [
+            .init(id: "caf%C3%A9", parentID: "", name: "café", identity: first),
+            .init(id: "cafe%CC%81", parentID: "", name: "cafe\u{301}", identity: second)
+        ], items: [])
+        let position = try fixture.position(in: "2024/Trip")
+        let memory = ArchiveNavigationMemory(index: index, selectedFolderID: "caf%C3%A9",
+            expandedFolderIDs: ["caf%C3%A9", "cafe%CC%81"])
+            .remembering(position, for: "caf%C3%A9", in: index)
+            .remembering(position, for: "cafe%CC%81", in: index)
+        let restored = try JSONDecoder().decode(ArchiveNavigationMemory.self, from: JSONEncoder().encode(memory))
+            .reconciled(with: index)
+        XCTAssertEqual(restored.entries.count, 2)
+        XCTAssertEqual(restored.expandedFolderIDs.count, 2)
+        XCTAssertEqual(restored.selectedFolderID, "caf%C3%A9")
+    }
+
     func testDifferentRootAtSamePathCannotInheritMemory() async throws {
         let fixture = try NavigationFixture()
         defer { fixture.remove() }
@@ -146,6 +167,25 @@ final class ArchiveNavigationMemoryTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: recovered.appendingPathComponent(fixture.document.lastPathComponent).path), target.path)
     }
 
+    func testMalformedSnapshotBoundsAreRejectedBeforeReplacingDocument() async throws {
+        let fixture = try NavigationFixture()
+        defer { fixture.remove() }
+        let valid = ArchiveNavigationMemory(index: try fixture.index(), selectedFolderID: "2024/Trip")
+        let worker = fixture.persistence()
+        let rootIdentity = try fixture.rootIdentity()
+        try await worker.save(valid, for: rootIdentity)
+        let before = try Data(contentsOf: fixture.document)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(valid)) as? [String: Any])
+        // A Set collapses duplicates, so use distinct IDs to exceed its bound.
+        object["expandedFolderIDs"] = (0..<513).map { "untrusted-\($0)" }
+        let malformed = try JSONDecoder().decode(ArchiveNavigationMemory.self, from: JSONSerialization.data(withJSONObject: object))
+        do {
+            try await worker.save(malformed, for: rootIdentity)
+            XCTFail("untrusted oversized state must not be accepted")
+        } catch {}
+        XCTAssertEqual(try Data(contentsOf: fixture.document), before)
+    }
+
     func testFailedWriteRetainsPreviousStateAndAllowsRetry() async throws {
         let fixture = try NavigationFixture()
         defer { fixture.remove() }
@@ -170,6 +210,31 @@ final class ArchiveNavigationMemoryTests: XCTestCase {
         try await worker.save(desired, for: identity)
         let restored = try await fixture.persistence().load(for: identity)
         XCTAssertEqual(restored, desired)
+    }
+
+    func testExternalWriterAndSymlinkLeafAreNotOverwritten() async throws {
+        let fixture = try NavigationFixture()
+        defer { fixture.remove() }
+        let identity = try fixture.rootIdentity()
+        let index = try fixture.index()
+        let worker = fixture.persistence()
+        try await worker.save(ArchiveNavigationMemory(index: index), for: identity)
+        let external = Data("external unreadable evidence".utf8)
+        try external.write(to: fixture.document)
+        do {
+            try await worker.save(ArchiveNavigationMemory(index: index, selectedFolderID: "2024"), for: identity)
+            XCTFail("external bytes cannot be replaced")
+        } catch {}
+        XCTAssertEqual(try Data(contentsOf: fixture.document), external)
+        try FileManager.default.removeItem(at: fixture.document)
+        let target = fixture.root.appendingPathComponent("target.json")
+        try external.write(to: target)
+        try FileManager.default.createSymbolicLink(at: fixture.document, withDestinationURL: target)
+        do {
+            _ = try await fixture.persistence().load(for: identity)
+            XCTFail("leaf symlink must be rejected")
+        } catch {}
+        XCTAssertEqual(try Data(contentsOf: target), external)
     }
 
     func testFailureAfterRenameRetainsPriorBytesAndRetryCanBecomeDurable() async throws {

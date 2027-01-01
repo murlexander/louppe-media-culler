@@ -236,6 +236,38 @@ final class PhotosLazyReviewTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: batch.folder.appendingPathComponent("Originals").path), [])
     }
 
+    func testMovingOnWhileZoomedCancelsTheDownloadAndKeepsNoFile() async throws {
+        let fixture = try LazyPhotosFixture()
+        defer { fixture.remove() }
+        await fixture.provider.setSlowOriginals(true)
+        let store = fixture.store()
+        await store.photosBrowser.load()
+        store.openPhotosSelection()
+        try await waitUntil(timeout: .seconds(8)) { store.items.count == 2_003 && !store.isFileOperationRunning }
+        store.viewMode = .gallery
+        store.setIndex(0)
+        let size = CGSize(width: 480, height: 420)
+        let window = SelectionInteractionFixture.mount(
+            NSHostingView(rootView: CurrentPhoto(store: store).frame(width: size.width, height: size.height)), size: size)
+        defer { window.close() }
+        store.zoomToActual(at: .center)
+        try await waitUntil(timeout: .seconds(8)) { await fixture.provider.requests.originals == ["asset-0"] }
+        // A held arrow key passes photos without asking for their files.
+        for index in [2, 4, 6, 8] { store.setIndex(index); try await Task.sleep(for: .milliseconds(5)) }
+        try await waitUntil(timeout: .seconds(8)) { await fixture.provider.requests.originals.last == "asset-8" }
+        let requests = await fixture.provider.requests
+        XCTAssertEqual(requests.maximumConcurrentOriginals, 1)
+        XCTAssertLessThan(requests.originals.count, 5)
+
+        store.zoomToFit()
+        let batch = try XCTUnwrap(store.photosBatch), session = try XCTUnwrap(batch.mediaSession)
+        try await waitUntil(timeout: .seconds(8)) { await session.inFlightRequestCountForTesting == 0 }
+        let originals = batch.folder.appendingPathComponent("Originals")
+        let left = (try? FileManager.default.contentsOfDirectory(atPath: originals.path)) ?? []
+        XCTAssertEqual(left, [], "A cancelled download leaves no file")
+        await session.stop()
+    }
+
     func testSwitchCancelsSparseOriginalAndSavesOutgoingDecisions() async throws {
         let fixture = try LazyPhotosFixture()
         defer { fixture.remove() }
@@ -288,6 +320,16 @@ final class PhotosLazyReviewTests: XCTestCase {
         let completed = fixture.destination.appendingPathComponent("Photo.raw")
         XCTAssertEqual(try Data(contentsOf: completed), MockPhotosMedia.originalBytes("asset-0"))
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path), ["Photo.raw"])
+    }
+}
+
+/// Gallery's current Photos item, as it follows the review.
+private struct CurrentPhoto: View {
+    @ObservedObject var store: SessionStore
+    var body: some View {
+        if let item = store.currentItem, let reference = item.primaryFile.photosMedia {
+            PhotosGalleryView(store: store, item: item, reference: reference)
+        }
     }
 }
 

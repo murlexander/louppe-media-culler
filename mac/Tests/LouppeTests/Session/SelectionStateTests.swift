@@ -126,6 +126,17 @@ final class SelectionStateTests: XCTestCase {
         XCTAssertEqual(store.currentIndex, 0)
     }
 
+    func testGridRatingControlPreservesBatchSelectionBehavior() {
+        let store = readyStore()
+        store.selectRange(to: 2)
+
+        GridCellActions(store: store, index: 1).cycleRating()
+
+        XCTAssertEqual(store.items.prefix(3).map(\.rating), [.yes, .yes, .yes])
+        XCTAssertEqual(store.selectedIndices, [0, 1, 2])
+        XCTAssertEqual(store.currentIndex, 0)
+    }
+
     func testZeroMatchFilterHasNoImplicitSelection() {
         let store = readyStore()
         store.filter.excludedTypes = ["JPEG", "PNG"]

@@ -114,6 +114,24 @@ final class PhotosOriginalVideoTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: fixture.folder.appendingPathComponent("Originals").path), [])
     }
 
+    func testStopReturnsWhileScanDrainsAndPreventsLateLeasePublication() async throws {
+        let gate = PhotosVideoScanGate()
+        let fixture = try PhotosVideoFixture(scanVideo: gate.scan)
+        defer { gate.release(); fixture.remove() }
+        let item = try XCTUnwrap(fixture.batch().reviewItems?.first)
+        let task = Task { try await fixture.session.original(for: item) }
+        await gate.waitForStart()
+        await fixture.session.stop()
+        XCTAssertFalse(gate.firstExited, "Stop must return without waiting for the scan bridge")
+        XCTAssertEqual(gate.calls, 1)
+        gate.release()
+        do { _ = try await task.value; XCTFail("Closed review must not publish metadata or an original") }
+        catch is CancellationError {} catch PhotosRepresentationError.retired {}
+        let charged = await fixture.session.originalBytes
+        XCTAssertEqual(charged, 0)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: fixture.folder.appendingPathComponent("Originals").path), [])
+    }
+
 }
 
 @MainActor

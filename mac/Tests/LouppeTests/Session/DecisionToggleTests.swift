@@ -183,6 +183,31 @@ final class DecisionToggleTests: XCTestCase {
         XCTAssertEqual(yesView.currentIndex, 2, "the nearest surviving item in the old order")
     }
 
+    func testTileAndPaletteIntentsToggleWhileTheBadgeStillCycles() throws {
+        let store = readyStore([.undecided, .undecided])
+        store.rate(.yes, at: 1)
+        XCTAssertEqual(store.items[1].rating, .yes)
+        store.rate(.yes, at: 1)
+        XCTAssertEqual(store.items[1].rating, .undecided, "context menu and VoiceOver Yes toggle")
+        XCTAssertEqual(store.currentIndex, 1)
+        store.rate(.undecided, at: 1)
+        XCTAssertEqual(store.items[1].rating, .undecided, "Clear Decision stays a clear")
+        for expected in [Rating.yes, .no, .undecided] {
+            store.toggleRating(at: 0)
+            XCTAssertEqual(store.items[0].rating, expected, "Info/Grid badge cycles")
+        }
+        let palette = ActionPaletteView(store: store)
+        let markYes = try XCTUnwrap(palette.actions.first { $0.id == "mark-yes" })
+        store.setIndex(0)
+        markYes.perform()
+        XCTAssertEqual(store.items[0].rating, .yes)
+        store.setIndex(0)
+        markYes.perform()
+        XCTAssertEqual(store.items[0].rating, .undecided)
+        XCTAssertFalse(try XCTUnwrap(palette.actions.first { $0.id == "mark-no" }).keywords
+            .contains(L10n.text("no decision")), "the ambiguous synonym is gone")
+    }
+
     func testClearStarsAndLabelsKeepsDecisionsAndOneUndoRestoresBothFieldsWithDates() throws {
         let starsAt = Date(timeIntervalSince1970: 3_000), colorAt = Date(timeIntervalSince1970: 4_000)
         let ratedAt = Date(timeIntervalSince1970: 5_000)

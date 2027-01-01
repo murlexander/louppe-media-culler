@@ -290,6 +290,41 @@ final class DecisionCountTests: XCTestCase {
         }
     }
 
+    /// A date range resolves whole days in the current calendar. After a
+    /// time zone change, a decision must re-project, not keep stale bounds.
+    func testTimeZoneChangeUnderADateRangeReprojects() throws {
+        let original = NSTimeZone.default
+        defer { NSTimeZone.default = original }
+        NSTimeZone.default = TimeZone(identifier: "UTC")!
+        let root = try disposableRoot()
+        let base = 1_790_000_000.0 // Hourly items across two UTC days.
+        let items = (0..<48).map { hour in
+            PhotoItem(primaryFile: PhotoFile(
+                id: "H\(hour).JPG", url: root.appendingPathComponent("H\(hour).JPG"),
+                captureDate: Date(timeIntervalSince1970: base + Double(hour * 3_600)),
+                cameraModel: nil, lensModel: nil, fileSize: 1))
+        }
+        let (store, cleanup) = makeStore(items, root: root)
+        defer { cleanup() }
+        store.filter.excludedDecisionStates = [.no]
+        store.filter.dateEnabled = true
+        store.filter.dateMode = .range
+        store.filter.dateFrom = Date(timeIntervalSince1970: base + 12 * 3_600)
+        store.filter.dateTo = store.filter.dateFrom
+        store.applyFilter()
+        let utcVisible = store.visibleIndices
+        XCTAssertFalse(utcVisible.isEmpty)
+        NSTimeZone.default = TimeZone(identifier: "Pacific/Kiritimati")! // UTC+14
+        var fresh = PreparedSessionIndex()
+        fresh.rebuildItems(store.items, sort: store.sort)
+        fresh.applyFilter(store.filter, to: store.items, sort: store.sort, isGroupingEnabled: store.isGroupingEnabled)
+        XCTAssertNotEqual(fresh.visibleIndices, utcVisible, "the fixture must straddle the shifted day")
+        store.setIndex(try XCTUnwrap(utcVisible.first))
+        store.rate(.yes) // Undecided → Yes keeps decision-filter membership.
+        fresh.applyFilter(store.filter, to: store.items, sort: store.sort, isGroupingEnabled: store.isGroupingEnabled)
+        XCTAssertEqual(store.visibleIndices, fresh.visibleIndices)
+    }
+
     /// Every Undo restores each file's exact snapshot, timestamps included, over
     /// pairs, cross-folder pairs, HEIF companions, Mixed pairs, partial Clear All
     /// snapshots, and sorting, grouping, filtering and scope changes between an edit

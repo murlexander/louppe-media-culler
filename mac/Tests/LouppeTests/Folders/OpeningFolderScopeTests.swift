@@ -59,6 +59,36 @@ final class OpeningFolderScopeTests: XCTestCase {
         await finish(store)
     }
 
+    /// The browsed folder was replaced after the cached scope check and every
+    /// browsed anchor went with it: Ready still lands in All Media, never in
+    /// the remembered parent.
+    func testReplacedScopeWithoutSurvivingAnchorsHandsOffToAllMedia() async throws {
+        let fixture = try Fixture(); defer { fixture.remove() }
+        try await fixture.remember("A/Nested")
+        let gate = StageGate(.discovery)
+        var hooks = SessionOpeningWorker.Hooks(willBeginStage: gate.stage)
+        hooks.metadataIndex = try fixture.metadata.index()
+        let store = fixture.store(hooks: hooks)
+        store.openFolder(fixture.source, expectedPinnedIdentity: .init(source: try .capture(at: fixture.source)))
+        let opening = try await waitForOpening(store)
+        XCTAssertEqual(opening.scope?.folderID, "A/Nested")
+        let two = try XCTUnwrap(opening.items.first { $0.primaryFile.id == "A/Nested/two.JPG" })
+        opening.select(two.id)
+        opening.recordViewport(.init(surface: .grid, physicalFileID: "A/Nested/two.JPG", topOffset: -4))
+        try FileManager.default.moveItem(at: fixture.source.appendingPathComponent("A/Nested"),
+                                         to: fixture.root.appendingPathComponent("previous-nested"))
+        try FileManager.default.createDirectory(at: fixture.source.appendingPathComponent("A/Nested"),
+                                                withIntermediateDirectories: true)
+        try ArchiveMetadataFixture.jpeg(camera: "Replacement")
+            .write(to: fixture.source.appendingPathComponent("A/Nested/two.JPG"))
+        gate.release()
+        try await ready(store)
+        XCTAssertEqual(store.archiveSelectedFolderID, "", "the folder shown during opening is gone")
+        XCTAssertNil(store.pendingOpeningViewportReceipt(for: .grid).flatMap {
+            $0.topOffset == -4 ? $0 : nil }, "the replaced file's viewport is not handed off")
+        await finish(store)
+    }
+
     /// A pair split at Ready can leave its surviving RAW outside the folder
     /// the opening showed; it must not become an invisible current item.
     func testHandedOffCurrentOutsideReadyScopeFallsBackToAVisibleItem() async throws {

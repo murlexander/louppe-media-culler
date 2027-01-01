@@ -131,6 +131,47 @@ final class SessionDurabilityTests: SessionDurabilityTestCase {
         )
     }
 
+    func testFailedSameFolderRescanDoesNotKeepAStaleRetryButton() async throws {
+        let fixture = try makeFixture(named: "FailedRescanRetry")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+
+        let persistence = GatedSessionPersistence(
+            results: [
+                .savedToBackup(sidecarFailure: .volumeUnavailable),
+            ]
+        )
+        let store = SessionStore(persistence: persistence)
+        store.openFolder(fixture.photos)
+        try await waitForReadySession(store)
+        try await waitForSaveCalls(1, in: persistence)
+        await persistence.releaseAllSaves()
+        let initialSaveFinished = await store.waitForPersistenceIdleForTesting()
+        XCTAssertTrue(initialSaveFinished)
+        XCTAssertTrue(store.canRetryPersistence)
+
+        let unavailableFolder = fixture.root.appendingPathComponent(
+            "Unavailable Photos",
+            isDirectory: true
+        )
+        try FileManager.default.moveItem(
+            at: fixture.photos,
+            to: unavailableFolder
+        )
+        store.rescan()
+        for _ in 0..<240 {
+            if case .welcome = store.phase, !store.isSessionTransitioning {
+                break
+            }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
+
+        guard case .welcome = store.phase else {
+            return XCTFail("the unavailable same-folder rescan should fail")
+        }
+        XCTAssertNil(store.persistenceWarning)
+        XCTAssertFalse(store.canRetryPersistence)
+    }
+
     func testOversizedSnapshotPreservesSavedCopiesAndSameSequenceRetry() async throws {
         let fixture = try makeFixture(named: "OversizedSnapshot")
         let seed = SessionPersistence(backupDirectory: fixture.backup)

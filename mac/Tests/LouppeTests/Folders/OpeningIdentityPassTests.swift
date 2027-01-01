@@ -293,6 +293,34 @@ final class OpeningIdentitySessionTests: XCTestCase {
         }
     }
 
+    func testQuitCancelsTheRunningCommitAndDropsTheWaitingOne() async throws {
+        let first = try IdentityFixture(withSidecar: false)
+        let second = try IdentityFixture(withSidecar: false)
+        defer { first.remove(); second.remove() }
+        let store = makeStore(first)
+        let entered = expectation(description: "first commit started")
+        let release = DispatchSemaphore(value: 0)
+        store.openingWorkerHooksForTesting = .init(metadataReader: { MetadataExtractor.scanInfo(for: $0) },
+            metadataIndex: try first.index(), willCommitMetadataIndex: {
+                entered.fulfill()
+                _ = release.wait(timeout: .now() + 5)
+            })
+        store.openFolder(first.source)
+        await fulfillment(of: [entered], timeout: 8)
+        store.closeSession()
+        try await waitUntil(timeout: .seconds(8)) { isWelcome(store.phase) }
+        store.openingWorkerHooksForTesting = .init(metadataReader: { MetadataExtractor.scanInfo(for: $0) },
+            metadataIndex: try second.index())
+        store.openFolder(second.source)
+        try await waitUntil(timeout: .seconds(8)) { if case .ready = store.phase { true } else { false } }
+        store.beginTerminationPreparation()
+        release.signal()
+        await store.waitForMetadataIndexCommitForTesting()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: try first.index().cacheURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: try second.index().cacheURL.path))
+        _ = await store.saveSessionForTermination()
+    }
+
     private func makeStore(_ fixture: IdentityFixture) -> SessionStore {
         SessionStore(persistence: SessionPersistence(backupDirectory: fixture.root.appendingPathComponent("backups")),
                      reviewDefaults: temporaryDefaults())
