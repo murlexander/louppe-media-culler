@@ -322,4 +322,29 @@ extension FileOperationJournal {
     }
 
     private static let maximumXMPPacketBytes = 64 * 1024 * 1024
+
+    private static let lockFlags = UInt32(UF_IMMUTABLE | UF_APPEND)
+
+    /// A copy of a locked photo is locked as well, as in Finder, and nothing can
+    /// rename or remove a locked file. Copy and recovery take the lock off (0)
+    /// while they handle the file and put it back last. Only the exact file in
+    /// `identity` is changed. Returns the lock it had.
+    @discardableResult
+    static func setLock(_ lock: UInt32, onCopy url: URL, identity: FileIdentity) throws -> UInt32 {
+        let named = try DurableFileIO.requiredStatus(of: url, operation: "inspect copy")
+        guard named.st_flags & lockFlags != lock else { return lock }
+        let descriptor = url.withUnsafeFileSystemRepresentation {
+            $0.map { Darwin.open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC) } ?? -1
+        }
+        guard descriptor >= 0 else { throw POSIXError.last }
+        defer { Darwin.close(descriptor) }
+        try requireIdentity(identity, at: url)
+        var opened = Darwin.stat()
+        guard fstat(descriptor, &opened) == 0, opened.st_dev == named.st_dev, opened.st_ino == named.st_ino,
+              UInt64(opened.st_ino) == identity.fileNumber else { throw POSIXError(.ESTALE) }
+        guard fchflags(descriptor, opened.st_flags & ~lockFlags | lock) == 0 else {
+            throw POSIXError.last
+        }
+        return opened.st_flags & lockFlags
+    }
 }
