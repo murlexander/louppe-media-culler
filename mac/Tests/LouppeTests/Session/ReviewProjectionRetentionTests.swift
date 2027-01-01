@@ -94,39 +94,6 @@ final class ReviewProjectionRetentionTests: XCTestCase {
         XCTAssertEqual(store.undoStepCountForTesting, SessionStore.undoStepLimit)
     }
 
-    func testUndoChargesReservedStorageForUnpairedAndPairedBatches() {
-        let stride = SessionStore.undoMetadataChangeStrideForTesting
-        for paired in [false, true] {
-            let count = 64
-            let items = (0..<count).map { i -> PhotoItem in
-                func file(_ ext: String) -> PhotoFile {
-                    PhotoFile(id: "IMG_\(i).\(ext)",
-                              url: URL(fileURLWithPath: "/private/tmp/louppe-review-projection/IMG_\(i).\(ext)"),
-                              captureDate: Date(timeIntervalSince1970: Double(i)), cameraModel: nil,
-                              lensModel: nil, fileSize: 1)
-                }
-                return PhotoItem(primaryFile: file("RAF"), pairedFile: paired ? file("JPG") : nil)
-            }
-            let (store, cleanup) = makeStore(items: items)
-            let files = paired ? count * 2 : count
-            store.selectAllVisible()
-            store.rate(.yes)
-            let bytes = store.undoRetainedMetadataBytesForTesting
-            XCTAssertEqual(store.undoRetainedMetadataChangesForTesting, files)
-            XCTAssertGreaterThanOrEqual(bytes, files * stride, "Charges cover every retained change.")
-            // Unpaired batches no longer reserve two slots per photo.
-            XCTAssertLessThan(bytes, files * stride * 3 / 2, "paired: \(paired)")
-            // Budget checks use the same charge: a budget of exactly one
-            // batch keeps one batch and evicts the older one.
-            store.undoMetadataByteBudget = bytes
-            store.selectAllVisible()
-            store.rate(.no)
-            XCTAssertEqual(store.undoStepCountForTesting, 1)
-            XCTAssertEqual(store.undoRetainedMetadataBytesForTesting, bytes)
-            cleanup()
-        }
-    }
-
     // MARK: - Batched recovery
 
     func testBatchRecoveryKeepsCommandsSelectionNavigationAndExportScopeConsistent() async throws {

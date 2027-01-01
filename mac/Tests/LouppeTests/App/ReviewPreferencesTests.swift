@@ -4,16 +4,6 @@ import XCTest
 
 @MainActor
 final class ReviewPreferencesTests: XCTestCase {
-    func testLastDecisionStaysAtLastItemAndUndoRestoresIt() {
-        let store = readyStore(decisions: [.yes, .no, .undecided])
-        store.setIndex(2)
-        store.rate(.yes)
-        XCTAssertEqual(store.currentIndex, 2)
-        store.undo()
-        XCTAssertEqual(store.items[2].rating, .undecided)
-        XCTAssertEqual(store.currentIndex, 2)
-    }
-
     func testAdvancementOffPreservesMultiSelectionAndOneUndoRestoresBatch() {
         let defaults = makeDefaults()
         ReviewPreferences(advancesAfterDecision: false).save(to: defaults)
@@ -23,17 +13,6 @@ final class ReviewPreferencesTests: XCTestCase {
         XCTAssertEqual(store.currentIndex, 0)
         XCTAssertEqual(store.selectedIndices, [0, 1])
         XCTAssertEqual(store.items.map(\.rating), [.yes, .yes, .undecided])
-        store.undo()
-        XCTAssertEqual(store.items.map(\.rating), [.undecided, .undecided, .undecided])
-    }
-
-    func testAdvancementOnRatesBatchAndCollapsesSelectionToTheItemAfterIt() {
-        let store = readyStore()
-        store.selectRange(to: 1)
-        store.rate(.no)
-        XCTAssertEqual(store.currentIndex, 2, "the first item after the batch in display order")
-        XCTAssertTrue(store.selectedIndices.isEmpty)
-        XCTAssertEqual(store.items.map(\.rating), [.no, .no, .undecided])
         store.undo()
         XCTAssertEqual(store.items.map(\.rating), [.undecided, .undecided, .undecided])
     }

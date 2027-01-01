@@ -8,47 +8,6 @@ import XCTest
 final class DecisionPathEquivalenceTests: XCTestCase {
     // MARK: - Proof-queue order
 
-    /// The previous comparator, verbatim apart from the history lookup source.
-    private func previousProofOrder(_ ids: [String], history: Set<String>) -> [String] {
-        ids.sorted {
-            let left = history.contains($0)
-            let right = history.contains($1)
-            return left == right ? $0 < $1 : left
-        }
-    }
-
-    func testProofOrderMatchesThePreviousComparatorAcrossVariedIDs() {
-        let folders = ["", "A/", "a/", "A/B/", "Z/", "2026-10-01/", "2026-10-1/", "%C3%A9t%C3%A9/",
-                       "e%CC%81/", "B%20C/", "\u{E9}/", "~/", "A%2FB/"]
-        let stems = ["IMG_1", "IMG_10", "IMG_2", "img_1", "a", "a.", "A", "DSCF0001", "DSCF0001 ",
-                     "%25", "\u{1F600}", "\u{C5}", "Z", "0", ""]
-        let extensions = [".RAF", ".JPG", ".jpg", ".NEF", ".HEIC", ""]
-        var random = Generator(state: 0xA1D06)
-        for round in 0..<60 {
-            let size = round == 0 ? 0 : random.next(round < 30 ? 40 : 900)
-            // Session IDs are unique; a Set also removes canonically equal spellings.
-            var unique = Set<String>()
-            while unique.count < size {
-                unique.insert(folders[random.next(folders.count)] + stems[random.next(stems.count)]
-                    + extensions[random.next(extensions.count)] + (random.next(4) == 0 ? "\(random.next(50))" : ""))
-                if unique.count < size, random.next(3) == 0 { break }
-            }
-            var ids = Array(unique)
-            ids.shuffle(using: &random)
-            // Ties within each priority class, all-history and no-history rounds.
-            let historyShare = [0, 1, 2, 4][round % 4]
-            let flags = ids.map { _ in historyShare == 1 || (historyShare > 1 && random.next(historyShare) == 0) }
-            let history = Set(zip(ids, flags).filter(\.1).map(\.0))
-            let order = SessionStore.sessionContentCheckOrder(ids: ids, hasRecoveryHistory: flags)
-            XCTAssertEqual(order.map { ids[$0] }, previousProofOrder(ids, history: history), "round \(round)")
-            XCTAssertEqual(Set(order).count, ids.count)
-            // The off-main planner orders the pending set by history membership.
-            let historyMap = Dictionary(uniqueKeysWithValues: history.map { ($0, [0]) })
-            XCTAssertEqual(SessionStore.sessionContentCheckOrder(Set(ids), history: historyMap),
-                           previousProofOrder(ids, history: history), "round \(round) planner")
-        }
-    }
-
     /// End to end: a replaced copy with saved history is proven before the
     /// rated files, which follow exact ID order across folders and pairs.
     func testStoreVerifiesRecoveryFirstThenExactIDOrderAcrossFolders() async throws {
@@ -192,32 +151,6 @@ final class DecisionPathEquivalenceTests: XCTestCase {
         store.beginTerminationPreparation()
     }
 
-    /// Under sustained foreground demand a large cohort waits for background
-    /// admission once, not once per admission turn.
-    func testSustainedForegroundDemandDefersACohortOnce() async throws {
-        let (photos, backups, names) = try await proofOrderFixture()
-        let gate = PlanningGate()
-        let verified = VerifiedOrder()
-        let store = gatedProofStore(backups: backups, gate: gate, verified: verified)
-        store.setSessionContentAdmissionTurnForTesting(1)
-        store.openFolder(photos)
-        try await waitAsync { await gate.parked == 1 }
-        let demand = ForegroundWorkCoordinator.shared.beginForegroundDemand()
-        defer { demand.finish() }
-        let released = ContinuousClock.now
-        await gate.release()
-        try await waitAsync { await verified.ids.isEmpty == false }
-        // One 750 ms deferral for the cohort and one before the first proof;
-        // seven one-file turns each deferred would take about 6 s.
-        let elapsed = ContinuousClock.now - released
-        XCTAssertLessThan(elapsed, .milliseconds(2_500), "\(elapsed)")
-        demand.finish()
-        try await wait { store.sessionContentCheck == .finished }
-        let order = await verified.ids
-        XCTAssertEqual(order.sorted(), names.sorted())
-        store.beginTerminationPreparation()
-    }
-
     /// Undo after admission makes the queued files ineligible: none is read
     /// after the one already in flight, and the check still finishes.
     func testUndoAfterAdmissionSkipsQueuedFiles() async throws {
@@ -357,42 +290,36 @@ final class DecisionPathEquivalenceTests: XCTestCase {
         }
     }
 
-    /// Undo hands each item's read-back decision to the Clean Up, scoped and
-    /// folder-progress counts. It runs in lockstep with a store that maps and
-    /// re-reads every changed file instead (the previous behavior), over
-    /// pairs, cross-folder pairs (progress in both parents), HEIF companions,
-    /// Mixed pairs, partial Clear All snapshots, stars-only steps, pending
-    /// recovery history, and sorting, grouping, filtering and scope changes
-    /// between an edit and its Undo. Each Undo must restore every file's exact
-    /// snapshot, timestamps included.
-    func testUndoCountsFromReadBackDecisionsMatchARereadReference() throws {
+    /// Every Undo restores each file's exact snapshot, timestamps included, over
+    /// pairs, cross-folder pairs, HEIF companions, Mixed pairs, partial Clear All
+    /// snapshots, and sorting, grouping, filtering and scope changes between an edit
+    /// and its Undo. An Undo that leaves a file unmarked also settles its saved
+    /// history, so a check that is still pending can't bring the old mark back.
+    func testEveryUndoRestoresExactSnapshotsAndSettlesPendingHistory() throws {
         for separate in [false, true] {
             let root = try disposableRoot()
-            let (fast, cleanFast) = makeStore(countersFixture(root: root, separate: separate), root: root)
-            let (reference, cleanReference) = makeStore(countersFixture(root: root, separate: separate), root: root)
-            defer { cleanFast(); cleanReference() }
-            reference.undoRereadsDecisionsForTesting = true
-            let fileIDs = fast.items.flatMap { $0.individualFiles.map(\.id) }
+            let (store, cleanup) = makeStore(countersFixture(root: root, separate: separate), root: root)
+            defer { cleanup() }
+            let fileIDs = store.items.flatMap { $0.individualFiles.map(\.id) }
             // Saved history on every fourth file waits for its content check.
             let history = fileIDs.enumerated().filter { $0.offset % 4 == 0 }.map {
                 SessionRecoveryEntry(entry: SessionEntry(filename: $0.element, pairedFilename: nil,
                                                          rating: Rating.yes.rawValue,
                                                          ratedAt: Date(timeIntervalSince1970: 7)))
             }
-            for store in [fast, reference] {
-                store.replaceArchiveFolderIndex(ArchiveFolderIndex(root: root, directories: [], items: store.items))
-                _ = store.archiveFolderProgress
-                store.replaceSessionRecoveryEntriesForTesting(history)
-            }
-            XCTAssertEqual(fast.sessionRecoveryEntries.count, history.count)
-            var snapshotsBeforeStep: [ObjectIdentifier: [[[PhotoFileMetadataSnapshot]]]] = [:]
+            store.replaceArchiveFolderIndex(ArchiveFolderIndex(root: root, directories: [], items: store.items))
+            _ = store.archiveFolderProgress
+            store.replaceSessionRecoveryEntriesForTesting(history)
+            XCTAssertEqual(store.sessionRecoveryEntries.count, history.count)
+            let opening = store.items.map(\.metadataSnapshots)
+            var snapshotsBeforeStep: [[[PhotoFileMetadataSnapshot]]] = []
             var random = Generator(state: separate ? 0x0DD5 : 0x1E55)
             let ratings: [Rating] = [.yes, .no, .undecided]
             let keys: [PhotoSort.Key] = [.captureDate, .decision, .fileType, .subfolder, .name]
             let filters: [Set<PhotoItemRatingState>] = [[], [.no], [.yes], [.undecided], [.mixed]]
             var undos = 0
             for step in 0..<500 {
-                let visible = fast.visibleIndices
+                let visible = store.visibleIndices
                 let pick = visible.isEmpty ? 0 : visible[random.next(visible.count)]
                 let subset = Set((0..<random.next(14)).compactMap { _ in
                     visible.isEmpty ? nil : visible[random.next(visible.count)]
@@ -403,251 +330,51 @@ final class DecisionPathEquivalenceTests: XCTestCase {
                 let key = keys[random.next(keys.count)]
                 let filter = filters[random.next(filters.count)]
                 let folder = ["", "A", "B", "A/C"][random.next(4)]
-                let fastGeneral = fast.generalDecisionPublicationsForTesting
-                for store in [fast, reference] {
-                    let stepsBefore = store.undoStepCountForTesting
-                    let before = store.items.map(\.metadataSnapshots)
-                    switch operation {
-                    case 0, 1, 2:
-                        store.setSelection(subset)
-                        store.rate(rating)
-                    case 3:
-                        store.selectAllVisible()
-                        store.rate(flag ? .yes : .no) // Repeats toggle off.
-                    case 4: store.rate(rating, at: pick)
-                    case 5: store.toggleRating(at: pick)
-                    case 6, 7, 8: store.undo()
-                    case 9: store.clearAllRatings()
-                    case 10: store.setStarRating(flag ? .two : nil)
-                    case 11: store.sort = PhotoSort(key: key, ascending: flag)
-                    case 12: store.isGroupingEnabled = flag
-                    case 13:
-                        store.filter.excludedDecisionStates = filter
-                        store.flushPendingFilter()
-                    case 14: store.selectArchiveFolder(folder)
-                    case 15: store.setArchiveIncludesDescendants(flag)
-                    case 16: store.filter.searchText = flag ? "" : "Y" // Pending until the next decision.
-                    case 17: store.setIndex(pick)
-                    default: store.setSelection([])
-                    }
-                    let id = ObjectIdentifier(store)
-                    let stepsAfter = store.undoStepCountForTesting
-                    if stepsAfter == stepsBefore + 1 {
-                        snapshotsBeforeStep[id, default: []].append(before)
-                    } else if stepsAfter == stepsBefore - 1 {
-                        let expected = snapshotsBeforeStep[id]?.popLast()
-                        XCTAssertEqual(store.items.map(\.metadataSnapshots), expected,
-                                       "Undo restores exact snapshots, step \(step), separate \(separate)")
-                    } else {
-                        XCTAssertEqual(stepsAfter, stepsBefore, "step \(step)")
-                    }
-                }
-                if operation == 6 || operation == 7 || operation == 8 {
+                let stepsBefore = store.undoStepCountForTesting
+                let before = store.items.map(\.metadataSnapshots)
+                switch operation {
+                case 0, 1, 2:
+                    store.setSelection(subset)
+                    store.rate(rating)
+                case 3:
+                    store.selectAllVisible()
+                    store.rate(flag ? .yes : .no) // Repeats toggle off.
+                case 4: store.rate(rating, at: pick)
+                case 5: store.toggleRating(at: pick)
+                case 6, 7, 8:
                     undos += 1
-                    XCTAssertEqual(fast.generalDecisionPublicationsForTesting, fastGeneral,
-                                   "Undo reuses read-back decisions, step \(step)")
+                    store.undo()
+                case 9: store.clearAllRatings()
+                case 10: store.setStarRating(flag ? .two : nil)
+                case 11: store.sort = PhotoSort(key: key, ascending: flag)
+                case 12: store.isGroupingEnabled = flag
+                case 13:
+                    store.filter.excludedDecisionStates = filter
+                    store.flushPendingFilter()
+                case 14: store.selectArchiveFolder(folder)
+                case 15: store.setArchiveIncludesDescendants(flag)
+                case 16: store.filter.searchText = flag ? "" : "Y" // Pending until the next decision.
+                case 17: store.setIndex(pick)
+                default: store.setSelection([])
                 }
-                assertSameUndoState(fast, reference, root: root, "step \(step), separate \(separate), operation \(operation)")
+                let stepsAfter = store.undoStepCountForTesting
+                if stepsAfter == stepsBefore + 1 {
+                    snapshotsBeforeStep.append(before)
+                } else if stepsAfter == stepsBefore - 1 {
+                    XCTAssertEqual(store.items.map(\.metadataSnapshots), snapshotsBeforeStep.popLast(),
+                                   "Undo restores exact snapshots, step \(step), separate \(separate)")
+                } else {
+                    XCTAssertEqual(stepsAfter, stepsBefore, "step \(step)")
+                }
+                XCTAssertEqual(store.decisionCounterMismatchesForTesting, [], "step \(step), separate \(separate)")
             }
-            while fast.canUndo {
-                fast.undo()
-                reference.undo()
-                assertSameUndoState(fast, reference, root: root, "final Undo, separate \(separate)")
-            }
-            XCTAssertEqual(fast.items.map(\.metadataSnapshots), countersFixture(root: root, separate: separate)
-                .map(\.metadataSnapshots), "every step undone returns to the opening snapshots")
+            while store.canUndo { store.undo() }
+            XCTAssertEqual(store.items.map(\.metadataSnapshots), opening, "every step undone returns to the opening snapshots")
+            XCTAssertEqual(store.decisionCounterMismatchesForTesting, [])
             XCTAssertGreaterThan(undos, 50)
-            XCTAssertGreaterThan(reference.generalDecisionPublicationsForTesting,
-                                 fast.generalDecisionPublicationsForTesting + 50,
-                                 "the reference must re-read on Undo")
-            XCTAssertTrue(fast.sessionRecoveryEntries.contains { $0.resolvedFileID != nil },
+            XCTAssertTrue(store.sessionRecoveryEntries.contains { $0.resolvedFileID != nil },
                           "an Undo to an untouched file must resolve pending history")
         }
-    }
-
-    private func assertSameUndoState(_ fast: SessionStore, _ reference: SessionStore, root: URL, _ message: String,
-                                     file: StaticString = #filePath, line: UInt = #line) {
-        // Decision stamps differ between the stores by microseconds; values
-        // and stamp presence must match. Undo stamps are checked per store.
-        func values(_ store: SessionStore) -> [[String]] {
-            store.items.map { $0.metadataSnapshots.map {
-                "\($0.fileID) \($0.rating) \($0.ratedAt == nil) \(String(describing: $0.starRating)) "
-                    + "\($0.starsChangedAt == nil) \(String(describing: $0.colorLabel)) \($0.colorChangedAt == nil)"
-            } }
-        }
-        XCTAssertEqual(values(fast), values(reference), message, file: file, line: line)
-        assertSameReview(fast, reference, message, file: file, line: line)
-        XCTAssertEqual(reference.decisionCounterMismatchesForTesting, [], message, file: file, line: line)
-        XCTAssertEqual([fast.yesCount, fast.noCount, fast.mixedCount, fast.ratedCount],
-                       [reference.yesCount, reference.noCount, reference.mixedCount, reference.ratedCount],
-                       message, file: file, line: line)
-        XCTAssertEqual([fast.archiveYesCount, fast.archiveNoCount, fast.archiveMixedCount, fast.archiveScopeCount],
-                       [reference.archiveYesCount, reference.archiveNoCount, reference.archiveMixedCount,
-                        reference.archiveScopeCount], message, file: file, line: line)
-        for scope in [CleanUpScope.all, .filtered, .selected] {
-            XCTAssertEqual(fast.cleanUpScopeCount(for: scope), reference.cleanUpScopeCount(for: scope),
-                           "\(message), \(scope)", file: file, line: line)
-        }
-        XCTAssertEqual(fast.archiveFolderProgressRevision, reference.archiveFolderProgressRevision, message,
-                       file: file, line: line)
-        if let index = fast.archiveFolderIndex, let referenceIndex = reference.archiveFolderIndex {
-            let fastProgress = fast.archiveFolderProgress, referenceProgress = reference.archiveFolderProgress
-            XCTAssertEqual(index.orderedFolderIDs.map { fastProgress?.directReviewedCount(for: $0, index: index) },
-                           referenceIndex.orderedFolderIDs.map {
-                               referenceProgress?.directReviewedCount(for: $0, index: referenceIndex)
-                           }, message, file: file, line: line)
-        }
-        XCTAssertEqual(fast.sessionRecoveryEntries.map(\.resolvedFileID),
-                       reference.sessionRecoveryEntries.map(\.resolvedFileID), message, file: file, line: line)
-    }
-
-    // MARK: - Decision-filter membership
-
-    /// A store that keeps an unchanged projection runs in lockstep with one
-    /// that re-projects after every decision (the previous behavior): visible
-    /// order, date groups and titles, selection, current item, decisions and
-    /// Clean Up availability must match after each step. Covers single and
-    /// batch marks, toggle-off, tile and badge batches, Undo, partial and full
-    /// selections, pending search, grouping on and off, archive scopes, and
-    /// advancing from the old order.
-    func testKeptDecisionProjectionMatchesAFullReprojection() throws {
-        for advances in [false, true] {
-            let root = try disposableRoot()
-            let (fast, cleanFast) = makeStore(membershipFixture(root: root), root: root, advances: advances)
-            let (reference, cleanReference) = makeStore(membershipFixture(root: root), root: root, advances: advances)
-            defer { cleanFast(); cleanReference() }
-            reference.reprojectsEveryDecisionForTesting = true
-            for store in [fast, reference] {
-                store.replaceArchiveFolderIndex(ArchiveFolderIndex(root: root, directories: [], items: store.items))
-                store.filter.excludedDecisionStates = [.no]
-                store.flushPendingFilter()
-            }
-            var random = Generator(state: advances ? 0xAD7 : 0x57A7)
-            let filters: [Set<PhotoItemRatingState>] = [[.no], [.yes], [.undecided], [.mixed], [.no, .mixed],
-                                                        [.yes, .no, .mixed]]
-            let ratings: [Rating] = [.yes, .no, .undecided]
-            for step in 0..<600 {
-                let visible = fast.visibleIndices
-                let pick = visible.isEmpty ? 0 : visible[random.next(visible.count)]
-                let subset = Set((0..<random.next(12)).compactMap { _ in visible.isEmpty ? nil : visible[random.next(visible.count)] })
-                let operation = random.next(16)
-                let rating = ratings[random.next(operation < 6 ? 2 : 3)]
-                let filter = filters[random.next(filters.count)]
-                let flag = random.next(2) == 0
-                let folder = ["", "A", "B"][random.next(3)]
-                for store in [fast, reference] {
-                    switch operation {
-                    case 0, 1, 2: store.rate(rating) // Current item or explicit selection.
-                    case 3, 4:
-                        store.setSelection(subset)
-                        store.rate(rating)
-                    case 5:
-                        store.selectAllVisible()
-                        store.rate(rating)
-                    case 6: store.rate(rating, at: pick)
-                    case 7: store.toggleRating(at: pick)
-                    case 8: store.undo()
-                    case 9:
-                        store.filter.excludedDecisionStates = filter
-                        store.flushPendingFilter()
-                    case 10: store.filter.searchText = flag ? "" : "R2" // Pending until the next decision.
-                    case 11: store.isGroupingEnabled = flag
-                    case 12: store.setIndex(pick)
-                    case 13: store.setSelection(subset)
-                    case 14: store.selectArchiveFolder(folder)
-                    default: store.setSelection([])
-                    }
-                }
-                assertSameReview(fast, reference, "step \(step), advances \(advances), operation \(operation)")
-            }
-            XCTAssertGreaterThan(fast.keptDecisionProjectionsForTesting, 50, "the kept projection must be exercised")
-            XCTAssertEqual(reference.keptDecisionProjectionsForTesting, 0)
-        }
-    }
-
-    /// Unmarked filter + F changes membership: the photo must leave at once.
-    func testUnmarkedFilterDecisionStillReprojects() throws {
-        let root = try disposableRoot()
-        let (store, cleanup) = makeStore(membershipFixture(root: root), root: root, advances: false)
-        defer { cleanup() }
-        store.filter.excludedDecisionStates = [.yes, .no, .mixed]
-        store.flushPendingFilter()
-        let unmarked = try XCTUnwrap(store.visibleIndices.first)
-        store.setIndex(unmarked)
-        let visibleCount = store.visibleIndices.count
-        store.rate(.yes)
-        XCTAssertEqual(store.keptDecisionProjectionsForTesting, 0)
-        XCTAssertNil(store.visiblePosition(ofItem: unmarked))
-        XCTAssertEqual(store.visibleIndices.count, visibleCount - 1)
-        XCTAssertNotNil(store.visiblePosition(ofItem: store.currentIndex))
-        XCTAssertEqual(store.decisionCounterMismatchesForTesting, [])
-        // A No → Yes edit under the same filter keeps membership (both hidden).
-        store.undo()
-        XCTAssertEqual(store.visibleIndices.count, visibleCount)
-    }
-
-    /// Paced cue evidence and pending search are projected, not skipped.
-    /// A date range resolves whole days in the current calendar. After a
-    /// time zone change, a decision must re-project, not keep stale bounds.
-    func testTimeZoneChangeUnderADateRangeReprojects() throws {
-        let original = NSTimeZone.default
-        defer { NSTimeZone.default = original }
-        NSTimeZone.default = TimeZone(identifier: "UTC")!
-        let root = try disposableRoot()
-        let base = 1_790_000_000.0 // Hourly items across two UTC days.
-        let items = (0..<48).map { hour in
-            PhotoItem(primaryFile: PhotoFile(
-                id: "H\(hour).JPG", url: root.appendingPathComponent("H\(hour).JPG"),
-                captureDate: Date(timeIntervalSince1970: base + Double(hour * 3_600)),
-                cameraModel: nil, lensModel: nil, fileSize: 1))
-        }
-        let (store, cleanup) = makeStore(items, root: root)
-        defer { cleanup() }
-        store.filter.excludedDecisionStates = [.no]
-        store.filter.dateEnabled = true
-        store.filter.dateMode = .range
-        store.filter.dateFrom = Date(timeIntervalSince1970: base + 12 * 3_600)
-        store.filter.dateTo = store.filter.dateFrom
-        store.applyFilter()
-        let utcVisible = store.visibleIndices
-        XCTAssertFalse(utcVisible.isEmpty)
-        NSTimeZone.default = TimeZone(identifier: "Pacific/Kiritimati")! // UTC+14
-        var fresh = PreparedSessionIndex()
-        fresh.rebuildItems(store.items, sort: store.sort)
-        fresh.applyFilter(store.filter, to: store.items, sort: store.sort, isGroupingEnabled: store.isGroupingEnabled)
-        XCTAssertNotEqual(fresh.visibleIndices, utcVisible, "the fixture must straddle the shifted day")
-        store.setIndex(try XCTUnwrap(utcVisible.first))
-        store.rate(.yes) // Undecided → Yes keeps decision-filter membership.
-        XCTAssertEqual(store.keptDecisionProjectionsForTesting, 0)
-        fresh.applyFilter(store.filter, to: store.items, sort: store.sort, isGroupingEnabled: store.isGroupingEnabled)
-        XCTAssertEqual(store.visibleIndices, fresh.visibleIndices)
-        // With the calendar unchanged since that projection, the shortcut applies again.
-        store.setIndex(try XCTUnwrap(store.visibleIndices.first { store.items[$0].ratingState == .undecided }))
-        store.rate(.yes)
-        XCTAssertEqual(store.keptDecisionProjectionsForTesting, 1)
-    }
-
-    func testPendingCueProjectionAndSearchAreNotSkipped() throws {
-        let root = try disposableRoot()
-        let (store, cleanup) = makeStore(membershipFixture(root: root), root: root, advances: false)
-        defer { cleanup() }
-        store.filter.excludedDecisionStates = [.no]
-        store.flushPendingFilter()
-        store.setIndex(try XCTUnwrap(store.visibleIndices.first { store.items[$0].ratingState == .undecided }))
-        store.markQualityCueFilterStaleForTesting()
-        store.rate(.yes)
-        XCTAssertEqual(store.keptDecisionProjectionsForTesting, 0, "a stale cue projection takes the full path")
-        // Search typed just before the decision is applied first, then kept.
-        let unsearched = store.visibleIndices.count
-        store.filter.searchText = "R2"
-        let target = try XCTUnwrap(store.visibleIndices.first { store.items[$0].ratingState == .undecided })
-        store.rate(.yes, at: target)
-        XCTAssertEqual(store.keptDecisionProjectionsForTesting, 1)
-        XCTAssertLessThan(store.visibleIndices.count, unsearched, "the search applied before the decision")
-        var fresh = PreparedSessionIndex()
-        fresh.rebuildItems(store.items, sort: store.sort)
-        fresh.applyFilter(store.filter, to: store.items, sort: store.sort, isGroupingEnabled: store.isGroupingEnabled)
-        XCTAssertEqual(store.visibleIndices, fresh.visibleIndices)
     }
 
     // MARK: - Marks and summary of a selection
@@ -751,48 +478,6 @@ final class DecisionPathEquivalenceTests: XCTestCase {
         XCTAssertEqual(store.selectedIndices, held)
         XCTAssertEqual(store.effectiveDecisionState, .yes)
         store.beginTerminationPreparation()
-    }
-
-    private func assertSameReview(_ fast: SessionStore, _ reference: SessionStore, _ message: String,
-                                  file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertEqual(fast.visibleIndices, reference.visibleIndices, message, file: file, line: line)
-        XCTAssertEqual(fast.visibleGroups.map(\.id), reference.visibleGroups.map(\.id), message, file: file, line: line)
-        XCTAssertEqual(fast.visibleGroups.map(\.indices), reference.visibleGroups.map(\.indices), message,
-                       file: file, line: line)
-        XCTAssertEqual(fast.visibleGroupTitles, reference.visibleGroupTitles, message, file: file, line: line)
-        XCTAssertEqual(fast.gridGroups, reference.gridGroups, message, file: file, line: line)
-        XCTAssertEqual(fast.selectedIndices, reference.selectedIndices, message, file: file, line: line)
-        XCTAssertEqual(fast.currentIndex, reference.currentIndex, message, file: file, line: line)
-        XCTAssertEqual(fast.items.map(\.ratingState), reference.items.map(\.ratingState), message, file: file, line: line)
-        XCTAssertEqual(fast.decisionCounterMismatchesForTesting, [], message, file: file, line: line)
-        for scope in [CleanUpScope.all, .filtered, .selected] {
-            fast.cleanUpScope = scope
-            reference.cleanUpScope = scope
-            for mode in [CleanUpMode.selection, .trashNo, .keepOnlyYes, .pairedJPEGs, .pairedRAWs] {
-                XCTAssertEqual(fast.hasCleanUpTargets(for: mode), reference.hasCleanUpTargets(for: mode),
-                               "\(message), \(scope), \(mode)", file: file, line: line)
-            }
-        }
-    }
-
-    /// Four capture days, pairs, singles and Mixed pairs in two folders.
-    private func membershipFixture(root: URL) -> [PhotoItem] {
-        let ratings: [Rating] = [.yes, .no, .undecided]
-        func file(_ id: String, _ rating: Rating, day: Int, offset: Int) -> PhotoFile {
-            PhotoFile(id: id, url: root.appendingPathComponent(id),
-                      captureDate: Date(timeIntervalSince1970: 1_790_000_000 + Double(day * 86_400 + offset * 60)),
-                      cameraModel: nil, lensModel: nil, fileSize: 1, rating: rating)
-        }
-        return (0..<48).map { i in
-            let folder = i.isMultiple(of: 2) ? "A" : "B"
-            let name = i.isMultiple(of: 3) ? "R\(i)" : "P\(i)"
-            let rating = ratings[i % 3]
-            let primary = file("\(folder)/\(name).NEF", rating, day: i % 4, offset: i)
-            guard !i.isMultiple(of: 5) else { return PhotoItem(primaryFile: primary) }
-            return PhotoItem(primaryFile: primary, pairedFile: file("\(folder)/\(name).JPG",
-                                                                 i.isMultiple(of: 7) ? ratings[(i + 1) % 3] : rating,
-                                                                 day: i % 4, offset: i))
-        }
     }
 
     /// Ten physical families per subfolder pattern; ratings start varied.

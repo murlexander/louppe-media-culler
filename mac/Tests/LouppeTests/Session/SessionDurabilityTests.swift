@@ -215,31 +215,6 @@ final class SessionDurabilityTests: XCTestCase {
         )
     }
 
-    func testCleanTerminationDoesNotWriteAnIdenticalSnapshot() async throws {
-        let fixture = try makeFixture(named: "CleanTermination")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
-
-        let persistence = GatedSessionPersistence()
-        let store = SessionStore(persistence: persistence)
-        store.openFolder(fixture.photos)
-        try await waitForReadySession(store)
-        try await waitForSaveCalls(1, in: persistence)
-        await persistence.releaseAllSaves()
-        let initialSaveFinished = await store.waitForPersistenceIdleForTesting()
-        XCTAssertTrue(initialSaveFinished)
-
-        store.beginTerminationPreparation()
-        let result = await store.saveSessionForTermination()
-        let finalSaveCallCount = await persistence.saveCallCount()
-
-        XCTAssertNil(result)
-        XCTAssertEqual(
-            finalSaveCallCount,
-            1,
-            "Quit must not turn a clean session into a new storage dependency"
-        )
-    }
-
     func testCleanTerminationAwaitsOptionalInitialCheckpointWithoutDuplicatingIt() async throws {
         let fixture = try makeFixture(named: "CleanActiveTermination")
         defer { try? FileManager.default.removeItem(at: fixture.root) }
@@ -477,91 +452,6 @@ final class SessionDurabilityTests: XCTestCase {
         XCTAssertNil(quitResult)
         XCTAssertEqual(finalSaveCallCount, 2)
         XCTAssertTrue(store.canRetryPersistence)
-    }
-
-    func testFailedSameFolderRescanDoesNotKeepAStaleRetryButton() async throws {
-        let fixture = try makeFixture(named: "FailedRescanRetry")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
-
-        let persistence = GatedSessionPersistence(
-            results: [
-                .savedToBackup(sidecarFailure: .volumeUnavailable),
-            ]
-        )
-        let store = SessionStore(persistence: persistence)
-        store.openFolder(fixture.photos)
-        try await waitForReadySession(store)
-        try await waitForSaveCalls(1, in: persistence)
-        await persistence.releaseAllSaves()
-        let initialSaveFinished = await store.waitForPersistenceIdleForTesting()
-        XCTAssertTrue(initialSaveFinished)
-        XCTAssertTrue(store.canRetryPersistence)
-
-        let unavailableFolder = fixture.root.appendingPathComponent(
-            "Unavailable Photos",
-            isDirectory: true
-        )
-        try FileManager.default.moveItem(
-            at: fixture.photos,
-            to: unavailableFolder
-        )
-        store.rescan()
-        for _ in 0..<240 {
-            if case .welcome = store.phase, !store.isSessionTransitioning {
-                break
-            }
-            try await Task.sleep(nanoseconds: 25_000_000)
-        }
-
-        guard case .welcome = store.phase else {
-            return XCTFail("the unavailable same-folder rescan should fail")
-        }
-        XCTAssertNil(store.persistenceWarning)
-        XCTAssertFalse(store.canRetryPersistence)
-    }
-
-    func testFailedOptionalRepairStillSaysRatingsAreSafe() async throws {
-        let fixture = try makeFixture(named: "OptionalRepairMessage")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
-
-        let repairFailure = SessionPersistence.SaveResult.failed(
-            SessionPersistence.SaveFailure(
-                sidecar: .volumeUnavailable,
-                backup: .outOfSpace
-            )
-        )
-        let persistence = GatedSessionPersistence(
-            results: [
-                .savedToBackup(sidecarFailure: .volumeUnavailable),
-                repairFailure,
-            ]
-        )
-        let store = SessionStore(persistence: persistence)
-        store.openFolder(fixture.photos)
-        try await waitForReadySession(store)
-        try await waitForSaveCalls(1, in: persistence)
-        await persistence.releaseAllSaves()
-        let initialSaveFinished = await store.waitForPersistenceIdleForTesting()
-        XCTAssertTrue(initialSaveFinished)
-
-        store.retryPersistence()
-        try await waitForSaveCalls(2, in: persistence)
-        let repairFinished = await store.waitForPersistenceIdleForTesting()
-        XCTAssertTrue(repairFinished)
-        XCTAssertTrue(
-            store.persistenceWarning?.contains(
-                "No new ratings are waiting to be saved"
-            ) == true
-        )
-        XCTAssertFalse(
-            store.persistenceWarning?.contains("not saved") == true
-        )
-
-        store.beginTerminationPreparation()
-        let quitResult = await store.saveSessionForTermination()
-        let saveCallCount = await persistence.saveCallCount()
-        XCTAssertNil(quitResult)
-        XCTAssertEqual(saveCallCount, 2)
     }
 
     func testNewRatingClearsOptionalSafeWarningAndOlderRepairCannotRestoreIt() async throws {

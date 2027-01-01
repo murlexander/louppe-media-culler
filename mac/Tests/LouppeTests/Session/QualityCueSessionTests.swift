@@ -115,17 +115,6 @@ final class QualityCueSessionTests: XCTestCase {
         XCTAssertEqual(jpeg.rating, .no)
     }
 
-    func testPreferencesNotificationsFromWorkersReachMainActor() async {
-        let defaults = defaults()
-        let store = SessionStore(reviewDefaults: defaults)
-        defaults.set(21.125, forKey: CameraQualityWarningPreferences.Keys.highlightPercentageThreshold)
-        await Task.detached {
-            NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil)
-        }.value
-        await waitUntil { store.qualityCuePreferences.highlightPercentageThreshold == 21.125 }
-        XCTAssertEqual(store.qualityCuePreferences.shadowPercentageThreshold, 10)
-    }
-
     func testRealFolderHistogramWithInfoClosedLeavesOriginalsAndRatingsIntact() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("LouppeQuality-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

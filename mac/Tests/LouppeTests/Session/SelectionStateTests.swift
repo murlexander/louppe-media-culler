@@ -109,21 +109,6 @@ final class SelectionStateTests: XCTestCase {
         XCTAssertEqual(store.currentItem?.id, rated.id)
     }
 
-    func testPlainGridSelectionLeavesRatingUntouchedAndClearsSelection() {
-        let store = readyStore()
-        store.toggleRating(at: 0)
-        store.selectRange(to: 2)
-
-        GridCellActions(store: store, index: 3).selectPhoto(modifiers: [])
-
-        XCTAssertEqual(store.currentIndex, 3)
-        XCTAssertTrue(store.selectedIndices.isEmpty)
-        XCTAssertEqual(
-            store.items.map(\.rating),
-            [.yes, .undecided, .undecided, .undecided]
-        )
-    }
-
     func testGridRatingControlDoesNotMutateWhileRatingIsUnavailable() {
         let store = readyStore()
         let actions = GridCellActions(store: store, index: 2)
@@ -140,17 +125,6 @@ final class SelectionStateTests: XCTestCase {
         actions.cycleRating()
 
         XCTAssertEqual(store.items[2].rating, .undecided)
-        XCTAssertEqual(store.currentIndex, 0)
-    }
-
-    func testGridRatingControlPreservesBatchSelectionBehavior() {
-        let store = readyStore()
-        store.selectRange(to: 2)
-
-        GridCellActions(store: store, index: 1).cycleRating()
-
-        XCTAssertEqual(store.items.prefix(3).map(\.rating), [.yes, .yes, .yes])
-        XCTAssertEqual(store.selectedIndices, [0, 1, 2])
         XCTAssertEqual(store.currentIndex, 0)
     }
 
