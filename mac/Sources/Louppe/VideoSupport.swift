@@ -193,7 +193,7 @@ enum MovieUserDataLocation {
     }
 
     /// The contents of the first box of that type. A damaged length ends the search.
-    private static func find(_ type: String, in range: Range<UInt64>, bytes: (Range<UInt64>) -> [UInt8]) -> Range<UInt64>? {
+    static func find(_ type: String, in range: Range<UInt64>, bytes: (Range<UInt64>) -> [UInt8]) -> Range<UInt64>? {
         let name = type.unicodeScalars.map { UInt8($0.value) }
         var start = range.lowerBound
         for _ in 0..<512 where start < range.upperBound && range.upperBound - start >= 8 {
@@ -213,7 +213,7 @@ enum MovieUserDataLocation {
         return nil
     }
 
-    private static func number(_ bytes: ArraySlice<UInt8>) -> UInt64 { bytes.reduce(0) { $0 << 8 | UInt64($1) } }
+    static func number(_ bytes: ArraySlice<UInt8>) -> UInt64 { bytes.reduce(0) { $0 << 8 | UInt64($1) } }
 
     /// A length, a language and an ISO 6709 text.
     private static func text(_ body: [UInt8]) -> PhotoGPSCoordinate? {

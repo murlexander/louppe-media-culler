@@ -44,6 +44,8 @@ swiftc "${optimization[@]}" \
     Sources/Louppe/FujiFilmSimulation.swift \
     Sources/Louppe/PhotoPlaces.swift \
     Sources/Louppe/VideoSupport.swift \
+    Sources/Louppe/MovieCameraDetails.swift \
+    Sources/Louppe/MovieCameraDetailsReader.swift \
     Sources/Louppe/NativeMediaHeaderRead.swift \
     Sources/Louppe/RawDisplay.swift \
     Sources/Louppe/MediaReadAccess.swift \
