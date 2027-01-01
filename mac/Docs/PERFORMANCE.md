@@ -79,8 +79,9 @@ persistence reads and final identity checks.
   `DurableFileIO` writes → flushes → atomically replaces → flushes the parent.
   Each session carries source-folder volume/inode/birth identity and SHA-256 of
   the exact sidecar bytes. Recheck both before replacement. Stable folder
-  identity keys backups and the cross-process advisory lock; that lock spans
-  sidecar/backup revision checks, replacement/fallback, and lineage update.
+  identity keys backups and the cross-process advisory lock pair (without, then
+  with the folder's creation date); the pair spans sidecar/backup revision
+  checks, replacement/fallback, and lineage update.
   Actor-assigned generations order copies; sequence numbers reject late older
   saves. Switching, rescan, and Close Session await a safe result before discard.
 - A disconnected source saves only to its stable-identity backup under the same
@@ -1538,9 +1539,9 @@ renames to `.forgotten`, and preserves contents/media; refuse arbitrary
 `.operation` files. Only `LouppeApp` enables launch recovery. Test stores default
 to none and inject disposable journals, never live photographer operations.
 
-Persistence has its separate stable-identity lock for the whole sidecar/backup
-CAS. Acquisition is nonblocking with a short deadline; contention is retryable
-and cannot freeze Close, switching, or Quit.
+Persistence has its separate stable-identity lock pair for the whole
+sidecar/backup CAS. Acquisition is nonblocking with a short deadline; contention
+is retryable and cannot freeze Close, switching, or Quit.
 
 ## Export lifecycle
 

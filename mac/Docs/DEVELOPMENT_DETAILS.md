@@ -556,15 +556,21 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
   actor-assigned monotonic generations order snapshots. Path and `scannedAt`
   never own current lineage.
 - iCloud Drive can write a new folder's creation date back up to a few hundred
-  nanoseconds off while it uploads. `SourceFolderIdentity` and export's
-  `DirectoryBinding` allow 1 µs; volume and inode stay exact. A backup's file
-  name holds the exact date, so `backupSessionURL(for:)` also looks under every
-  name within that 1 µs and keeps using the file it finds. A backup under the
-  current date wins over earlier ones.
+  nanoseconds off while it uploads. `SourceFolderIdentity`, pins, the folder
+  index and export's `DirectoryBinding` allow 1 µs for folders; volume and inode
+  stay exact, and so do file dates. A backup's file name holds the exact date, so
+  `backupSessionURL(for:)` also looks under every name within that 1 µs and keeps
+  using the file it finds. A backup under the current date wins over earlier
+  ones. Known limit: an older version that only
+  opened a read-only folder after the rounding wrote an undecided backup under
+  the new date, which hides the decisions in the earlier file. Backups are not
+  merged; the earlier file stays on disk.
 - A stable-folder advisory lock pair (one name without the creation date, then
   the dated name that earlier versions use) spans sidecar/backup revision checks,
-  replacement/fallback, and lineage update. Give acquisition a short finite
-  deadline: contention is retryable and cannot freeze Close/Quit.
+  replacement/fallback, and lineage update. An older version that opens the
+  folder after the rounding shares no lock with a session opened before it. Give
+  acquisition a short finite deadline: contention is retryable and cannot freeze
+  Close/Quit.
 - If a disconnected volume removes the exact opened path, advance only its
   identity-keyed backup under that lock, retaining the last proven sidecar
   revision. Never recreate the path. Preserve every ancestor's exact `lstat`
