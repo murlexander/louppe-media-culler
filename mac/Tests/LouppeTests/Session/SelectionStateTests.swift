@@ -107,6 +107,21 @@ final class SelectionStateTests: XCTestCase {
         XCTAssertEqual(store.currentItem?.id, rated.id)
     }
 
+    func testPlainGridSelectionLeavesRatingUntouchedAndClearsSelection() {
+        let store = readyStore()
+        store.toggleRating(at: 0)
+        store.selectRange(to: 2)
+
+        GridCellActions(store: store, index: 3).selectPhoto(modifiers: [])
+
+        XCTAssertEqual(store.currentIndex, 3)
+        XCTAssertTrue(store.selectedIndices.isEmpty)
+        XCTAssertEqual(
+            store.items.map(\.rating),
+            [.yes, .undecided, .undecided, .undecided]
+        )
+    }
+
     func testGridRatingControlDoesNotMutateWhileRatingIsUnavailable() {
         let store = readyStore()
         let actions = GridCellActions(store: store, index: 2)
