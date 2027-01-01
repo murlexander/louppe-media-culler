@@ -483,9 +483,13 @@ final class SessionStore: ObservableObject {
     /// Schema 1–3 decisions are matched by filename. They migrate by themselves
     /// when every saved filename is still in its original folder; missing or
     /// unowned entries need an explicit choice before anything is saved.
-    @Announced private(set) var isLegacySessionMigrationConfirmationPresented = false
-    @Announced private(set) var legacySessionMigrationMissingFileCount = 0
-    @Announced private(set) var legacySessionMigrationUsesUnownedBackup = false
+    struct LegacyMigration {
+        var missingFileCount = 0
+        var usesUnownedBackup = false
+    }
+    @Announced private(set) var legacyMigration: LegacyMigration?
+    var isLegacySessionMigrationConfirmationPresented: Bool { legacyMigration != nil }
+    var legacySessionMigrationMissingFileCount: Int { legacyMigration?.missingFileCount ?? 0 }
     /// The missing files may be inside a left-out folder, so forgetting their
     /// decisions isn't offered: the folder can only be closed.
     var leftOutFoldersBlockLegacySessionMigration: Bool {
@@ -1173,11 +1177,15 @@ final class SessionStore: ObservableObject {
         let folder: URL?
     }
     private var xmpPublicationSessionToken: XMPPublicationSessionToken?
-    private var deferredFolderOpen: URL?
-    private var deferredPinnedFolderIdentity: PinnedFolderIdentity?
-    /// The source-request generation that parked `deferredFolderOpen`.
-    private var deferredFolderOpenGeneration: UInt64?
-    private var deferredFileSelection: FileSelection?
+    /// Recovery parks one folder choice. A newer source request retires it.
+    private struct DeferredOpen {
+        let url: URL
+        let pinnedIdentity: PinnedFolderIdentity?
+        let selection: FileSelection?
+        /// The source request that parked it.
+        let generation: UInt64
+    }
+    private var deferredOpen: DeferredOpen?
     /// The session an interrupted change affected. Its exact path bytes and
     /// directory identity must still match before a delayed rescan may touch it.
     private struct RecoveryRescanTarget {
@@ -1405,9 +1413,6 @@ final class SessionStore: ObservableObject {
     var canRetryInterruptedOperationRecovery: Bool {
         recoveryNeedsAttention && !isFileOperationRunning
     }
-    var canKeepInterruptedFilesAsTheyAre: Bool {
-        recoveryNeedsAttention && !isFileOperationRunning
-    }
 
     func retryInterruptedOperationRecovery() {
         guard canRetryInterruptedOperationRecovery else { return }
@@ -1418,42 +1423,10 @@ final class SessionStore: ObservableObject {
     /// Discards only Louppe's recovery bookkeeping. Media stays where it is, so
     /// one ambiguous record can't block file operations forever.
     func keepInterruptedFilesAsTheyAre() {
-        guard canKeepInterruptedFilesAsTheyAre else { return }
+        guard canRetryInterruptedOperationRecovery else { return }
         captureRecoveryRescanTargetForCurrentFolder()
-        operationRecoveryReport = nil
-        recoveryNeedsAttention = false
-        isRecoveringInterruptedOperations = true
-
-        let journalDirectory = operationJournalDirectory
-        let worker = Task.detached(priority: .userInitiated) {
-            FileOperationJournal.keepFilesAsTheyAreAndForgetPendingOperations(
-                directory: journalDirectory
-            )
-        }
-        Task { @MainActor [weak self] in
-            let report = await worker.value
-            guard let self else { return }
-            self.isRecoveringInterruptedOperations = false
-            let needsAttention = Self.recoveryReportNeedsAttention(report)
-            self.recoveryNeedsAttention = needsAttention
-            self.finishRecoveryDestinationAccesses(retaining: needsAttention)
-            self.operationRecoveryReport = needsAttention ? report : nil
-            let rescanTarget = self.recoveryRescanTarget
-            if !needsAttention {
-                self.operationRecoveryCause = nil
-                self.recoveryRescanTarget = nil
-            }
-
-            let deferred = self.takeDeferredFolderOpen()
-            if let deferred {
-                self.openFolder(deferred.url, expectedPinnedIdentity: deferred.pinnedIdentity,
-                                selection: deferred.selection)
-            } else if let rescanTarget,
-                      self.recoveryRescanTargetMatchesCurrentSession(
-                        rescanTarget
-                      ) {
-                self.rescan()
-            }
+        runRecoveryWorker(reportsChanges: false) {
+            FileOperationJournal.keepFilesAsTheyAreAndForgetPendingOperations(directory: $0)
         }
     }
 
@@ -1473,16 +1446,19 @@ final class SessionStore: ObservableObject {
         if rescanOnSuccess {
             captureRecoveryRescanTargetForCurrentFolder()
         }
+        runRecoveryWorker(reportsChanges: true) { FileOperationJournal.recoverPendingOperations(directory: $0) }
+    }
+
+    /// Then opens the folder chosen meanwhile, or scans the affected one again.
+    private func runRecoveryWorker(
+        reportsChanges: Bool, _ recover: @escaping @Sendable (URL?) -> FileOperationJournal.RecoveryReport
+    ) {
         operationRecoveryReport = nil
         recoveryNeedsAttention = false
         isRecoveringInterruptedOperations = true
 
         let journalDirectory = operationJournalDirectory
-        let worker = Task.detached(priority: .userInitiated) {
-            FileOperationJournal.recoverPendingOperations(
-                directory: journalDirectory
-            )
-        }
+        let worker = Task.detached(priority: .userInitiated) { recover(journalDirectory) }
         Task { @MainActor [weak self] in
             let report = await worker.value
             #if LOUPPE_TEST_SEAMS
@@ -1493,29 +1469,20 @@ final class SessionStore: ObservableObject {
             let needsAttention = Self.recoveryReportNeedsAttention(report)
             self.recoveryNeedsAttention = needsAttention
             self.finishRecoveryDestinationAccesses(retaining: needsAttention)
-            let changedFiles = report.preservedCopies > 0
-                || report.preservedMoves > 0
-                || report.restoredFiles > 0
-                || report.removedPartialCopies > 0
-            self.operationRecoveryReport = needsAttention || changedFiles
-                ? report
-                : nil
-            if !needsAttention, !changedFiles {
-                self.operationRecoveryCause = nil
-            }
+            let changedFiles = report.preservedCopies > 0 || report.preservedMoves > 0
+                || report.restoredFiles > 0 || report.removedPartialCopies > 0
+            let showsReport = needsAttention || (reportsChanges && changedFiles)
+            self.operationRecoveryReport = showsReport ? report : nil
+            if !showsReport { self.operationRecoveryCause = nil }
 
-            let deferred = self.takeDeferredFolderOpen()
+            let deferred = self.deferredOpen
+            self.deferredOpen = nil
             let rescanTarget = self.recoveryRescanTarget
-            if !needsAttention {
-                self.recoveryRescanTarget = nil
-            }
-            if let deferred {
+            if !needsAttention { self.recoveryRescanTarget = nil }
+            if let deferred, deferred.generation == self.sourceOpenRequestGeneration {
                 self.openFolder(deferred.url, expectedPinnedIdentity: deferred.pinnedIdentity,
                                 selection: deferred.selection)
-            } else if let rescanTarget,
-                      self.recoveryRescanTargetMatchesCurrentSession(
-                        rescanTarget
-                      ) {
+            } else if let rescanTarget, self.recoveryRescanTargetMatchesCurrentSession(rescanTarget) {
                 self.rescan()
             }
         }
@@ -3131,9 +3098,7 @@ final class SessionStore: ObservableObject {
 
     /// A full-width range is the neutral filter. Untouched ranges grow to the new
     /// span; narrowed ones survive a rescan, clamped to it.
-    /// True when assigning the filter already applied it.
-    @discardableResult
-    private func synchronizeFilterRangesWithAvailableData() -> Bool {
+    private func applyFilterToAvailableData() {
         var updated = filter
         updated.excludedTypes.formIntersection(facets.availableTypes)
         updated.excludedMediaKinds.formIntersection(facets.availableMediaKinds)
@@ -3207,9 +3172,17 @@ final class SessionStore: ObservableObject {
         updated.videoFrameRateTo = videoFrameRate.to
         updated.videoFrameRateEnabled = videoFrameRate.isActive
 
-        guard updated != filter else { return false }
-        filter = updated
-        return true
+        // Assigning a changed filter applies it.
+        if updated != filter { filter = updated } else { applyFilter() }
+    }
+
+    /// After files left or came back: what derives from `items`, then the save.
+    private func finishReplacingItems(currentID: String?, fallbackIndex: Int) {
+        rebuildDerivedData()
+        restoreCurrentItem(itemID: currentID, fallbackIndex: fallbackIndex)
+        applyFilterToAvailableData()
+        markSessionChanged()
+        saveSession()
     }
 
     /// Not a bare `PhotoFilter()`: the date pickers' days must lie inside the
@@ -3530,20 +3503,6 @@ final class SessionStore: ObservableObject {
         return sourceOpenRequestGeneration
     }
 
-    /// Recovery parks one folder choice. A newer source request retires it.
-    private func takeDeferredFolderOpen()
-        -> (url: URL, pinnedIdentity: PinnedFolderIdentity?, selection: FileSelection?)? {
-        defer {
-            deferredFileSelection = nil
-            deferredFolderOpen = nil
-            deferredPinnedFolderIdentity = nil
-            deferredFolderOpenGeneration = nil
-        }
-        guard let url = deferredFolderOpen,
-              deferredFolderOpenGeneration == sourceOpenRequestGeneration else { return nil }
-        return (url, deferredPinnedFolderIdentity, deferredFileSelection)
-    }
-
     /// A URL that keeps its access to `folder` after this session closes: the
     /// open session's own grant, or a recent folder's.
     func authorizedURL(forFolder folder: URL) -> URL? {
@@ -3559,25 +3518,12 @@ final class SessionStore: ObservableObject {
         sourceOpenRequestGeneration &+= 1
         pinnedFolderPreparation.cancel()
         if isRecoveringInterruptedOperations {
-            deferredFolderOpen = url
-            deferredPinnedFolderIdentity = expectedPinnedIdentity
-            deferredFileSelection = selection
-            deferredFolderOpenGeneration = sourceOpenRequestGeneration
+            deferredOpen = DeferredOpen(url: url, pinnedIdentity: expectedPinnedIdentity,
+                                        selection: selection, generation: sourceOpenRequestGeneration)
             return
         }
         if hasXMPPublicationSessionState {
-            guard !isSessionTransitioning,
-                  activeFileOperation == nil,
-                  !isPreparingForTermination else { return }
-            isSessionTransitioning = true
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                await self.cancelAndAwaitXMPPublication()
-                self.isExportPresented = false
-                self.isSessionTransitioning = false
-                self.openFolder(url, expectedPinnedIdentity: expectedPinnedIdentity, selection: selection)
-            }
-            return
+            return endXMPPublication { $0.openFolder(url, expectedPinnedIdentity: expectedPinnedIdentity, selection: selection) }
         }
         guard !isFileOperationRunning else { return }
         folderOpenGeneration &+= 1
@@ -3599,6 +3545,19 @@ final class SessionStore: ObservableObject {
             return
         }
         beginOpening(url, selection: selection, expectedPinnedIdentity: expectedPinnedIdentity)
+    }
+
+    /// Metadata (XMP) ends first, then the request runs again.
+    private func endXMPPublication(then repeatRequest: @escaping @MainActor (SessionStore) -> Void) {
+        guard !isSessionTransitioning, activeFileOperation == nil, !isPreparingForTermination else { return }
+        isSessionTransitioning = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.cancelAndAwaitXMPPublication()
+            self.isExportPresented = false
+            self.isSessionTransitioning = false
+            repeatRequest(self)
+        }
     }
 
     var canOpenWholeFolder: Bool { fileSelection != nil && sourceFolder != nil && !isFileOperationRunning }
@@ -3648,10 +3607,8 @@ final class SessionStore: ObservableObject {
            FileOperationJournal.hasPendingOperations(
             directory: operationJournalDirectory
            ) {
-            deferredFolderOpen = url
-            deferredPinnedFolderIdentity = expectedPinnedIdentity
-            deferredFileSelection = fileSelection
-            deferredFolderOpenGeneration = sourceOpenRequestGeneration
+            deferredOpen = DeferredOpen(url: url, pinnedIdentity: expectedPinnedIdentity,
+                                        selection: fileSelection, generation: sourceOpenRequestGeneration)
             beginInterruptedOperationRecovery()
             return
         }
@@ -3661,9 +3618,7 @@ final class SessionStore: ObservableObject {
         persistenceGenerationAccessID = nil
         durableSessionChangeGeneration = nil
         sessionChangeGeneration = 0
-        isLegacySessionMigrationConfirmationPresented = false
-        legacySessionMigrationMissingFileCount = 0
-        legacySessionMigrationUsesUnownedBackup = false
+        legacyMigration = nil
         pendingLegacySidecarRelocationAuthorization = nil
         canOpenMismatchedSessionAnyway = false
         canOpenIdentityConflictAsNewSession = false
@@ -4133,7 +4088,7 @@ final class SessionStore: ObservableObject {
         }
         rebuildDerivedData(keepingArchiveViewport: true)
         restoreCurrentItem(itemID: currentID, fallbackIndex: fallbackIndex)
-        if !synchronizeFilterRangesWithAvailableData() { applyFilter() }
+        applyFilterToAvailableData()
         restoreSelection(itemIDs: selectedIDs)
         refreshDuplicateBurstDates()
         prefetchAroundCurrent()
@@ -4249,7 +4204,7 @@ final class SessionStore: ObservableObject {
             projection.itemIDByFileID[$0]
         }
         restoreCurrentItem(itemID: currentItemID, fallbackIndex: currentIndex)
-        if !synchronizeFilterRangesWithAvailableData() { applyFilter() }
+        applyFilterToAvailableData()
         let selectedItemIDs = Set(
             selectedFileIDs.compactMap { projection.itemIDByFileID[$0] }
         )
@@ -4428,8 +4383,7 @@ final class SessionStore: ObservableObject {
             itemID: resumeIdentity?.currentItemID,
             fallbackIndex: firstUndecided
         )
-        let filterAlreadyApplied = synchronizeFilterRangesWithAvailableData()
-        if !filterAlreadyApplied { applyFilter() }
+        applyFilterToAvailableData()
         // Handed-off anchors count only when Ready shows them: a pair split at
         // Ready can leave its surviving file outside the folder shown before.
         func isVisible(_ physicalID: String) -> Bool {
@@ -4514,11 +4468,8 @@ final class SessionStore: ObservableObject {
             saveSession()
         } else if restoration.legacySessionNeedsConfirmation {
             persistenceWarning = persistenceResult.recoveryMessage
-            legacySessionMigrationMissingFileCount =
-                restoration.unmatchedLegacyPhysicalFileCount
-            legacySessionMigrationUsesUnownedBackup =
-                persistenceResult.requiresPhysicalIdentityProof
-            isLegacySessionMigrationConfirmationPresented = true
+            legacyMigration = LegacyMigration(missingFileCount: restoration.unmatchedLegacyPhysicalFileCount,
+                                              usesUnownedBackup: persistenceResult.requiresPhysicalIdentityProof)
         } else {
             persistenceWarning = persistenceResult.recoveryMessage
             let merge = restoration.nestedSessionMerge
@@ -4541,9 +4492,7 @@ final class SessionStore: ObservableObject {
               !leftOutFoldersBlockLegacySessionMigration,
               case .ready = phase,
               sourceFolder != nil else { return }
-        isLegacySessionMigrationConfirmationPresented = false
-        legacySessionMigrationMissingFileCount = 0
-        legacySessionMigrationUsesUnownedBackup = false
+        legacyMigration = nil
         // Forgetting absent entries is the user's change, not maintenance.
         markSessionChanged()
         saveSession()
@@ -4552,16 +4501,14 @@ final class SessionStore: ObservableObject {
     /// Leave the legacy sidecar and backup byte-for-byte untouched.
     func closeLegacySessionWithoutMigrating() {
         guard isLegacySessionMigrationConfirmationPresented else { return }
-        isLegacySessionMigrationConfirmationPresented = false
-        legacySessionMigrationMissingFileCount = 0
-        legacySessionMigrationUsesUnownedBackup = false
+        legacyMigration = nil
         finishClosingSession()
     }
 
 #if LOUPPE_TEST_SEAMS
     func presentLegacySessionMigrationConfirmationForTesting() {
         guard case .ready = phase else { return }
-        isLegacySessionMigrationConfirmationPresented = true
+        legacyMigration = LegacyMigration()
     }
 #endif
 
@@ -4582,18 +4529,7 @@ final class SessionStore: ObservableObject {
     /// Scans the opened folder again. A camera is listed before.
     func rescanSource() {
         if hasXMPPublicationSessionState {
-            guard !isSessionTransitioning,
-                  activeFileOperation == nil,
-                  !isPreparingForTermination else { return }
-            isSessionTransitioning = true
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                await self.cancelAndAwaitXMPPublication()
-                self.isExportPresented = false
-                self.isSessionTransitioning = false
-                self.rescanSource()
-            }
-            return
+            return endXMPPublication { $0.rescanSource() }
         }
         guard !isFileOperationRunning, let folder = sourceFolder else { return }
         var retiredOpening = false
@@ -5750,11 +5686,6 @@ final class SessionStore: ObservableObject {
             let removedBefore = isPairComponentCleanUp
                 ? 0
                 : removed.filter { $0.index < previousIndex }.count
-            rebuildDerivedData()
-            restoreCurrentItem(
-                itemID: previousItemID,
-                fallbackIndex: previousIndex - removedBefore
-            )
             if camera == nil {
                 undoHistory.push(.cleanUp(
                     removed,
@@ -5763,9 +5694,7 @@ final class SessionStore: ObservableObject {
                     pairComponents: isPairComponentCleanUp
                 ))
             } else { undoHistory.removeAll() } // As after Move: nothing goes back to a camera.
-            if !synchronizeFilterRangesWithAvailableData() { applyFilter() }
-            markSessionChanged()
-            saveSession()
+            finishReplacingItems(currentID: previousItemID, fallbackIndex: previousIndex - removedBefore)
         }
         activeFileOperation = nil
         cleanUpProgress = nil
@@ -5837,7 +5766,7 @@ final class SessionStore: ObservableObject {
         rebuildDerivedData(physicalPairs: [], openingFacets: facets, openingIndex: index, openingSort: sort)
         restoreCurrentItem(itemID: previousItemID, fallbackIndex: previousIndex - removedBefore)
         undoHistory.keepMarks(ofFiles: { itemIndexByFileID[$0] != nil })
-        if !synchronizeFilterRangesWithAvailableData() { applyFilter() }
+        applyFilterToAvailableData()
         markSessionChanged()
         saveSession()
     }
@@ -6000,14 +5929,7 @@ final class SessionStore: ObservableObject {
                 cleanUpError? += L10n.text(" Louppe's file-safety checks stopped the operation before another file was touched.")
             }
         }
-        rebuildDerivedData()
-        restoreCurrentItem(
-            itemID: previousItemID,
-            fallbackIndex: previousIndex
-        )
-        if !synchronizeFilterRangesWithAvailableData() { applyFilter() }
-        markSessionChanged()
-        saveSession()
+        finishReplacingItems(currentID: previousItemID, fallbackIndex: previousIndex)
         activeFileOperation = nil
         cleanUpProgress = nil
     }
@@ -7118,14 +7040,7 @@ final class SessionStore: ObservableObject {
         items = items.filter { !ids.contains($0.id) }
         emptySessionReason = items.isEmpty ? .movedOut : nil
         undoHistory.removeAll()
-        rebuildDerivedData()
-        restoreCurrentItem(
-            itemID: previousItemID,
-            fallbackIndex: previousIndex - removedBefore
-        )
-        if !synchronizeFilterRangesWithAvailableData() { applyFilter() }
-        markSessionChanged()
-        saveSession()
+        finishReplacingItems(currentID: previousItemID, fallbackIndex: previousIndex - removedBefore)
     }
 
     // MARK: - Navigation (moves through *visible* photos only)
@@ -8615,18 +8530,7 @@ final class SessionStore: ObservableObject {
     func closeSession() {
         sourceOpenRequestGeneration &+= 1
         if hasXMPPublicationSessionState {
-            guard !isSessionTransitioning,
-                  activeFileOperation == nil,
-                  !isPreparingForTermination else { return }
-            isSessionTransitioning = true
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                await self.cancelAndAwaitXMPPublication()
-                self.isExportPresented = false
-                self.isSessionTransitioning = false
-                self.closeSession()
-            }
-            return
+            return endXMPPublication { $0.closeSession() }
         }
         guard !isFileOperationRunning else { return }
         if case .scanning = phase {
@@ -8695,9 +8599,7 @@ final class SessionStore: ObservableObject {
         persistenceGenerationAccessID = nil
         durableSessionChangeGeneration = nil
         sessionChangeGeneration = 0
-        isLegacySessionMigrationConfirmationPresented = false
-        legacySessionMigrationMissingFileCount = 0
-        legacySessionMigrationUsesUnownedBackup = false
+        legacyMigration = nil
         items = []
         emptySessionReason = nil
         resetDerivedData()

@@ -148,7 +148,6 @@ final class RecoveryGatingTests: XCTestCase {
 
         store.beginTerminationPreparation()
         XCTAssertFalse(store.canRetryInterruptedOperationRecovery)
-        XCTAssertFalse(store.canKeepInterruptedFilesAsTheyAre)
         store.retryInterruptedOperationRecovery()
         store.keepInterruptedFilesAsTheyAre()
 

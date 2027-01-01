@@ -291,7 +291,7 @@ struct SessionView: View {
             return LeftOutText.savedDecisionsMessage(for: store.leftOut.folders)
         }
         var message = L10n.plural("Older decisions refer to %lld files missing from this folder. Louppe cannot tell whether they were deleted intentionally or are temporarily unavailable. Open Folder and Forget Missing Items discards only those old saved decisions, keeps present-file decisions, and upgrades the session. Close Folder changes nothing.", count)
-        if store.legacySessionMigrationUsesUnownedBackup {
+        if store.legacyMigration?.usesUnownedBackup == true {
             message += L10n.text(" These decisions came from an older local backup not tied to this folder. Opening binds surviving filenames to the files currently here.")
         }
         return message
