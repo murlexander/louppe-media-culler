@@ -19,6 +19,4 @@ struct MovieCameraDetails: Equatable, Sendable {
     var filmSimulation: FujiFilmSimulation?
     /// The recording curve in the camera maker's own words, such as F-Log2 or S-Log3.
     var pictureProfile: String?
-    /// Only when the file itself names the microphone or its input.
-    var microphone: String?
 }

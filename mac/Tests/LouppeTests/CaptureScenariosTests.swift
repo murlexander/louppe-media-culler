@@ -1462,7 +1462,7 @@ final class CaptureScenariosTests: XCTestCase {
                     camera: MovieCameraDetails(cameraModel: "X-T50", lensModel: "XF23mmF2 R WR", aperture: 2.8,
                         shutterSpeed: 1.0 / 50, iso: 640, focalLength: 23, exposureCompensation: 1.0 / 3,
                         isWhiteBalanceAutomatic: true, filmSimulation: .classicChrome,
-                        pictureProfile: "F-Log2", microphone: "Stereo VideoMic"),
+                        pictureProfile: "F-Log2"),
                     color: "Rec. 2020", bitRate: 200_000_000,
                     audio: .init(codec: "Linear PCM", sampleRate: 48_000, bitDepth: 16, channels: 4, tracks: 1))
             }

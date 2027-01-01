@@ -333,7 +333,6 @@ enum MetadataExtractor {
         add("Color", details?.color == camera?.pictureProfile ? nil : details?.color) // HLG is both.
         add("Bit rate", details?.bitRate.map { String(format: $0 < 10_000_000 ? "%.1f Mbps" : "%.0f Mbps", $0 / 1_000_000) })
         add("Audio", details?.audio.map(audioLine))
-        add("Microphone", camera?.microphone)
         add("File size", formattedFileSize(item.fileSize))
         add("Type", item.fileTypeLabel)
         if let location = item.location {
