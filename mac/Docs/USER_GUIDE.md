@@ -192,11 +192,11 @@ synced ones. It also leaves out shots of a burst unless you include every shot,
 because Photos could delete the rest with them. With access to only some photos,
 every burst shot stays.
 
-One-destination Copy is
-available; Photos routing Copy, file Rename/Move/Organize, XMP and RAW-only or
-JPEG-only Trash are unavailable. So are camera details, file sizes, quality cues,
-exact duplicates and similar photos. Capture bursts use the dates from Photos,
-without a download.
+Info shows each item’s file name, date, size in pixels, type and place without
+downloading it. Filter and Sort leave out what needs the files. To find exact
+duplicates or similar photos, copy your picks to a folder and open it. Export copies
+full-size files to one folder. Rename, Move, Organize, XMP and RAW-only or JPEG-only
+Trash don't work on Apple Photos items.
 
 This uses the System Photo Library. Louppe shows and copies photos without the
 edits made in Photos.

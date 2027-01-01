@@ -16,6 +16,7 @@ Hey, Alex here. Louppe 1.16 gets you to your best photos faster. You wait less i
 - Zoom into an Apple Photos picture, and it turns sharp in place, as a RAW file does. Louppe loads the full file by itself; the bar with “Open Original Detail” above the photo is gone. A video plays with one click.
 - Allow iCloud downloads once, when you choose what to open from Apple Photos. One choice, Download from iCloud, replaces two switches. If you had only one of them on, Louppe asks again.
 - See what Louppe may use, and take it back, in the new Settings → Permissions: Apple Photos, folders and cameras, Apple’s map and anonymous stats.
+- See the file name, size in pixels and place of an Apple Photos item in Info, without downloading it. Filter, Sort and Export show only what works there.
 - Never check a list of old decisions again. When another app writes a location or caption into your photos, Louppe keeps their marks by itself. After a new export under the same name, stars and color labels stay, and Yes or No starts fresh. Before, a window could ask you to go through hundreds of photos one by one.
 - Use less battery while you choose. Playing a video takes about a fifth of the energy it did, and so does checking a JPEG for blur and exposure.
 - See the ISO of Canon CR3 photos in Info. Before, it could be missing.
