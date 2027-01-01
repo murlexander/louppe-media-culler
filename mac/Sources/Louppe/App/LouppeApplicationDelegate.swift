@@ -1,5 +1,4 @@
 import AppKit
-import Combine
 import SwiftUI
 
 /// Keep the process alive until file operations are safe and the newest rating
@@ -93,44 +92,35 @@ final class LouppeApplicationDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if store?.isRecoveringInterruptedOperations == true {
-            let alert = NSAlert()
-            alert.messageText = L10n.text("File recovery is still running")
-            alert.informativeText = L10n.text("Wait for recovery to finish, then quit.")
-            alert.alertStyle = .warning
-            alert.runModal()
-            return .terminateCancel
+            return refuseQuit(L10n.text("File recovery is still running"), L10n.text("Wait for recovery to finish, then quit."))
         }
         if let operation = store?.activeFileOperation {
-            let alert = NSAlert()
-            switch operation {
+            return switch operation {
             case .exportCopy:
-                alert.messageText = L10n.text("Export is still copying files")
-                alert.informativeText = L10n.text("Stop Copy or wait for it to finish, then quit.")
+                refuseQuit(L10n.text("Export is still copying files"),
+                           L10n.text("Stop Copy or wait for it to finish, then quit."))
             case .exportMove:
-                alert.messageText = L10n.text("Export is still moving files")
-                alert.informativeText = L10n.text("Wait for Move to finish, then quit.")
+                refuseQuit(L10n.text("Export is still moving files"),
+                           L10n.text("Wait for Move to finish, then quit."))
             case .organizeSource:
-                alert.messageText = L10n.text("The source folder is still being organized")
-                alert.informativeText = L10n.text("Wait for moving or restoring to finish, then quit.")
+                refuseQuit(L10n.text("The source folder is still being organized"),
+                           L10n.text("Wait for moving or restoring to finish, then quit."))
             case .renameSource:
-                alert.messageText = L10n.text("Files are still being renamed")
-                alert.informativeText = L10n.text("Wait for renaming or restoring to finish, then quit.")
+                refuseQuit(L10n.text("Files are still being renamed"),
+                           L10n.text("Wait for renaming or restoring to finish, then quit."))
             case .photosOrganization:
-                alert.messageText = L10n.text("Photos albums are still being updated")
-                alert.informativeText = L10n.text("Cancel the album update or wait for verification to finish, then quit.")
+                refuseQuit(L10n.text("Photos albums are still being updated"),
+                           L10n.text("Cancel the album update or wait for verification to finish, then quit."))
             case .photosDeletion where store?.photosDeletionCheck != nil:
-                alert.messageText = L10n.text("Louppe is checking what can be deleted")
-                alert.informativeText = L10n.text("Cancel the check or wait for it to finish, then quit.")
+                refuseQuit(L10n.text("Louppe is checking what can be deleted"),
+                           L10n.text("Cancel the check or wait for it to finish, then quit."))
             case .photosDeletion:
-                alert.messageText = L10n.text("Items are still being deleted from Photos")
-                alert.informativeText = L10n.text("Answer the question from macOS or wait for Photos to finish, then quit.")
+                refuseQuit(L10n.text("Items are still being deleted from Photos"),
+                           L10n.text("Answer the question from macOS or wait for Photos to finish, then quit."))
             case .cleanUp:
-                alert.messageText = L10n.text("Clean Up is still running")
-                alert.informativeText = L10n.text("Wait for Trash or restore to finish, then quit.")
+                refuseQuit(L10n.text("Clean Up is still running"),
+                           L10n.text("Wait for Trash or restore to finish, then quit."))
             }
-            alert.alertStyle = .warning
-            alert.runModal()
-            return .terminateCancel
         }
         guard let store else { return .terminateNow }
         guard !isPreparingToTerminate else { return .terminateLater }
@@ -141,6 +131,27 @@ final class LouppeApplicationDelegate: NSObject, NSApplicationDelegate {
         store.beginTerminationPreparation()
         attemptFinalSave(store: store, application: sender)
         return .terminateLater
+    }
+
+    private func refuseQuit(_ title: String, _ remedy: String) -> NSApplication.TerminateReply {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = remedy
+        alert.alertStyle = .warning
+        alert.runModal()
+        return .terminateCancel
+    }
+
+    private func finishQuit(store: SessionStore, application: NSApplication) async {
+        await store.closeCameraForQuit()
+        isPreparingToTerminate = false
+        application.reply(toApplicationShouldTerminate: true)
+    }
+
+    private func cancelQuit(store: SessionStore, application: NSApplication) {
+        isPreparingToTerminate = false
+        store.cancelTerminationPreparation()
+        application.reply(toApplicationShouldTerminate: false)
     }
 
     private func attemptFinalSave(
@@ -163,15 +174,11 @@ final class LouppeApplicationDelegate: NSObject, NSApplicationDelegate {
             if store.isRecoveringInterruptedOperations
                 || store.activeFileOperation != nil
                 || store.isXMPPublicationRunning {
-                self.isPreparingToTerminate = false
-                store.cancelTerminationPreparation()
-                application.reply(toApplicationShouldTerminate: false)
+                self.cancelQuit(store: store, application: application)
                 return
             }
             if result?.canDiscardInMemoryState != false {
-                await store.closeCameraForQuit()
-                self.isPreparingToTerminate = false
-                application.reply(toApplicationShouldTerminate: true)
+                await self.finishQuit(store: store, application: application)
                 return
             }
             if result == .rejectedInvalidSnapshot {
@@ -197,15 +204,9 @@ final class LouppeApplicationDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: L10n.text("Quit Without Saving"))
 
         if alert.runModal() == .alertSecondButtonReturn {
-            Task {
-                await store.closeCameraForQuit()
-                isPreparingToTerminate = false
-                application.reply(toApplicationShouldTerminate: true)
-            }
+            Task { await finishQuit(store: store, application: application) }
         } else {
-            isPreparingToTerminate = false
-            store.cancelTerminationPreparation()
-            application.reply(toApplicationShouldTerminate: false)
+            cancelQuit(store: store, application: application)
         }
     }
 
@@ -226,15 +227,9 @@ final class LouppeApplicationDelegate: NSObject, NSApplicationDelegate {
         case .alertFirstButtonReturn:
             attemptFinalSave(store: store, application: application)
         case .alertThirdButtonReturn:
-            Task {
-                await store.closeCameraForQuit()
-                isPreparingToTerminate = false
-                application.reply(toApplicationShouldTerminate: true)
-            }
+            Task { await finishQuit(store: store, application: application) }
         default:
-            isPreparingToTerminate = false
-            store.cancelTerminationPreparation()
-            application.reply(toApplicationShouldTerminate: false)
+            cancelQuit(store: store, application: application)
         }
     }
 }

@@ -71,6 +71,11 @@ struct FocusedLouppeSessionCommands: Commands {
         focused?.isSessionCommandPresentationActive == false ? focused : nil
     }
 
+    private var canReviewGroups: Bool {
+        actionable?.isEmpty == false && actionable?.isFileOperationRunning == false
+            && actionable?.isXMPPublicationRunning == false
+    }
+
     var body: some Commands {
         #if LOUPPE_TEST_SEAMS
         let _ = AppSceneDriver.noteMenuUpdate()
@@ -273,12 +278,7 @@ struct FocusedLouppeSessionCommands: Commands {
                 Button(L10n.text("Analyze Folder Locally")) {
                     actionableStore?.analyzeDuplicateAndBurstGroups()
                 }
-                .disabled(
-                    actionable?.isEmpty != false
-                        || actionable?.canCompareFiles == false
-                        || actionable?.isFileOperationRunning != false
-                        || actionable?.isXMPPublicationRunning == true
-                )
+                .disabled(!canReviewGroups || actionable?.canCompareFiles == false)
 
                 Divider()
 
@@ -295,11 +295,7 @@ struct FocusedLouppeSessionCommands: Commands {
                         actionableStore?.enterGroupedReview(.captureBursts)
                     }
                 }
-                .disabled(
-                    actionable?.isEmpty != false
-                        || actionable?.isFileOperationRunning != false
-                        || actionable?.isXMPPublicationRunning == true
-                )
+                .disabled(!canReviewGroups)
 
                 Divider()
 
