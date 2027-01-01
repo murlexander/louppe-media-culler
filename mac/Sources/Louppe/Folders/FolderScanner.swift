@@ -179,6 +179,12 @@ enum FolderScanner {
         return type.conforms(to: .audio) && !type.conforms(to: .movie)
     }
 
+    private static func mediaKind(ofExtension lowercased: String) -> MediaKind {
+        if textExtensions.contains(lowercased) { return .text }
+        if isVideoExtension(lowercased: lowercased) { return .video }
+        return isAudioExtension(lowercased: lowercased) ? .audio : .photo
+    }
+
     static func isRecognizedExtension(_ ext: String) -> Bool {
         recognizedExtensions.contains(ext.lowercased())
             || isVideoExtension(ext)
@@ -602,22 +608,18 @@ enum FolderScanner {
         // Injected readers stay isolated from application caches by default.
         let index = metadataIndex ?? (metadataReaderForTesting == nil
             ? ArchiveMetadataIndex(folder: inventory.root, isCancelled: isCancelled) : nil)
-        let result: [PhotoItem]
-        if let recorder {
-            result = try recorder.measure(.metadata) {
-                try makeItems(for: inventory.items, isCancelled: isCancelled,
-                              recorder: recorder, metadataReaderForTesting: metadataReaderForTesting,
-                              metadataIndex: index, metadataReady: metadataReady, metadataInterest: metadataInterest,
-                              workers: workers, admissionFloor: admissionFloor, foregroundWork: foregroundWork)
-            }
-        } else {
-            result = try makeItems(for: inventory.items, isCancelled: isCancelled,
-                                   recorder: nil, metadataReaderForTesting: metadataReaderForTesting,
-                                   metadataIndex: index, metadataReady: metadataReady, metadataInterest: metadataInterest,
-                                   workers: workers, admissionFloor: admissionFloor, foregroundWork: foregroundWork)
+        func measure<T>(_ stage: SessionOpeningStage, _ work: () throws -> T) rethrows -> T {
+            guard let recorder else { return try work() }
+            return try recorder.measure(stage, work)
+        }
+        let result = try measure(.metadata) {
+            try makeItems(for: inventory.items, isCancelled: isCancelled,
+                          recorder: recorder, metadataReaderForTesting: metadataReaderForTesting,
+                          metadataIndex: index, metadataReady: metadataReady, metadataInterest: metadataInterest,
+                          workers: workers, admissionFloor: admissionFloor, foregroundWork: foregroundWork)
         }
         try stageWillBegin(.chronologicalSort)
-        let sorted = recorder.map { $0.measure(.chronologicalSort) { sortItems(result) } } ?? sortItems(result)
+        let sorted = measure(.chronologicalSort) { sortItems(result) }
         let metadataCommit = commitsMetadataIndex ? index?.prepareCommit(sorted, isCancelled: isCancelled) : nil
         try beforeFinalIdentityValidation()
         try stageWillBegin(.metadataIdentityValidation)
@@ -626,12 +628,7 @@ enum FolderScanner {
             if isCancelled() { throw CancellationError() }
             return sorted
         }
-        if let recorder {
-            try recorder.measure(.metadataIdentityValidation) {
-                try validateScannedIdentities(sorted, isCancelled: isCancelled)
-                try validateDirectories(in: inventory, isCancelled: isCancelled)
-            }
-        } else {
+        try measure(.metadataIdentityValidation) {
             try validateScannedIdentities(sorted, isCancelled: isCancelled)
             try validateDirectories(in: inventory, isCancelled: isCancelled)
         }
@@ -741,7 +738,8 @@ enum FolderScanner {
         let body: ((PhotoFile) -> Void)?
     }
 
-    /// The failed boundary of a parallel identity pass, logged once.
+    /// A file or folder that isn't the scanned one any more. Log only this,
+    /// never the normal pass: paths and identities stay private.
     private struct IdentityMismatch: Error {
         let url: URL?
         let expected: FileOperationJournal.FileIdentity?
@@ -796,11 +794,8 @@ enum FolderScanner {
             self.url = url
             identityPath = FolderScanner.fileSystemIdentityPath(for: url)
             let lowered = url.pathExtension.lowercased()
-            let isText = FolderScanner.textExtensions.contains(lowered)
-            let isVideo = FolderScanner.isVideoExtension(lowercased: lowered)
-            let isAudio = FolderScanner.isAudioExtension(lowercased: lowered)
-            mediaKind = isText ? .text : (isVideo ? .video : (isAudio ? .audio : .photo))
-            if isVideo || isAudio || isText {
+            mediaKind = FolderScanner.mediaKind(ofExtension: lowered)
+            if mediaKind != .photo {
                 role = .independent
             } else {
                 role = FolderScanner.rawExtensions.contains(lowered) ? .raw
@@ -1141,8 +1136,8 @@ enum FolderScanner {
         }
     }
 
-    /// Fixed result slots for `buildLightweightFiles`; each index is written
-    /// by exactly one worker before `files()` reads them all.
+    /// Fixed result slots for a parallel pass; each index is written by
+    /// exactly one worker before `files()` reads them all.
     private final class PhotoFileSlots: @unchecked Sendable {
         private let storage: UnsafeMutablePointer<PhotoFile?>
         private let count: Int
@@ -1220,36 +1215,14 @@ enum FolderScanner {
         guard files.contains(where: { !$0.metadataIsLoaded }) else {
             return files
         }
-        let chunkSize = max(
-            1,
-            (files.count + maxMetadataConcurrency - 1) / maxMetadataConcurrency
-        )
-        let chunkStarts = Array(stride(from: 0, to: files.count, by: chunkSize))
-        let results = FileChunkResults(count: chunkStarts.count)
-        DispatchQueue.concurrentPerform(iterations: chunkStarts.count) { chunkIndex in
-            let start = chunkStarts[chunkIndex]
-            let end = min(start + chunkSize, files.count)
-            var prepared: [PhotoFile] = []
-            prepared.reserveCapacity(end - start)
-            for file in files[start..<end] {
-                if isCancelled() { return }
-                do {
-                    prepared.append(
-                        file.metadataIsLoaded ? file : try enrichMetadata(
-                            for: file,
-                            metadataReaderForTesting: metadataReaderForTesting,
-                            metadataIndex: metadataIndex, isCancelled: isCancelled
-                        )
-                    )
-                } catch {
-                    results.record(error)
-                    return
-                }
-            }
-            results.store(prepared, at: chunkIndex)
+        let prepared = PhotoFileSlots(count: files.count)
+        try forEachInParallel(count: files.count, minimumChunk: 1, isCancelled: isCancelled) { index in
+            let file = files[index]
+            prepared.set(file.metadataIsLoaded ? file : try enrichMetadata(
+                for: file, metadataReaderForTesting: metadataReaderForTesting,
+                metadataIndex: metadataIndex, isCancelled: isCancelled), at: index)
         }
-        if isCancelled() { throw CancellationError() }
-        return try results.flattened()
+        return prepared.files()
     }
 
     /// Prepares a previously lightweight JPEG partner to become a visible
@@ -1267,13 +1240,19 @@ enum FolderScanner {
                                 metadataReader: (@Sendable (URL) throws -> MetadataExtractor.ScanInfo)?,
                                 foregroundWork: ForegroundWorkCoordinator,
                                 isCancelled: @Sendable () -> Bool) throws -> PhotoFile {
+        try waitForAdmission(foregroundWork, isCancelled: isCancelled)
+        return try enrichMetadata(for: file, metadataReaderForTesting: metadataReader, metadataIndex: index,
+                                  usesCachedMetadata: false, worker: 0, isCancelled: isCancelled)
+    }
+
+    private static func waitForAdmission(_ foregroundWork: ForegroundWorkCoordinator,
+                                         isCancelled: @Sendable () -> Bool) throws {
         let deferredSince = ContinuousClock.now
         while !foregroundWork.shouldAdmitBackgroundWork(deferredSince: deferredSince) {
             if isCancelled() { throw CancellationError() }
             Thread.sleep(forTimeInterval: 0.015)
         }
-        return try enrichMetadata(for: file, metadataReaderForTesting: metadataReader, metadataIndex: index,
-                                  usesCachedMetadata: false, worker: 0, isCancelled: isCancelled)
+        if isCancelled() { throw CancellationError() }
     }
 
     /// A miss waits for admission, then checks identity, reads, and checks
@@ -1303,30 +1282,23 @@ enum FolderScanner {
         if metadataReaderForTesting == nil, worker == nil {
             // Scan workers handle admission before claiming a slot. Lazy
             // enrichment still yields here before its independent read.
-            let deferredSince = ContinuousClock.now
-            while !foregroundWork.shouldAdmitBackgroundWork(deferredSince: deferredSince) {
-                if isCancelled() { throw CancellationError() }
-                Thread.sleep(forTimeInterval: 0.015)
-            }
-            if isCancelled() { throw CancellationError() }
+            try waitForAdmission(foregroundWork, isCancelled: isCancelled)
         }
         try validateMetadataSource(file)
         let metadata = file.metadataSnapshot
-        let isVideo = isVideoExtension(file.url.pathExtension)
-        let isAudio = isAudioExtension(file.url.pathExtension)
-        let isText = isTextExtension(file.url.pathExtension)
+        let kind = mediaKind(ofExtension: file.url.pathExtension.lowercased())
         let info: MetadataExtractor.ScanInfo
-        if isVideo || isAudio || isText {
+        if kind != .photo {
             info = MetadataExtractor.ScanInfo()
         } else if let metadataReaderForTesting {
             info = try metadataReaderForTesting(file.url)
         } else {
             info = MetadataExtractor.scanInfo(for: file.url, isCancelled: isCancelled)
         }
-        let videoInfo = isVideo
+        let videoInfo = kind == .video
             ? VideoMetadataExtractor.scanInfo(for: file.url, isCancelled: isCancelled)
             : nil
-        let audioInfo = isAudio
+        let audioInfo = kind == .audio
             ? AudioMetadataExtractor.scanInfo(for: file.url, isCancelled: isCancelled)
             : nil
         let captured = info.captureDateEvidence ?? videoInfo?.captureDateEvidence
@@ -1350,7 +1322,7 @@ enum FolderScanner {
             aperture: info.aperture,
             shutterSpeed: info.shutterSpeed,
             iso: info.iso,
-            mediaKind: isText ? .text : (isVideo ? .video : (isAudio ? .audio : .photo)),
+            mediaKind: kind,
             duration: videoInfo?.duration ?? audioInfo?.duration,
             videoDimensions: videoInfo?.dimensions,
             videoCodec: videoInfo?.codec,
@@ -1384,21 +1356,9 @@ enum FolderScanner {
                 actual: actual,
                 includeStatusChange: true
               ) else {
-            logIdentityMismatch(file, expected: expected, actual: actual)
+            IdentityMismatch(url: file.url, expected: expected, actual: actual).log()
             throw ScanError.fileChangedDuringMetadataLoad
         }
-    }
-
-    /// Log only the failed boundary, never the normal per-file scan loop.
-    /// Paths and exact filesystem metadata remain private in unified logging.
-    private static func logIdentityMismatch(
-        _ file: PhotoFile,
-        expected: FileOperationJournal.FileIdentity?,
-        actual: FileOperationJournal.FileIdentity?
-    ) {
-        logger.error(
-            "Media identity mismatch at \(file.url.path, privacy: .private); expected \(String(reflecting: expected), privacy: .private); actual \(String(reflecting: actual), privacy: .private)"
-        )
     }
 
     /// Fixed slots and at most eight workers, with no task per photo and no
@@ -1462,35 +1422,6 @@ enum FolderScanner {
             if let firstError { throw firstError }
             guard completed == values.count else { throw CancellationError() }
             return values.compactMap { $0 }
-        }
-    }
-
-    private final class FileChunkResults: @unchecked Sendable {
-        private let lock = NSLock()
-        private var values: [[PhotoFile]]
-        private var firstError: Error?
-
-        init(count: Int) {
-            values = [[PhotoFile]](repeating: [], count: count)
-        }
-
-        func store(_ files: [PhotoFile], at index: Int) {
-            lock.lock()
-            values[index] = files
-            lock.unlock()
-        }
-
-        func record(_ error: Error) {
-            lock.lock()
-            defer { lock.unlock() }
-            if firstError == nil { firstError = error }
-        }
-
-        func flattened() throws -> [PhotoFile] {
-            lock.lock()
-            defer { lock.unlock() }
-            if let firstError { throw firstError }
-            return values.flatMap { $0 }
         }
     }
 
