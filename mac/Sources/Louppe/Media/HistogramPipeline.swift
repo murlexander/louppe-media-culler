@@ -1077,14 +1077,6 @@ final class ClippingPreviewPipeline: @unchecked Sendable {
     func waiterCountForTesting(for item: PhotoItem) -> Int {
         lock.withLock { inFlight[ImagePipeline.fullCacheKey(for: item, mode: .fast)]?.waiters.count ?? 0 }
     }
-
-    func waitForWorkForTesting() async {
-        await withCheckedContinuation { continuation in
-            let barrier = BlockOperation { continuation.resume() }
-            for operation in queue.operations { barrier.addDependency(operation) }
-            queue.addOperation(barrier)
-        }
-    }
     #endif
 
     private func sourceImage(for item: PhotoItem, mode: RawDisplayMode,
