@@ -649,6 +649,7 @@ struct MetadataPanel: View {
     }
 
     private func selectionTitle(for summary: PhotoSelectionSummary) -> String {
+        if store.reviewsApplePhotos { return L10n.plural("%lld selected", summary.count) }
         let counts = [summary.count, summary.fileCount]
         return summary.photoCount == summary.count
             ? L10n.plural("%lld photos selected · %lld files", counts: counts)
