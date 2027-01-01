@@ -24,6 +24,9 @@ jobs:
     # RAW 9 resource APIs require the macOS 27 SDK.
     runs-on: xcode-27
     timeout-minutes: 60
+    env:
+      # A warning in the app fails the build (`Package.swift`).
+      LOUPPE_STRICT: "1"
     defaults:
       run:
         working-directory: mac
@@ -56,9 +59,9 @@ jobs:
           swift --version
           xcrun --sdk macosx --show-sdk-version
 
-      - name: Debug build, app and tests, without warnings
+      - name: Debug build, app and tests
         if: steps.changes.outputs.code != 'false'
-        run: swift build --disable-keychain --build-tests -Xswiftc -warnings-as-errors
+        run: swift build --disable-keychain --build-tests
 
       - name: XCTest
         if: steps.changes.outputs.code != 'false'
