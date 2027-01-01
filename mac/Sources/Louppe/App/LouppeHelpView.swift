@@ -4,7 +4,6 @@ enum LouppeHelpWindow {
     static let id = "help"
 }
 
-/// A small, searchable reference that can open independently of a photo session.
 struct LouppeHelpView: View {
     @State private var shortcutSearch = ""
     @AppStorage(ReviewShortcutPreferences.preferenceKey) private var shortcutSettings = ""
@@ -184,7 +183,6 @@ struct LouppeHelpView: View {
     }
 }
 
-/// The onboarding guide lives in Help; review preferences live in Settings.
 struct LouppeQuickStartContent: View {
     @AppStorage(CommandShortcutPreferences.preferenceKey) private var commandShortcutSettings = ""
 

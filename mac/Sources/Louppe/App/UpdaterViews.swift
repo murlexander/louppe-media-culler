@@ -5,9 +5,8 @@ import AppKit
 import Combine
 import Sparkle
 
-/// Publishes Sparkle's KVO state so the application-menu command is disabled
-/// while another check is already running. The app keeps one: the menus are built
-/// again as they open, and a new one could show the item wrongly until they close.
+/// Turns the menu command off while a check runs. The app keeps one: the menus are
+/// built again as they open, and a new one could show the item wrongly until they close.
 @MainActor
 final class CheckForUpdatesViewModel: ObservableObject {
     let updater: SPUUpdater
@@ -26,10 +25,8 @@ final class CheckForUpdatesViewModel: ObservableObject {
     }
 }
 
-/// Sparkle owns the update window and download/install flow. Louppe only
-/// supplies a native menu command and keeps it out of the way of active file
-/// operations. Automatic installation is also stopped by the app delegate's
-/// termination guard while an operation is running.
+/// Sparkle owns the update window and the download. The app delegate also stops
+/// an automatic installation while an operation runs.
 struct CheckForUpdatesView: View {
     @ObservedObject var updates: CheckForUpdatesViewModel
     let isFileOperationRunning: Bool
@@ -40,9 +37,7 @@ struct CheckForUpdatesView: View {
     }
 }
 
-/// Sparkle persists these choices in Louppe's existing defaults domain. The
-/// state is only written when the photographer changes a toggle, preserving
-/// both Sparkle's defaults and any earlier preference.
+/// Written only when a toggle changes, so Sparkle's defaults and earlier choices stay.
 struct UpdaterSettingsView: View {
     private let updater: SPUUpdater
     @State private var automaticallyChecksForUpdates: Bool
@@ -79,7 +74,6 @@ struct UpdaterSettingsView: View {
 }
 #endif
 
-/// Native macOS settings pages, with one scrolling form per page.
 struct LouppeSettingsView: View {
     @ObservedObject var store: SessionStore
     @Environment(\.openWindow) private var openWindow
@@ -236,7 +230,6 @@ private enum SettingsPage: Hashable {
     }
 }
 
-/// Keep the guide in Help while its review preference stays in Settings.
 struct LouppeGetStartedSettingsView: View {
     let openWindow: (String) -> Void
     @AppStorage("louppe.showQuickStart") private var showQuickStart = true
@@ -257,7 +250,7 @@ struct LouppeGetStartedSettingsView: View {
     }
 }
 
-/// Keep incomplete edits local so clamping cannot rewrite a number mid-entry.
+/// The draft stays local, so that clamping can't rewrite a half-typed number.
 private struct CaptureBurstIntervalField: View {
     @ObservedObject var store: SessionStore
     @Environment(\.locale) private var locale

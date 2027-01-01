@@ -9,7 +9,6 @@ enum SheetFormLayout: Equatable {
     case fitted
 }
 
-/// Header, scrolling body and fixed actions of every operation sheet.
 struct SheetForm<Content: View, Actions: View>: View {
     let title: String
     let subtitle: String?
@@ -49,17 +48,14 @@ struct SheetForm<Content: View, Actions: View>: View {
         .controlSize(.regular)
     }
 
-    /// macOS 15+ reports the body's scroll position, so the rules under the
-    /// header and above the actions show only while content is scrolled
-    /// under them. macOS 14 can't, and shows neither: a sheet at rest has
-    /// no lines.
+    /// The rules show only while content is scrolled under them. macOS 14 can't
+    /// report that and shows neither.
     static var followsScrolling: Bool {
         if #available(macOS 15.0, *) { return true }
         return false
     }
 
-    /// The hairline between the body and the header or actions. It keeps its
-    /// point of height when hidden, so nothing moves as it appears.
+    /// Keeps its point of height when hidden, so nothing moves as it appears.
     private func rule(isVisible: Bool) -> some View {
         Divider()
             .opacity(isVisible ? 1 : 0)
@@ -94,7 +90,6 @@ struct SheetForm<Content: View, Actions: View>: View {
                 content()
             }
         } else if layout == .fitted {
-            // The scroll view hugs short content; past the cap it scrolls.
             CappedHeightLayout(maxHeight: Self.maximumFittedBodyHeight) {
                 ScrollView { bodyColumn }
                     .scrollBounceBehavior(.basedOnSize)
@@ -159,8 +154,6 @@ private struct SheetScrolledEdgesReader: ViewModifier {
     }
 }
 
-/// One count in a review or result sheet: secondary label, trailing number.
-/// Metadata (XMP), Export's sidecar summary and Add to Album share it.
 struct SheetCountRow: View {
     let label: String
     let count: Int

@@ -1,8 +1,7 @@
 import Foundation
 
-/// A scheduling hint between existing bounded work units, never an I/O lane or
-/// save/recovery authority. One timer serves all suspended admissions; interaction
-/// does not publish observable UI state or enqueue a task per scroll event.
+/// Lets background work wait while the person scrolls or steps. A hint only: it
+/// owns no file access and no saving. One timer serves every waiting call.
 final class ForegroundWorkCoordinator: @unchecked Sendable {
     static let shared = ForegroundWorkCoordinator()
 
@@ -73,9 +72,8 @@ final class ForegroundWorkCoordinator: @unchecked Sendable {
         drain()
     }
 
-    /// Capture deferredSince once per pending unit, then reschedule on false.
-    /// Synchronous workers must keep their own cancellation and pacing policy;
-    /// this method never sleeps, spins, or reads the filesystem.
+    /// Take `deferredSince` once per piece of work and ask again after a false. Never
+    /// sleeps or reads a file; the caller keeps its own cancellation and pace.
     func shouldAdmitBackgroundWork(deferredSince: ContinuousClock.Instant) -> Bool {
         lock.withLock {
             let now = ContinuousClock.now
@@ -84,9 +82,8 @@ final class ForegroundWorkCoordinator: @unchecked Sendable {
         }
     }
 
-    /// Cancellation retires only this admission. A fixed per-call deadline
-    /// guarantees progress under sustained navigation or slow foreground I/O.
-    /// Overflow bypasses the hint; existing workers still own resource bounds.
+    /// Each call has its own deadline, so work goes on during long navigation too.
+    /// When too many wait, the hint is skipped.
     func waitForBackgroundAdmission() async -> Bool {
         let id = UUID()
         let deadline = ContinuousClock.now.advanced(by: maximumDeferral)
@@ -132,8 +129,7 @@ final class ForegroundWorkCoordinator: @unchecked Sendable {
         for waiter in ready { waiter.continuation.resume(returning: true) }
     }
 
-    /// Called under lock. Updating this one-shot deadline replaces the previous
-    /// wakeup rather than retaining a closure for every interaction pulse.
+    /// Called under lock. Moves the one wakeup instead of adding one per interaction.
     private func scheduleLocked() {
         guard let deadline = waiters.values.lazy.map(\.deadline).min() else {
             timer.schedule(deadline: .distantFuture)

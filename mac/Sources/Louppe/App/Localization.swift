@@ -57,11 +57,9 @@ enum L10n {
         renderPlural(String(describing: key), counts: counts, arguments: arguments, language: language)
     }
 
-    /// A translated sentence shown as its own paragraph. An Arabic sentence
-    /// that starts with a Latin name ("Louppe مجاني…") would take
-    /// left-to-right order from that first word; a leading right-to-left
-    /// mark keeps it in the interface direction on every macOS version.
-    /// Never for filenames, paths or single labels.
+    /// An Arabic paragraph that starts with a Latin name ("Louppe مجاني…") would
+    /// run left to right; a leading right-to-left mark prevents it. Never for
+    /// filenames, paths or single labels.
     static func paragraph(_ text: String) -> String {
         isRightToLeft ? "\u{200F}" + text : text
     }
@@ -125,10 +123,8 @@ enum L10n {
         substitute(message.arguments, into: template(forKey: message.key, language: language))
     }
 
-    /// Validated templates by language and key. The language bundles are
-    /// loaded once per process and never change, so neither do these.
-    /// Keys are source strings, not interpolated values; the cap only guards
-    /// against a caller passing unbounded text.
+    /// Validated once per language and key. The cap only guards against a caller
+    /// that passes unbounded text as a key.
     private struct TemplateKey: Hashable { let language: String; let key: String }
     private static let validatedTemplates = OSAllocatedUnfairLock(initialState: [TemplateKey: String]())
     private static let validatedTemplateLimit = 8_192
@@ -148,16 +144,14 @@ enum L10n {
 
     /// Also used by regression tests to exercise damaged catalog entries.
     static func render(_ message: Message, translation: String) -> String {
-        // Count matching slots AND reject stray braces: the old count-only check
-        // accepted Arabic counters such as "{0} } {1} {مراجعة }".
-        // Validate before substitution; braces in user filenames are literal data.
+        // Count the slots and reject stray braces, such as "{0} } {1} {مراجعة }".
+        // Validate before substitution: braces in a filename are literal.
         substitute(message.arguments, into: isValidTemplate(translation, for: message.key) ? translation : message.key)
     }
 
     private static func substitute(_ arguments: [String], into template: String) -> String {
         guard !arguments.isEmpty else { return template }
-        // Scan the template once. Never interpret braces inside inserted filenames
-        // or error descriptions as another slot; these values remain byte-for-byte.
+        // Scan once: braces inside an inserted filename are not slots.
         var output = ""
         var rest = template[...]
         while let open = rest.utf8.firstIndex(of: UInt8(ascii: "{")) {

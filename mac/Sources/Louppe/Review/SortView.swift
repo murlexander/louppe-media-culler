@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// Sort and grouping settings with separate grouped-review commands, in the
-/// same compact popover layout as Filter. It only reorders what's shown and
-/// never touches ratings.
+/// Only reorders what's shown; ratings stay.
 struct SortView: View {
     @ObservedObject var store: SessionStore
 
@@ -55,8 +53,7 @@ struct SortView: View {
                     Text(L10n.text("Review groups"))
                         .font(.subheadline.weight(.semibold))
                         .accessibilityAddTraits(.isHeader)
-                    // Entering a group may first run asynchronous analysis, so
-                    // these are explicit commands rather than an optimistic selection.
+                    // Entering a group may analyze first, so these are commands, not a selection.
                     reviewModeButton(.exactDuplicates)
                     reviewModeButton(.likelySimilarPhotos)
 

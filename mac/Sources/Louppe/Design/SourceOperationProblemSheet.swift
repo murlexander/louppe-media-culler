@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// A Rename, Organize or restore result with problems, in its own sheet at
-/// RootView. The job itself showed in the glass progress panel.
+/// Shown by RootView once the progress panel has closed.
 struct SourceOperationProblemSheet: View {
     @ObservedObject var store: SessionStore
     let problem: SourceOperationProblem

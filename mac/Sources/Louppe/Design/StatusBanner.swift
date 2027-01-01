@@ -1,18 +1,10 @@
 import SwiftUI
 
-/// A full-width notice above the window content with its own remedies: folder
-/// opening errors, interrupted-operation and save warnings, saved-decision
-/// recovery and grouped review. 14 × 8-point margins, an opaque
-/// `Color.appBackground` fill and a divider below, so the strip reads the same
-/// wherever it is inset. Warnings use an orange symbol; set
-/// `voiceOverLabel` to replace the message's spoken label, and opt into
-/// `focusOnAppear` only when a warning needs immediate attention.
-/// `.inline` is for a notice below content inside a pane (a Photos original
-/// failure under its preview): no divider, and its actions stay one trailing
-/// row of natural-width buttons when they fit, otherwise one column of equal
-/// width (the widest button's), never the full pane. `.column` is a strip inside a column that
-/// already has side margins (Welcome): no side margin of its own, so its
-/// symbol lines up with the column's other content.
+/// A full-width notice above the window's content. Set `focusOnAppear` only when a
+/// warning needs attention at once.
+/// `.inline` sits below content inside a pane: no divider, and its actions are one
+/// trailing row, or one column of equal width when they don't fit. `.column` is a strip
+/// in a column that has side margins of its own (Welcome).
 struct StatusBanner<Message: View, Actions: View>: View {
     enum Emphasis {
         case notice
@@ -24,7 +16,6 @@ struct StatusBanner<Message: View, Actions: View>: View {
         case inline
         case column
 
-        /// Side margin of the strip; a padded column supplies its own.
         var horizontalPadding: CGFloat { self == .column ? 0 : 14 }
         var showsDivider: Bool { self != .inline }
     }

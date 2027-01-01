@@ -1,8 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Floating Gallery zoom control. Fit is an explicit state; the slider shows
-/// source-pixel magnification from 30% to 400% on a logarithmic scale.
+/// The slider runs from 30% to 400% of the source pixels, on a logarithmic scale.
 struct PhotoZoomControl: View {
     @ObservedObject var store: SessionStore
     /// Fitted detail and fitted scale publish here, not on the store.
@@ -100,8 +99,7 @@ struct PhotoZoomControl: View {
     }
 }
 
-/// Shares the readout's space with the spinner while fitted detail loads. No
-/// empty trailing slot, and no change to the pill or native input positions.
+/// The spinner takes the readout's place, so the pill never changes its size.
 private struct PhotoZoomReadout: View {
     @ObservedObject var store: SessionStore
     @ObservedObject var activity: GalleryActivity
@@ -133,8 +131,7 @@ private struct PhotoZoomReadout: View {
     }
 }
 
-/// Observe double-clicks before NSSlider starts its synchronous tracking loop.
-/// Ordinary clicks and drags pass through immediately to the native controls.
+/// Sees double-clicks before NSSlider starts its own tracking loop.
 private struct ZoomFitDoubleClickSurface: NSViewRepresentable {
     let fit: () -> Void
     /// Off while the window is disabled, such as under a progress lock.
