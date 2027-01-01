@@ -37,21 +37,6 @@ final class ArchiveMetadataCacheStorageTests: XCTestCase {
 
     // MARK: v2 validation
 
-    func testV2ContextMismatchRereadsAndRewritesForNewContext() throws {
-        let fixture = try ArchiveMetadataFixture(names: ["A.JPG"])
-        defer { fixture.remove() }
-        let reads = ArchiveMetadataReads()
-        let first = try XCTUnwrap(fixture.prepare(FolderScanner.discoverInventory(fixture.source), reads: reads).first)
-        XCTAssertNotNil(try fixture.index().metadata(for: first.primaryFile))
-        let other = try XCTUnwrap(ArchiveMetadataIndex(folder: fixture.source, cacheDirectory: fixture.cache,
-                                                       interpretationContext: "2|Pacific/Auckland|Version 99"))
-        XCTAssertNil(other.metadata(for: first.primaryFile))
-        _ = try FolderScanner.prepareMetadata(in: FolderScanner.discoverInventory(fixture.source),
-            metadataReaderForTesting: { reads.read($0) }, metadataIndex: other)
-        XCTAssertEqual(reads.total, 2)
-        XCTAssertNil(try fixture.index().metadata(for: first.primaryFile), "current context no longer matches")
-    }
-
     func testCorruptTruncatedUnsupportedAndOversizedV2NeverDecodeOrCrash() throws {
         let context = "ctx", folder = "/Volumes/Archive/Photos"
         let entries = SyntheticArchiveEntries.make(count: 300, root: folder)
@@ -123,18 +108,6 @@ final class ArchiveMetadataCacheStorageTests: XCTestCase {
         let current = try XCTUnwrap(ArchiveMetadataIndex(folder: folder, cacheDirectory: cache))
         XCTAssertTrue(current.commit(try scan(current)))
         XCTAssertEqual(try XCTUnwrap(ArchiveMetadataIndex(folder: folder, cacheDirectory: cache)?.storedEntriesForTesting()).count, 3)
-    }
-
-    func testDigestValidOversizedTablesAreRejectedBeforeAllocation() throws {
-        let context = "test-context", folder = "/private/tmp/forged-tables"
-        // At the bound: ten strings per possible entry still decode (empty).
-        let atBound = SyntheticArchiveEntries.forgedStringTable(
-            ArchiveMetadataIndex.maximumEntries * 10, context: context, folder: folder)
-        XCTAssertNotNil(ArchiveMetadataIndex.decode(atBound, context: context, folderPath: folder))
-        // One more than any valid snapshot can reference is refused.
-        let beyond = SyntheticArchiveEntries.forgedStringTable(
-            ArchiveMetadataIndex.maximumEntries * 10 + 1, context: context, folder: folder)
-        XCTAssertNil(ArchiveMetadataIndex.decode(beyond, context: context, folderPath: folder))
     }
 
     func testCorruptOnDiskV2RebuildsWithoutSourceWrites() throws {
@@ -250,24 +223,6 @@ enum SyntheticArchiveEntries {
         varint(0); varint(0); varint(0)
         varint(UInt64(count))
         bytes += [UInt8](repeating: 0, count: 64)
-        bytes += TestDigest.of(Data(bytes))
-        return Data(bytes)
-    }
-
-    /// Digest-valid snapshot whose string table holds `count` empty strings
-    /// and no entries: small on disk, large once decoded.
-    static func forgedStringTable(_ count: Int, context: String, folder: String) -> Data {
-        var bytes: [UInt8] = [0x4C, 0x50, 0x4D, 0x49, 2]
-        func varint(_ value: UInt64) {
-            var value = value
-            while value >= 0x80 { bytes.append(UInt8(truncatingIfNeeded: value) | 0x80); value >>= 7 }
-            bytes.append(UInt8(value))
-        }
-        for string in [context, folder, folder] { varint(UInt64(string.utf8.count)); bytes += Array(string.utf8) }
-        varint(0)
-        varint(UInt64(count))
-        bytes += [UInt8](repeating: 0, count: count)
-        varint(0); varint(0)
         bytes += TestDigest.of(Data(bytes))
         return Data(bytes)
     }

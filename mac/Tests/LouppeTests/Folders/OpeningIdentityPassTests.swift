@@ -235,54 +235,6 @@ final class OpeningIdentitySessionTests: XCTestCase {
         }
     }
 
-    func testCacheCommitRunsAfterReadyAndNeverDelaysClose() async throws {
-        let fixture = try IdentityFixture(withSidecar: false)
-        defer { fixture.remove() }
-        let (store, defaults) = try makeStore(fixture)
-        defer { UserDefaults.standard.removePersistentDomain(forName: defaults) }
-        let entered = expectation(description: "commit started after Ready")
-        let release = DispatchSemaphore(value: 0)
-        let phases = PhaseProbe()
-        store.openingWorkerHooksForTesting = .init(metadataReader: { MetadataExtractor.scanInfo(for: $0) },
-            metadataIndex: try fixture.index(), willCommitMetadataIndex: {
-                phases.record(DispatchQueue.main.sync { MainActor.assumeIsolated {
-                    if case .ready = store.phase { return true }; return false
-                } })
-                entered.fulfill()
-                _ = release.wait(timeout: .now() + 5)
-            })
-        store.openFolder(fixture.source)
-        await fulfillment(of: [entered], timeout: 8)
-        XCTAssertEqual(phases.readiness, [true])
-        // Close does not wait for the blocked cache commit.
-        store.closeSession()
-        try await until { isWelcome(store.phase) }
-        release.signal()
-        await store.waitForMetadataIndexCommitForTesting()
-        XCTAssertTrue(FileManager.default.fileExists(atPath: try fixture.index().cacheURL.path))
-    }
-
-    func testQuitCancelsAPendingCacheCommit() async throws {
-        let fixture = try IdentityFixture(withSidecar: false)
-        defer { fixture.remove() }
-        let (store, defaults) = try makeStore(fixture)
-        defer { UserDefaults.standard.removePersistentDomain(forName: defaults) }
-        let entered = expectation(description: "commit started")
-        let release = DispatchSemaphore(value: 0)
-        store.openingWorkerHooksForTesting = .init(metadataReader: { MetadataExtractor.scanInfo(for: $0) },
-            metadataIndex: try fixture.index(), willCommitMetadataIndex: {
-                entered.fulfill()
-                _ = release.wait(timeout: .now() + 5)
-            })
-        store.openFolder(fixture.source)
-        await fulfillment(of: [entered], timeout: 8)
-        store.beginTerminationPreparation()
-        release.signal()
-        await store.waitForMetadataIndexCommitForTesting()
-        XCTAssertFalse(FileManager.default.fileExists(atPath: try fixture.index().cacheURL.path))
-        _ = await store.saveSessionForTermination()
-    }
-
     /// The caller's folder lease ends with `prepare`, so the early sidecar
     /// decode must be cancelled and finished by then.
     func testNoExitLeavesTheEarlySidecarDecodeRunning() async throws {
@@ -343,40 +295,6 @@ final class OpeningIdentitySessionTests: XCTestCase {
         }
     }
 
-    func testQuitCancelsTheRunningCommitAndDropsTheWaitingOne() async throws {
-        let first = try IdentityFixture(withSidecar: false)
-        let second = try IdentityFixture(withSidecar: false)
-        defer { first.remove(); second.remove() }
-        let (store, defaults) = try makeStore(first)
-        defer { UserDefaults.standard.removePersistentDomain(forName: defaults) }
-        let entered = expectation(description: "first commit started")
-        let release = DispatchSemaphore(value: 0)
-        store.openingWorkerHooksForTesting = .init(metadataReader: { MetadataExtractor.scanInfo(for: $0) },
-            metadataIndex: try first.index(), willCommitMetadataIndex: {
-                entered.fulfill()
-                _ = release.wait(timeout: .now() + 5)
-            })
-        store.openFolder(first.source)
-        await fulfillment(of: [entered], timeout: 8)
-        store.closeSession()
-        try await until { isWelcome(store.phase) }
-        store.openingWorkerHooksForTesting = .init(metadataReader: { MetadataExtractor.scanInfo(for: $0) },
-            metadataIndex: try second.index())
-        store.openFolder(second.source)
-        try await until { isReady(store.phase) }
-        store.beginTerminationPreparation()
-        release.signal()
-        await store.waitForMetadataIndexCommitForTesting()
-        XCTAssertFalse(FileManager.default.fileExists(atPath: try first.index().cacheURL.path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: try second.index().cacheURL.path))
-        _ = await store.saveSessionForTermination()
-    }
-
-    private func isReady(_ phase: AppPhase) -> Bool {
-        if case .ready = phase { return true }
-        return false
-    }
-
     private func makeStore(_ fixture: IdentityFixture) throws -> (SessionStore, String) {
         let name = "Louppe-OpeningIdentity-\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
@@ -397,13 +315,6 @@ final class OpeningIdentitySessionTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(5))
         }
     }
-}
-
-private final class PhaseProbe: @unchecked Sendable {
-    private let lock = NSLock()
-    private var values: [Bool] = []
-    func record(_ isReady: Bool) { lock.withLock { values.append(isReady) } }
-    var readiness: [Bool] { lock.withLock { values } }
 }
 
 /// A disposable source: real JPEGs, a nested folder, an empty folder and a

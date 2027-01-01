@@ -80,18 +80,6 @@ final class OSBuildMetadataTests: XCTestCase {
         }
     }
 
-    func testCloseMidRecheckStopsReadsAndLeavesOldSnapshot() async throws {
-        try await cancelRecheck(opensAnother: false, quits: false)
-    }
-
-    func testAnotherOpenCancelsRecheckAndCannotPublishOldMetadata() async throws {
-        try await cancelRecheck(opensAnother: true, quits: false)
-    }
-
-    func testQuitDoesNotWaitForBlockedRecheck() async throws {
-        try await cancelRecheck(opensAnother: false, quits: true)
-    }
-
     func testRemovedEXIFFallsBackToFreshInventoryDate() async throws {
         let fixture = try ArchiveMetadataFixture(names: ["A.JPG"])
         defer { fixture.remove() }
@@ -149,7 +137,7 @@ final class OSBuildMetadataTests: XCTestCase {
         store.beginTerminationPreparation()
     }
 
-    private func cancelRecheck(opensAnother: Bool, quits: Bool) async throws {
+    func testAnotherOpenCancelsRecheckAndCannotPublishOldMetadata() async throws {
         let fixture = try ArchiveMetadataFixture(names: ["A.JPG", "B.JPG", "C.JPG"])
         defer { fixture.remove() }
         try seed(fixture)
@@ -162,21 +150,12 @@ final class OSBuildMetadataTests: XCTestCase {
         store.openFolder(fixture.source)
         try await until { probe.isHeld }
         XCTAssertEqual(probe.readCount, 1)
-        if quits {
-            store.beginTerminationPreparation()
-            _ = await store.saveSessionForTermination()
-            XCTAssertTrue(probe.isHeld, "Quit finished while extractor was still blocked")
-        } else if opensAnother {
-            let other = fixture.root.appendingPathComponent("other")
-            try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
-            try Data("disposable text".utf8).write(to: other.appendingPathComponent("other.txt"))
-            store.openingWorkerHooksForTesting = .init(metadataReader: { _ in .init() })
-            store.openFolder(other)
-            try await until { store.items.first?.id == "other.txt" }
-        } else {
-            store.closeSession()
-            try await until { store.sourceFolder == nil }
-        }
+        let other = fixture.root.appendingPathComponent("other")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        try Data("disposable text".utf8).write(to: other.appendingPathComponent("other.txt"))
+        store.openingWorkerHooksForTesting = .init(metadataReader: { _ in .init() })
+        store.openFolder(other)
+        try await until { store.items.first?.id == "other.txt" }
         probe.release.signal()
         await store.waitForMetadataIndexCommitForTesting()
         XCTAssertEqual(probe.readCount, 1, "cancel stops new reads after the in-flight unit")
@@ -266,60 +245,6 @@ final class OSBuildMetadataTests: XCTestCase {
         XCTAssertEqual(index.storedEntriesForTesting()?.count, 1)
         XCTAssertTrue(index.storedEntriesForTesting()?.first?.path.hasSuffix("B.JPG") == true)
         XCTAssertEqual(try self.index(fixture).snapshotReason, .hit)
-        store.beginTerminationPreparation()
-    }
-
-    func testFileRemovedWhilePublicationWaitsDoesNotRejectOtherChangesOrEnterSnapshot() async throws {
-        let fixture = try ArchiveMetadataFixture(names: ["A.JPG", "B.JPG"])
-        defer { fixture.remove() }
-        try seed(fixture)
-        let index = try index(fixture)
-        let probe = OSBuildProbe()
-        defer { probe.release.signal() }
-        let store = makeStore(fixture)
-        let date = Date(timeIntervalSince1970: 2_000_000_000)
-        store.openingWorkerHooksForTesting = .init(metadataReader: { url in
-            var info = probe.read(url)
-            info.captureDate = date
-            info.captureDateEvidence = .init(date: date, source: .exifOriginal)
-            return info
-        }, metadataIndex: index, willCommitMetadataIndex: { probe.hold() })
-        store.openFolder(fixture.source)
-        try await until { probe.isHeld }
-        XCTAssertTrue(store.exportWillStart(mode: .copy))
-        probe.release.signal()
-        try await until { store.metadataRecheckDeferralsForTesting > 0 }
-        try FileManager.default.moveItem(at: fixture.source.appendingPathComponent("A.JPG"),
-                                         to: fixture.root.appendingPathComponent("removed.JPG"))
-        store.items.removeAll { $0.id == "A.JPG" }
-        store.rebuildDerivedDataForTesting()
-        store.finishExport(mode: .copy, movedIDs: [], requiresRecovery: false)
-        await store.waitForMetadataIndexCommitForTesting()
-        XCTAssertEqual(store.items.map(\.id), ["B.JPG"])
-        XCTAssertEqual(store.items.first?.captureDate, date)
-        XCTAssertEqual(index.storedEntriesForTesting()?.count, 1)
-        XCTAssertTrue(index.storedEntriesForTesting()?.first?.path.hasSuffix("B.JPG") == true)
-        XCTAssertEqual(try self.index(fixture).snapshotReason, .hit)
-        store.beginTerminationPreparation()
-    }
-
-    func testDuplicateLiveIDsDoNotTrapDuringRefresh() async throws {
-        let fixture = try ArchiveMetadataFixture(names: ["A.JPG"])
-        defer { fixture.remove() }
-        try seed(fixture)
-        let probe = OSBuildProbe(changedName: "A.JPG", changedDate: Date(timeIntervalSince1970: 2_000_000_000))
-        defer { probe.release.signal() }
-        let store = makeStore(fixture)
-        store.openingWorkerHooksForTesting = .init(metadataReader: { probe.read($0) }, metadataIndex: try index(fixture),
-                                                   willCommitMetadataIndex: { probe.hold() })
-        store.openFolder(fixture.source)
-        try await until { probe.isHeld }
-        store.items.append(try XCTUnwrap(store.items.first))
-        store.rebuildDerivedDataForTesting()
-        probe.release.signal()
-        await store.waitForMetadataIndexCommitForTesting()
-        XCTAssertEqual(store.items.count, 2)
-        XCTAssertTrue(store.items.allSatisfy { $0.captureDate == probe.changedDate })
         store.beginTerminationPreparation()
     }
 

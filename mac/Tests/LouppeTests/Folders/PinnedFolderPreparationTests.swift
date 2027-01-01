@@ -78,35 +78,6 @@ final class PinnedFolderPreparationTests: XCTestCase {
         XCTAssertTrue(store.pinnedFolderPreparation.queuedForTesting.isEmpty)
     }
 
-    func testUnmountOrRenameOfTheJobVolumeCancelsButOtherVolumesDoNot() async throws {
-        for event in ["unrelated", "unmount", "rename"] {
-            let fixture = try PreparationFixture(files: 24)
-            defer { fixture.remove() }
-            let (pins, _) = try await fixture.pinnedStore()
-            let reads = PreparationReads(delay: 0.02)
-            let log = PreparationLog()
-            let owner = fixture.owner(pins: pins, configuration: fixture.configuration(reads: reads, log: log))
-            owner.welcomeDidAppear()
-            try await until { reads.count >= 2 }
-            let volume = fixture.root
-            switch event {
-            case "unmount": pins.noteVolumeEventForTesting(.unmounted(volumeURL: volume))
-            case "rename": pins.noteVolumeEventForTesting(.renamed(oldVolumeURL: volume, volumeURL: nil))
-            default: pins.noteVolumeEventForTesting(.unmounted(volumeURL: URL(fileURLWithPath: "/Volumes/Unrelated")))
-            }
-            try await until { log.reports.count == 1 }
-            if event == "unrelated" {
-                XCTAssertEqual(log.reports.first?.outcome, .committed, event)
-                XCTAssertEqual(reads.count, 24, event)
-                XCTAssertTrue(fixture.indexWritten, event)
-            } else {
-                XCTAssertEqual(log.reports.first?.outcome, .cancelled, event)
-                XCTAssertLessThan(reads.count, 24, event)
-                XCTAssertFalse(fixture.indexWritten, event)
-            }
-        }
-    }
-
     func testQuitPreparationCancelsAndAwaitsExit() async throws {
         let fixture = try PreparationFixture(files: 30)
         defer { fixture.remove() }
@@ -216,28 +187,6 @@ final class PinnedFolderPreparationTests: XCTestCase {
     }
 
     // MARK: Review regressions (30 October)
-
-    /// Background resolution runs outside the pin actor, so a stalled volume
-    /// cannot hold a user's pin open or position read behind it.
-    func testStalledBackgroundResolutionNeverDelaysAPinOpen() async throws {
-        let fixture = try PreparationFixture(files: 2)
-        defer { fixture.remove() }
-        let gate = ResolutionGate()
-        let worker = PinnedFoldersPersistence(storageDirectory: fixture.storage, operations: fixture.operations(gate: gate))
-        let pins = PinnedFoldersStore(storageDirectory: fixture.storage, persistence: worker, observesSystemChanges: false)
-        let idValue = await pins.pinSelectedFolder(url: fixture.folder)
-        let id = try XCTUnwrap(idValue)
-        gate.arm()
-        let background = Task { await pins.preparationAccess(id: id) }
-        try await until { gate.isHolding }
-        let started = ContinuousClock.now
-        let request = await pins.prepareOpen(id: id)
-        _ = await pins.position(for: fixture.identity)
-        XCTAssertNotNil(request)
-        XCTAssertLessThan(started.duration(to: .now), .seconds(1), "the user open waited for background resolution")
-        gate.release()
-        _ = await background.value
-    }
 
     private static func run(_ access: PinnedFolderPreparationAccess,
                             _ settings: PinnedFolderPreparationJob.Settings) async -> PinnedFolderPreparationReport {

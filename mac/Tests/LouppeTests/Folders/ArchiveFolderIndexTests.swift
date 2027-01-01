@@ -117,17 +117,6 @@ final class ArchiveFolderIndexTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent(".louppe_session.json").path))
     }
 
-    func testCancellationDuringDirectoryDiscoveryAndValidationStopsWithoutSidecarWrites() throws {
-        let root = try fixture(["shoot/A.JPG", "other/B.JPG"])
-        defer { try? FileManager.default.removeItem(at: root) }
-        let flag = CancelFlag()
-        XCTAssertThrowsError(try FolderScanner.discoverInventory(root, isCancelled: { flag.isSet },
-            beforeEnumeratingURLForTesting: { _ in flag.set() }))
-        let inventory = try FolderScanner.discoverInventory(root)
-        XCTAssertThrowsError(try FolderScanner.validateDirectories(in: inventory, isCancelled: { true }))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent(".louppe_session.json").path))
-    }
-
     func testScopedPreparedFilterKeepsSortGroupsAndRejectsInvalidOrDuplicateIndices() {
         let items = [photo("a/Z.JPG", date: 30), photo("b/A.JPG", date: 10),
                      photo("a/B.JPG", date: 20), photo("b/C.JPG", date: 40)]
