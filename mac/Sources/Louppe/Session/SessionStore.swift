@@ -8420,102 +8420,21 @@ final class SessionStore: ObservableObject {
             recordDurableGeneration(for: request)
             retrySaveRequest = nil
             retrySaveIsOptionalSidecarRepair = false
-            persistenceWarning = nil
-            persistenceRejectedInvalidSnapshot = false
-        case .savedToBackup(let sidecarFailure):
+        case .savedToBackup:
             recordDurableGeneration(for: request)
             retrySaveRequest = request
             retrySaveIsOptionalSidecarRepair = true
-            persistenceRejectedInvalidSnapshot = false
-            guard !liveSessionHasNewerChanges else {
-                persistenceWarning = nil
-                return
-            }
-            switch sidecarFailure {
-            case .permissionDenied:
-                persistenceWarning = L10n.text("This folder is read-only. Your ratings are safe in Louppe's backup, but not beside the photos. Restore write access, then retry.")
-            case .outOfSpace:
-                persistenceWarning = L10n.text("The media volume is out of space. Your ratings are safe in Louppe's backup, but not beside the photos. Free some space, then retry.")
-            case .volumeUnavailable:
-                persistenceWarning = L10n.text("The media volume is unavailable. Your ratings are safe in Louppe's backup. Reconnect it, then retry.")
-            case .busy:
-                persistenceWarning = L10n.text("Another Louppe window is saving this folder. Your ratings are safe in Louppe's backup. Retry in a moment.")
-            case .encoding, .snapshotTooLarge, .other:
-                persistenceWarning = L10n.text("Your ratings are safe in Louppe's backup, but the folder session file couldn't be updated. Retry when the folder is available.")
-            }
-        case .failed(let failure):
+        case .failed, .sourceFolderChanged, .sidecarChanged:
             retrySaveRequest = request
             retrySaveIsOptionalSidecarRepair = requestWasAlreadyDurable
-            persistenceRejectedInvalidSnapshot = false
-            if requestWasAlreadyDurable && liveSessionHasNewerChanges {
-                persistenceWarning = nil
-            } else if requestWasAlreadyDurable {
-                persistenceWarning = optionalSidecarRepairWarning(
-                    sidecarFailure: failure.sidecar
-                )
-            } else if failure.sidecar == .snapshotTooLarge
-                        || failure.backup == .snapshotTooLarge {
-                persistenceWarning = L10n.text("Your latest ratings are not saved: the session is too large to reopen. Both saved copies remain untouched. Keep this session open and contact Alex.")
-            } else if failure.sidecar == .busy || failure.backup == .busy {
-                persistenceWarning = L10n.text("Another Louppe window is saving this folder. Your latest ratings are not saved yet. Retry in a moment.")
-            } else if failure.sidecar == .outOfSpace || failure.backup == .outOfSpace {
-                persistenceWarning = L10n.text("Your latest ratings are not saved because the disk is full. Free some space and retry before closing Louppe.")
-            } else if failure.sidecar == .permissionDenied
-                        && failure.backup == .permissionDenied {
-                persistenceWarning = L10n.text("Your latest ratings are not saved because Louppe cannot write to the folder or its backup location. Fix the permissions and retry.")
-            } else if failure.sidecar == .volumeUnavailable
-                        && failure.backup == .volumeUnavailable {
-                persistenceWarning = L10n.text("Your latest ratings are not saved because the storage volume is unavailable. Reconnect it and retry before closing Louppe.")
-            } else {
-                persistenceWarning = L10n.text("Your latest ratings are not saved. Retry before closing Louppe.")
-            }
         case .rejectedInvalidSnapshot:
             retrySaveRequest = nil
             retrySaveIsOptionalSidecarRepair = false
-            persistenceRejectedInvalidSnapshot = true
-            persistenceWarning = L10n.text("Louppe rejected an inconsistent snapshot before it could replace either saved copy. Keep this session open and report the problem.")
-        case .sourceFolderChanged:
-            retrySaveRequest = request
-            retrySaveIsOptionalSidecarRepair = requestWasAlreadyDurable
-            persistenceRejectedInvalidSnapshot = false
-            if requestWasAlreadyDurable {
-                persistenceWarning = liveSessionHasNewerChanges
-                    ? nil
-                    : L10n.text("No new ratings are waiting to be saved. The folder or card changed; its session file remains untouched. Reconnect the original to repair it.")
-            } else {
-                persistenceWarning = L10n.text("The folder or card changed before saving. Both saved copies remain untouched. Reconnect the original, then retry saving.")
-            }
-        case .sidecarChanged:
-            retrySaveRequest = request
-            retrySaveIsOptionalSidecarRepair = requestWasAlreadyDurable
-            persistenceRejectedInvalidSnapshot = false
-            if requestWasAlreadyDurable {
-                persistenceWarning = liveSessionHasNewerChanges
-                    ? nil
-                    : L10n.text("No new ratings are waiting to be saved. The session file changed outside Louppe and remains untouched. Restore the version you want before repair.")
-            } else {
-                persistenceWarning = L10n.text("The session file changed outside Louppe. Both versions remain untouched. Restore the version you want, then retry saving.")
-            }
         case .superseded:
             break
         }
-    }
-
-    private func optionalSidecarRepairWarning(
-        sidecarFailure: SessionPersistence.FailureReason
-    ) -> String {
-        switch sidecarFailure {
-        case .permissionDenied:
-            return L10n.text("No new ratings are waiting to be saved. The folder session file is still read-only; restore write access to repair it.")
-        case .outOfSpace:
-            return L10n.text("No new ratings are waiting to be saved. The folder session file couldn't be repaired because the media volume is full.")
-        case .volumeUnavailable:
-            return L10n.text("No new ratings are waiting to be saved. Reconnect the media volume to repair its folder session file.")
-        case .busy:
-            return L10n.text("No new ratings are waiting to be saved. Another Louppe window is using this folder; retry the sidecar repair in a moment.")
-        case .encoding, .snapshotTooLarge, .other:
-            return L10n.text("No new ratings are waiting to be saved. The folder session file still couldn't be repaired.")
-        }
+        persistenceRejectedInvalidSnapshot = result == .rejectedInvalidSnapshot
+        persistenceWarning = result.warning(isRepair: requestWasAlreadyDurable, hasNewerChanges: liveSessionHasNewerChanges)
     }
 
     private func recordDurableGeneration(for request: SaveRequest) {
