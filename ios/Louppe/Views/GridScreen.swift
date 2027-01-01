@@ -141,6 +141,8 @@ struct GridScreen: View {
             try? await Task.sleep(for: .milliseconds(250))
             if !Task.isCancelled { cleanup = ways }
         }
+        // They hold this screen, which holds them, and its photos would stay in memory after he left.
+        .onDisappear { cleanup = [] }
         // The bar goes, and the panel with it.
         .onChange(of: source.photos.isEmpty) { if source.photos.isEmpty { showsPanel = false } }
         // A sheet, an import or iOS's question about deleting: the held photo goes back, and nothing is chosen.
