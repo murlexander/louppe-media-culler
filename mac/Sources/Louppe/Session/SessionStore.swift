@@ -638,40 +638,29 @@ final class SessionStore: ObservableObject {
 
     /// Empty is the normal single-photo state: the selection is just
     /// `currentIndex`. Otherwise `currentIndex` stays inside the set as the anchor.
-    private(set) var selectedIndices: Set<Int> {
-        get { followed.selectedIndices }
-        set {
-            let oldValue = followed.selectedIndices
-            if newValue != oldValue {
-                reviewWillChange.send()
-                followed.selectedIndices = newValue
-            }
-            selectedIndicesDidChange(from: oldValue)
-        }
-    }
-
-    private func selectedIndicesDidChange(from oldValue: Set<Int>) {
-        cachedSelectionSummary = nil
-        cachedSelectionMarks = nil
-        cleanUpAvailability.setSelected(effectiveSelection)
-        if selectedIndices != oldValue {
-            qualityCueSelectionOrder = nil
-            qualityCueSelectionCursor = 0
-            // Info inspects one photo only: the count decides its exact measurement.
-            qualityCueShownPhotoDidChange()
-            if selectedIndices.contains(where: { needsQualityCueMeasurement(at: $0) }) {
-                wakeQualityCueRest()
-            }
-        }
-    }
+    var selectedIndices: Set<Int> { followed.selectedIndices }
     /// Scan metadata never changes between item generations.
     private var cachedSelectionSummary: PhotoSelectionSummary?
     /// The marks a multi-selection shares. Every mark, Undo, conflict choice
     /// and recovered decision reaches `publishMetadataMutation`, which clears it.
     private var cachedSelectionMarks: PhotoItemMetadataState?
-    /// Stable authority for the multi-selection. `selectedIndices` is its
-    /// render-facing projection into the current `items` generation.
-    private var selectionState = SelectionState()
+    /// Views follow `selectedIndices`, its copy. An equal selection publishes
+    /// nothing, as on most ticks of a drag.
+    private var selectionState = SelectionState() {
+        didSet {
+            guard selectionState.indices != oldValue.indices else { return }
+            reviewWillChange.send()
+            followed.selectedIndices = selectionState.indices
+            cachedSelectionSummary = nil
+            cachedSelectionMarks = nil
+            cleanUpAvailability.setSelected(effectiveSelection)
+            qualityCueSelectionOrder = nil
+            qualityCueSelectionCursor = 0
+            // Info inspects one photo only: the count decides its exact measurement.
+            qualityCueShownPhotoDidChange()
+            if selectedIndices.contains(where: { needsQualityCueMeasurement(at: $0) }) { wakeQualityCueRest() }
+        }
+    }
 
     private(set) var sourceFolder: URL? {
         didSet { if let camera, camera.folder?.url.standardizedFileURL.path != sourceFolder?.standardizedFileURL.path { closeCamera() } }
@@ -1849,59 +1838,18 @@ final class SessionStore: ObservableObject {
         return preparedIndex.visibleEntries
     }
 
-    private func setSelectionIndices(_ indices: Set<Int>) {
-        let changed = selectionState.replace(with: indices, items: items)
-        if changed {
-            selectedIndices = selectionState.indices
-        }
-    }
-
-    private func restoreSelection(
-        itemIDs: Set<String>
-    ) {
-        let previousIndices = selectionState.indices
+    private func restoreSelection(itemIDs: Set<String>) {
         let replacementCurrent = selectionState.restore(
-            itemIDs: itemIDs,
-            items: items,
-            preparedIndex: preparedIndex,
-            currentIndex: currentIndex
-        )
-        if selectionState.indices != previousIndices {
-            selectedIndices = selectionState.indices
-        }
-        if let replacementCurrent {
-            currentIndex = replacementCurrent
-        }
+            itemIDs: itemIDs, items: items, preparedIndex: preparedIndex, currentIndex: currentIndex)
+        if let replacementCurrent { currentIndex = replacementCurrent }
     }
 
-    private func restoreCurrentItem(
-        itemID: String?,
-        fallbackIndex: Int
-    ) {
-        guard !items.isEmpty else {
-            currentIndex = 0
-            return
-        }
-        if let itemID, let index = preparedIndex.itemIndex(forID: itemID) {
-            currentIndex = index
-        } else {
-            currentIndex = min(max(fallbackIndex, 0), items.count - 1)
-        }
+    private func restoreCurrentItem(itemID: String?, fallbackIndex: Int) {
+        restoreCurrent(itemID.flatMap { preparedIndex.itemIndex(forID: $0) }, fallbackIndex: fallbackIndex)
     }
 
-    private func restoreCurrentFile(
-        fileID: String?,
-        fallbackIndex: Int
-    ) {
-        guard !items.isEmpty else {
-            currentIndex = 0
-            return
-        }
-        if let fileID, let index = itemIndexByFileID[fileID] {
-            currentIndex = index
-        } else {
-            currentIndex = min(max(fallbackIndex, 0), items.count - 1)
-        }
+    private func restoreCurrent(_ index: Int?, fallbackIndex: Int) {
+        currentIndex = items.isEmpty ? 0 : index ?? min(max(fallbackIndex, 0), items.count - 1)
     }
 
     // MARK: - Quality cues
@@ -2471,13 +2419,7 @@ final class SessionStore: ObservableObject {
     private func applySelectionAndCurrentRules(preservingCurrent: Bool) {
         // An invisible photo must not receive a mark.
         if !selectedIndices.isEmpty {
-            let changed = selectionState.retainVisible(
-                items: items,
-                preparedIndex: preparedIndex
-            )
-            if changed {
-                selectedIndices = selectionState.indices
-            }
+            selectionState.retainVisible(items: items, preparedIndex: preparedIndex)
         }
         if !preservingCurrent, let replacementCurrent = selectionState.replacementCurrentIndex(
             currentIndex: currentIndex,
@@ -3787,7 +3729,7 @@ final class SessionStore: ObservableObject {
         filterDebounce?.cancel()
         filterDebounce = nil
         cancelNeighbourPrefetch()
-        setSelectionIndices([])
+        clearSelection()
         items = []
         emptySessionReason = nil
         mapReview.locationCheck = .settled
@@ -4178,7 +4120,7 @@ final class SessionStore: ObservableObject {
             return replacement
         }
         cancelNeighbourPrefetch()
-        setSelectionIndices([])
+        clearSelection()
         let evidence = qualityCueEvidence
         self.items = FolderScanner.sortItems(items.map {
             PhotoItem(primaryFile: updated($0.primaryFile), pairedFile: $0.pairedFile.map(updated))
@@ -4299,7 +4241,7 @@ final class SessionStore: ObservableObject {
         var updatedFilter = filter
         updatedFilter.excludedTypes = []
         filter = updatedFilter
-        setSelectionIndices([])
+        clearSelection()
         items = projection.items
         emptySessionReason = nil
         rebuildDerivedData()
@@ -4732,9 +4674,7 @@ final class SessionStore: ObservableObject {
         return summary
     }
 
-    func clearSelection() {
-        setSelectionIndices([])
-    }
+    func clearSelection() { selectionState.replace(with: [], items: items) }
 
     /// Browser and Grid share this, so clicks with a modifier act the same.
     func handleThumbnailClick(
@@ -4756,31 +4696,18 @@ final class SessionStore: ObservableObject {
     /// ⇧-click starts from the same photo.
     func selectRange(to index: Int) {
         guard !isFileOperationRunning else { return }
-        let changed = selectionState.selectRange(
-            from: currentIndex,
-            to: index,
-            visibleIndices: visibleIndices,
-            items: items,
-            preparedIndex: preparedIndex
-        )
-        if changed {
-            selectedIndices = selectionState.indices
-        }
+        selectionState.selectRange(from: currentIndex, to: index, items: items, preparedIndex: preparedIndex)
     }
 
     func toggleSelection(of index: Int) {
         guard !isFileOperationRunning else { return }
         if viewMode == .map { return selectOnMap([index], modifiers: .command) }
-        let previousIndices = selectionState.indices
         let replacementCurrent = selectionState.toggle(
             index,
             currentIndex: currentIndex,
             currentIsVisible: preparedIndex.location(forItemIndex: currentIndex) != nil,
             items: items
         )
-        if selectionState.indices != previousIndices {
-            selectedIndices = selectionState.indices
-        }
         // Keep the current photo inside the selection so F/D act where expected.
         if let replacementCurrent {
             currentIndex = replacementCurrent
@@ -4792,40 +4719,21 @@ final class SessionStore: ObservableObject {
     func selectToEdge(forward: Bool) {
         guard !isFileOperationRunning else { return }
         if viewMode == .map { return selectToEdgeOnMap(forward: forward) }
-        let changed = selectionState.selectToEdge(
-            from: currentIndex,
-            forward: forward,
-            visibleIndices: visibleIndices,
-            items: items,
-            preparedIndex: preparedIndex
-        )
-        if changed {
-            selectedIndices = selectionState.indices
-        }
+        selectionState.selectToEdge(from: currentIndex, forward: forward, items: items, preparedIndex: preparedIndex)
     }
 
     /// On the map, only photos that have a pin.
     func selectAllVisible() {
         guard !isFileOperationRunning else { return }
         if viewMode == .map { return selectAllOnMap() }
-        let changed = selectionState.selectAllVisible(
-            visibleIndices,
-            items: items
-        )
-        if changed {
-            selectedIndices = selectionState.indices
-        }
+        selectionState.replace(with: Set(visibleIndices), items: items)
     }
 
     /// A rubber band in the Grid, live. `currentIndex` stays: moving it during the
     /// drag would scroll the Grid under the pointer.
     func setSelection(_ indices: Set<Int>) {
         guard !isFileOperationRunning else { return }
-        // Every drag tick comes here; an equal set publishes nothing.
-        let changed = selectionState.updateRubberBand(indices, items: items)
-        if changed {
-            selectedIndices = selectionState.indices
-        }
+        selectionState.replace(with: indices, items: items)
     }
 
     /// Parks the current photo on a selected one after a rubber band, so the
@@ -4870,7 +4778,7 @@ final class SessionStore: ObservableObject {
         }
         applyRating(resolved, before: before)
         if advances {
-            setSelectionIndices([])
+            clearSelection()
             advanceAfterDecision(
                 position: advanceAnchor,
                 in: previousOrder
@@ -5189,7 +5097,7 @@ final class SessionStore: ObservableObject {
     func undo() {
         guard canUndo, let step = undoHistory.popLast() else { return }
         // The selection would no longer mean what it was made for.
-        setSelectionIndices([])
+        clearSelection()
         switch step {
         case .metadata(let dimension, let changes, let previousFileID):
             let items = self.items
@@ -5223,10 +5131,7 @@ final class SessionStore: ObservableObject {
                     tally.move(from: previous, to: restored)
                 }
             }
-            restoreCurrentFile(
-                fileID: previousFileID,
-                fallbackIndex: currentIndex
-            )
+            restoreCurrent(previousFileID.flatMap { itemIndexByFileID[$0] }, fallbackIndex: currentIndex)
             if !indexedChanges.isEmpty {
                 let changedIDs = indexedChanges.map(\.previous.fileID)
                 for id in changedIDs {
@@ -5734,7 +5639,7 @@ final class SessionStore: ObservableObject {
         cleanUpGeneration &+= 1
         let generation = cleanUpGeneration
         pendingCleanUp = nil
-        setSelectionIndices([])
+        clearSelection()
         videoPlayback.stop()
         activeFileOperation = .cleanUp
         let total = snapshots.reduce(0) { $0 + $1.item.allURLs.count }
@@ -5925,7 +5830,7 @@ final class SessionStore: ObservableObject {
         }.value
         let previousItemID = currentItemID, previousIndex = currentIndex
         let removedBefore = items.prefix(previousIndex).count { $0.primaryFile.photosMedia.map { assetIDs.contains($0.assetID) } ?? false }
-        setSelectionIndices([])
+        clearSelection()
         invalidateDuplicateBurstAnalysis(rebuildLayout: false)
         items = kept
         emptySessionReason = items.isEmpty ? .deletedFromPhotos : nil
@@ -7209,7 +7114,7 @@ final class SessionStore: ObservableObject {
         let previousIndex = currentIndex
         let previousItemID = currentItemID
         let removedBefore = items.prefix(min(previousIndex, items.count)).filter { ids.contains($0.id) }.count
-        setSelectionIndices([])
+        clearSelection()
         items = items.filter { !ids.contains($0.id) }
         emptySessionReason = items.isEmpty ? .movedOut : nil
         undoHistory.removeAll()
@@ -7366,7 +7271,7 @@ final class SessionStore: ObservableObject {
     func setIndex(_ index: Int) {
         guard !isFileOperationRunning, !items.isEmpty else { return }
         // Plain navigation (click, arrow key) collapses any multi-selection.
-        setSelectionIndices([])
+        clearSelection()
         let clamped = min(max(index, 0), items.count - 1)
         guard clamped != currentIndex else { return }
         if let from = preparedIndex.location(forItemIndex: currentIndex)?.position,
@@ -8807,7 +8712,7 @@ final class SessionStore: ObservableObject {
             Task { await self.photosLibrary.remove(batch) }
         }
         undoHistory.removeAll()
-        setSelectionIndices([])
+        clearSelection()
         isClearAllRatingsConfirmationPresented = false
         isClearStarsAndLabelsConfirmationPresented = false
         pendingCleanUp = nil

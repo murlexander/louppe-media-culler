@@ -6,18 +6,11 @@ struct SelectionState: Equatable {
     private(set) var indices: Set<Int> = []
     private(set) var itemIDs: Set<String> = []
 
-    /// Drops indices outside the current items. Returns whether views need an
-    /// update.
-    @discardableResult
-    mutating func replace(
-        with candidates: Set<Int>,
-        items: [PhotoItem]
-    ) -> Bool {
-        let valid = Set(candidates.filter { items.indices.contains($0) })
+    /// Drops indices outside the current items.
+    mutating func replace(with candidates: Set<Int>, items: [PhotoItem]) {
+        let valid = candidates.filter { items.indices.contains($0) }
         itemIDs = Set(valid.map { items[$0].id })
-        guard indices != valid else { return false }
-        indices = valid
-        return true
+        if indices != valid { indices = valid }
     }
 
     func effectiveSelection(
@@ -31,22 +24,12 @@ struct SelectionState: Equatable {
         return [currentIndex]
     }
 
-    @discardableResult
-    mutating func retainVisible(
-        items: [PhotoItem],
-        preparedIndex: PreparedSessionIndex
-    ) -> Bool {
-        replace(
-            with: Set(indices.filter {
-                preparedIndex.location(forItemIndex: $0) != nil
-            }),
-            items: items
-        )
+    mutating func retainVisible(items: [PhotoItem], preparedIndex: PreparedSessionIndex) {
+        replace(with: indices.filter { preparedIndex.location(forItemIndex: $0) != nil }, items: items)
     }
 
     /// Returns a replacement current index when the old current photo is no
     /// longer in the restored selection.
-    @discardableResult
     mutating func restore(
         itemIDs desiredItemIDs: Set<String>,
         items: [PhotoItem],
@@ -77,26 +60,11 @@ struct SelectionState: Equatable {
         }
     }
 
-    @discardableResult
-    mutating func selectRange(
-        from anchorIndex: Int,
-        to targetIndex: Int,
-        visibleIndices: [Int],
-        items: [PhotoItem],
-        preparedIndex: PreparedSessionIndex
-    ) -> Bool {
-        guard let target =
-                preparedIndex.location(forItemIndex: targetIndex)?.position
-        else { return false }
-        let anchor =
-            preparedIndex.location(forItemIndex: anchorIndex)?.position
-            ?? target
-        return replace(
-            with: Set(
-                visibleIndices[min(anchor, target)...max(anchor, target)]
-            ),
-            items: items
-        )
+    mutating func selectRange(from anchorIndex: Int, to targetIndex: Int,
+                              items: [PhotoItem], preparedIndex: PreparedSessionIndex) {
+        guard let target = preparedIndex.location(forItemIndex: targetIndex)?.position else { return }
+        let anchor = preparedIndex.location(forItemIndex: anchorIndex)?.position ?? target
+        replace(with: Set(preparedIndex.visibleIndices[min(anchor, target)...max(anchor, target)]), items: items)
     }
 
     /// Returns a replacement current index when the current item just left
@@ -128,41 +96,11 @@ struct SelectionState: Equatable {
         return indices.contains(index) ? index : indices.min()
     }
 
-    @discardableResult
-    mutating func selectToEdge(
-        from currentIndex: Int,
-        forward: Bool,
-        visibleIndices: [Int],
-        items: [PhotoItem],
-        preparedIndex: PreparedSessionIndex
-    ) -> Bool {
-        guard let position =
-                preparedIndex.location(forItemIndex: currentIndex)?.position
-        else { return false }
-        return replace(
-            with: Set(
-                forward
-                    ? visibleIndices[position...]
-                    : visibleIndices[...position]
-            ),
-            items: items
-        )
-    }
-
-    @discardableResult
-    mutating func selectAllVisible(
-        _ visibleIndices: [Int],
-        items: [PhotoItem]
-    ) -> Bool {
-        replace(with: Set(visibleIndices), items: items)
-    }
-
-    @discardableResult
-    mutating func updateRubberBand(
-        _ candidates: Set<Int>,
-        items: [PhotoItem]
-    ) -> Bool {
-        replace(with: candidates, items: items)
+    mutating func selectToEdge(from currentIndex: Int, forward: Bool,
+                               items: [PhotoItem], preparedIndex: PreparedSessionIndex) {
+        guard let position = preparedIndex.location(forItemIndex: currentIndex)?.position else { return }
+        let visible = preparedIndex.visibleIndices
+        replace(with: Set(forward ? visible[position...] : visible[...position]), items: items)
     }
 
     /// Grid leaves current alone during a drag, so it can't auto-scroll beneath
