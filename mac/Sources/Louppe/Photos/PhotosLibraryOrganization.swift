@@ -530,14 +530,3 @@ private final class PhotosOrganizationTransactionState: @unchecked Sendable {
     func set(_ value: PhotosOrganizationBatchResult) { lock.withLock { report = value } }
     func get() -> PhotosOrganizationBatchResult { lock.withLock { report } }
 }
-
-extension PHFetchOptions {
-    /// Hidden photos, every shot of a burst, and shared or synced items too.
-    static func everyAsset() -> PHFetchOptions {
-        let options = PHFetchOptions()
-        options.includeHiddenAssets = true
-        options.includeAllBurstAssets = true
-        options.includeAssetSourceTypes = [.typeUserLibrary, .typeCloudShared, .typeiTunesSynced]
-        return options
-    }
-}
