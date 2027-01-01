@@ -551,10 +551,10 @@ collection counts is unmeasured. See [acceptance](Archive/2026-10-25/PHOTOS_ORGA
 One serial utility actor hashes full file contents in 1 MiB chunks. Only reviewed
 files lacking a proof or unresolved entries with a comparable old proof need
 content reads. Unrated folders and older conflicts without fingerprints perform
-zero extra content reads. Explicit confirmation first validates the regular file
-and exact scanned identity; restoration becomes available before its subsequent
-fingerprint pass. Same-name conflicts are prioritized and progress can be paused
-in the recovery sheet. No sampled or visual hash authorizes automatic restoration.
+zero extra content reads before their stars and color are carried over; the
+fingerprint follows afterward. Same-name conflicts are prioritized. Yes and No
+return only to the same file, identical contents, or a photo rewritten in place
+with its own modification date. No sampled or visual hash restores anything.
 
 A held descriptor, regular-file type, device/inode, byte count, before/after stat,
 and final path identity reject replacements and symlinks. Cancellation is checked

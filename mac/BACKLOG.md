@@ -236,6 +236,10 @@ These are deferred ideas. None starts without Alex's yes.
   or reorganized copies need explicit remapping/verified content discovery.
   Physical originals already follow unique disk identity. Design recovery-history
   retention limits without losing unresolved decisions or the saved generation.
+- [ ] **Older stars can win after a new export.** A photo has stars in both a folder
+  and its subfolder's own session, and is then exported again. Opening the parent
+  first carries its older stars, and the subfolder's newer ones don't return.
+  Found by review, 1 January 2027; not reproduced.
 - [ ] SD-card ingest, naming templates, and review during copy.
 - [ ] Preview-first EXIF routing/auto-culling; never silently move originals.
 - [ ] Arbitrary metadata filters beyond Fuji film simulation. Design supported

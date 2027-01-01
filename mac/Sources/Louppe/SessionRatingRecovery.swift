@@ -50,20 +50,43 @@ enum SessionRecoveryPolicy {
         return current?.modificationTime == date
     }
 
+    /// Files of one type in one folder that share a date can't be told apart by
+    /// it: a renumbered burst, or a ZIP that gives every file the same date.
+    struct SharedDate: Hashable {
+        let folder: Substring, type: String, seconds: Int64, nanoseconds: Int64
+
+        init?(filename: String, identity: FileOperationJournal.FileIdentity?) {
+            guard let date = identity?.modificationTime else { return nil }
+            folder = filename.lastIndex(of: "/").map { filename[..<$0] } ?? ""
+            type = (filename as NSString).pathExtension.lowercased()
+            seconds = Int64(date.seconds)
+            nanoseconds = Int64(date.nanoseconds)
+        }
+    }
+
+    /// Set or cleared: a later clear also wins over older stars.
+    static func settlesStarsOrColor(_ entry: SessionEntry) -> Bool {
+        entry.stars != nil || entry.starsChangedAt != nil
+            || entry.colorLabel != nil || entry.colorChangedAt != nil
+    }
+
     /// Stars and color follow the name when the contents changed: an edit or a
     /// new export. Yes and No don't, because Clean Up deletes by them. A camera
     /// reuses its names, so a card or a photo taken after the marks gets nothing.
     static func carriesStarsAndColor(_ entry: SessionEntry, to file: PhotoFile) -> Bool {
         guard entry.stars != nil || entry.colorLabel != nil,
               !file.url.pathComponents.contains(where: { $0.uppercased() == "DCIM" }) else { return false }
-        // Cameras often leave out the time zone: allow a day.
-        if let taken = file.captureDate, let marked = lastMarked(entry),
-           taken.timeIntervalSince(marked) > 86_400 { return false }
+        // Only the camera's own date says when a photo was taken. Cameras often
+        // leave out the time zone: allow a day.
+        if let evidence = file.captureDateEvidence,
+           evidence.source == .exifOriginal || evidence.source == .exifDigitized,
+           let marked = lastMarked(entry), evidence.date.timeIntervalSince(marked) > 86_400 { return false }
         return true
     }
 
     /// History worth keeping. A later clear also settles the older marks it
-    /// replaced under that name, so they can't return.
+    /// replaced under that name, so they can't return. A file that never had a
+    /// mark settles nothing: the marked original can still come back.
     static func withoutCleared(_ records: [SessionRecoveryEntry]) -> [SessionRecoveryEntry] {
         guard records.contains(where: { !hasMarks($0.entry) }) else { return records }
         var clearedLater = Set<SessionRatingIndex.ExactName>()
@@ -71,7 +94,7 @@ enum SessionRecoveryPolicy {
         for var record in records.reversed() {
             let name = SessionRatingIndex.ExactName(record.entry.filename)
             guard hasMarks(record.entry) else {
-                clearedLater.insert(name)
+                if lastMarked(record.entry) != nil { clearedLater.insert(name) }
                 continue
             }
             if record.resolvedFileID == nil, clearedLater.contains(name) {

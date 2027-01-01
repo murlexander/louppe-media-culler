@@ -111,13 +111,14 @@ enum NestedSessionMerge {
 
     static func apply(
         to items: [PhotoItem],
+        rewrittenFrom: [String: FileOperationJournal.FileIdentity] = [:],
         root: URL,
         rootIdentity: SessionPersistence.SourceFolderIdentity,
         descendants: [FolderScanner.SessionSidecarFolder],
         environment: Environment,
         isCancelled: @Sendable () -> Bool
     ) async throws -> Summary {
-        let reducer = Reducer(items: items)
+        let reducer = Reducer(items: items, rewrittenFrom: rewrittenFrom)
         var batch = environment.makeBatch()
         for folder in descendants {
             if isCancelled() { throw CancellationError() }
@@ -255,13 +256,17 @@ enum NestedSessionMerge {
     /// fold order (latest date, then closeness; sources only counted).
     fileprivate final class Reducer: @unchecked Sendable {
         let items: [PhotoItem]
+        private let rewrittenFrom: [String: FileOperationJournal.FileIdentity]
         private let lock = NSLock()
         private var files: [PhotoFile] = []
         private var fileIndexByID: [String: Int]?
         private var pending: [Int: Pending] = [:]
         private var failure: Error?
 
-        init(items: [PhotoItem]) { self.items = items }
+        init(items: [PhotoItem], rewrittenFrom: [String: FileOperationJournal.FileIdentity]) {
+            self.items = items
+            self.rewrittenFrom = rewrittenFrom
+        }
 
         var hasFailed: Bool { lock.withLock { failure != nil } }
 
@@ -305,6 +310,9 @@ enum NestedSessionMerge {
                 if fileIndexByID == nil { buildIndex() }
                 guard let index = fileIndexByID?[fileID], let actual = files[index].scannedIdentity,
                       SessionRatingIndex.persistedIdentityMatches(expected: expected, actual: actual)
+                        || rewrittenFrom[fileID].map({
+                            SessionRatingIndex.persistedIdentityMatches(expected: expected, actual: $0)
+                        }) == true
                 else { continue }
                 pending[index, default: Pending(file: index)].take(
                     rating: rating, ratedAt: ratedAt, stars: entry.stars, starsAt: starsAt,

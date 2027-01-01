@@ -439,7 +439,9 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
   recovery records. Nobody is asked about them (Alex, 1 January 2027): an earlier
   window listed 108 files, all with cleared marks. `SessionRecoveryPolicy` decides,
   after rename matching has consumed all exact originals. Same name and exact
-  modification date: an app rewrote details inside the photo, so all marks stay.
+  modification date: an app rewrote details inside the photo, so all marks stay,
+  unless another unmatched file of that type in the folder shares the date (a
+  renumbered burst, a ZIP with one date) or only a selection is open.
   Otherwise a record is kept and checked after Ready. Cleared marks leave no record
   and settle older ones under that name.
 - Recovery records survive autosave/reopen as history,
@@ -449,8 +451,8 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
 - An unambiguous same-relative-path full-content match can restore an untouched
   current file. With other contents or no fingerprint, only stars and color follow
   the name, and the record stays for the original; Yes and No never do, because
-  Clean Up deletes by them. Nothing follows on a camera or under `DCIM`, or when the
-  photo was taken more than a day after the marks: cameras reuse names. Current
+  Clean Up deletes by them. Nothing follows on a camera or under `DCIM`, or when
+  its Exif date is more than a day after the marks: cameras reuse names. Current
   decisions, stars, colors and change timestamps prevent any route from overwriting
   newer review work. Copies do not inherit old organization-origin paths.
 - Recovery targets and record lists use the physical-file index, rebuilt on

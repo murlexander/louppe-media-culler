@@ -266,7 +266,8 @@ enum SessionOpeningWorker {
             var pendingRestoration = try recorder.measure(.decisionRestoration) {
                 try SessionOpeningRestoration.prepare(
                     scanned: inventory.items, url: folder, persistenceResult: saved,
-                    replaceSavedSession: replaceSavedSession, isCancelled: { cancelFlag.isSet }
+                    replaceSavedSession: replaceSavedSession, isSelection: selection != nil,
+                    isCancelled: { cancelFlag.isSet }
                 )
             }
             try selection?.validate(pendingRestoration, saved: saved)
@@ -278,7 +279,7 @@ enum SessionOpeningWorker {
                pendingRestoration.permitsNestedSessionMerge(persistenceResult: saved) {
                 let mergeStart = ProcessInfo.processInfo.systemUptime
                 pendingRestoration.nestedSessionMerge = try await NestedSessionMerge.apply(
-                    to: pendingRestoration.items, root: folder, rootIdentity: identity,
+                    to: pendingRestoration.items, rewrittenFrom: pendingRestoration.rewrittenFrom, root: folder, rootIdentity: identity,
                     descendants: inventory.sessionSidecarFolders, environment: nestedSessions,
                     isCancelled: { cancelFlag.isSet })
                 recorder.record(.nestedSessionMerge, seconds: ProcessInfo.processInfo.systemUptime - mergeStart)

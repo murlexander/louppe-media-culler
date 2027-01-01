@@ -8975,7 +8975,7 @@ final class SessionStore: ObservableObject {
         let isSamePhoto = !physical.isEmpty || !identical.isEmpty
         let choices = !physical.isEmpty ? physical : !identical.isEmpty ? identical
             : camera != nil ? [] : candidates.filter {
-                SessionRecoveryPolicy.carriesStarsAndColor(sessionRecoveryEntries[$0].entry, to: file)
+                SessionRecoveryPolicy.settlesStarsOrColor(sessionRecoveryEntries[$0].entry)
             }
         // Nobody is asked: the latest marks under this name win.
         func marked(_ index: Int) -> Date {
@@ -8983,6 +8983,7 @@ final class SessionStore: ObservableObject {
         }
         guard let index = choices.max(by: { (marked($0), $0) < (marked($1), $1) }) else { return }
         let entry = sessionRecoveryEntries[index].entry
+        guard isSamePhoto || SessionRecoveryPolicy.carriesStarsAndColor(entry, to: file) else { return }
         let oldDecision = items[itemIndex].ratingState
         let oldStars = items[itemIndex].starRatingState
         let oldColor = items[itemIndex].colorLabelState

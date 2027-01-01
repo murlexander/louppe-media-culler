@@ -255,9 +255,7 @@ final class SessionRatingRecoveryTests: XCTestCase {
         let date = try XCTUnwrap(old.fileIdentity?.modificationTime)
         try await save([old], fixture: f)
         try replace(f, changed: true)
-        var times = [timespec(tv_sec: 0, tv_nsec: Int(UTIME_OMIT)),
-                     timespec(tv_sec: Int(date.seconds), tv_nsec: Int(date.nanoseconds))]
-        XCTAssertEqual(utimensat(AT_FDCWD, f.a.path, &times, 0), 0)
+        try setDate(date, of: f.a)
         let session = store(f)
         session.openFolder(f.photos)
         try await ready(session)
@@ -268,19 +266,73 @@ final class SessionRatingRecoveryTests: XCTestCase {
         XCTAssertEqual(try read(f).entries.first?.contentSHA256, try hash(f.a))
     }
 
+    /// Renumbered photos of one second: the date fits, but it's another frame.
+    func testANoNeverMovesToAnotherPhotoWithTheSameDate() async throws {
+        let f = try fixture()
+        let old = try entry(f.a, fingerprint: true)
+        let date = try XCTUnwrap(old.fileIdentity?.modificationTime)
+        try await save([old], fixture: f)
+        try replace(f, changed: true)
+        try setDate(date, of: f.a)
+        let b = f.photos.appendingPathComponent("B.png")
+        try Data(contentsOf: f.root.appendingPathComponent("Original.png")).write(to: b)
+        try setDate(date, of: b)
+        let session = store(f)
+        session.openFolder(f.photos)
+        try await ready(session)
+        try await finished(session)
+        XCTAssertEqual(session.items.first { $0.id == "A.png" }?.rating, .undecided)
+        XCTAssertEqual(session.items.first { $0.id == "A.png" }?.primaryFile.starRating, .four)
+        XCTAssertEqual(session.pendingSessionRecoveryEntries.map(\.entry.rating), ["no"])
+    }
+
+    /// The subfolder's own session has the newer decision for a rewritten photo.
+    func testANewerYesInASubfolderBeatsAnOlderNoAfterARewrite() async throws {
+        let f = try fixture()
+        let day = f.photos.appendingPathComponent("Day")
+        try FileManager.default.createDirectory(at: day, withIntermediateDirectories: true)
+        let photo = day.appendingPathComponent("A.png")
+        try FileManager.default.moveItem(at: f.a, to: photo)
+        let no = try entry(photo, name: "Day/A.png")
+        var yes = try entry(photo, rating: .yes)
+        yes.ratedAt = Date(timeIntervalSince1970: 456)
+        let date = try XCTUnwrap(no.fileIdentity?.modificationTime)
+        try await save([no], fixture: f)
+        try await save([yes], fixture: Fixture(root: f.root, photos: day, backups: f.backups))
+        try Data(contentsOf: URL(fileURLWithPath: "Packaging/AppIcon/AppIcon.iconset/icon_16x16.png"))
+            .write(to: photo, options: .atomic)
+        try setDate(date, of: photo)
+        let session = store(f)
+        session.openFolder(f.photos)
+        try await ready(session)
+        try await finished(session)
+        XCTAssertEqual(session.items.first?.rating, .yes)
+    }
+
+    private func setDate(_ date: FileOperationJournal.FileIdentity.Timestamp, of url: URL) throws {
+        var times = [timespec(tv_sec: 0, tv_nsec: Int(UTIME_OMIT)),
+                     timespec(tv_sec: Int(date.seconds), tv_nsec: Int(date.nanoseconds))]
+        XCTAssertEqual(utimensat(AT_FDCWD, url.path, &times, 0), 0)
+    }
+
     func testANewPhotoWithAReusedCameraNameGetsNoMarks() throws {
         let f = try fixture()
         var old = try entry(f.a)
         old.ratedAt = Date(timeIntervalSince1970: 1_800_000_000)
-        func carries(_ path: String, taken: TimeInterval?) -> Bool {
+        func carries(_ path: String, taken: TimeInterval?,
+                     source: CaptureDateEvidence.Source = .exifOriginal) -> Bool {
             SessionRecoveryPolicy.carriesStarsAndColor(old, to: PhotoFile(
                 id: "A.png", url: URL(fileURLWithPath: path),
-                captureDate: taken.map { Date(timeIntervalSince1970: 1_800_000_000 + $0) },
+                captureDate: nil,
+                captureDateEvidence: taken.map {
+                    CaptureDateEvidence(date: Date(timeIntervalSince1970: 1_800_000_000 + $0), source: source)
+                },
                 cameraModel: nil, lensModel: nil, fileSize: 1))
         }
         XCTAssertTrue(carries("/Photos/A.png", taken: -60))
         XCTAssertTrue(carries("/Photos/A.png", taken: nil))
         XCTAssertFalse(carries("/Photos/A.png", taken: 90_000))
+        XCTAssertTrue(carries("/Photos/A.png", taken: 90_000, source: .fileCreation), "A new export")
         XCTAssertFalse(carries("/Volumes/CARD/DCIM/100_FUJI/A.png", taken: -60))
     }
 
@@ -294,6 +346,8 @@ final class SessionRatingRecoveryTests: XCTestCase {
         XCTAssertEqual(kept.map(\.id), [old.id, other.id])
         XCTAssertEqual(kept.map(\.resolvedFileID), ["A.png", nil])
         XCTAssertEqual(SessionRecoveryPolicy.withoutCleared([cleared, old]).map(\.resolvedFileID), [nil])
+        let neverMarked = SessionRecoveryEntry(entry: try entry(f.a, rating: .undecided))
+        XCTAssertEqual(SessionRecoveryPolicy.withoutCleared([old, neverMarked]).map(\.resolvedFileID), [nil])
     }
 
     func testUnratedReplacementNeedsNoAttentionAndVerifiedRatingsSurvive() async throws {

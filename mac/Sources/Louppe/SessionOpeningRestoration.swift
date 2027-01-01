@@ -14,6 +14,9 @@ struct SessionOpeningRestoration: Sendable {
     let unmatchedLegacyPhysicalFileCount: Int
     let legacySessionNeedsConfirmation: Bool
     let hasIdentityConflicts: Bool
+    /// The saved identity of each photo another app rewrote, so that other
+    /// folders' newer marks for it still match.
+    var rewrittenFrom: [String: FileOperationJournal.FileIdentity] = [:]
     /// What `NestedSessionMerge` applied on top of this restoration.
     var nestedSessionMerge = NestedSessionMerge.Summary()
 
@@ -43,6 +46,7 @@ struct SessionOpeningRestoration: Sendable {
              unmatchedLegacyPhysicalFileCount: unmatchedLegacyPhysicalFileCount,
              legacySessionNeedsConfirmation: legacySessionNeedsConfirmation,
              hasIdentityConflicts: hasIdentityConflicts)
+        replaced.rewrittenFrom = rewrittenFrom
         replaced.nestedSessionMerge = nestedSessionMerge
         return replaced
     }
@@ -52,6 +56,7 @@ struct SessionOpeningRestoration: Sendable {
         url: URL,
         persistenceResult: SessionPersistence.ReadResult,
         replaceSavedSession: Bool,
+        isSelection: Bool = false,
         isCancelled: @Sendable () -> Bool = { false }
     ) throws -> Self {
         if isCancelled() { throw CancellationError() }
@@ -63,6 +68,8 @@ struct SessionOpeningRestoration: Sendable {
         // Restore prior ratings from the sidecar file, if present.
         // `index` is the item that now has the saved name, if it may be the same photo.
         var pendingConflictEntries: [(entry: SessionEntry, index: Int?, file: PhotoFile)] = []
+        var unmatchedFiles: [PhotoFile] = []
+        var rewrittenFrom: [String: FileOperationJournal.FileIdentity] = [:]
         var consumedPersistedFileIDs = Set<SessionRatingIndex.ExactName>()
         var restoredOrganizationOrigins: [String: Data] = [:]
         var relocatedSessionNeedsIdentityProof = false
@@ -118,11 +125,28 @@ struct SessionOpeningRestoration: Sendable {
                         }
                     case .identityConflict(let conflict):
                         if let old = savedEntries[conflict.persistedName] {
-                            pendingConflictEntries.append((old, isOnCamera ? nil : i, file))
+                            // A selection can't tell whether the original is still in the folder.
+                            pendingConflictEntries.append((old, isOnCamera || isSelection ? nil : i, file))
                         }
+                        unmatchedFiles.append(file)
                     case .absent:
-                        break
+                        unmatchedFiles.append(file)
                     }
+                }
+            }
+            var namesByDate: [SessionRecoveryPolicy.SharedDate: Set<SessionRatingIndex.ExactName>] = [:]
+            if pendingConflictEntries.contains(where: {
+                $0.index != nil && SessionRecoveryPolicy.isSamePhotoRewritten(
+                    from: $0.entry.fileIdentity, to: $0.file.scannedIdentity)
+            }) {
+                func note(_ name: String, _ identity: FileOperationJournal.FileIdentity?) {
+                    guard let date = SessionRecoveryPolicy.SharedDate(filename: name, identity: identity) else { return }
+                    namesByDate[date, default: []].insert(SessionRatingIndex.ExactName(name))
+                }
+                for file in unmatchedFiles { note(file.id, file.scannedIdentity) }
+                for entry in session.entries
+                    where !consumedPersistedFileIDs.contains(SessionRatingIndex.ExactName(entry.filename)) {
+                    note(entry.filename, entry.fileIdentity)
                 }
             }
             for (old, index, file) in pendingConflictEntries
@@ -130,7 +154,10 @@ struct SessionOpeningRestoration: Sendable {
                 if isCancelled() { throw CancellationError() }
                 consumedPersistedFileIDs.insert(SessionRatingIndex.ExactName(old.filename))
                 if let index, SessionRecoveryPolicy.isSamePhotoRewritten(
-                    from: old.fileIdentity, to: file.scannedIdentity) {
+                    from: old.fileIdentity, to: file.scannedIdentity),
+                   let date = SessionRecoveryPolicy.SharedDate(filename: file.id, identity: file.scannedIdentity),
+                   namesByDate[date]?.count == 1 {
+                    rewrittenFrom[file.id] = old.fileIdentity
                     loaded[index].restoreMetadata(PhotoFileMetadataSnapshot(
                         fileID: file.id, rating: Rating(rawValue: old.rating) ?? .undecided,
                         ratedAt: old.ratedAt, starRating: old.stars,
@@ -188,7 +215,7 @@ struct SessionOpeningRestoration: Sendable {
         }
         sessionRecoveryEntries = SessionRecoveryPolicy.withoutCleared(sessionRecoveryEntries)
         if isCancelled() { throw CancellationError() }
-        return Self(
+        var restoration = Self(
             items: loaded,
             sessionRecoveryEntries: sessionRecoveryEntries,
             sessionContentProofs: sessionContentProofs,
@@ -200,5 +227,7 @@ struct SessionOpeningRestoration: Sendable {
             legacySessionNeedsConfirmation: legacySessionNeedsConfirmation,
             hasIdentityConflicts: !pendingConflictEntries.isEmpty
         )
+        restoration.rewrittenFrom = rewrittenFrom
+        return restoration
     }
 }
