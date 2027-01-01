@@ -402,9 +402,7 @@ and undo are the same in all three views.
   To choose a smaller area, hold **Shift** and drag a rectangle. Gallery and Grid
   show the same area. **Show All Places** or Filter's Reset clears it.
 - **No location.** The count at the bottom of the map opens the items that saved
-  no location in Grid. **Filter → Location** has the same choice. If the current or a selected
-  item has no location, a notice at the top names it. To mark a current one, open it from the
-  notice with **Show in Gallery**.
+  no location in Grid. **Filter → Location** has the same choice.
 - **RAW and JPEG together.** The location comes from the RAW file. Louppe leaves the
   JPEG closed to open the folder faster, so it uses the JPEG's location only if you
   have reviewed that folder with RAW and JPEG separate before. The count's help tag says how

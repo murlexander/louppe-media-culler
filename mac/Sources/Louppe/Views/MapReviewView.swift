@@ -39,12 +39,7 @@ struct MapReviewView: View {
                               currentIndex: store.currentItem == nil ? -1 : store.currentIndex,
                               selection: store.selectedIndices, marks: store.reviewStateRevision)
                     .overlay(alignment: .top) {
-                        VStack(spacing: 8) {
-                            if state.isOffline { MapOfflineNotice() }
-                            MapUnlocatedNotice(store: store, check: state.locationCheck)
-                        }
-                        .padding(.top, 12)
-                        .padding(.horizontal, 16)
+                        if state.isOffline { MapOfflineNotice().padding(.top, 12).padding(.horizontal, 16) }
                     }
                     .overlay(alignment: .bottom) { MapControls(store: store, state: state, points: points) }
             }
@@ -179,62 +174,6 @@ private extension MapPointSet {
     /// Together mode never opens a pair's JPEG, so its location stays unknown.
     var unreadPartnersNote: String? {
         unreadPartners > 0 ? L10n.plural("In %lld RAW+JPEG pairs only the RAW file was checked.", unreadPartners) : nil
-    }
-}
-
-/// F, D, stars and labels act on the selection, or on the current photo while
-/// its pin is in view. Whatever of that has no pin is named here.
-private struct MapUnlocatedNotice: View {
-    @ObservedObject var store: SessionStore
-    let check: MapLocationCheck
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    var body: some View {
-        let targets = store.unlocatedTargets
-        let text = text(for: targets)
-        // The container stays, so a change of the text is announced.
-        ZStack {
-            if let text {
-                HStack(spacing: 12) {
-                    Label(text, systemImage: "mappin.slash")
-                        .lineLimit(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if targets.count == 1, let index = targets.first {
-                        Button(L10n.text("Show in Gallery")) { store.openInGalleryFromMap(index) }
-                            .buttonStyle(.borderless)
-                            .tint(Color.louppeAccent)
-                            .fontWeight(.semibold)
-                            .fixedSize()
-                    }
-                }
-                .font(.callout)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .frame(minHeight: 36)
-                .modifier(FloatingControlSurface(shape: RoundedRectangle(cornerRadius: 18, style: .continuous),
-                                                 reduceTransparency: reduceTransparency, contrast: contrast, role: .panel))
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("mapUnlocated")
-            }
-        }
-        .onChange(of: text, initial: true) { _, text in
-            if let text { AccessibilityNotification.Announcement(text).post() }
-        }
-    }
-
-    private func text(for targets: [Int]) -> String? {
-        guard let first = targets.first, store.items.indices.contains(first) else { return nil }
-        if targets.count > 1 { return L10n.plural("%lld selected items have no location, so they aren’t on the map.", targets.count) }
-        let item = store.items[first], name = item.displayName
-        switch check {
-        case .running: return L10n.text("“\(name)” isn’t on the map yet. Louppe is still checking locations.")
-        case .unfinished: return L10n.text("“\(name)” isn’t on the map. Louppe couldn’t finish checking locations.")
-        case .settled: break
-        }
-        return item.pairedFile?.metadataIsLoaded == false
-            ? L10n.text("The RAW file of “\(name)” has no location, so it isn’t on the map. Its JPEG was not checked.")
-            : L10n.text("“\(name)” has no location, so it isn’t on the map.")
     }
 }
 

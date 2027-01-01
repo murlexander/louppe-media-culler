@@ -1826,7 +1826,6 @@
 "No Locations" = "No Locations";
 "Locations Not Checked" = "Locations Not Checked";
 "Louppe couldn’t finish checking where these items were taken." = "Louppe couldn’t finish checking where these items were taken.";
-"“{0}” isn’t on the map. Louppe couldn’t finish checking locations." = "“{0}” isn’t on the map. Louppe couldn’t finish checking locations.";
 "Grid and Map" = "Grid and Map";
 "No photos are on the map" = "No photos are on the map";
 "None of these items saved where it was taken." = "None of these items saved where it was taken.";
@@ -1852,9 +1851,6 @@
 "Show Apple’s map" = "Show Apple’s map";
 "The map view opens on the places where your photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. With this off, the map view asks before it loads anything." = "The map view opens on the places where your photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. With this off, the map view asks before it loads anything.";
 "{0} Yes, {1} No, {2} Unmarked" = "{0} Yes, {1} No, {2} Unmarked";
-"“{0}” has no location, so it isn’t on the map." = "“{0}” has no location, so it isn’t on the map.";
-"The RAW file of “{0}” has no location, so it isn’t on the map. Its JPEG was not checked." = "The RAW file of “{0}” has no location, so it isn’t on the map. Its JPEG was not checked.";
-"“{0}” isn’t on the map yet. Louppe is still checking locations." = "“{0}” isn’t on the map yet. Louppe is still checking locations.";
 "The camera was disconnected or switched off." = "The camera was disconnected or switched off.";
 "The camera stopped answering. Switch it off and on, then try again." = "The camera stopped answering. Switch it off and on, then try again.";
 "The camera didn’t let Louppe read it. {0}" = "The camera didn’t let Louppe read it. {0}";

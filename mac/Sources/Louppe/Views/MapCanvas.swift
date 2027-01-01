@@ -67,8 +67,7 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
     private static let minimumFitWidth = 1.5 / 40_075
     /// Room for a whole pin above its spot, the controls below and a notice above.
     private var pinInsets: NSEdgeInsets {
-        let notices = (state?.isOffline == true ? 1.0 : 0) + (store?.unlocatedTargets.isEmpty == false ? 1 : 0)
-        return NSEdgeInsets(top: 76 + 44 * notices, left: 40, bottom: 60, right: 40)
+        NSEdgeInsets(top: state?.isOffline == true ? 120 : 76, left: 40, bottom: 60, right: 40)
     }
     private var fitInsets: NSEdgeInsets {
         NSEdgeInsets(top: pinInsets.top + 12, left: 52, bottom: 76, right: 52)

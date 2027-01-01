@@ -1830,7 +1830,6 @@
 "No Locations" = "没有位置信息";
 "Locations Not Checked" = "位置未检查完";
 "Louppe couldn’t finish checking where these items were taken." = "Louppe 未能检查完这些项目的拍摄地点。";
-"“{0}” isn’t on the map. Louppe couldn’t finish checking locations." = "“{0}”不在地图上。Louppe 未能检查完位置。";
 "Grid and Map" = "网格和地图";
 "No photos are on the map" = "地图上没有照片";
 "None of these items saved where it was taken." = "这些项目都没有记录拍摄地点。";
@@ -1856,9 +1855,6 @@
 "Show Apple’s map" = "显示 Apple 地图";
 "The map view opens on the places where your photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. With this off, the map view asks before it loads anything." = "地图视图会打开照片的拍摄地点，因此 Apple 能看到大致位置。Louppe 不会向 Apple 发送照片或文件名。关闭后，地图视图会先询问，再加载任何内容。";
 "{0} Yes, {1} No, {2} Unmarked" = "{0} 个是，{1} 个否，{2} 个未标记";
-"“{0}” has no location, so it isn’t on the map." = "“{0}”没有位置信息，因此不在地图上。";
-"The RAW file of “{0}” has no location, so it isn’t on the map. Its JPEG was not checked." = "“{0}”的 RAW 文件没有位置信息，因此不在地图上。未检查它的 JPEG。";
-"“{0}” isn’t on the map yet. Louppe is still checking locations." = "“{0}”尚未显示在地图上。Louppe 仍在检查位置。";
 "The camera was disconnected or switched off." = "相机已断开连接或已关机。";
 "The camera stopped answering. Switch it off and on, then try again." = "相机没有响应。请将相机关闭再打开，然后重试。";
 "The camera didn’t let Louppe read it. {0}" = "相机不允许 Louppe 读取。{0}";

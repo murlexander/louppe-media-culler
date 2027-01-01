@@ -2290,24 +2290,6 @@
 			<string>%2$@ sem local</string>
 		</dict>
 	</dict>
-	<key>%lld selected items have no location, so they aren’t on the map.</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>one</key>
-			<string>%2$@ item selecionado não tem localização, por isso não está no mapa.</string>
-			<key>many</key>
-			<string>%2$@ de itens selecionados não têm localização, por isso não estão no mapa.</string>
-			<key>other</key>
-			<string>%2$@ itens selecionados não têm localização, por isso não estão no mapa.</string>
-		</dict>
-	</dict>
 	<key>In %lld RAW+JPEG pairs only the RAW file was checked.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

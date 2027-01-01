@@ -28,7 +28,7 @@ Preconditions:
 Tier B:
 
 - **Behavior.** Run `Scripts/test.sh --filter 'MapReviewTests|MapReviewTargetTests|MapReviewRuleTests|MapClusteringTests|PhotoPlacesTests'`. All pass. The tests contact Apple's map server with invented places.
-- **Rendered views.** Run `Scripts/capture_ui.sh --topic verify-map 'session-map-*'`. Trip, photo, filter, progress, unlocated, no locations, offline and first opening appear in light and dark.
+- **Rendered views.** Run `Scripts/capture_ui.sh --topic verify-map 'session-map-*'`. Trip, photo, filter, progress, no locations, offline and first opening appear in light and dark.
 
 Tier C (handover):
 

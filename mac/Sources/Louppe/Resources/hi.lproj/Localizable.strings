@@ -1826,7 +1826,6 @@
 "No Locations" = "कोई स्थान नहीं";
 "Locations Not Checked" = "स्थानों की जाँच नहीं हुई";
 "Louppe couldn’t finish checking where these items were taken." = "Louppe यह जाँच पूरी नहीं कर सका कि ये आइटम कहाँ लिए गए।";
-"“{0}” isn’t on the map. Louppe couldn’t finish checking locations." = "“{0}” नक्शे पर नहीं है। Louppe स्थानों की जाँच पूरी नहीं कर सका।";
 "Grid and Map" = "ग्रिड और मानचित्र";
 "No photos are on the map" = "मानचित्र पर कोई फ़ोटो नहीं है";
 "None of these items saved where it was taken." = "इनमें से किसी भी आइटम में यह दर्ज नहीं है कि उसे कहाँ लिया गया।";
@@ -1852,9 +1851,6 @@
 "Show Apple’s map" = "Apple का नक्शा दिखाएँ";
 "The map view opens on the places where your photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. With this off, the map view asks before it loads anything." = "नक्शा दृश्य उन जगहों पर खुलता है जहाँ आपकी फ़ोटो ली गई थीं, इसलिए Apple मोटे तौर पर देख सकता है कि वे कहाँ हैं। Louppe Apple को कोई फ़ोटो या फ़ाइल नाम नहीं भेजता। इसे बंद करने पर नक्शा दृश्य कुछ भी लोड करने से पहले पूछता है।";
 "{0} Yes, {1} No, {2} Unmarked" = "{0} हाँ, {1} नहीं, {2} अचिह्नित";
-"“{0}” has no location, so it isn’t on the map." = "“{0}” में स्थान नहीं है, इसलिए यह नक्शे पर नहीं है।";
-"The RAW file of “{0}” has no location, so it isn’t on the map. Its JPEG was not checked." = "“{0}” की RAW फ़ाइल में स्थान नहीं है, इसलिए यह नक्शे पर नहीं है। इसकी JPEG की जाँच नहीं हुई।";
-"“{0}” isn’t on the map yet. Louppe is still checking locations." = "“{0}” अभी नक्शे पर नहीं है। Louppe अब भी स्थानों की जाँच कर रहा है।";
 "The camera was disconnected or switched off." = "कैमरा कट गया या बंद हो गया।";
 "The camera stopped answering. Switch it off and on, then try again." = "कैमरे ने जवाब देना बंद कर दिया। उसे बंद करके चालू करें, फिर आज़माएँ।";
 "The camera didn’t let Louppe read it. {0}" = "कैमरे ने Louppe को पढ़ने नहीं दिया। {0}";

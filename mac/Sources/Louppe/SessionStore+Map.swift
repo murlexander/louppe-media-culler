@@ -106,14 +106,6 @@ extension SessionStore {
             : visibleIndices[..<position].last { items[$0].location != nil }
     }
 
-    /// The current photo, or the selected ones, that the map cannot show, for
-    /// the notice over it. Marks reach the selected ones only.
-    var unlocatedTargets: [Int] {
-        selectedIndices.isEmpty
-            ? (currentItem.map { $0.location == nil } ?? false ? [currentIndex] : [])
-            : selectedIndices.filter { items.indices.contains($0) && items[$0].location == nil }.sorted()
-    }
-
     /// Whatever was selected, only the opened photo stays in play.
     func openInGalleryFromMap(_ index: Int? = nil) {
         guard !isFileOperationRunning, let index = index ?? (currentItem == nil ? nil : currentIndex) else { return }

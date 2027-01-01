@@ -1826,7 +1826,6 @@
 "No Locations" = "Sem locais";
 "Locations Not Checked" = "Locais não verificados";
 "Louppe couldn’t finish checking where these items were taken." = "O Louppe não conseguiu terminar de verificar onde estes itens foram feitos.";
-"“{0}” isn’t on the map. Louppe couldn’t finish checking locations." = "“{0}” não está no mapa. O Louppe não conseguiu terminar de verificar as localizações.";
 "Grid and Map" = "Grade e Mapa";
 "No photos are on the map" = "Não há fotos no mapa";
 "None of these items saved where it was taken." = "Nenhum destes itens guardou onde foi feito.";
@@ -1852,9 +1851,6 @@
 "Show Apple’s map" = "Mostrar o mapa da Apple";
 "The map view opens on the places where your photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. With this off, the map view asks before it loads anything." = "A visualização de mapa abre nos lugares onde suas fotos foram tiradas, então a Apple consegue ver mais ou menos onde ficam. O Louppe não envia à Apple fotos nem nomes de arquivos. Com isto desativado, a visualização de mapa pergunta antes de carregar qualquer coisa.";
 "{0} Yes, {1} No, {2} Unmarked" = "{0} Sim, {1} Não, {2} sem marcação";
-"“{0}” has no location, so it isn’t on the map." = "“{0}” não tem localização, por isso não está no mapa.";
-"The RAW file of “{0}” has no location, so it isn’t on the map. Its JPEG was not checked." = "O arquivo RAW de “{0}” não tem localização, por isso não está no mapa. O JPEG dele não foi verificado.";
-"“{0}” isn’t on the map yet. Louppe is still checking locations." = "“{0}” ainda não está no mapa. O Louppe ainda está verificando localizações.";
 "The camera was disconnected or switched off." = "A câmera foi desconectada ou desligada.";
 "The camera stopped answering. Switch it off and on, then try again." = "A câmera parou de responder. Desligue e ligue a câmera e tente novamente.";
 "The camera didn’t let Louppe read it. {0}" = "A câmera não permitiu que o Louppe a lesse. {0}";

@@ -230,26 +230,20 @@ final class MapReviewTargetTests: XCTestCase {
         XCTAssertEqual(store.selectedIndices.count, 6, "Grid is unchanged")
     }
 
-    func testOpeningTheMapOnAPhotoWithoutALocationSaysSoAndGuardsIt() async throws {
+    func testOpeningTheMapOnAPhotoWithoutALocationGuardsIt() async throws {
         show([(10, 20), nil, (50, 60)])
         store.setIndex(1)
         store.viewMode = .map
-        // Before Show Map there is neither a photo nor a notice on screen.
-        for (code, key) in [(3, "f"), (2, "d"), (20, "3")] as [(UInt16, String)] { _ = press(code, key) }
-        XCTAssertEqual(store.items[1].rating, .undecided)
-        XCTAssertEqual(store.items[1].starRatingState, .unrated)
-        store.mapReview.allowAppleMaps()
-        let host = NSHostingView(rootView: MapReviewView(store: store).environment(\.accessibilityEnabled, true))
-        windows.append(MapTestWindow.mount(host))
-        try await until { self.store.mapReview.canvas?.pinsForTesting.isEmpty == false }
-        let value = NSSelectorFromString("accessibilityValue")
-        try await until {
-            SelectionInteractionFixture.elements(host).contains { element in
-                let texts = [SelectionInteractionFixture.label(element),
-                             element.responds(to: value) ? element.perform(value)?.takeUnretainedValue() as? String : nil]
-                return texts.contains { $0?.contains("P00001.JPG") == true }
-            }
+        func assertKeysLeaveItAlone() {
+            for (code, key) in [(3, "f"), (2, "d"), (20, "3")] as [(UInt16, String)] { _ = press(code, key) }
+            XCTAssertEqual(store.items[1].rating, .undecided)
+            XCTAssertEqual(store.items[1].starRatingState, .unrated)
         }
+        assertKeysLeaveItAlone()
+        store.mapReview.allowAppleMaps()
+        windows.append(MapTestWindow.mount(NSHostingView(rootView: MapReviewView(store: store))))
+        try await until { self.store.mapReview.canvas?.pinsForTesting.isEmpty == false }
+        assertKeysLeaveItAlone()
         XCTAssertTrue(press(124, "\u{F703}"))
         XCTAssertEqual(store.currentIndex, 2)
         XCTAssertTrue(press(3, "f"))
