@@ -58,14 +58,3 @@ extension ArchiveMetadataIndexTests {
         }
     }
 }
-
-extension InstantOpeningTests {
-}
-
-#if LOUPPE_TEST_SEAMS
-extension LouppeSpeedOpeningSessionViewTests {
-    private func knownDocuments(in view: NSView) -> [ReviewCollectionDocument] {
-        (view as? ReviewCollectionDocument).map { [$0] } ?? view.subviews.flatMap { knownDocuments(in: $0) }
-    }
-}
-#endif

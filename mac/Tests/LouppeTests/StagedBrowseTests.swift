@@ -128,16 +128,6 @@ final class StagedBrowseTests: XCTestCase {
         XCTAssertTrue(store.items.isEmpty)
     }
 
-    #if LOUPPE_TEST_SEAMS
-    private func markers(in view: NSView) -> [ThumbnailRenderMarker.MarkerView] {
-        (view as? ThumbnailRenderMarker.MarkerView).map { [$0] } ?? view.subviews.flatMap(markers)
-    }
-
-    private func sessionMarkers(in view: NSView) -> [SessionRenderMarker.MarkerView] {
-        (view as? SessionRenderMarker.MarkerView).map { [$0] } ?? view.subviews.flatMap(sessionMarkers)
-    }
-    #endif
-
     private func fixture() throws -> URL {
         let root = URL(fileURLWithPath: "/private/tmp/Louppe-Staged-\(UUID())", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
