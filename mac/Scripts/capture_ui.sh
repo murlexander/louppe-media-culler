@@ -39,7 +39,7 @@ while (( $# )); do
     esac
 done
 if (( list )); then
-    sed -nE 's/^[[:space:]]*Scenario\(name: "([^"]+)", description: "([^"]+)".*$/\1 — \2/p' Tests/LouppeTests/CaptureScenariosTests.swift
+    sed -nE 's/^[[:space:]]*Scenario\(name: "([^"]+)", description: "([^"]+)".*$/\1 — \2/p' Tests/LouppeTests/Support/CaptureScenariosTests.swift
     exit 0
 fi
 case "$appearance" in light|dark|both) ;; *) fail '--appearance must be light, dark or both' ;; esac

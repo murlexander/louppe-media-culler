@@ -91,7 +91,7 @@ in `SessionStoreOwner`, which never publishes, and passes it to every view.
 | `Sources/Louppe/FileOperations/OrganizeSourceView.swift` | Source-folder scope, draggable folder levels, preview and confirmation sheet |
 | `Sources/Louppe/FileOperations/RenameFilesView.swift` | Single-family and metadata-batch source rename preview and confirmation sheet |
 | `Sources/Louppe/Design/ReorderableRows.swift` | Shared drag-to-reorder for form rows: accent insertion line at the target gap and the matching move |
-| `Tests/LouppeTests/CrashBoundaryTests.swift` | Kills a real process before each flush of Copy, Organize and Move, then recovers; opt-in |
+| `Tests/LouppeTests/FileOperations/CrashBoundaryTests.swift` | Kills a real process before each flush of Copy, Organize and Move, then recovers; opt-in |
 
 Read `Docs/PERFORMANCE.md` before changing concurrency, caches, filtering, or Clean Up.
 
