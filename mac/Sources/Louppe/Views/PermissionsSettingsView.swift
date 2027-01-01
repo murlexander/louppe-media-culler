@@ -8,18 +8,18 @@ struct PermissionsSettingsView: View {
         LouppeSettingsForm {
             PhotosPermissionSection(store: store, browser: store.photosBrowser)
 
-            MapSettingsSection(state: store.mapReview)
-
-            UsageCountsSettingsSection(usageCounts: store.usageCounts)
-
             Section {
-                SystemSettingsButton(page: .filesAndFolders)
+                LabeledContent(L10n.text("Files & Folders")) { SystemSettingsButton(page: .filesAndFolders) }
             } header: {
                 Text(L10n.text("Folders, drives and cameras"))
             } footer: {
                 Text(L10n.text("macOS asks the first time Louppe opens a camera, card or external drive. You can change your answer in System Settings."))
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            MapSettingsSection(state: store.mapReview)
+
+            UsageCountsSettingsSection(usageCounts: store.usageCounts)
         }
         .accessibilityIdentifier("louppe.settings.permissions")
     }

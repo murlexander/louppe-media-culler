@@ -1561,6 +1561,7 @@
 "Not allowed" = "अनुमति नहीं है";
 "Not asked yet" = "अभी तक पूछा नहीं गया";
 "Folders, drives and cameras" = "फ़ोल्डर, ड्राइव और कैमरे";
+"Files & Folders" = "फ़ाइलें और फ़ोल्डर";
 "macOS asks the first time Louppe opens a camera, card or external drive. You can change your answer in System Settings." = "जब Louppe पहली बार कोई कैमरा, कार्ड या बाहरी ड्राइव खोलता है, तो macOS पूछता है। आप अपना जवाब सिस्टम सेटिंग्स में बदल सकते हैं।";
 "Loading review image" = "समीक्षा छवि लोड हो रही है";
 "Original file" = "मूल फ़ाइल";
