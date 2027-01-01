@@ -280,24 +280,6 @@ final class SessionStore: ObservableObject {
     @Announced private(set) var openingProgress: SessionOpeningProgress?
     private(set) var openingMetrics: SessionOpeningMetrics?
     private var openingSessionChanges: AnyCancellable?
-#if LOUPPE_TEST_SEAMS
-    /// Main-queue turns in which the store published. Sends within one turn
-    /// coalesce into one SwiftUI update; each turn redraws every observer.
-    private(set) var publicationTurnsForTesting = 0
-    private var publicationTurnIsOpen = false
-    private var publicationTurnObserver: AnyCancellable?
-    private static let publicationSignposter = OSSignposter(
-        subsystem: "com.alexandermarkin.louppe", category: "Store Publication"
-    )
-
-    private func notePublicationTurn() {
-        guard !publicationTurnIsOpen else { return }
-        publicationTurnIsOpen = true
-        publicationTurnsForTesting += 1
-        Self.publicationSignposter.emitEvent("store.publish")
-        DispatchQueue.main.async { [weak self] in self?.publicationTurnIsOpen = false }
-    }
-#endif
     var openingWorkerHooksForTesting = SessionOpeningWorker.Hooks()
     /// Optional metadata-cache write after Ready. Close never waits for it;
     /// Quit cancels it. One commit runs at a time; a newer opening replaces
@@ -1514,10 +1496,6 @@ final class SessionStore: ObservableObject {
     private var recoveryRescanTarget: RecoveryRescanTarget?
     private var preparedIndex = PreparedSessionIndex()
     private var itemStructureNeedsRebuild = true
-#if LOUPPE_TEST_SEAMS
-    private(set) var structuralIndexGenerationForTesting: UInt64 = 0
-    var pendingContentFileIDsForTesting: Set<String> { sessionContentPendingFileIDs }
-#endif
     private struct ScanResumeIdentity {
         let folder: URL
         let currentItemID: String?
@@ -1759,9 +1737,6 @@ final class SessionStore: ObservableObject {
         pinnedFolderPreparation.recentPaths = { [weak self] in
             self?.recentFolders.map(\.standardizedFileURL.path) ?? []
         }
-#if LOUPPE_TEST_SEAMS
-        publicationTurnObserver = objectWillChange.sink { [weak self] _ in self?.notePublicationTurn() }
-#endif
         if automaticallyRecoversInterruptedOperations,
            FileOperationJournal.hasPendingOperations(
             directory: operationJournalDirectory
@@ -2017,16 +1992,8 @@ final class SessionStore: ObservableObject {
         ))
     }
 
-    /// The reference behavior for differential tests: every decision under a
-    /// decision filter re-projects the whole session.
-    var reprojectsEveryDecisionForTesting = false
-    private(set) var keptDecisionProjectionsForTesting = 0
-    /// The reference for Undo's counts: map and re-read every changed file.
-    var undoRereadsDecisionsForTesting = false
     /// Decision publications that mapped and re-read their files.
     private(set) var generalDecisionPublicationsForTesting = 0
-    /// Arriving cue evidence changed membership; its projection is paced.
-    func markQualityCueFilterStaleForTesting() { qualityCueFilterNeedsRefresh = true }
     /// Saved decision history, indexed as an opening indexes it.
     func replaceSessionRecoveryEntriesForTesting(_ entries: [SessionRecoveryEntry]) {
         sessionRecoveryEntryStorage = entries
@@ -3058,9 +3025,6 @@ final class SessionStore: ObservableObject {
         preparedIndex.rebuildItems(items, sort: sort, subfolderGroupIDs: subfolderGroupIDs)
         rebuildFileItemIndex()
         itemStructureNeedsRebuild = false
-#if LOUPPE_TEST_SEAMS
-        structuralIndexGenerationForTesting &+= 1
-#endif
     }
 
     /// Follows `preparedIndex`'s own rebuild: an item's ID is its primary
@@ -3539,9 +3503,6 @@ final class SessionStore: ObservableObject {
                projectionIsCurrent {
                 // Same members in the same order: the projection, its groups
                 // and the Clean Up counters (updated above) already hold.
-#if LOUPPE_TEST_SEAMS
-                keptDecisionProjectionsForTesting += 1
-#endif
                 applySelectionAndCurrentRules(preservingCurrent: preservingCurrent)
             } else if changesSort || changesFilter {
                 applyFilter(preservingCurrent: preservingCurrent)
@@ -3550,20 +3511,9 @@ final class SessionStore: ObservableObject {
         advanceReviewState()
     }
 
-    private var undoRereadsDecisions: Bool {
-#if LOUPPE_TEST_SEAMS
-        undoRereadsDecisionsForTesting
-#else
-        false
-#endif
-    }
-
     /// No structural, search, quality-cue or recovery projection is waiting.
     private var projectionIsCurrent: Bool {
-#if LOUPPE_TEST_SEAMS
-        if reprojectsEveryDecisionForTesting { return false }
-#endif
-        return !itemStructureNeedsRebuild && filterDebounce == nil
+        !itemStructureNeedsRebuild && filterDebounce == nil
             && !qualityCueFilterNeedsRefresh && !contentResultsNeedProjection
             && (!filter.dateEnabled || projectedCalendar == Calendar.current)
     }
@@ -3650,9 +3600,6 @@ final class SessionStore: ObservableObject {
             preparedIndex = openingIndex
             rebuildFileItemIndex()
             itemStructureNeedsRebuild = false
-#if LOUPPE_TEST_SEAMS
-            structuralIndexGenerationForTesting &+= 1
-#endif
         } else {
             rebuildStructuralIndices(subfolderGroupIDs: facets.subfolderGroupIDs)
         }
@@ -5992,7 +5939,7 @@ final class SessionStore: ObservableObject {
                 }
                 publishMetadataMutation(
                     dimension, affectedFileIDs: changedIDs,
-                    knownDecisions: restoredDecisions.isEmpty || undoRereadsDecisions ? nil
+                    knownDecisions: restoredDecisions.isEmpty ? nil
                         : KnownDecisions(itemIndices: affected.map(\.index), states: restoredDecisions))
             } else {
                 objectWillChange.send() // None of its files is left, but the step is gone.
