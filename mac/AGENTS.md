@@ -129,6 +129,10 @@ exit code, and never take the user's focus.
   preferences in Settings; narrowing the Photos selection in Filter; library
   mutations in the File menu behind a confirmation. The review surface gets a
   permanent control only for an action used on most photos.
+- No notices or bars above the photo in Gallery (Alex, 1 January 2027). A problem
+  gets one line or one button above the zoom control. Ask for one permission per
+  purpose, when it is first needed, and show it in Settings → Permissions, where it
+  can be taken back. Apple Photos items look and zoom like files.
 - Every new bar, row or button on the review surface is on trial: name the
   information or action lost if it were removed (keeping keyboard and VoiceOver
   paths). If nothing, remove it. Don't repeat what a visible sidebar shows, and

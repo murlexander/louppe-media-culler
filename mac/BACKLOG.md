@@ -100,6 +100,7 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 - [ ] **Displays and playback:** Retina/non-Retina display changes, resizing and full screen while photos decode; video full screen and Picture in Picture.
 - [ ] **Photos portrait playback:** verify full top/bottom bars while playing and resizing portrait/rotated originals; live light/dark captures verify the paused first-frame fit.
 - [ ] **Deletion from Apple Photos, special cases:** a plain photo works (Alex, 1 January 2027). Still only Alex runs these: declining changes nothing; a shared or synced item, a burst cover and a shot picked from a burst, which must be left out. An item someone else added to a Shared Library shows what `canPerform(.delete)` says there.
+- [ ] **Apple Photos with iCloud, live:** zooming by pinch into a photo that is only in iCloud, taking Download from iCloud back while a video loads, working offline, the System Settings buttons in Permissions, and VoiceOver on the iCloud button. Tests and captures use a stand-in library.
 - [ ] **Store Photos cache cleanup:** verify batch retirement and retry inside the sandboxed Store build; restricted-ancestor filesystem tests do not replace runtime acceptance.
 - [ ] **Opening gestures:** verify native Shift/Command input through Opening-to-Ready handoff; composed tests exercise public controls and captures verify outlines.
 - [ ] **Grid Play over bright video:** with Increase Contrast and Reduce Transparency, the Play triangle stays visible over the white frame in `session-grid-filmstrip-default`; the default light and dark live captures pass.
@@ -270,6 +271,7 @@ These are deferred ideas. None starts without Alex's yes.
   - **Optional neutral-grey photo surround in light mode.** Reduces glare when
     judging exposure. Reopens the decision below to keep one neutral photo
     background; decide that first.
+- [ ] **Apple Photos file names:** Info shows a file's own name (`IMG_4107.HEIC`), while Grid and search know it as “Photo 1”. Find out what reading the names of a whole library costs, then use them in both.
 
 ## Decisions already made
 
