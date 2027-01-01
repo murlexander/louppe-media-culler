@@ -1,6 +1,6 @@
-# Repeatable speed tests
+# Speed tests
 
-Run from the `mac/` folder of the canonical `louppe/app` checkout:
+Run from `mac/`, in the checkout you want to measure:
 
 ```sh
 ./Tests/run_speed_tests.sh
@@ -54,13 +54,11 @@ No private media or source filenames enter the JSON reports.
 
 ## Measurement contract
 
-- Full Xcode, SwiftPM's default backend, release optimization, sequential
-  tests. Results recorded before 15 December 2026 used the native backend;
-  rerun the baseline rather than compare across backends.
-  `-Xswiftc -DLOUPPE_TEST_SEAMS` compiles only the XCTest hooks; `DEBUG` is
-  not defined. Those hooks include a few counters on measured paths, so this is
-  still not an untouched shipping executable. The runner records exact
-  toolchain, source checksums, Git HEAD and working-copy state.
+- Full Xcode, SwiftPM's default backend, release optimization, sequential tests.
+  `-Xswiftc -DLOUPPE_TEST_SEAMS` compiles only the XCTest hooks; `DEBUG` is not
+  defined. Those hooks include a few counters on measured paths, so this is still not an
+  untouched shipping executable. The runner records exact toolchain, source checksums,
+  Git HEAD and working-copy state.
 - One warmup, then independent monotonic-clock samples; JSON retains every
   sample, median, nearest-rank p95, minimum and maximum. With seven samples,
   p95 is the largest observation, not a precise population-tail estimate.
@@ -101,19 +99,12 @@ No private media or source filenames enter the JSON reports.
 | Review retention | Decision/star/color projection, Select All edits, Undo retained bytes and memory, batch recovery on disposable files |
 | Media responsiveness | Info EXIF navigation with injected slow reads, live disk-thumbnail maintenance, cold RAW Fit/100% and idle drain, movie scan bridge |
 
-Production rows exercise cached finite sorting, physical-pair preparation,
-metadata-only burst capture, cancellable membership, compact snapshot encoding,
-mounted Gallery publication and background RAW requests. The mounted Gallery rows
-measure realized surface/loading settlement, not physical screen frames. New rows
-without saved baselines are measurements, not before/after claims.
+The mounted Gallery rows measure when its view has settled, not screen frames. A new row
+without a saved baseline is a measurement, not a before/after claim.
 
-Mounted RSS is process-wide, sampled during the workload and after drain; it does
-not isolate NSCache from view-owned images. Main-actor gaps measure scheduling
-delay of a periodic task, not a frame-rate trace. Preserve raw samples and source
-hashes when comparing candidates, including untracked production Swift files.
-
-This suite does not replace the file-safety suites in `Tests/LouppeTests` or native UI,
-volume/provider, cancellation, and memory-budget acceptance tests.
+Mounted RSS is process-wide, sampled during the workload and after drain; it does not
+isolate NSCache from view-owned images. Main-actor gaps measure scheduling delay of a
+periodic task, not a frame-rate trace.
 
 Check a change to decoding, Exif, thumbnails, quality warnings or video against photos
 and videos from many makers and in many formats, damaged ones included, and report the
@@ -203,24 +194,20 @@ What the rows mean:
   previous. More means the cache dropped a photo it still needed.
 - "Tiles undecoded" (JPEG XL) jumps with every cache empty, so the photo, the
   next one and the tiles around them all decode at once.
-- The window lies on the main screen, fully transparent and behind the others, so
-  no row has vsync, GPU cost or display latency. A frame over 8.3 ms here will
-  miss a 120 Hz frame on screen. A frame under it may still miss one. Bundles from
-  before 26 December 2026 kept it beside every screen and are slow with a second
-  screen attached.
+- The window lies on the main screen, fully transparent and behind the others, so no row
+  has vsync, GPU cost or display latency. A frame over 8.3 ms here will miss a 120 Hz
+  frame on screen. A frame under it may still miss one.
 - `launch` starts a separate bundle in the background with its own identifier
   and home folder. It reports when the window server lists a window, not when
   the window takes input. Louppe has no path that restores the last folder, so
   the folder rows use `-openFolder`.
-- `app` drives the whole running app, with the scene, menus and `NSApp.run` that
-  this window leaves out. `AppFeelDriver` sits inside the app behind
-  `LOUPPE_TEST_SEAMS`, so it exists only in the bundles `build` makes. The copy
-  carries the current SDK's marker, as the shipped app does; `app` and `launch`
-  results from before 31 December 2026 lack it and don't compare. Each
-  launch is a throwaway copy with its own identifier, home and settings. Its
-  windows are invisible, it never becomes active, and it quits itself. Keys go
-  through the app's event queue. A Grid click calls what the tile's button calls,
-  because a mouse event could bring the app forward.
+- `app` drives the whole running app, with the scene, menus and `NSApp.run` that this
+  window leaves out. `AppFeelDriver` sits inside the app behind `LOUPPE_TEST_SEAMS`,
+  so it exists only in the bundles `build` makes. The copy carries the current SDK's
+  marker, as the shipped app does. Each launch is a throwaway copy with its own
+  identifier, home and settings. Its windows are invisible, it never becomes active, and
+  it quits itself. Keys go through the app's event queue. A Grid click calls what the
+  tile's button calls, because a mouse event could bring the app forward.
 - `app` runs `small` (JPEG and RAW held) and `archive` (JPEG held) in the order
   of `compare`. Before the first round each app opens each folder once to fill
   its caches. The first take of every action is left out. Instructions (M is a
@@ -228,3 +215,14 @@ What the rows mean:
   load. "0.1 to 1 s" after Yes covers the save, and after a step from rest
   Info's text and chart. "Yes during a save" presses a
   second Yes the moment the first one's save starts.
+
+## Time of an XMP job
+
+`Tests/run_xmp_job_cost.sh` times whole XMP jobs in an optimized build: updating
+packets, and a Move with XMP. Each case gets a new process and disposable photos, in one
+flat folder or 32 to a subfolder. It waits for the same lock as the feel tests.
+`LOUPPE_XMP_SIZES=1000` runs one size instead of 1,000, 2,000 and 4,000.
+
+It reports the job's time, folder entries listed to find a packet's owner, the time a
+cancel takes, and memory. That cancel time doesn't limit a write that has started, and
+Move has none because it can't stop.

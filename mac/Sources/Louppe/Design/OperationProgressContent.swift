@@ -101,7 +101,7 @@ struct OperationProgressStatus: View {
 /// The round ✕ that stops a running job on the progress panel and closes
 /// every status panel. Its accessibility label and tooltip are `title`. The
 /// bezel stays 24 points; clicks land in a 36-point square around it
-/// (Docs/MACOS_INPUT.md), which the neighbours' spacing leaves free.
+/// (Docs/Review.md), which the neighbours' spacing leaves free.
 struct RoundCloseButton: View {
     /// The one switch for the ✕'s color, everywhere it appears. A bordered
     /// button's glyph otherwise takes the window's purple `.tint` while the
