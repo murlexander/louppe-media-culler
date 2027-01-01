@@ -66,9 +66,8 @@ final class MediaNumericSafetyTests: XCTestCase {
         )
         let malformedFields = MetadataExtractor.fields(for: malformed)
 
-        XCTAssertEqual(
-            malformedFields.first { $0.label == "Duration" }?.value,
-            "--:--"
+        XCTAssertNil(
+            malformedFields.first { $0.label == "Duration" }
         )
         XCTAssertNil(
             malformedFields.first { $0.label == "Dimensions" }

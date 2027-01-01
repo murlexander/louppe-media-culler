@@ -3335,5 +3335,53 @@
 			<string>يؤخذ في الحسبان %2$@ عنصر من العناصر المحددة فقط.</string>
 		</dict>
 	</dict>
+	<key>%lld channels</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>%2$@ قنوات</string>
+			<key>one</key>
+			<string>قناة واحدة</string>
+			<key>two</key>
+			<string>قناتان</string>
+			<key>few</key>
+			<string>%2$@ قنوات</string>
+			<key>many</key>
+			<string>%2$@ قناةً</string>
+			<key>other</key>
+			<string>%2$@ قناة</string>
+		</dict>
+	</dict>
+	<key>%lld tracks</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>%2$@ مسارات</string>
+			<key>one</key>
+			<string>مسار واحد</string>
+			<key>two</key>
+			<string>مساران</string>
+			<key>few</key>
+			<string>%2$@ مسارات</string>
+			<key>many</key>
+			<string>%2$@ مسارًا</string>
+			<key>other</key>
+			<string>%2$@ مسار</string>
+		</dict>
+	</dict>
 </dict>
 </plist>
