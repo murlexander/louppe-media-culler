@@ -29,7 +29,9 @@ exit code, and never take the user's focus.
   detach/reattach; direct `handleKey` tests are not enough), `BrowserScrollTests`,
   `GridScrollTests` and `PersistentVerticalScrollerTests`. Before changing
   concurrency, caching, scanning, filtering, decoding, persistence or Clean Up,
-  also run `Tests/run_performance_checks.sh`.
+  also run `Tests/run_performance_checks.sh` and `Tests/run_video_checks.sh`. Both
+  build their own list of files, so a type moved or added elsewhere can break them
+  while every test passes.
 - Tests that activate the app or make windows key call `requireForegroundUI()`
   and run only with `Scripts/test.sh --foreground` (CI sets
   `LOUPPE_FOREGROUND_UI=1`). Use it only while the owner has handed over the
