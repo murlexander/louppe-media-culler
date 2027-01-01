@@ -8,18 +8,14 @@ struct RenameFilesView: View {
     @State private var scope: SourceOrganizationScope = .selected
     @State private var metadataConfiguration = FileRenamingConfiguration.initial
     @State private var partDrag = ReorderDragState<FileRenamingPartKind>()
-    @State private var plan: SourceOrganizationPlan?
-    @State private var planningError: String?
-    @State private var isPlanning = false
+    @StateObject private var planner = SourceOperationPlanner()
     @State private var isReviewing = false
-    @State private var planningTask: Task<Void, Never>?
-    @State private var planningCancelFlag: CancelFlag?
 
     /// Setup only: the running rename shows in the glass progress panel and
     /// a result with problems in its own sheet (RootView).
     var body: some View {
         Group {
-            if isReviewing, let plan {
+            if isReviewing, let plan = planner.plan {
                 confirmationView(plan)
             } else {
                 metadataSetup
@@ -33,10 +29,7 @@ struct RenameFilesView: View {
         .disabled(store.isSourceChangeSaving)
         .interactiveDismissDisabled(store.isFileOperationRunning)
         .onAppear { refreshPlan() }
-        .onDisappear {
-            planningCancelFlag?.set()
-            planningTask?.cancel()
-        }
+        .onDisappear { planner.cancel() }
         .onChange(of: scope) { refreshPlan() }
         .onChange(of: metadataConfiguration) { refreshPlan() }
     }
@@ -67,7 +60,7 @@ struct RenameFilesView: View {
             } trailing: {
                 SheetCancelButton { store.isRenamePresented = false }
                 SheetPrimaryButton(L10n.text("Review Rename…"), runsOnReturn: true) { isReviewing = true }
-                    .disabled(plan?.canExecute != true || isPlanning)
+                    .disabled(planner.plan?.canExecute != true || planner.isPlanning)
             }
         }
     }
@@ -116,11 +109,11 @@ struct RenameFilesView: View {
     private var preview: some View {
         if let operationError = store.organizationError {
             SourceOperationSaveError(store: store, message: operationError)
-        } else if let planningError {
+        } else if let planningError = planner.error {
             Label(planningError, systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-        } else if let plan {
+        } else if let plan = planner.plan {
             let changed = changedMediaMappings(in: plan)
             if changed.isEmpty {
                 Label(L10n.text("The filenames are already unchanged."), systemImage: "checkmark.circle")
@@ -223,7 +216,7 @@ struct RenameFilesView: View {
     private var planningIndicator: some View {
         if store.isSourceChangeSaving {
             SourceOperationSavingStatus(store: store)
-        } else if isPlanning {
+        } else if planner.isPlanning {
             ProgressView().controlSize(.small)
                 .accessibilityLabel(L10n.text("Checking filenames and sidecars…"))
         }
@@ -268,54 +261,8 @@ struct RenameFilesView: View {
     }
 
     private func refreshPlan() {
-        planningCancelFlag?.set()
-        planningTask?.cancel()
         isReviewing = false
-        planningError = nil
-        guard let snapshot = store.sourceFileRenamingPlanningSnapshot(
-            scope: scope
-        ) else {
-            plan = nil
-            isPlanning = false
-            return
-        }
-        guard !metadataConfiguration.enabledParts.isEmpty else {
-            plan = nil
-            isPlanning = false
-            return
-        }
-        let sourceConfiguration = FileRenamingPlanner.sourceConfiguration(
-            metadata: metadataConfiguration
-        )
-        let cancelFlag = CancelFlag()
-        planningCancelFlag = cancelFlag
-        isPlanning = true
-        planningTask = Task {
-            let result = await Task.detached(priority: .userInitiated) {
-                Result {
-                    try SourceOrganizationPlanner.makePlan(
-                        sourceFolder: snapshot.sourceFolder,
-                        selectedItems: snapshot.selectedItems,
-                        familyContextItems: snapshot.familyContextItems,
-                        configuration: sourceConfiguration,
-                        knownOriginFolderPathBytesByFileID:
-                            snapshot.knownOriginFolderPathBytesByFileID,
-                        pairedFiles: snapshot.pairedFiles,
-                        isCancelled: { cancelFlag.isSet }
-                    )
-                }
-            }.value
-            guard !Task.isCancelled, !cancelFlag.isSet else { return }
-            planningCancelFlag = nil
-            isPlanning = false
-            switch result {
-            case .success(let prepared):
-                plan = prepared
-                planningError = nil
-            case .failure(let error):
-                plan = nil
-                planningError = error.localizedDescription
-            }
-        }
+        planner.start(metadataConfiguration.enabledParts.isEmpty ? nil : store.sourceFileRenamingPlanningSnapshot(scope: scope),
+                      configuration: FileRenamingPlanner.sourceConfiguration(metadata: metadataConfiguration))
     }
 }
