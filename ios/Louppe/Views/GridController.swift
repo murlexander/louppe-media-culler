@@ -392,7 +392,6 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
             isBack = false
             refresh()
             glanceSmaller()
-            if let window = view.window { HoldMenu.warmUp(in: window) }
         }
     }
 

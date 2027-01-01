@@ -1,4 +1,3 @@
-import SwiftUI
 import UIKit
 
 /// What a photo that is held in the grid can be told, in the order they stand in: as in the viewer, No at the
@@ -149,85 +148,71 @@ struct HoldLayout: Equatable {
     }
 }
 
-/// What the elements show. The menu changes it, and SwiftUI draws it.
-@MainActor @Observable final class HoldFace {
-    var layout: HoldLayout
-    /// Which marks the photo has whole: that element is lit, and choosing it takes the mark away.
-    var lit: Set<HoldChoice>
-    var isShown = false
-    var aimed: HoldChoice?
-    /// The finger that opened it is gone, so taps count.
-    var takesTaps = false
-    @ObservationIgnored var chose: (HoldChoice) -> Void = { _ in }
-    @ObservationIgnored var opens: () -> Void = {}
-    @ObservationIgnored var closes: () -> Void = {}
+/// One element: a piece of glass with its sign, of the family of the viewer's Yes and No. It has a hint of its
+/// colour, and is deep once the photo has the mark or the finger is on it.
+///
+/// UIKit and not SwiftUI: on iOS 27 SwiftUI moves a piece of glass that changes its size apart from the sign on
+/// it. The glass jumped at once, the sign slid after it, and as the menu closed the signs stayed behind.
+private final class HoldElement: UIControl {
+    let choice: HoldChoice
+    /// The photo has this mark whole: choosing it takes the mark away.
+    private let isLit: Bool
+    var isAimed = false { didSet { if isAimed != oldValue { turn() } } }
+    override var isHighlighted: Bool { didSet { if isHighlighted != oldValue { turn() } } }
+    private var isShown = false
+    private let glass = UIVisualEffectView(), sign = UIImageView()
 
-    init(layout: HoldLayout, lit: Set<HoldChoice>) { (self.layout, self.lit) = (layout, lit) }
-}
+    private var isOn: Bool { isLit || isAimed || isHighlighted }
 
-/// The elements, each a piece of glass of its own, over the darkened grid.
-private struct HoldElements: View {
-    let face: HoldFace
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            Color.clear.contentShape(.rect)
-                .onTapGesture(coordinateSpace: .local) { point in if face.layout.photo.contains(point) { face.opens() } else { face.closes() } }
-                .accessibilityHidden(true)
-            // The photo itself, for VoiceOver.
-            Color.clear
-                .frame(width: face.layout.photo.width, height: face.layout.photo.height)
-                .accessibilityElement()
-                .accessibilityLabel("Open").accessibilityAddTraits(.isButton)
-                .accessibilityAction { face.opens() }
-                .accessibilityIdentifier("held photo")
-                .position(x: face.layout.photo.midX, y: face.layout.photo.midY)
-            GlassEffectContainer(spacing: 6) {
-                ZStack(alignment: .topLeading) {
-                    ForEach(face.layout.elements, id: \.choice) { element in
-                        let isAimed = face.aimed == element.choice, isLit = face.lit.contains(element.choice)
-                        Button { face.chose(element.choice) } label: { Image(systemName: element.choice.symbol) }
-                            .buttonStyle(HoldElement(choice: element.choice, isLit: isLit, isAimed: isAimed))
-                            .accessibilityLabel(element.choice.name)
-                            .accessibilityAddTraits(isLit ? .isSelected : [])
-                            .accessibilityIdentifier("hold \(element.choice.name)")
-                            .scaleEffect(face.isShown || reduceMotion ? 1 : 0.4)
-                            .opacity(face.isShown ? 1 : 0)
-                            .position(x: element.frame.midX, y: element.frame.midY)
-                    }
-                }
-            }
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(face.takesTaps)
-        .accessibilityAction(.escape) { face.closes() }
-        // The grid is dark under them in either appearance.
-        .environment(\.colorScheme, .dark)
-        // The finger is measured in the window, where left is left in every language.
-        .environment(\.layoutDirection, .leftToRight)
+    init(_ target: HoldTouch.Target, isLit: Bool) {
+        (choice, self.isLit) = (target.choice, isLit)
+        super.init(frame: target.frame)
+        glass.frame = bounds
+        glass.cornerConfiguration = .capsule()
+        glass.isUserInteractionEnabled = false
+        addSubview(glass)
+        // Drawn for the size under the finger, so that it is sharp there.
+        sign.image = UIImage(systemName: choice.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 23 * HoldLayout.grown, weight: .semibold))
+        sign.contentMode = .center
+        sign.frame = bounds
+        sign.transform = CGAffineTransform(scaleX: 1 / HoldLayout.grown, y: 1 / HoldLayout.grown)
+        addSubview(sign)
+        hoverStyle = UIHoverStyle(shape: .circle)
+        isAccessibilityElement = true
+        accessibilityLabel = choice.name
+        accessibilityTraits = isLit ? [.button, .selected] : .button
+        accessibilityIdentifier = "hold \(choice.name)"
+        draw()
     }
-}
 
-/// One of the family of the viewer's Yes and No: a hint of its colour, and deep once the photo has the mark or
-/// the finger is on it.
-private struct HoldElement: ButtonStyle {
-    let choice: HoldChoice, isLit: Bool, isAimed: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    required init?(coder: NSCoder) { fatalError() }
 
-    private var color: Color { choice == .yes ? .yes : choice == .no ? .no : .white }
-    private var fill: Color { choice == .yes ? .yesFill : .noFill }
+    private func draw() {
+        let isCalm = UIAccessibility.isReduceMotionEnabled, scale = !isShown && !isCalm ? 0.4 : (isAimed || isHighlighted) && !isCalm ? HoldLayout.grown : 1
+        transform = CGAffineTransform(scaleX: scale, y: scale)
+        sign.tintColor = isOn ? .white : choice == .yes ? .yes : choice == .no ? .no : .white
+        sign.alpha = isShown ? 1 : 0
+        guard isShown else { return glass.effect = nil }
+        let effect = UIGlassEffect(style: .regular), fill: UIColor = choice == .yes ? .yesFill : .noFill
+        effect.tintColor = isOn ? fill : choice == .delete ? nil : fill.withAlphaComponent(0.3)
+        glass.effect = effect
+    }
 
-    func makeBody(configuration: Configuration) -> some View {
-        let isOn = isLit || isAimed, side = HoldLayout.side * (isAimed ? HoldLayout.grown : 1)
-        configuration.label
-            .font(.system(size: 23, weight: .semibold))
-            .foregroundStyle(isOn ? .white : color)
-            .frame(width: side, height: side)
-            .contentShape(.circle)
-            .glassEffect(.regular.tint(fill.opacity(isOn ? 1 : choice == .delete ? 0 : 0.3)).interactive(), in: .circle)
-            .pointed(.circle)
-            .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.35), value: isAimed)
+    /// The finger came or went. Glass, colour, sign and size in one move.
+    private func turn() {
+        guard isShown else { return }
+        UIView.animate(springDuration: 0.2, bounce: 0.3, options: [.beginFromCurrentState, .allowUserInteraction]) { self.draw() }
+    }
+
+    func show() {
+        isShown = true
+        UIView.animate(springDuration: 0.2, bounce: 0.25, options: [.beginFromCurrentState, .allowUserInteraction]) { self.draw() }
+    }
+
+    /// Sooner than the photo is back in its tile.
+    func hide() {
+        isShown = false
+        UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) { self.draw() }
     }
 }
 
@@ -246,8 +231,9 @@ private struct HoldElement: ButtonStyle {
     let stack: Stack, photo: Photo
     private weak var grid: GridController?
     private let curtain = Curtain(), dim = UIView(), hero = UIImageView()
-    private let face: HoldFace
-    private let host: UIHostingController<HoldElements>
+    private let elements: [HoldElement]
+    /// The finger that opened it is gone, so taps count.
+    private(set) var takesTaps = false
     private var touch: HoldTouch
     /// When the elements came up. Until then he can't mean one.
     private var shown: Double?
@@ -269,12 +255,14 @@ private struct HoldElement: ButtonStyle {
         (self.stack, self.photo, self.grid) = (stack, photo, grid)
         let room = window.bounds.inset(by: window.safeAreaInsets).insetBy(dx: 10, dy: 8)
         let layout = HoldLayout(tile: tile.frame, ratio: photo.aspectRatio, room: room, bar: grid.tileRoom(in: nil).minY, choices: CardPhoto.isOnCard(photo.id) ? [.no, .yes] : [.no, .yes, .delete])
-        (face, host) = Self.elements(layout, lit: lit)
+        elements = layout.elements.map { HoldElement($0, isLit: lit.contains($0.choice)) }
         touch = HoldTouch(origin: finger ?? .zero, targets: layout.elements)
 
         curtain.frame = window.bounds
         curtain.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         curtain.accessibilityViewIsModal = true
+        // The grid is dark under the elements in either appearance.
+        curtain.overrideUserInterfaceStyle = .dark
         dim.frame = curtain.bounds
         dim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         dim.backgroundColor = UIColor.black.withAlphaComponent(0.8)
@@ -293,9 +281,12 @@ private struct HoldElement: ButtonStyle {
         hero.backgroundColor = .secondarySystemFill
         hero.layer.cornerCurve = .continuous
         hero.frame = tile.frame
-        // While the finger that opened it is down, any other finger lands on the dark and ends it.
-        host.view.isUserInteractionEnabled = false
-        for view in [dim, hero] { curtain.addSubview(view) }
+        hero.isAccessibilityElement = true
+        hero.accessibilityLabel = "Open"
+        hero.accessibilityTraits = .button
+        hero.accessibilityIdentifier = "held photo"
+        for view in [dim, hero] + elements { curtain.addSubview(view) }
+        curtain.accessibilityElements = [hero] + elements
         window.addSubview(curtain)
         grid.lift(stack.id, true)
 
@@ -309,33 +300,25 @@ private struct HoldElement: ButtonStyle {
         } else {
             moves = Self.fly(hero, to: layout.photo, corner: Self.corner, in: 0.26, damping: 0.8)
         }
-        // The glass comes a frame later. Putting it up can take many frames after the app has rested, and the
-        // photo and the dark must not wait for it. It is laid out small, and grows from there in the frame after.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.016) { [weak self] in
-            guard let self, !isOver else { return }
-            host.view.frame = curtain.bounds
-            curtain.addSubview(host.view)
-            host.view.layoutIfNeeded()
-            UIAccessibility.post(notification: .screenChanged, argument: host.view)
-            DispatchQueue.main.async { [weak self] in
-                guard let self, !isOver else { return }
-                withAnimation(isCalm ? .easeOut(duration: 0.15) : .spring(duration: 0.2, bounce: 0.25)) { face.isShown = true }
-                shown = CACurrentMediaTime()
-                // A finger that went on its way during the first moment and rests since then would never be asked again.
-                DispatchQueue.main.asyncAfter(deadline: .now() + HoldTouch.blind + 0.01) { [weak self] in
-                    guard let self, !isOver, !face.takesTaps else { return }
-                    touch.look(after: age)
-                    show()
-                }
-            }
+        elements.forEach { $0.show() }
+        shown = CACurrentMediaTime()
+        // A finger that went on its way during the first moment and rests since then would never be asked again.
+        DispatchQueue.main.asyncAfter(deadline: .now() + HoldTouch.blind + 0.01) { [weak self] in
+            guard let self, !isOver, !takesTaps else { return }
+            touch.look(after: age)
+            show()
         }
+        UIAccessibility.post(notification: .screenChanged, argument: hero)
         tick.prepare()
 
-        face.chose = { [weak self] in self?.choose($0) }
-        face.opens = { [weak self] in if let self, !isOver { self.grid?.openHeld() } }
-        face.closes = { [weak self] in if let self, !isOver { self.grid?.closeHold() } }
-        curtain.touched = { [weak self] in if let self, !isOver, !face.takesTaps { self.grid?.closeHold() } }
-        curtain.escapes = { [weak self] in if let self, !isOver { self.grid?.closeHold() } }
+        for element in elements { element.addAction(UIAction { [weak self, choice = element.choice] _ in self?.choose(choice) }, for: .touchUpInside) }
+        hero.accessibilityActivateBlock = { [weak self] in self?.open(); return true }
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+        tap.cancelsTouchesInView = false
+        curtain.addGestureRecognizer(tap)
+        // While the finger that opened it is down, any other finger lands on the dark and ends it.
+        curtain.touched = { [weak self] in if let self, !takesTaps { close() } }
+        curtain.escapes = { [weak self] in self?.close() }
         // The sharper picture, when it is there. Never from the network.
         request = ImageLoader.shared.load(photo.id, .preview) { [weak self] image in
             guard let self, !isOver, hero.image.map({ image.size.width * image.scale > $0.size.width * $0.scale }) ?? true else { return }
@@ -344,33 +327,42 @@ private struct HoldElement: ButtonStyle {
         if finger == nil { takeTaps() }
     }
 
-    var takesTaps: Bool { face.takesTaps }
-
     /// The finger that opened it is gone: from now on a tap chooses.
     private func takeTaps() {
-        face.takesTaps = true
-        host.view.isUserInteractionEnabled = true
+        takesTaps = true
         curtain.takesAll = false
+    }
+
+    private func open() { if !isOver { grid?.openHeld() } }
+    private func close() { if !isOver { grid?.closeHold() } }
+
+    /// On the photo or beside it. The elements have their own.
+    @objc private func tapped(_ tap: UITapGestureRecognizer) {
+        let point = tap.location(in: curtain)
+        guard takesTaps, !elements.contains(where: { $0.frame.contains(point) }) else { return }
+        if hero.frame.contains(point) { open() } else { close() }
     }
 
     // MARK: The finger that opened it
 
     func moved(to point: CGPoint) {
-        guard !isOver, !face.takesTaps else { return }
+        guard !isOver, !takesTaps else { return }
         touch.move(to: point, after: age)
         show()
     }
 
     private func show() {
-        guard touch.aimed != face.aimed else { return }
-        face.aimed = touch.aimed
+        guard touch.aimed != elements.first(where: \.isAimed)?.choice else { return }
+        aim(touch.aimed)
         tick.selectionChanged()
         tick.prepare()
     }
 
+    private func aim(_ choice: HoldChoice?) { for element in elements { element.isAimed = element.choice == choice } }
+
     /// The finger is gone. Says what that meant.
     func lifted() -> HoldTouch.Outcome {
-        guard !isOver, !face.takesTaps else { return .stay }
+        guard !isOver, !takesTaps else { return .stay }
         let outcome = touch.lifted
         if outcome == .stay { takeTaps() }
         return outcome
@@ -378,7 +370,7 @@ private struct HoldElement: ButtonStyle {
 
     private func choose(_ choice: HoldChoice) {
         guard !isOver else { return }
-        face.aimed = choice
+        aim(choice)
         grid?.choose(choice)
     }
 
@@ -396,18 +388,17 @@ private struct HoldElement: ButtonStyle {
             grid?.lift(stack.id, false)
             // A tap that was on its way to an element must not fall on a tile.
             curtain.subviews.forEach { $0.removeFromSuperview() }
-            keepElements()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [curtain] in curtain.removeFromSuperview() }
         case .handOver:
             hero.removeFromSuperview()
-            keepElements()
+            elements.forEach { $0.hide() }
             curtain.isUserInteractionEnabled = false
             // The black of the viewer comes as this goes.
             UIView.animate(withDuration: 0.2, delay: 0, options: .curveEaseOut) { self.dim.alpha = 0 } completion: { _ in self.curtain.removeFromSuperview() }
         case .back:
             // The grid answers from the first frame.
             curtain.isUserInteractionEnabled = false
-            withAnimation(.easeOut(duration: 0.15)) { face.isShown = false }
+            elements.forEach { $0.hide() }
             UIView.animate(withDuration: 0.22, delay: 0, options: .curveEaseOut) { self.dim.alpha = 0 }
             land()
         }
@@ -418,7 +409,7 @@ private struct HoldElement: ButtonStyle {
         guard !UIAccessibility.isReduceMotionEnabled, let grid, let target = grid.tileInView(stack.id) else {
             grid?.lift(stack.id, false)
             grid?.focus(stack.id)
-            UIView.animate(withDuration: 0.2, delay: 0, options: .curveEaseOut) { self.hero.alpha = 0 } completion: { _ in self.remove() }
+            UIView.animate(withDuration: 0.2, delay: 0, options: .curveEaseOut) { self.hero.alpha = 0 } completion: { _ in self.curtain.removeFromSuperview() }
             return
         }
         var frame = target.frame, narrows: (() -> Void)?
@@ -444,56 +435,7 @@ private struct HoldElement: ButtonStyle {
         moves = []
         grid?.lift(stack.id, false)
         if !quickly { grid?.focus(stack.id) }
-        UIView.animate(withDuration: quickly ? 0.08 : 0.12, delay: 0, options: .curveEaseOut) { self.hero.alpha = 0 } completion: { _ in self.remove() }
-    }
-
-    private func remove() {
-        curtain.removeFromSuperview()
-        keepElements()
-    }
-
-    // MARK: The glass
-
-    /// The elements are made once and kept for the next photo. Making them takes longer than a frame, and
-    /// the first time many frames.
-    private static var spare: (face: HoldFace, host: UIHostingController<HoldElements>)?
-    private static var isWarm = false
-
-    private static func elements(_ layout: HoldLayout, lit: Set<HoldChoice>) -> (HoldFace, UIHostingController<HoldElements>) {
-        if let kept = spare {
-            spare = nil
-            (kept.face.layout, kept.face.lit, kept.face.aimed, kept.face.isShown, kept.face.takesTaps) = (layout, lit, nil, false, false)
-            return kept
-        }
-        let face = HoldFace(layout: layout, lit: lit), host = UIHostingController(rootView: HoldElements(face: face))
-        host.view.backgroundColor = .clear
-        host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        host.safeAreaRegions = []
-        return (face, host)
-    }
-
-    private func keepElements() {
-        host.view.removeFromSuperview()
-        if Self.spare == nil { Self.spare = (face, host) }
-    }
-
-    /// At a quiet moment before the first hold: the elements are made and drawn once, under everything else.
-    static func warmUp(in window: UIWindow) {
-        guard !isWarm else { return }
-        isWarm = true
-        let tile = CGRect(x: window.bounds.midX - 50, y: window.bounds.midY, width: 100, height: 100)
-        let (face, host) = elements(HoldLayout(tile: tile, ratio: 1, room: window.bounds, bar: 0, choices: HoldChoice.allCases), lit: [])
-        host.view.frame = window.bounds
-        host.view.isUserInteractionEnabled = false
-        host.view.accessibilityElementsHidden = true
-        window.insertSubview(host.view, at: 0)
-        host.view.layoutIfNeeded()
-        face.isShown = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-            host.view.removeFromSuperview()
-            host.view.accessibilityElementsHidden = false
-            if spare == nil { spare = (face, host) }
-        }
+        UIView.animate(withDuration: quickly ? 0.08 : 0.12, delay: 0, options: .curveEaseOut) { self.hero.alpha = 0 } completion: { _ in self.curtain.removeFromSuperview() }
     }
 
     /// The grid scrolled or took in other photos while the picture was on its way back.
