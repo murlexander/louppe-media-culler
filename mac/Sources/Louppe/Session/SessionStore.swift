@@ -4549,9 +4549,14 @@ final class SessionStore: ObservableObject {
             // A retired opening has nothing to keep and must restart.
             guard result?.canDiscardInMemoryState != false || retiredOpening else { return }
             guard self.sourceFolder == folder else { return }
-            self.beginOpeningFolder(self.sourceFolderAccess?.makeReadAuthority().authorizedURL ?? folder,
-                                    expectedPinnedIdentity: self.activePinnedOpeningIdentity)
+            self.scanAgain(folder)
         }
+    }
+
+    /// The opened folder, with the access and pin it was opened with.
+    private func scanAgain(_ folder: URL) {
+        beginOpeningFolder(sourceFolderAccess?.makeReadAuthority().authorizedURL ?? folder,
+                           expectedPinnedIdentity: activePinnedOpeningIdentity)
     }
 
     // MARK: - Multi-selection
@@ -6095,6 +6100,14 @@ final class SessionStore: ObservableObject {
         }
     }
 
+    private func indices(for scope: SourceOrganizationScope) -> [Int] {
+        switch scope {
+        case .all: archiveActionIndices
+        case .filtered: visibleIndices
+        case .selected: effectiveSelection.sorted()
+        }
+    }
+
     var hasMultipleOrganizationTopLevelFolders: Bool {
         var names = Set<String>()
         var hasRootFiles = false
@@ -6144,18 +6157,9 @@ final class SessionStore: ObservableObject {
     ) -> SourceOrganizationPlanningSnapshot? {
         guard let sourceFolder, case .ready = phase else { return nil }
         flushPendingFilter()
-        let indices: [Int]
-        switch scope {
-        case .all: indices = archiveActionIndices
-        case .filtered: indices = visibleIndices
-        case .selected: indices = effectiveSelection.sorted()
-        }
-        let selected = indices.compactMap {
-            items.indices.contains($0) ? items[$0] : nil
-        }
         return SourceOrganizationPlanningSnapshot(
             sourceFolder: sourceFolder,
-            selectedItems: selected,
+            selectedItems: indices(for: scope).compactMap { items.indices.contains($0) ? items[$0] : nil },
             familyContextItems: items,
             pairedFiles: sourceOrganizationPairedFiles,
             knownOriginFolderPathBytesByFileID:
@@ -6168,13 +6172,7 @@ final class SessionStore: ObservableObject {
     ) -> SourceOrganizationPlanningSnapshot? {
         guard case .ready = phase else { return nil }
         flushPendingFilter()
-        let indices: [Int]
-        switch scope {
-        case .all: indices = archiveActionIndices
-        case .filtered: indices = visibleIndices
-        case .selected: indices = effectiveSelection.sorted()
-        }
-        return fileRenamingPlanningSnapshot(of: indices.compactMap {
+        return fileRenamingPlanningSnapshot(of: indices(for: scope).compactMap {
             items.indices.contains($0) ? items[$0] : nil
         })
     }
@@ -6271,19 +6269,9 @@ final class SessionStore: ObservableObject {
             if capturedNewOrigin { markSessionChanged() }
         }
 
-        organizationGeneration &+= 1
-        let generation = organizationGeneration
         // Organize always runs from its sheet; Rename also from Info's pencil.
         let origin: ProgressFlow.Origin = plan.changeKind == .organization || presentsSheet ? .sheet : .pencil
-        sourceOperationProblem = nil
-        organizationError = nil
-        #if LOUPPE_TEST_SEAMS
-        lastSourceOperationOutcomeForTesting = nil
-        #endif
-        videoPlayback.stop()
-        activeFileOperation = plan.changeKind == .rename
-            ? .renameSource
-            : .organizeSource
+        let generation = claimSourceFileChange(plan.changeKind)
         // The sheet's actions wait for the save (no Cancel or Escape midway).
         isSourceChangeSaving = origin == .sheet
 
@@ -6310,19 +6298,7 @@ final class SessionStore: ObservableObject {
             if origin == .sheet {
                 if plan.changeKind == .organization { self.isOrganizePresented = false } else { self.isRenamePresented = false }
             }
-            let reporter: SourceOrganizationWorker.Progress = {
-                [weak self] done, total in
-                Task { @MainActor [weak self] in
-                    guard let self,
-                          self.organizationGeneration == generation,
-                          self.isChangingSourceFiles else { return }
-                    self.organizationProgress = SourceOrganizationProgress(
-                        action: .organizing,
-                        done: done,
-                        total: total
-                    )
-                }
-            }
+            let reporter = self.sourceChangeReporter(.organizing, generation: generation)
             #if LOUPPE_TEST_SEAMS
             // A worker that reports in the handoff's own turn.
             if let result = self.sourceOrganizationResultForTesting {
@@ -6342,19 +6318,54 @@ final class SessionStore: ObservableObject {
         }
     }
 
+    /// Claims the window for a Rename, an Organize or the undo of one.
+    private func claimSourceFileChange(_ kind: SourceFileChangeKind) -> UInt64 {
+        organizationGeneration &+= 1
+        sourceOperationProblem = nil
+        organizationError = nil
+        #if LOUPPE_TEST_SEAMS
+        lastSourceOperationOutcomeForTesting = nil
+        #endif
+        videoPlayback.stop()
+        activeFileOperation = kind == .rename ? .renameSource : .organizeSource
+        return organizationGeneration
+    }
+
+    private func sourceChangeReporter(
+        _ action: SourceOrganizationProgress.Action, generation: UInt64
+    ) -> SourceOrganizationWorker.Progress {
+        { [weak self] done, total in
+            Task { @MainActor [weak self] in
+                guard let self, self.organizationGeneration == generation, self.isChangingSourceFiles else { return }
+                self.organizationProgress = SourceOrganizationProgress(action: action, done: done, total: total)
+            }
+        }
+    }
+
+    /// False when a newer change or a recovery took over. Recovery, a result sheet
+    /// or the status panel follows in this same turn, so the window stays locked.
+    private func settleSourceFileChange(
+        _ result: SourceOrganizationResult, outcome: SourceOrganizationOutcome, kind: SourceFileChangeKind,
+        origin: ProgressFlow.Origin, generation: UInt64, interruption: @autoclosure () -> String
+    ) -> Bool {
+        endProgressFlow()
+        guard organizationGeneration == generation, isChangingSourceFiles else { return false }
+        activeFileOperation = nil
+        organizationProgress = nil
+        guard result.requiresRecovery else { return true }
+        organizationError = result.failureMessage ?? interruption()
+        operationRecoveryCause = organizationError
+        beginInterruptedOperationRecovery(rescanOnSuccess: true)
+        presentSourceOperationResult(outcome, kind: kind, origin: origin)
+        return false
+    }
+
     private func finishSourceOrganization(
         _ result: SourceOrganizationResult,
         plan: SourceOrganizationPlan,
         generation: UInt64,
         origin: ProgressFlow.Origin
     ) {
-        // Recovery, a result sheet or the status panel follows in this same turn,
-        // so the window stays locked between them.
-        endProgressFlow()
-        guard organizationGeneration == generation,
-              isChangingSourceFiles else { return }
-        activeFileOperation = nil
-        organizationProgress = nil
         let outcome = SourceOrganizationOutcome(
             movedFiles: result.movedFiles,
             failedItems: result.failedItems,
@@ -6362,16 +6373,12 @@ final class SessionStore: ObservableObject {
             wasUndo: false,
             undoRecordID: result.undoRecord?.id
         )
-        if result.requiresRecovery {
-            organizationError = result.failureMessage
-                ?? (plan.changeKind == .rename
-                    ? L10n.text("The interrupted rename needs recovery before another file operation.")
-                    : L10n.text("The interrupted organization needs recovery before another file operation."))
-            operationRecoveryCause = organizationError
-            beginInterruptedOperationRecovery(rescanOnSuccess: true)
-            presentSourceOperationResult(outcome, kind: plan.changeKind, origin: origin)
-            return
-        }
+        guard settleSourceFileChange(
+            result, outcome: outcome, kind: plan.changeKind, origin: origin, generation: generation,
+            interruption: plan.changeKind == .rename
+                ? L10n.text("The interrupted rename needs recovery before another file operation.")
+                : L10n.text("The interrupted organization needs recovery before another file operation.")
+        ) else { return }
         defer { presentSourceOperationResult(outcome, kind: plan.changeKind, origin: origin) }
         guard !result.movedItemIDs.isEmpty,
               let folder = sourceFolder else {
@@ -6401,8 +6408,7 @@ final class SessionStore: ObservableObject {
             selectedItemIDs: selectedDestinationIDs
         )
         deferredOrganizationUndo = result.undoRecord
-        beginOpeningFolder(sourceFolderAccess?.makeReadAuthority().authorizedURL ?? folder,
-                           expectedPinnedIdentity: activePinnedOpeningIdentity)
+        scanAgain(folder)
     }
 
     /// A clean result shows in the status panel, one with problems in its own sheet
@@ -6459,31 +6465,9 @@ final class SessionStore: ObservableObject {
               let folder = sourceFolder,
               folder.standardizedFileURL
                 == record.sourceFolder.standardizedFileURL else { return }
-        organizationGeneration &+= 1
-        let generation = organizationGeneration
-        sourceOperationProblem = nil
         sourceRestoreSaveFailure = nil
-        organizationError = nil
-        #if LOUPPE_TEST_SEAMS
-        lastSourceOperationOutcomeForTesting = nil
-        #endif
-        videoPlayback.stop()
-        activeFileOperation = record.changeKind == .rename
-            ? .renameSource
-            : .organizeSource
-        let reporter: SourceOrganizationWorker.Progress = {
-            [weak self] done, total in
-            Task { @MainActor [weak self] in
-                guard let self,
-                      self.organizationGeneration == generation,
-                      self.isChangingSourceFiles else { return }
-                self.organizationProgress = SourceOrganizationProgress(
-                    action: .restoring,
-                    done: done,
-                    total: total
-                )
-            }
-        }
+        let generation = claimSourceFileChange(record.changeKind)
+        let reporter = sourceChangeReporter(.restoring, generation: generation)
         Task { @MainActor [weak self] in
             guard let self else { return }
             // The restore reloads decisions from the sidecar, so an unsaved decision
@@ -6538,25 +6522,16 @@ final class SessionStore: ObservableObject {
         resumeIdentity: ScanResumeIdentity,
         generation: UInt64
     ) {
-        endProgressFlow()
-        guard organizationGeneration == generation,
-              isChangingSourceFiles else { return }
-        activeFileOperation = nil
-        organizationProgress = nil
         let outcome = SourceOrganizationOutcome(
             movedFiles: result.movedFiles,
             failedItems: result.failedItems,
             message: result.failureMessage,
             wasUndo: true
         )
-        if result.requiresRecovery {
-            organizationError = result.failureMessage
-                ?? L10n.text("The interrupted restore needs recovery before another file operation.")
-            operationRecoveryCause = organizationError
-            beginInterruptedOperationRecovery(rescanOnSuccess: true)
-            presentSourceOperationResult(outcome, kind: record.changeKind, origin: .undo)
-            return
-        }
+        guard settleSourceFileChange(
+            result, outcome: outcome, kind: record.changeKind, origin: .undo, generation: generation,
+            interruption: L10n.text("The interrupted restore needs recovery before another file operation.")
+        ) else { return }
         defer { presentSourceOperationResult(outcome, kind: record.changeKind, origin: .undo) }
         guard result.movedFiles > 0, let folder = sourceFolder else {
             organizationError = result.failureMessage
@@ -6568,8 +6543,7 @@ final class SessionStore: ObservableObject {
         // Persistence follows each file back to its previous ID, so a normal scan
         // of the same folder is enough.
         nextScanResumeIdentityOverride = resumeIdentity
-        beginOpeningFolder(sourceFolderAccess?.makeReadAuthority().authorizedURL ?? folder,
-                           expectedPinnedIdentity: activePinnedOpeningIdentity)
+        scanAgain(folder)
     }
 
     // MARK: - Export
@@ -6781,47 +6755,52 @@ final class SessionStore: ObservableObject {
             return
         }
 
+        // Progress counts sidecar families, which only the planner knows.
+        runXMPStep({ .preflighting(done: $0, total: $1) }, total: 0) { cancelFlag, progress in
+            await XMPPublicationPlanner.preflight(input, isCancelled: { cancelFlag.isSet }, progress: progress)
+        } didFinish: { store, plan in
+            if let plan {
+                store.xmpPublicationState = .awaitingConfirmation(plan)
+            } else {
+                store.finishXMPPublicationLifecycle()
+            }
+        }
+    }
+
+    /// Runs one cancellable step and shows its progress. If the session changed
+    /// meanwhile, the whole publication ends.
+    private func runXMPStep<Value: Sendable>(
+        _ state: @escaping @Sendable (_ done: Int, _ total: Int) -> XMPPublicationLifecycleState, total: Int,
+        work: @escaping @Sendable (CancelFlag, @escaping XMPPublicationPlanner.Progress) async -> Value,
+        didFinish: @escaping @MainActor (SessionStore, Value) -> Void
+    ) {
         xmpPublicationGeneration &+= 1
-        let token = XMPPublicationSessionToken(
-            generation: xmpPublicationGeneration,
-            scanGeneration: scanGeneration,
-            folder: sourceFolder
-        )
+        let token = XMPPublicationSessionToken(generation: xmpPublicationGeneration,
+                                               scanGeneration: scanGeneration, folder: sourceFolder)
         let cancelFlag = CancelFlag()
         xmpPublicationSessionToken = token
         xmpPublicationCancelFlag = cancelFlag
-        // Progress counts sidecar families, which only the planner knows.
-        xmpPublicationState = .preflighting(done: 0, total: 0)
-        let progress: XMPPublicationPlanner.Progress = { [weak self] done, total in
-            Task { @MainActor [weak self] in
-                guard let self,
-                      self.xmpPublicationSessionToken == token,
-                      case .preflighting = self.xmpPublicationState else { return }
-                self.xmpPublicationState = .preflighting(done: done, total: total)
+        xmpPublicationState = state(0, total)
+        let worker = Task.detached(priority: .userInitiated) { [weak self] in
+            await work(cancelFlag) { [weak self] done, total in
+                Task { @MainActor [weak self] in
+                    // Neither after Cancel nor after the result.
+                    guard let self, self.xmpPublicationSessionToken == token,
+                          self.xmpPublicationTask != nil, !cancelFlag.isSet else { return }
+                    self.xmpPublicationState = state(done, total)
+                }
             }
         }
-        let worker = Task.detached(priority: .userInitiated) {
-            await XMPPublicationPlanner.preflight(
-                input,
-                isCancelled: { cancelFlag.isSet },
-                progress: progress
-            )
-        }
         xmpPublicationTask = Task { @MainActor [weak self] in
-            let plan = await worker.value
-            guard let self,
-                  self.xmpPublicationSessionToken == token else { return }
+            let value = await worker.value
+            guard let self, self.xmpPublicationSessionToken == token else { return }
             self.xmpPublicationTask = nil
             self.xmpPublicationCancelFlag = nil
             guard self.matchesCurrentSession(token) else {
                 self.finishXMPPublicationLifecycle()
                 return
             }
-            if let plan {
-                self.xmpPublicationState = .awaitingConfirmation(plan)
-            } else {
-                self.finishXMPPublicationLifecycle()
-            }
+            didFinish(self, value)
         }
     }
 
@@ -6830,48 +6809,16 @@ final class SessionStore: ObservableObject {
               case .awaitingConfirmation(let plan) = xmpPublicationState,
               plan.id == planID,
               case .ready = phase else { return }
-        xmpPublicationGeneration &+= 1
-        let token = XMPPublicationSessionToken(
-            generation: xmpPublicationGeneration,
-            scanGeneration: scanGeneration,
-            folder: sourceFolder
-        )
-        let cancelFlag = CancelFlag()
-        xmpPublicationSessionToken = token
-        xmpPublicationCancelFlag = cancelFlag
-        xmpPublicationState = .publishing(done: 0, total: plan.publishableCount)
+        runXMPStep({ .publishing(done: $0, total: $1) }, total: plan.publishableCount) { cancelFlag, progress in
+            await XMPPublicationWorker.publish(plan, cancelFlag: cancelFlag, progress: progress)
+        } didFinish: { store, result in
+            store.xmpPublicationState = .finished(result)
+            if store.exportJobFlow?.kind == .xmp {
+                store.recordFinishedJob(.metadataXMP(result))
+                store.finishHandedOffExportJob(notice: CountReportNotice(xmp: result).map(SessionStatusNotice.countReport))
+            }
+        }
         beginExportJob(.xmp, owner: exportFlow)
-        let progress: XMPPublicationWorker.Progress = { [weak self] done, total in
-            Task { @MainActor [weak self] in
-                guard let self,
-                      self.xmpPublicationSessionToken == token,
-                      case .publishing = self.xmpPublicationState else { return }
-                self.xmpPublicationState = .publishing(done: done, total: total)
-            }
-        }
-        let worker = Task.detached(priority: .userInitiated) {
-            await XMPPublicationWorker.publish(
-                plan,
-                cancelFlag: cancelFlag,
-                progress: progress
-            )
-        }
-        xmpPublicationTask = Task { @MainActor [weak self] in
-            let result = await worker.value
-            guard let self,
-                  self.xmpPublicationSessionToken == token else { return }
-            self.xmpPublicationTask = nil
-            self.xmpPublicationCancelFlag = nil
-            guard self.matchesCurrentSession(token) else {
-                self.finishXMPPublicationLifecycle()
-                return
-            }
-            self.xmpPublicationState = .finished(result)
-            if self.exportJobFlow?.kind == .xmp {
-                self.recordFinishedJob(.metadataXMP(result))
-                self.finishHandedOffExportJob(notice: CountReportNotice(xmp: result).map(SessionStatusNotice.countReport))
-            }
-        }
     }
 
     func cancelXMPPublication() {
@@ -6925,9 +6872,6 @@ final class SessionStore: ObservableObject {
         }
     }
 
-    /// The folder the export started from.
-    private var activeExportFolder: URL?
-
     /// Claims the shared operation state before Copy or Move touches anything.
     func exportWillStart(mode: ExportMode) -> Bool {
         guard photosBatch == nil && camera == nil || mode == .copy else { return false }
@@ -6936,7 +6880,6 @@ final class SessionStore: ObservableObject {
         videoPlayback.stop()
         operationRecoveryCause = nil
         activeFileOperation = mode == .copy ? .exportCopy : .exportMove
-        activeExportFolder = sourceFolder
         return true
     }
 
@@ -6950,33 +6893,19 @@ final class SessionStore: ObservableObject {
         guard mode != .metadataXMP else { return }
         let expectedOperation: FileOperationKind = mode == .copy ? .exportCopy : .exportMove
         guard activeFileOperation == expectedOperation else { return }
-        let expectedFolder = activeExportFolder
-        activeExportFolder = nil
         activeFileOperation = nil
         if mode == .move, !movedIDs.isEmpty {
-            removeCompletedMovedItems(
-                movedIDs,
-                expectedFolder: expectedFolder
-            )
+            removeCompletedMovedItems(movedIDs)
         }
         if requiresRecovery {
             operationRecoveryCause = interruptionMessage
             beginInterruptedOperationRecovery(rescanOnSuccess: true)
-            return
         }
     }
 
     /// Only worker-confirmed, complete pairs. They leave the session at once, even
     /// when the interrupted rest still needs recovery.
-    private func removeCompletedMovedItems(
-        _ movedIDs: [String],
-        expectedFolder: URL?
-    ) {
-        // Never remove IDs from another session.
-        if let expectedFolder,
-           sourceFolder?.standardizedFileURL != expectedFolder.standardizedFileURL {
-            return
-        }
+    private func removeCompletedMovedItems(_ movedIDs: [String]) {
         let ids = Set(movedIDs)
         let previousIndex = currentIndex
         let previousItemID = currentItemID
