@@ -89,33 +89,60 @@ enum MetadataExtractor {
     /// reopen ImageIO/AVAsset here or wait for unrelated metadata workers.
     static func openingFields(for item: PhotoItem) -> [MetadataField] {
         if item.isText || item.isVideo || item.isAudio { return fields(for: item) }
-        var result: [MetadataField] = []
-        func add(_ label: String, _ value: String?) {
-            guard let value, !value.isEmpty else { return }
-            result.append(MetadataField(id: label, label: label, value: value))
-        }
-        add("Filename", item.displayName)
-        add("Paired file", item.pairedURL?.lastPathComponent)
+        return photoFields(for: item, header: nil)
+    }
+
+    /// The rows of a photo, in Info's order. Without a `header` they say what
+    /// the scan found; the rows only an open file can fill stay out.
+    private static func photoFields(for item: PhotoItem, header: [CFString: Any]?) -> [MetadataField] {
+        let exif = header?[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
+        let tiff = header?[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]
+        let gps = header?[kCGImagePropertyGPSDictionary] as? [CFString: Any] ?? [:]
+        let isOpen = header != nil
+        func number(_ key: CFString) -> Double? { finiteNumericValue(exif[key]) }
+
+        var fields: [MetadataField] = []
+        fields.add("Filename", item.displayName)
+        fields.add("Paired file", item.pairedURL?.lastPathComponent)
         if let date = item.captureDate {
             let formatted = AppDateFormat.dayAndTime(date)
-            let estimated = item.captureDateEvidence?.source != .exifOriginal
+            let isEstimated = item.captureDateEvidence?.source != .exifOriginal
                 && item.captureDateEvidence?.source != .photosLibrary
-            add("Captured", estimated ? L10n.text("\(formatted) · estimated") : formatted)
+            fields.add("Captured", isEstimated ? L10n.text("\(formatted) · estimated") : formatted)
         }
-        add("Time zone", item.captureDateEvidence?.timeZoneDescription)
-        add("Camera", item.cameraModel)
-        add("Lens", item.lensModel)
-        add("Film simulation", item.filmSimulation?.label)
-        add("Aperture", MediaNumeric.aperture(item.aperture).map { String(format: "f/%.1f", $0) })
-        add("Shutter", MediaNumeric.shutterSpeed(item.shutterSpeed).map(formatShutter))
-        add("ISO", MediaNumeric.iso(item.iso).map { String(format: "%.0f", $0) })
+        fields.add("Time zone", item.captureDateEvidence?.timeZoneDescription)
+        fields.add("Camera", isOpen ? tiff[kCGImagePropertyTIFFModel] as? String : item.cameraModel)
+        fields.add("Lens", isOpen ? exif[kCGImagePropertyExifLensModel] as? String : item.lensModel)
+        fields.add("Film simulation", item.filmSimulation?.label)
+        fields.add("Focal length", MediaNumeric.focalLength(number(kCGImagePropertyExifFocalLength))
+            .map { String(format: "%.0f mm", $0) })
+        fields.add("Aperture", MediaNumeric.aperture(isOpen ? number(kCGImagePropertyExifFNumber) : item.aperture)
+            .map { String(format: "f/%.1f", $0) })
+        fields.add("Shutter", MediaNumeric.shutterSpeed(isOpen ? number(kCGImagePropertyExifExposureTime) : item.shutterSpeed)
+            .map(formatShutter))
+        fields.add("ISO", (isOpen ? iso(exif) : MediaNumeric.iso(item.iso)).map { String(format: "%.0f", $0) })
+        fields.add("Exposure comp.", MediaNumeric.exposureCompensation(number(kCGImagePropertyExifExposureBiasValue))
+            .map { $0 == 0 ? "0 EV" : String(format: "%+.1f EV", $0) })
+        fields.add("White balance", (exif[kCGImagePropertyExifWhiteBalance] as? Int)
+            .map { $0 == 0 ? L10n.text("Auto") : L10n.text("Manual") })
+        if let width = finiteNumericValue(header?[kCGImagePropertyPixelWidth]),
+           let height = finiteNumericValue(header?[kCGImagePropertyPixelHeight]) {
+            fields.add("Dimensions", dimensions(CGSize(width: width, height: height)))
+        }
         if item.pairedURL != nil {
-            add("Primary size", formattedFileSize(item.fileSize))
-            add("Paired size", formattedFileSize(item.pairedFileSize))
-            add("Total size", formattedFileSize(item.totalFileSize))
-        } else { add("File size", formattedFileSize(item.fileSize)) }
-        add("Type", item.fileTypeLabel)
-        return result
+            fields.add("Primary size", formattedFileSize(item.fileSize))
+            fields.add("Paired size", formattedFileSize(item.pairedFileSize))
+            fields.add("Total size", formattedFileSize(item.totalFileSize))
+        } else {
+            fields.add("File size", formattedFileSize(item.fileSize))
+        }
+        fields.add("Type", item.fileTypeLabel)
+        if let coordinate = gpsCoordinate(from: gps) {
+            // The readout stays; Open in Maps needs a position the camera vouched for.
+            fields.append(MetadataField(id: "GPS", label: "GPS", value: coordinate.displayString,
+                                        coordinate: mapsCoordinate(coordinate, gps: gps)))
+        }
+        return fields
     }
 
     /// Reads the metadata used by filtering and sorting in a single pass during
@@ -167,90 +194,10 @@ enum MetadataExtractor {
         }
         if item.isVideo { return videoFields(for: item) }
         if item.isAudio { return audioFields(for: item) }
-        var fields: [MetadataField] = []
-        func add(_ label: String, _ value: String?) {
-            guard let value, !value.isEmpty else { return }
-            fields.append(MetadataField(id: label, label: label, value: value))
-        }
-
-        add("Filename", item.displayName)
-        if let paired = item.pairedURL {
-            add("Paired file", paired.lastPathComponent)
-        }
-
         let revision = MediaSourceRevision(item)
         guard revision.matchesCurrentFile() else { return changedFileFields(for: item) }
-        let props = CameraFolder.read(item.primaryURL, .details) { fullProperties(of: $0.url) } ?? [:]
-        let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
-        let tiff = props[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]
-        let gps = props[kCGImagePropertyGPSDictionary] as? [CFString: Any] ?? [:]
-
-        if let date = item.captureDate {
-            let formattedDate = AppDateFormat.dayAndTime(date)
-            let isEstimated = item.captureDateEvidence?.source != .exifOriginal
-                && item.captureDateEvidence?.source != .photosLibrary
-            add("Captured", isEstimated ? L10n.text("\(formattedDate) · estimated") : formattedDate)
-        }
-        if let evidence = item.captureDateEvidence {
-            add("Time zone", evidence.timeZoneDescription)
-        }
-        add("Camera", tiff[kCGImagePropertyTIFFModel] as? String)
-        add("Lens", exif[kCGImagePropertyExifLensModel] as? String)
-        add("Film simulation", item.filmSimulation?.label)
-
-        if let focal = MediaNumeric.focalLength(
-            finiteNumericValue(exif[kCGImagePropertyExifFocalLength])
-        ) {
-            add("Focal length", String(format: "%.0f mm", focal))
-        }
-        if let fNumber = MediaNumeric.aperture(
-            finiteNumericValue(exif[kCGImagePropertyExifFNumber])
-        ) {
-            add("Aperture", String(format: "f/%.1f", fNumber))
-        }
-        if let exposure = MediaNumeric.shutterSpeed(
-            finiteNumericValue(exif[kCGImagePropertyExifExposureTime])
-        ) {
-            add("Shutter", formatShutter(exposure))
-        }
-        if let iso = iso(exif) {
-            add("ISO", String(format: "%.0f", iso))
-        }
-        if let bias = MediaNumeric.exposureCompensation(
-            finiteNumericValue(exif[kCGImagePropertyExifExposureBiasValue])
-        ) {
-            add(
-                "Exposure comp.",
-                bias == 0 ? "0 EV" : String(format: "%+.1f EV", bias)
-            )
-        }
-        if let wb = exif[kCGImagePropertyExifWhiteBalance] as? Int {
-            add("White balance", wb == 0 ? L10n.text("Auto") : L10n.text("Manual"))
-        }
-        if let widthValue = finiteNumericValue(
-            props[kCGImagePropertyPixelWidth]
-        ),
-           let heightValue = finiteNumericValue(
-               props[kCGImagePropertyPixelHeight]
-           ),
-           let width = MediaNumeric.pixelDimension(CGFloat(widthValue)),
-           let height = MediaNumeric.pixelDimension(CGFloat(heightValue)) {
-            add("Dimensions", "\(width) × \(height)")
-        }
-        if item.pairedURL != nil {
-            add("Primary size", formattedFileSize(item.fileSize))
-            add("Paired size", formattedFileSize(item.pairedFileSize))
-            add("Total size", formattedFileSize(item.totalFileSize))
-        } else {
-            add("File size", formattedFileSize(item.fileSize))
-        }
-        add("Type", item.fileTypeLabel)
-
-        if let coordinate = gpsCoordinate(from: gps) {
-            // The readout stays; Open in Maps needs a position the camera vouched for.
-            fields.append(MetadataField(id: "GPS", label: "GPS", value: coordinate.displayString,
-                                        coordinate: mapsCoordinate(coordinate, gps: gps)))
-        }
+        let header = CameraFolder.read(item.primaryURL, .details) { fullProperties(of: $0.url) } ?? [:]
+        let fields = photoFields(for: item, header: header)
         guard revision.matchesCurrentFile() else { return changedFileFields(for: item) }
         return fields
     }
@@ -258,20 +205,12 @@ enum MetadataExtractor {
     /// What Apple Photos knows without opening the file. Unknown rows are left out.
     static func photosFields(for item: PhotoItem, details: PhotosItemDetails?) -> [MetadataField] {
         var fields: [MetadataField] = []
-        func add(_ label: String, _ value: String?) {
-            guard let value, !value.isEmpty else { return }
-            fields.append(MetadataField(id: label, label: label, value: value))
-        }
-        add("Filename", details?.filename ?? item.displayName)
-        if let date = item.captureDate { add("Captured", AppDateFormat.dayAndTime(date)) }
-        if item.isVideo { add("Duration", MediaDurationFormat.display(item.duration)) }
-        if let pixels = details?.pixels,
-           let width = MediaNumeric.pixelDimension(pixels.width),
-           let height = MediaNumeric.pixelDimension(pixels.height) {
-            add("Dimensions", "\(width) × \(height)")
-        }
+        fields.add("Filename", details?.filename ?? item.displayName)
+        if let date = item.captureDate { fields.add("Captured", AppDateFormat.dayAndTime(date)) }
+        if item.isVideo { fields.add("Duration", MediaDurationFormat.display(item.duration)) }
+        fields.add("Dimensions", (details?.pixels).flatMap(dimensions))
         let type = details.map { PhotoFile.makeFileTypeLabel(url: URL(fileURLWithPath: $0.filename), mediaKind: item.mediaKind) }
-        add("Type", type.flatMap { $0.isEmpty ? nil : $0 } ?? item.fileTypeLabel)
+        fields.add("Type", type.flatMap { $0.isEmpty ? nil : $0 } ?? item.fileTypeLabel)
         if let location = item.location {
             fields.append(MetadataField(id: "GPS", label: "GPS", value: location.displayString, coordinate: location))
         }
@@ -286,45 +225,34 @@ enum MetadataExtractor {
     }
 
     private static func videoFields(for item: PhotoItem) -> [MetadataField] {
-        var fields: [MetadataField] = [
-            MetadataField(id: "Filename", label: "Filename", value: item.displayName),
-        ]
-        func add(_ label: String, _ value: String?) {
-            guard let value, !value.isEmpty else { return }
-            fields.append(MetadataField(id: label, label: label, value: value))
-        }
-        if let date = item.captureDate { add("Captured", AppDateFormat.dayAndTime(date)) }
-        add("Duration", MediaDurationFormat.display(item.duration))
-        if let size = item.videoDimensions,
-           let width = MediaNumeric.pixelDimension(size.width),
-           let height = MediaNumeric.pixelDimension(size.height) {
-            add("Dimensions", "\(width) × \(height)")
-        }
-        add("Codec", item.videoCodec)
-        if let frameRate = MediaNumeric.frameRate(
-            item.videoFrameRate
-        ) {
-            add("Frame rate", String(format: "%.2f fps", frameRate).replacingOccurrences(of: ".00 ", with: " "))
-        }
-        add("File size", formattedFileSize(item.fileSize))
-        add("Type", item.fileTypeLabel)
+        var fields: [MetadataField] = []
+        fields.add("Filename", item.displayName)
+        if let date = item.captureDate { fields.add("Captured", AppDateFormat.dayAndTime(date)) }
+        fields.add("Duration", MediaDurationFormat.display(item.duration))
+        fields.add("Dimensions", item.videoDimensions.flatMap(dimensions))
+        fields.add("Codec", item.videoCodec)
+        fields.add("Frame rate", MediaNumeric.frameRate(item.videoFrameRate)
+            .map { String(format: "%.2f fps", $0).replacingOccurrences(of: ".00 ", with: " ") })
+        fields.add("File size", formattedFileSize(item.fileSize))
+        fields.add("Type", item.fileTypeLabel)
         return fields
     }
 
     private static func audioFields(for item: PhotoItem) -> [MetadataField] {
-        var fields: [MetadataField] = [
-            MetadataField(id: "Filename", label: "Filename", value: item.displayName),
-        ]
-        func add(_ label: String, _ value: String?) {
-            guard let value, !value.isEmpty else { return }
-            fields.append(MetadataField(id: label, label: label, value: value))
-        }
-        if let date = item.captureDate { add("Recorded", AppDateFormat.dayAndTime(date)) }
-        add("Duration", MediaDurationFormat.display(item.duration))
-        add("Codec", item.audioCodec)
-        add("File size", formattedFileSize(item.fileSize))
-        add("Type", item.fileTypeLabel)
+        var fields: [MetadataField] = []
+        fields.add("Filename", item.displayName)
+        if let date = item.captureDate { fields.add("Recorded", AppDateFormat.dayAndTime(date)) }
+        fields.add("Duration", MediaDurationFormat.display(item.duration))
+        fields.add("Codec", item.audioCodec)
+        fields.add("File size", formattedFileSize(item.fileSize))
+        fields.add("Type", item.fileTypeLabel)
         return fields
+    }
+
+    private static func dimensions(_ size: CGSize) -> String? {
+        guard let width = MediaNumeric.pixelDimension(size.width),
+              let height = MediaNumeric.pixelDimension(size.height) else { return nil }
+        return "\(width) × \(height)"
     }
 
     private static func formattedFileSize(_ byteCount: Int64) -> String {
@@ -495,6 +423,14 @@ enum MetadataExtractor {
         return (zone, text)
     }
 
+}
+
+private extension [MetadataField] {
+    /// Leaves out a row without a value.
+    mutating func add(_ label: String, _ value: String?) {
+        guard let value, !value.isEmpty else { return }
+        append(MetadataField(id: label, label: label, value: value))
+    }
 }
 
 /// Info's EXIF detail reads. Each request owns one waiter and one operation.
