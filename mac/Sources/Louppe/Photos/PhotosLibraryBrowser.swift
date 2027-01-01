@@ -24,8 +24,6 @@ enum PhotosLibraryFailure {
 @MainActor
 final class PhotosLibraryBrowser: ObservableObject {
     @Published var query: PhotosLibraryQuery
-    @Published var batchSize: Int
-    @Published var page: Int
     @Published private(set) var albums: [PhotosLibraryAlbum] = []
     @Published private(set) var snapshot: PhotosLibrarySnapshot?
     /// nil until `refreshAccess` has read it.
@@ -37,7 +35,6 @@ final class PhotosLibraryBrowser: ObservableObject {
     /// The chooser reopens after an opening ended without a review: its next
     /// appearance keeps the failure and selection instead of loading again.
     var keepsChooserStateOnce = false
-    @Published private(set) var openingSelection: PhotosReviewSelection = .entireSelection
     var error: String? { failure?.message }
     private var generation = UUID()
     private let defaults: UserDefaults
@@ -49,37 +46,15 @@ final class PhotosLibraryBrowser: ObservableObject {
         query = defaults.data(forKey: "photosReview.query").flatMap {
             try? JSONDecoder().decode(PhotosLibraryQuery.self, from: $0)
         } ?? PhotosLibraryQuery()
-        let savedSize = defaults.integer(forKey: "photosReview.batchSize")
-        batchSize = PhotosBatchRange.sizes.contains(savedSize) ? savedSize : 100
-        page = max(0, defaults.integer(forKey: "photosReview.page"))
     }
-    var range: PhotosBatchRange {
-        if openingSelection == .entireSelection {
-            return PhotosBatchRange(entireSelection: snapshot?.count ?? 0)
-        }
-        return PhotosBatchRange(total: snapshot?.count ?? 0, page: page, size: batchSize)
-    }
-    /// New chooser presentations always review the complete query. Legacy batch
-    /// defaults remain available only to compatibility callers.
-    func reviewEntireSelection() { openingSelection = .entireSelection; page = 0 }
 
-    func stageOpening(snapshot: PhotosLibrarySnapshot, selection: PhotosReviewSelection) {
+    func stageOpening(snapshot: PhotosLibrarySnapshot) {
         generation = UUID()
         isLoading = false
         self.snapshot = snapshot
         query = snapshot.query
-        openingSelection = selection
-        if case .batch(let page, let size) = selection {
-            batchSize = size
-            self.page = PhotosBatchRange(total: snapshot.count, page: page, size: size).page
-        } else {
-            page = 0
-        }
     }
-    /// Keep a compatibility retry bound to its exact request.
-    func stageOpening(snapshot: PhotosLibrarySnapshot, page: Int, size: Int) {
-        stageOpening(snapshot: snapshot, selection: .batch(page: page, size: size))
-    }
+
     /// Reads what macOS allows and never asks for it.
     func refreshAccess() async { access = await service.access() }
 
@@ -107,7 +82,6 @@ final class PhotosLibraryBrowser: ObservableObject {
             try Task.checkCancellation()
             self.albums = albums
             snapshot = result
-            page = range.page
             remember()
         } catch is CancellationError {
             if generation == token { isLoading = false }
@@ -121,7 +95,5 @@ final class PhotosLibraryBrowser: ObservableObject {
     }
     func remember() {
         if let data = try? JSONEncoder().encode(query) { defaults.set(data, forKey: "photosReview.query") }
-        defaults.set(batchSize, forKey: "photosReview.batchSize")
-        defaults.set(page, forKey: "photosReview.page")
     }
 }

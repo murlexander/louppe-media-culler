@@ -28,7 +28,7 @@ final class StagedBrowseTests: XCTestCase {
                              pairedURL: nil, captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1)
         let batch = PhotosReviewBatch(folder: folder,
             snapshot: .init(id: UUID(), count: 1, title: "Disposable Photos", query: .init()),
-            range: .init(entireSelection: 1), assetIDsByPath: [:], decisions: [:], captureDatesByPath: [:],
+            assetIDsByPath: [:], decisions: [:], captureDatesByPath: [:],
             reviewItems: [item])
         do {
             _ = try await SessionOpeningWorker.prepare(folder: folder, pairingMode: .separate,

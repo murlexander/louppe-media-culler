@@ -51,49 +51,6 @@ struct PhotosLibrarySnapshot: Sendable {
     let query: PhotosLibraryQuery
 }
 
-struct PhotosBatchRange: Equatable, Sendable {
-    static let sizes = [50, 100, 200, 500, 1_000]
-    let start: Int
-    let end: Int
-    let total: Int
-    let size: Int
-    let isEntireSelection: Bool
-    var page: Int { start / size }
-    var pageCount: Int { total == 0 ? 0 : (total - 1) / size + 1 }
-    var hasPrevious: Bool { start > 0 }
-    var hasNext: Bool { end < total }
-
-    init(total: Int, page: Int, size: Int) {
-        isEntireSelection = false
-        self.total = max(0, total)
-        self.size = Self.sizes.contains(size) ? size : 100
-        let last = self.total == 0 ? 0 : (self.total - 1) / self.size
-        self.start = min(max(0, page), last) * self.size
-        self.end = self.start + min(self.size, self.total - self.start)
-    }
-    init(entireSelection total: Int) {
-        self.total = max(0, total)
-        start = 0
-        end = self.total
-        size = max(1, self.total)
-        isEntireSelection = true
-    }
-    var indices: Range<Int> { start..<end }
-}
-
-enum PhotosReviewSelection: Equatable, Sendable {
-    case entireSelection
-    /// Compatibility for existing callers; normal review always opens everything.
-    case batch(page: Int, size: Int)
-
-    func range(total: Int) -> PhotosBatchRange {
-        switch self {
-        case .entireSelection: return PhotosBatchRange(entireSelection: total)
-        case .batch(let page, let size): return PhotosBatchRange(total: total, page: page, size: size)
-        }
-    }
-}
-
 struct PhotosBatchProgress: Sendable {
     let completed: Int
     let total: Int
@@ -114,7 +71,6 @@ struct PhotosReviewBatch: Sendable {
 
     let folder: URL
     let snapshot: PhotosLibrarySnapshot
-    let range: PhotosBatchRange
     /// Exact exported path -> Photos local identifier. Filenames never own decisions.
     let assetIDsByPath: [String: String]
     let decisions: [String: PhotosReviewDecision]
@@ -157,8 +113,7 @@ protocol PhotosLibraryClient: Sendable {
     func authorize() async throws
     func albums() async throws -> [PhotosLibraryAlbum]
     func select(_ query: PhotosLibraryQuery) async throws -> PhotosLibrarySnapshot
-    func prepare(snapshot: PhotosLibrarySnapshot, page: Int, size: Int, allowNetwork: Bool,
-                 recorder: PhotosBatchProgressRecorder) async throws -> PhotosReviewBatch
+    /// Every item of the snapshot, or an error; never a part of it.
     func prepareSelection(snapshot: PhotosLibrarySnapshot, allowNetwork: Bool,
                           recorder: PhotosBatchProgressRecorder) async throws -> PhotosReviewBatch
     func remove(_ batch: PhotosReviewBatch) async
@@ -167,13 +122,6 @@ protocol PhotosLibraryClient: Sendable {
 extension PhotosLibraryClient {
     /// Fixtures that don't cover access.
     func access() async -> PhotosLibraryAccess { .notAsked }
-
-    /// Older staged fixtures cannot safely implement full membership by passing
-    /// an oversized batch size: that API intentionally clamps to 50–1,000.
-    func prepareSelection(snapshot: PhotosLibrarySnapshot, allowNetwork: Bool,
-                          recorder: PhotosBatchProgressRecorder) async throws -> PhotosReviewBatch {
-        throw CocoaError(.featureUnsupported)
-    }
 }
 
 /// Retain lazy PhotoKit snapshots and lightweight review membership. Never
@@ -254,29 +202,16 @@ actor PhotosLibraryService: PhotosLibraryClient {
         return PhotosLibrarySnapshot(id: id, count: result?.count ?? 0, title: title, query: query)
     }
 
-    func prepare(snapshot: PhotosLibrarySnapshot, page: Int, size: Int, allowNetwork: Bool,
-                 recorder: PhotosBatchProgressRecorder) async throws -> PhotosReviewBatch {
-        try await prepare(snapshot: snapshot, selection: .batch(page: page, size: size),
-                          allowNetwork: allowNetwork, recorder: recorder)
-    }
-
     func prepareSelection(snapshot: PhotosLibrarySnapshot, allowNetwork: Bool,
                           recorder: PhotosBatchProgressRecorder) async throws -> PhotosReviewBatch {
-        try await prepare(snapshot: snapshot, selection: .entireSelection,
-                          allowNetwork: allowNetwork, recorder: recorder)
-    }
-
-    private func prepare(snapshot: PhotosLibrarySnapshot, selection: PhotosReviewSelection,
-                         allowNetwork: Bool, recorder: PhotosBatchProgressRecorder) async throws -> PhotosReviewBatch {
         let preparationStart = ProcessInfo.processInfo.systemUptime
         try Task.checkCancellation()
         try requireAuthorization()
         let selectedResult = snapshotID == snapshot.id ? result
             : retainedSnapshots.values.first(where: { $0.id == snapshot.id })?.result
         guard let result = selectedResult, result.count == snapshot.count else { throw PhotosLibraryError.staleSelection }
-        let range = selection.range(total: result.count)
-        guard !range.indices.isEmpty else { throw PhotosLibraryError.empty }
-        recorder.update(PhotosBatchProgress(completed: 0, total: range.indices.count, downloadFraction: 0))
+        guard result.count > 0 else { throw PhotosLibraryError.empty }
+        recorder.update(PhotosBatchProgress(completed: 0, total: result.count, downloadFraction: 0))
         let decisionsStart = ProcessInfo.processInfo.systemUptime
         let saved = try await decisionsStore.load()
         let decisionsMilliseconds = (ProcessInfo.processInfo.systemUptime - decisionsStart) * 1_000
@@ -290,12 +225,12 @@ actor PhotosLibraryService: PhotosLibraryClient {
         try Data("louppe-photos-review-v1".utf8).write(to: folder.appendingPathComponent(".louppe-photos-batch"))
         let inventory = ApplePhotosReviewInventory(result: result)
         let membershipStart = ProcessInfo.processInfo.systemUptime
-        let membership = try PhotosReviewMembership.read(inventory: inventory, range: range, recorder: recorder)
+        let membership = try PhotosReviewMembership.read(inventory: inventory, count: result.count, recorder: recorder)
         let membershipMilliseconds = (ProcessInfo.processInfo.systemUptime - membershipStart) * 1_000
         let mediaSession = PhotosMediaSession(provider: ApplePhotosMediaProvider(
             inventory: inventory, indicesByAssetID: membership.indicesByAssetID), folder: folder, allowNetwork: allowNetwork)
         let itemsStart = ProcessInfo.processInfo.systemUptime
-        let batch = try PhotosReviewBatch.prepared(folder: folder, snapshot: snapshot, range: range,
+        let batch = try PhotosReviewBatch.prepared(folder: folder, snapshot: snapshot,
             assets: membership.assets, decisions: saved, mediaSession: mediaSession)
         let itemsMilliseconds = (ProcessInfo.processInfo.systemUptime - itemsStart) * 1_000
         try Task.checkCancellation()

@@ -323,7 +323,7 @@ final class PhotosRecoveryRetentionTests: XCTestCase, @unchecked Sendable {
         try fm.removeItem(at: marker)
         try fm.createSymbolicLink(at: marker, withDestinationURL: fixture.folder.appendingPathComponent(".louppe-photos-batch"))
         await fixture.service().remove(.init(folder: foreign, snapshot: fixture.batch.snapshot,
-            range: fixture.batch.range, assetIDsByPath: [:], decisions: [:], captureDatesByPath: [:]))
+            assetIDsByPath: [:], decisions: [:], captureDatesByPath: [:]))
         try await fixture.service().pruneAbandonedBatches()
         for folder in [foreign, link, unmarked, oversized, nonregular] { XCTAssertTrue(fm.fileExists(atPath: folder.path)) }
         XCTAssertEqual(try Data(contentsOf: evidence), fixture.bytes)
@@ -365,7 +365,7 @@ struct PhotosRecoveryFixture {
     var batch: PhotosReviewBatch {
         PhotosReviewBatch(folder: folder,
             snapshot: .init(id: UUID(), count: 1, title: "Disposable Photos", query: .init()),
-            range: .init(entireSelection: 1), assetIDsByPath: [:], decisions: [:], captureDatesByPath: [:])
+            assetIDsByPath: [:], decisions: [:], captureDatesByPath: [:])
     }
     init() throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("PhotosRecovery-\(UUID())")
@@ -436,7 +436,7 @@ final class PhotosRecoverySessionTests: XCTestCase {
         let provider = MockPhotosMedia()
         let session = PhotosMediaSession(provider: provider, folder: fixture.folder)
         let batch = try PhotosReviewBatch.prepared(folder: fixture.folder, snapshot: fixture.batch.snapshot,
-            range: fixture.batch.range, assets: [.init(id: "asset-0", filename: "Photo.raw", captureDate: nil)],
+            assets: [.init(id: "asset-0", filename: "Photo.raw", captureDate: nil)],
             decisions: [:], mediaSession: session)
         // A sentinel pending journal makes the injected root observably refuse
         // new work. The old branch is verified by source only: running it would
@@ -479,12 +479,10 @@ private actor RecoveryPhotosClient: PhotosLibraryClient {
     func authorize() {}
     func albums() -> [PhotosLibraryAlbum] { [] }
     func select(_ query: PhotosLibraryQuery) -> PhotosLibrarySnapshot { fixture.batch.snapshot }
-    func prepare(snapshot: PhotosLibrarySnapshot, page: Int, size: Int, allowNetwork: Bool,
-                 recorder: PhotosBatchProgressRecorder) throws -> PhotosReviewBatch { try prepared(snapshot) }
     func prepareSelection(snapshot: PhotosLibrarySnapshot, allowNetwork: Bool,
                           recorder: PhotosBatchProgressRecorder) throws -> PhotosReviewBatch { try prepared(snapshot) }
     private func prepared(_ snapshot: PhotosLibrarySnapshot) throws -> PhotosReviewBatch {
-        try PhotosReviewBatch.prepared(folder: fixture.folder, snapshot: snapshot, range: fixture.batch.range,
+        try PhotosReviewBatch.prepared(folder: fixture.folder, snapshot: snapshot,
             assets: [.init(id: "asset-0", filename: "Photo.raw", captureDate: nil)], decisions: [:],
             mediaSession: PhotosMediaSession(provider: MockPhotosMedia(), folder: fixture.folder))
     }

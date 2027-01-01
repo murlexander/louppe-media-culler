@@ -575,21 +575,21 @@ struct PhotosReviewMembership: Sendable {
     let assets: [PhotosReviewAsset]
     let indicesByAssetID: [String: Int]
 
-    static func read(inventory: any PhotosReviewInventory, range: PhotosBatchRange,
+    static func read(inventory: any PhotosReviewInventory, count: Int,
                      recorder: PhotosBatchProgressRecorder) throws -> PhotosReviewMembership {
         try Task.checkCancellation()
-        guard inventory.count == range.total else { throw PhotosLibraryError.staleSelection }
+        guard inventory.count == count else { throw PhotosLibraryError.staleSelection }
         var assets: [PhotosReviewAsset] = []
         var indices: [String: Int] = [:]
-        assets.reserveCapacity(range.indices.count)
-        indices.reserveCapacity(range.indices.count)
-        for index in range.indices {
+        assets.reserveCapacity(count)
+        indices.reserveCapacity(count)
+        for index in 0..<count {
             try Task.checkCancellation()
             let asset = try inventory.reviewAsset(at: index)
             guard indices.updateValue(index, forKey: asset.id) == nil else { throw PhotosLibraryError.staleSelection }
             assets.append(asset)
             if assets.count.isMultiple(of: 128) {
-                recorder.update(PhotosBatchProgress(completed: assets.count, total: range.indices.count, downloadFraction: 0))
+                recorder.update(PhotosBatchProgress(completed: assets.count, total: count, downloadFraction: 0))
             }
         }
         try Task.checkCancellation()
@@ -600,18 +600,18 @@ struct PhotosReviewMembership: Sendable {
 extension PhotosReviewBatch {
     /// Production path checks both metadata enumeration and item projection;
     /// cancellation can never publish a partial or late complete inventory.
-    static func prepared(folder: URL, snapshot: PhotosLibrarySnapshot, range: PhotosBatchRange,
+    static func prepared(folder: URL, snapshot: PhotosLibrarySnapshot,
                          assets: [PhotosReviewAsset], decisions: [String: PhotosReviewDecision],
                          mediaSession: PhotosMediaSession) throws -> PhotosReviewBatch {
         try Task.checkCancellation()
-        guard snapshot.count == range.total, assets.count == range.indices.count else { throw PhotosLibraryError.staleSelection }
+        guard assets.count == snapshot.count else { throw PhotosLibraryError.staleSelection }
         var builder = PhotosReviewBatchBuilder(folder: folder, decisions: decisions, mediaSession: mediaSession, capacity: assets.count)
         for asset in assets {
             try Task.checkCancellation()
             autoreleasepool { builder.append(asset) }
         }
         try Task.checkCancellation()
-        return builder.finish(snapshot: snapshot, range: range)
+        return builder.finish(snapshot: snapshot)
     }
 }
 
@@ -648,8 +648,8 @@ private struct PhotosReviewBatchBuilder {
             photosMedia: PhotosMediaReference(assetID: asset.id, session: mediaSession), location: asset.location)
         items.append(PhotoItem(primaryFile: file, pairedFile: nil))
     }
-    func finish(snapshot: PhotosLibrarySnapshot, range: PhotosBatchRange) -> PhotosReviewBatch {
-        return PhotosReviewBatch(folder: folder, snapshot: snapshot, range: range,
+    func finish(snapshot: PhotosLibrarySnapshot) -> PhotosReviewBatch {
+        return PhotosReviewBatch(folder: folder, snapshot: snapshot,
             assetIDsByPath: mapping, decisions: selectedDecisions,
             captureDatesByPath: dates, reviewItems: items, mediaSession: mediaSession)
     }
