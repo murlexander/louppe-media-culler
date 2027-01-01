@@ -158,7 +158,7 @@ Before Ready:
 - Change pins only from the document read under its lock, never from a cached copy.
 - Resolve bookmarks outside the pin actor and its lock, each on its own, so that a
   server that doesn't answer delays nobody else. Apply a result only if the pin is still
-  the one that was checked.
+  the one that was checked, and never over a pin or open verified since the check began.
 - Recent folders load the same way. One that can't be reached is hidden and kept.
 - `PinnedFolderPreparation` reads details of pins while Welcome is idle. It reads no
   marks, writes only the index after the same identity checks as an opening, starts no

@@ -9,6 +9,7 @@ Read this before changing `Sources/Louppe/App/`. Look and components are in
 | Scene, menus | `LouppeApp`, `SessionStoreOwner`, `SessionMenus`, `MenuShortcutColumns` |
 | Phases, sheets, panels, drops | `RootView`, `WindowContentLayout`, `WindowSheetState` |
 | Shortcuts | `ReviewShortcuts`, `CommandShortcuts`, `SessionView.handleKey` |
+| Settings | `LouppeSettingsView` (window and tabs), `ReviewPreferencesSettingsView`, `AppearanceSettingsView`, `CameraQualityWarningsSettingsView`, `ReviewShortcutsSettingsView`, `PermissionsSettingsView`, `UpdaterSettingsView` |
 | Languages | `L10n`, `LocalizedInterfaceModifier` |
 | Running job | `SessionStore.progressFlow`, `ProgressPanelLayer` |
 
@@ -21,17 +22,14 @@ Read this before changing `Sources/Louppe/App/`. Look and components are in
   `SessionMenuState`. Only its action reads the store.
 - Toolbar buttons are drawn again only when their `ToolbarButtonLook` changes, so a
   button may show nothing that isn't in it. The same goes for `DrawnOnce` and the
-  `Equatable` pickers. They took 13 to 15% of a held step's work before.
+  `Equatable` pickers.
 - Values that change often have small publishers: `SaveActivity`, `GalleryActivity`,
   `QualityCuePublication`, the video clock.
 
 ## Shortcuts
 
-- `ReviewShortcuts` holds actions, keys and contexts. `CommandShortcuts` holds the
-  editable Command keys. `handleKey` owns routing and gates.
-- `SessionView`'s local monitor is the only owner of session Command shortcuts. Don't
-  add a menu `.keyboardShortcut` for them: it would bypass the window and focus gates.
-  Don't add a second monitor either.
+- Who owns what is in [AGENTS.md](../AGENTS.md#invariants). A menu `.keyboardShortcut`
+  would bypass the window and focus gates.
 - The monitor belongs to the AppKit view in the live window. Don't move it into SwiftUI
   `@State` with `onAppear` and `onDisappear`, whose calls don't follow the window.
 - A text field, a selection of text, a menu or a sheet keeps every key. A focused
@@ -42,8 +40,7 @@ Read this before changing `Sources/Louppe/App/`. Look and components are in
   reset, saved keys and events.
 - Both saved formats stay readable, and changing one action never drops another's keys.
   New actions: see [Map.md](Map.md#saved-shortcuts).
-- Menus, Help, palette and tooltips read the same keys. Keep the [user guide's
-  table](USER_GUIDE.md#keyboard-shortcuts) and Help in every language in step.
+- Menus, Help, palette and tooltips read the same keys.
 - `MenuShortcutColumns` shows keys in menus only while one is open and removes them
   right after. Left in place, they would act as real shortcuts.
 
@@ -71,7 +68,8 @@ Read this before changing `Sources/Louppe/App/`. Look and components are in
 - Use the real toolbar title for macOS 26's large corners. Never fake them with a mask.
   Ready must not use full-size content, or photos slide under the toolbar.
 - `RootView` owns the one drop target and its errors. It also presents the sheets that
-  must outlive a rescan.
+  must outlive a rescan. Dock and Finder opens go through the `public.folder` document
+  type, so check those separately.
 - If the window is missing, look at Settings and the Window menu before blaming saved
   state.
 

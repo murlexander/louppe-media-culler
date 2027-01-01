@@ -1,7 +1,7 @@
 # Shared by the release scripts and the resource bundle checks (zsh). Source it; don't run it.
 
 LOUPPE_TEAM_ID="P6F95J4ZPA"
-# Every language the app ships. Adding one starts here.
+# Every language the app ships. Adding one starts here; verify_release.sh has its own list.
 LOUPPE_LANGUAGES=(en es zh-Hans hi pt ar)
 
 # Sets MARKETING_VERSION and BUILD_NUMBER from VERSION and checks them against CHANGELOG.md.

@@ -97,6 +97,8 @@ Browser and Grid scroll vertically only, in every language direction.
 
 ## Filter and Sort
 
+- `FilterView` only shows the choices. `PreparedPhotoFilter` ([Session](Session.md))
+  decides which photos match.
 - Filter narrows, Sort orders. Rules for cues and the burst interval are in Settings.
 - Filter's sections run on every typed letter. Use counts that exist or one pass without
   copying items.

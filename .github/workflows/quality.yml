@@ -20,7 +20,7 @@ concurrency:
 jobs:
   # The two jobs run side by side. A branch rule has to require both.
   verify:
-    name: Swift, filesystem, UI logic, and release package
+    name: Debug build and tests
     # RAW 9 resource APIs require the macOS 27 SDK.
     runs-on: xcode-27
     timeout-minutes: 60

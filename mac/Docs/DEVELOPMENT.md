@@ -79,7 +79,8 @@ Store](APP_STORE.md), [Homebrew](HOMEBREW.md), [XMP parser](XMP_TOOLKIT_INTEGRAT
   `Docs/UPDATES.md` count as code, because the build and tests read them. The
   credential scan always runs.
 - Two jobs run side by side: the debug build with all tests, and the release build with
-  its verifiers. Warnings fail the debug build, in tests too.
+  its verifiers. Warnings in the app fail the debug build, warnings in
+  tests don't.
 - A skipped push doesn't test earlier code again, so a red run stays red on its own
   commit.
 - CI sets `LOUPPE_FOREGROUND_UI=1`. Elsewhere, tests that raise windows are skipped,

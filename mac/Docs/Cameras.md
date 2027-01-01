@@ -53,10 +53,15 @@ This is the only place where Louppe deletes for good, because a camera has no Tr
 
 - Only with `ICCameraDeviceCanDeleteOneFile` and after a confirmation. Copy every file
   of a photo to the Mac's Trash before deleting its first one. Right before that,
-  compare the start of each file with the camera. Stop at the first problem.
+  compare the start of each file with the camera.
+- Skip a photo that is protected, or tied to a file Louppe can't show or doesn't have,
+  and go on. Go on too after the first two photos that the camera refuses to delete, if
+  all their files are still there. Any other problem ends the run.
 - Some cameras may delete the RAW with its JPEG; an X-T50 keeps it. Until a camera has
-  shown that the other file stays, copy that one first too and read it back afterwards
-  (`CameraFolder.partners`).
+  shown that for a combination such as JPG and RAF on one card, copy the file that stays
+  to the Mac first and read it back from the camera afterwards (`CameraFolder.partners`).
+  If it can't be read back unchanged, its copy goes to the Trash and the run ends. Files
+  on two cards, or a protected file, show nothing about the next photo.
 - A file Louppe can't show blocks the deletion of files with its name.
 - Copies wait in `.leaving`. The next launch moves what a crash left there to the
   Trash.

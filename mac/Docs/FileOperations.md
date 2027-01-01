@@ -11,6 +11,7 @@ copy and where to is in [Export.md](Export.md).
 | Write, flush, rename, folder flush | `DurableFileIO`, `BoundDirectory` |
 | Copy and Move loops | `ExportWorker` |
 | Trash and restore loops | `CleanUpWorker` |
+| Clean Up's confirmation and menu | `SessionView` (Review), `CleanUpMenuItems`, `SessionStore.requestCleanUp` |
 | Organize: plan, work, storage checks | `SourceOrganizationPlanner`, `SourceOrganizationWorker`, `SourceOrganizationStorageSafety` |
 | Rename recipes | `FileRenaming` |
 | Share, Open With, drag | `OriginalFilesSharer`, `OpenWithPlan`, `OriginalFileDragArm`, `SessionStore.originalFileTargets(for:)` |
@@ -27,7 +28,8 @@ The commands that may are listed in [AGENTS.md](../AGENTS.md#invariants). Their 
 - **Organize** moves only inside the opened folder, by its preview. It keeps old folders
   and never overwrites or renames on a collision.
 - **Rename** changes only the name's stem, inside the same folder. Extension and
-  contents never change.
+  contents never change. Names that start with the Mac's own date format need not sort
+  by date.
 - Generated hidden or package-like folder names are sanitized, and existing ones are
   refused, because a file moved into one would vanish from the next scan.
 

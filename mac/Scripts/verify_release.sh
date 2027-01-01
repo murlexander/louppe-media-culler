@@ -27,8 +27,10 @@ ARCHIVE="$PWD/dist/Louppe.zip"
 # The feed stays at the repository root, where installed apps read it.
 APPCAST="${PWD:h}/appcast.xml"
 ACCOUNT="com.alexandermarkin.louppe"
-# Written out here as well as in build_app.sh, to catch a wrong value there.
+# Written out here as well as in build_app.sh and lib/release.sh, to catch a wrong value
+# there, such as a language that was dropped.
 EXPECTED_PUBLIC_KEY="ZT/Kv98/mVd/uo2iUyBb0Gj0ShZqZ+FdfthHBjyH86k="
+EXPECTED_LANGUAGES=(en es zh-Hans hi pt ar)
 EXPECTED_FEED_URL="https://raw.githubusercontent.com/murlexander/louppe-media-culler/main/appcast.xml"
 
 read_release_version
@@ -104,7 +106,7 @@ print("\n".join(key for key in plistlib.load(open(sys.argv[1], "rb"))
                 if key.startswith("NS") and key.endswith("UsageDescription")))' \
         "$bundle/Contents/Info.plist")"})
     (( ${#usage_keys} )) || fail "$label Info.plist has no permission explanations."
-    for locale in "${LOUPPE_LANGUAGES[@]}"; do
+    for locale in "${EXPECTED_LANGUAGES[@]}"; do
         [[ "$declared_languages" == *"\"$locale\""* ]] \
             || fail "$label Info.plist does not declare the $locale localization."
         usage_strings="$bundle/Contents/Resources/$locale.lproj/InfoPlist.strings"

@@ -98,8 +98,9 @@ page is short, holds required rules, and ends with the tests to run.
 - Shortcuts: actions, aliases and contexts live in `ReviewShortcuts`;
   `CommandShortcuts` owns editable Command aliases; `SessionView.handleKey` owns
   routing and gates, and `SessionView`'s local monitor is the sole owner of session
-  Command shortcuts (no duplicate menu `.keyboardShortcut`). Keep defaults in sync with
-  [the user guide's table](Docs/USER_GUIDE.md#keyboard-shortcuts) and Help.
+  Command shortcuts (no second monitor, no duplicate menu `.keyboardShortcut`). Keep
+  defaults in sync with [the user guide's table](Docs/USER_GUIDE.md#keyboard-shortcuts)
+  and Help in every language.
 - **Browser and Grid scroll vertically only.** Never fix sideways travel by clipping
   thumbnails or disabling scrolling ([how it works](Docs/Review.md#the-scroller)).
 
@@ -143,5 +144,7 @@ page is short, holds required rules, and ends with the tests to run.
   procedure](BACKLOG.md#release-procedure).
 - Avoid “currently installed/published” sentences; tags, `CHANGELOG.md` and the BACKLOG
   header carry release status.
+- Release verification validates the loose and archived app independently and compares
+  their complete `Contents/` trees.
 - `dist/` and `.build*/` are build products. `Packaging/` holds entitlements, privacy
   manifest, icon, `InfoPlist/` strings and licenses.

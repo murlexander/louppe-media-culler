@@ -2,7 +2,7 @@
 
 Decoding, thumbnails, previews, 100% tiles, details in files, histograms, quality cues,
 video and audio. Read this before changing `Sources/Louppe/Media/`. Limits and waiting
-times are constants in the code, each with its reason beside it.
+times are constants in the code.
 
 | Subject | Type |
 | --- | --- |
@@ -48,6 +48,8 @@ times are constants in the code, each with its reason beside it.
 
 - `ImagePipeline.decodeImage` tries the embedded preview first and decodes the photo if
   that is too small (about 160 pixels). Without that fallback, pictures look blocky.
+  For Fit, a preview must reach 90% of 4,096 pixels, or of the photo if that is smaller,
+  also when the request itself is smaller.
 - A Fit preview ends as an IOSurface in the photo's own color space. Any other bitmap
   makes Core Animation convert it while the main thread waits. Never convert to the
   display's space: histogram, clipping and peaking read these pixels.
@@ -82,6 +84,8 @@ JPEG XL decodes the whole image on many threads, so:
 
 - One source pixel is one screen pixel. Draw visible tiles first, then one ring. Never
   decode a whole 45 to 100 MP bitmap for this view. The tiles share 128 MiB.
+- The recipe for the photo in Fit is built 500 ms after its full preview shows, so
+  photos passed quickly never decode whole.
 - A recipe holds no pixels for a RAW, and the whole decoded photo for other formats.
   Four are kept, and a fifth only if all fit in 1 GB.
 - Retire a departing source before reporting that tiles are idle, and a tile's request
@@ -108,6 +112,8 @@ JPEG XL decodes the whole image on many threads, so:
 ## Reading details
 
 - The scan reads each file once. Filters, sorts, Info and the map reuse that.
+- A change to how details are read needs a higher `MetadataExtractor.archiveSchemaVersion`.
+  Otherwise folders already in the index keep the old values.
 - `ShortJPEGHeader` and `ShortRAWRead` read the camera's own Exif directly, because
   ImageIO reads far more and waits on process-wide locks. They must give what ImageIO
   gives. Anything unusual takes the whole ImageIO read; the conditions are beside the

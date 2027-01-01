@@ -21,7 +21,8 @@ publicity plans and CAS notes stay in Obsidian.
 ## Release 1.16
 
 On hold (Alex, 29 December 2026): he will say when. Follow the
-[release procedure](#release-procedure); these are the steps only 1.16 needs.
+[release procedure](#release-procedure); these are the steps only 1.16 needs. The owner
+keeps private notes for this release outside the repository.
 
 - [ ] **Build.** No 1.16 build was ever uploaded, so build number 21 is free. Build, sign and notarize from `main`, and correct the changelog date. The release notes link `blob/v1.16.0/mac/CHANGELOG.md`. Drafts of the notes exist, but they are older than the map, camera and speed work.
 - [ ] **Website first.** Branch `site-1.16` of the website holds only page text: features, and the privacy page with the map and the usage counts. Merge website `main` into it, set the privacy date, go through “Louppe 1.16 copy” in its `BACKLOG.md`, and publish it before the app, so “What’s sent” opens the finished page. Three things changed since. The privacy page and `llms.txt` say what Louppe does in Apple Photos: add that Clean Up moves items to Recently Deleted (`templates/privacy.html`, `content/translations.json`, `llms.txt`). The speed line's numbers are now 15 ms for Yes or No in Gallery and 17 ms for a filter, not 27 and 25. The privacy page's sentence on “Allow iCloud Review Images” and “Allow iCloud Originals” becomes one permission, in all languages: “under Settings → Permissions, Download from iCloud lets Photos download photos and videos that aren’t on this Mac when you view, zoom, play or copy them”; the 5 GB part stays.
