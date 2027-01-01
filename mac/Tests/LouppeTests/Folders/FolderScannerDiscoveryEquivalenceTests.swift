@@ -7,16 +7,6 @@ import XCTest
 /// saved decisions key on these IDs, URLs and identities, so any drift would
 /// silently detach a photographer's ratings.
 final class FolderScannerDiscoveryEquivalenceTests: XCTestCase {
-    private typealias Discovery = (URL, RawJPEGPairingMode) throws -> FolderScanner.Inventory
-
-    /// Both scanners, until the FileManager enumerator is deleted.
-    private let scanners: [(name: String, discover: Discovery)] = [
-        ("walk", { try FolderScanner.discoverInventory($0, pairingMode: $1) }),
-        ("enumerator", { try FolderScanner.legacyEnumeratorInventoryForTesting($0, pairingMode: $1) }),
-        ("enumerator, old pairing", {
-            try FolderScanner.legacyEnumeratorInventoryForTesting($0, pairingMode: $1, usesLegacyPairing: true)
-        }),
-    ]
     private var roots: [URL] = []
 
     override func tearDownWithError() throws {
@@ -170,10 +160,8 @@ final class FolderScannerDiscoveryEquivalenceTests: XCTestCase {
         let missing = try makeRoot().appendingPathComponent("missing", isDirectory: true)
         var expected: Error?
         XCTAssertThrowsError(try FileOperationJournal.captureIdentity(at: missing)) { expected = $0 }
-        for scanner in scanners {
-            XCTAssertThrowsError(try scanner.discover(missing, .separate), scanner.name) {
-                XCTAssertEqual(String(reflecting: $0), expected.map(String.init(reflecting:)), scanner.name)
-            }
+        XCTAssertThrowsError(try FolderScanner.discoverInventory(missing)) {
+            XCTAssertEqual(String(reflecting: $0), expected.map(String.init(reflecting:)))
         }
     }
 
@@ -554,24 +542,22 @@ final class FolderScannerDiscoveryEquivalenceTests: XCTestCase {
                 identity: try FileOperationJournal.captureIdentity(at: physicalURL(id, in: root)))
         }
         let ignoresCase = try !namesAreCaseSensitive(in: root)
-        for scanner in scanners {
-            for mode in [RawJPEGPairingMode.separate, .together] {
-                let label = "\(scanner.name) \(mode) \(context)"
-                let inventory = try scanner.discover(opened, mode)
-                XCTAssertEqual(inventory.root, opened, label, file: file, line: line)
-                XCTAssertEqual(inventory.directories, directories, label, file: file, line: line)
-                let found = inventory.items.flatMap(\.individualFiles)
-                XCTAssertEqual(found.map(\.id).sorted(), tree.files.sorted(), label, file: file, line: line)
-                for photo in found {
-                    try assertFacts(photo, named: spelledOnDisk[photo.id] ?? photo.id, in: root, context: label, file: file, line: line)
-                }
-
-                let items = expectedItems(physical, pairs: mode == .together, ignoresCase: ignoresCase).map(respell)
-                XCTAssertEqual(inventory.items.map { [$0.id, $0.pairedFile?.id].compactMap(\.self).joined(separator: "|") },
-                               items, label, file: file, line: line)
-                let pairs = expectedItems(physical, pairs: true, ignoresCase: ignoresCase).filter(physical.pairs.contains).map(respell)
-                XCTAssertEqual(inventory.rawJPEGFileIDs.map { "\($0.raw)|\($0.jpeg)" }, pairs, label, file: file, line: line)
+        for mode in [RawJPEGPairingMode.separate, .together] {
+            let label = "\(mode) \(context)"
+            let inventory = try FolderScanner.discoverInventory(opened, pairingMode: mode)
+            XCTAssertEqual(inventory.root, opened, label, file: file, line: line)
+            XCTAssertEqual(inventory.directories, directories, label, file: file, line: line)
+            let found = inventory.items.flatMap(\.individualFiles)
+            XCTAssertEqual(found.map(\.id).sorted(), tree.files.sorted(), label, file: file, line: line)
+            for photo in found {
+                try assertFacts(photo, named: spelledOnDisk[photo.id] ?? photo.id, in: root, context: label, file: file, line: line)
             }
+
+            let items = expectedItems(physical, pairs: mode == .together, ignoresCase: ignoresCase).map(respell)
+            XCTAssertEqual(inventory.items.map { [$0.id, $0.pairedFile?.id].compactMap(\.self).joined(separator: "|") },
+                           items, label, file: file, line: line)
+            let pairs = expectedItems(physical, pairs: true, ignoresCase: ignoresCase).filter(physical.pairs.contains).map(respell)
+            XCTAssertEqual(inventory.rawJPEGFileIDs.map { "\($0.raw)|\($0.jpeg)" }, pairs, label, file: file, line: line)
         }
     }
 
@@ -626,21 +612,18 @@ final class FolderScannerDiscoveryEquivalenceTests: XCTestCase {
         if fixtureParent != "/private/tmp", let tree, (try? FolderScanner.discoverInventory(root)) != nil {
             return try assertFinds(tree, in: root, context: context, file: file, line: line)
         }
-        for scanner in scanners {
-            let label = "\(scanner.name) \(context)"
-            var thrown: Error?
-            XCTAssertThrowsError(try scanner.discover(root, .separate), label, file: file, line: line) { thrown = $0 }
-            guard case .unreadableFolder(let url, let cause as NSError) = thrown as? FolderScanner.ScanError else {
-                XCTFail("\(label): \(String(describing: thrown))", file: file, line: line)
-                continue
-            }
-            XCTAssertEqual(url.path, path, label, file: file, line: line)
-            XCTAssertEqual(cause.domain, NSCocoaErrorDomain, label, file: file, line: line)
-            XCTAssertEqual(cause.code, code, label, file: file, line: line)
-            XCTAssertEqual((cause.userInfo[NSUnderlyingErrorKey] as? NSError)?.code, Int(posix), label, file: file, line: line)
-            XCTAssertEqual(cause.userInfo[NSFilePathErrorKey] as? String, path, label, file: file, line: line)
-            XCTAssertEqual(thrown?.localizedDescription.contains(path), true, label, file: file, line: line)
+        var thrown: Error?
+        XCTAssertThrowsError(try FolderScanner.discoverInventory(root), context, file: file, line: line) { thrown = $0 }
+        guard case .unreadableFolder(let url, let cause as NSError) = thrown as? FolderScanner.ScanError else {
+            XCTFail("\(context): \(String(describing: thrown))", file: file, line: line)
+            return
         }
+        XCTAssertEqual(url.path, path, context, file: file, line: line)
+        XCTAssertEqual(cause.domain, NSCocoaErrorDomain, context, file: file, line: line)
+        XCTAssertEqual(cause.code, code, context, file: file, line: line)
+        XCTAssertEqual((cause.userInfo[NSUnderlyingErrorKey] as? NSError)?.code, Int(posix), context, file: file, line: line)
+        XCTAssertEqual(cause.userInfo[NSFilePathErrorKey] as? String, path, context, file: file, line: line)
+        XCTAssertEqual(thrown?.localizedDescription.contains(path), true, context, file: file, line: line)
     }
 
     private func decoded(_ id: String) -> String { id.removingPercentEncoding! }
