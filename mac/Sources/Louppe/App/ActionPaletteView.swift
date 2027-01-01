@@ -1,9 +1,6 @@
 import SwiftUI
 
-/// A searchable, keyboard-first route to Louppe's less-frequent actions.
-/// Fast culling deliberately stays on its one-key shortcuts; this panel makes
-/// newer metadata, folder, and presentation tools easy to discover without
-/// crowding the review surface.
+/// Every action Louppe has, searchable. Fast culling stays on its one-key shortcuts.
 struct ActionPaletteView: View {
     @ObservedObject var store: SessionStore
     @AppStorage(ReviewShortcutPreferences.preferenceKey) private var shortcutSettings = ""
@@ -22,7 +19,11 @@ struct ActionPaletteView: View {
     }
 
     private func shortcut(_ action: ReviewShortcutAction, command: CommandShortcutAction) -> String {
-        [shortcut(action), commandShortcut(command)].filter { !$0.isEmpty }.joined(separator: " / ")
+        joined(shortcut(action), commandShortcut(command))
+    }
+
+    private func joined(_ hints: String...) -> String {
+        hints.filter { !$0.isEmpty }.joined(separator: " / ")
     }
 
     @Environment(\.appearsActive) private var appearsActive
@@ -111,13 +112,11 @@ struct ActionPaletteView: View {
 
     private func actionRow(_ action: ActionPaletteAction) -> some View {
         let isHighlighted = selectedActionID == action.id
-        // Keyboard focus stays in the search field, so the highlighted row
-        // looks focused, as in Spotlight: Louppe's filled purple with white
-        // ink, whatever the system accent. An inactive window shows the
-        // unemphasized selection like any native list.
+        let detail = action.isEnabled ? action.detail : unavailableReason(for: action)
+        // Keyboard focus stays in the search field, so the highlighted row looks
+        // focused, as in Spotlight, whatever the system accent.
         let emphasized = isHighlighted && appearsActive
-        // Every line on the fill uses full white: translucent captions and
-        // hints fall below 4.5:1 against it.
+        // Translucent captions and hints fall below 4.5:1 on the fill.
         let ink = Color(nsColor: .alternateSelectedControlTextColor)
         let primary = emphasized ? AnyShapeStyle(ink) : AnyShapeStyle(.primary)
         let secondary = emphasized ? AnyShapeStyle(ink) : AnyShapeStyle(.secondary)
@@ -131,7 +130,7 @@ struct ActionPaletteView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(action.title)
                         .foregroundStyle(primary)
-                    Text(action.isEnabled ? action.detail : unavailableReason(for: action))
+                    Text(detail)
                         .font(.caption)
                         .foregroundStyle(secondary)
                         .lineLimit(1)
@@ -151,9 +150,7 @@ struct ActionPaletteView: View {
                         .fill(emphasized
                             ? Color.louppeFilledAccent : Color(nsColor: .unemphasizedSelectedContentBackgroundColor))
                         .overlay {
-                            // The filled purple sits near the dark palette's own
-                            // tone; the lighter adaptive accent keeps the row's
-                            // edge above 3:1 there.
+                            // The fill is near the dark palette's own tone: this keeps the row's edge above 3:1.
                             if emphasized && colorScheme == .dark {
                                 RoundedRectangle(cornerRadius: 7)
                                     .strokeBorder(Color.louppeAccent, lineWidth: 1)
@@ -172,65 +169,16 @@ struct ActionPaletteView: View {
             }
         }
         .accessibilityLabel(action.title)
-        .accessibilityAddTraits(selectedActionID == action.id ? .isSelected : [])
-        .accessibilityHint([
-            action.isEnabled ? action.detail : unavailableReason(for: action),
-            action.shortcut ?? "",
-        ].filter { !$0.isEmpty }.joined(separator: "; "))
+        .accessibilityAddTraits(isHighlighted ? .isSelected : [])
+        .accessibilityHint([detail, action.shortcut ?? ""].filter { !$0.isEmpty }.joined(separator: "; "))
     }
 
     func unavailableReason(for action: ActionPaletteAction) -> String {
-        if action.id == "toggle-raw-jpeg-pairing",
-           store.isChangingRawJPEGPairingMode {
-            return L10n.text("Updating RAW + JPEG review")
+        if store.isFileOperationRunning,
+           !(action.id == "toggle-raw-jpeg-pairing" && store.isChangingRawJPEGPairingMode) {
+            return L10n.text("Wait for the current file operation to finish")
         }
-        if store.isFileOperationRunning { return L10n.text("Wait for the current file operation to finish") }
-        if store.camera != nil {
-            switch action.id {
-            case "share-originals", "share-raw-jpeg", "review-exact-duplicates", "open-with-default-app":
-                return CameraSession.unavailable
-            case "trash-selection", "trash-no", "keep-only-yes", "trash-paired-jpegs", "trash-paired-raws":
-                if let reason = store.cameraCleanUpReason { return reason }
-            case _ where action.id.hasPrefix("open-with-"): return CameraSession.unavailable
-            default: break
-            }
-        }
-        if store.reviewsApplePhotos {
-            switch action.id {
-            case "share-originals", "open-with-default-app", "analyze-duplicate-burst-groups", "review-exact-duplicates",
-                 "review-likely-similar-photos":
-                return PhotosReviewBatch.unavailable
-            case _ where action.id.hasPrefix("open-with-"): return PhotosReviewBatch.unavailable
-            default: break
-            }
-        }
-        switch action.id {
-        case "toggle-raw-jpeg-pairing":
-            if store.isXMPPublicationRunning {
-                return L10n.text("Wait for XMP sidecar work to finish")
-            }
-            return L10n.text("No matching RAW + JPEG pairs in this folder")
-        case "gallery", "grid", "map": return L10n.text("This view is already selected")
-        case "grid-zoom-in", "grid-zoom-out":
-            return store.viewMode == .map ? L10n.text("No photos are on the map") : L10n.text("Switch to Grid or Map first")
-        case "rename-files-from-metadata", "organize", "organize-date-taken-only":
-            return store.wholeFolderToolsUnavailableReason
-                ?? L10n.text("Not available for the current media or selection")
-        case "actual-size", "phone-size": return L10n.text("Select a photo in Gallery first")
-        case "seek-video-backward", "seek-video-forward",
-             "seek-video-backward-large", "seek-video-forward-large":
-            return L10n.text("Select a playable video in Gallery first")
-        case "toggle-current-media", "decrease-playback-rate", "increase-playback-rate",
-             "set-playback-rate-1x", "set-playback-rate-1-5x",
-             "set-playback-rate-2x", "set-playback-rate-2-5x":
-            return L10n.text("Select a playable video or audio recording first")
-        case "reset-filter": return L10n.text("No filters are active")
-        case "show-all-types": return L10n.text("All types are already shown")
-        case "clear-selection": return L10n.text("No multi-selection is active")
-        case "return-normal-review": return L10n.text("No review group is active")
-        case "undo": return L10n.text("Nothing to undo")
-        default: return L10n.text("Not available for the current media or selection")
-        }
+        return action.unavailableReason ?? L10n.text("Not available for the current media or selection")
     }
 
     private var footer: some View {
@@ -261,6 +209,21 @@ struct ActionPaletteView: View {
     }
 
     var actions: [ActionPaletteAction] {
+        fileActions + arrangeActions + ratingActions + playbackActions + selectionActions + viewActions
+            + archiveFolderActions()
+    }
+
+    private var originalsReason: String? {
+        store.camera != nil ? CameraSession.unavailable : store.reviewsApplePhotos ? PhotosReviewBatch.unavailable : nil
+    }
+
+    private var playableReason: String { L10n.text("Select a playable video or audio recording first") }
+
+    private var zoomReason: String {
+        store.viewMode == .map ? L10n.text("No photos are on the map") : L10n.text("Switch to Grid or Map first")
+    }
+
+    private var fileActions: [ActionPaletteAction] {
         [
             ActionPaletteAction(
                 id: "export",
@@ -282,6 +245,7 @@ struct ActionPaletteView: View {
                 symbol: "square.and.arrow.up",
                 keywords: ["airdrop", "send", "messages", "mail", "iphone", "ipad", L10n.text("Share")],
                 isEnabled: store.canHandOffOriginals(.selection),
+                unavailableReason: originalsReason,
                 perform: { OriginalFilesSharer.share(.selection, from: .window, store: store) }
             ),
         ] + (store.mayHandOffPairs(.selection) ? [
@@ -293,6 +257,7 @@ struct ActionPaletteView: View {
                 symbol: "square.and.arrow.up",
                 keywords: ["airdrop", "send", "messages", "mail", "iphone", "ipad", L10n.text("Share")],
                 isEnabled: store.canHandOffOriginals(.selection),
+                unavailableReason: store.camera == nil ? nil : CameraSession.unavailable,
                 perform: { OriginalFilesSharer.share(.selection, includesPairedRAWs: true, from: .window, store: store) }
             ),
         ] : []) + openWithActions() + [
@@ -307,6 +272,7 @@ struct ActionPaletteView: View {
                     L10n.text("metadata rename"), "date", "time", "camera", "lens", "sequence",
                 ],
                 isEnabled: store.canRenameSource,
+                unavailableReason: store.wholeFolderToolsUnavailableReason,
                 perform: { store.presentMetadataFileRenaming() }
             ),
             ActionPaletteAction(
@@ -317,6 +283,7 @@ struct ActionPaletteView: View {
                 symbol: "folder.badge.gearshape",
                 keywords: [L10n.text("organize folder"), L10n.text("move into folders"), L10n.text("source hierarchy"), L10n.text("date folder"), L10n.text("camera folder")],
                 isEnabled: store.canOrganizeSource,
+                unavailableReason: store.wholeFolderToolsUnavailableReason,
                 perform: { store.presentSourceOrganization() }
             ),
             ActionPaletteAction(
@@ -330,11 +297,8 @@ struct ActionPaletteView: View {
                     L10n.text("chronological folders"),
                 ],
                 isEnabled: store.canOrganizeSource,
-                perform: {
-                    store.presentSourceOrganization(
-                        configuration: .dateTakenOnly
-                    )
-                }
+                unavailableReason: store.wholeFolderToolsUnavailableReason,
+                perform: { store.presentSourceOrganization(configuration: .dateTakenOnly) }
             ),
             ActionPaletteAction(
                 id: "open-folder",
@@ -382,7 +346,10 @@ struct ActionPaletteView: View {
             ),
         ]
         + recentFolderActions()
-        + [
+    }
+
+    private var arrangeActions: [ActionPaletteAction] {
+        [
             ActionPaletteAction(
                 id: "filter",
                 category: L10n.text("Find & arrange"),
@@ -415,6 +382,7 @@ struct ActionPaletteView: View {
                 symbol: "line.3.horizontal.decrease.circle.fill",
                 keywords: [L10n.text("clear filters"), L10n.text("show all media"), L10n.text("remove filters")],
                 isEnabled: store.filterCanReset && !store.isFileOperationRunning,
+                unavailableReason: L10n.text("No filters are active"),
                 perform: { store.resetFilter() }
             ),
             ActionPaletteAction(
@@ -478,6 +446,7 @@ struct ActionPaletteView: View {
                     && store.canCompareFiles
                     && !store.isFileOperationRunning
                     && !store.isXMPPublicationRunning,
+                unavailableReason: store.reviewsApplePhotos ? PhotosReviewBatch.unavailable : nil,
                 perform: { store.analyzeDuplicateAndBurstGroups() }
             ),
             ActionPaletteAction(
@@ -491,6 +460,7 @@ struct ActionPaletteView: View {
                     && store.canFindExactDuplicates
                     && !store.isFileOperationRunning
                     && !store.isXMPPublicationRunning,
+                unavailableReason: originalsReason,
                 perform: { store.enterGroupedReview(.exactDuplicates) }
             ),
             ActionPaletteAction(
@@ -504,6 +474,7 @@ struct ActionPaletteView: View {
                     && store.canCompareFiles
                     && !store.isFileOperationRunning
                     && !store.isXMPPublicationRunning,
+                unavailableReason: store.reviewsApplePhotos ? PhotosReviewBatch.unavailable : nil,
                 perform: { store.enterGroupedReview(.likelySimilarPhotos) }
             ),
             ActionPaletteAction(
@@ -526,6 +497,7 @@ struct ActionPaletteView: View {
                 symbol: "arrow.uturn.backward.circle",
                 keywords: [L10n.text("normal review"), L10n.text("leave groups"), L10n.text("exit grouped review")],
                 isEnabled: store.isGroupedReviewActive && !store.isFileOperationRunning,
+                unavailableReason: L10n.text("No review group is active"),
                 perform: { store.exitGroupedReview() }
             ),
             ActionPaletteAction(
@@ -547,12 +519,20 @@ struct ActionPaletteView: View {
                     && !store.isFileOperationRunning
                     && !store.isXMPPublicationRunning
                     && !store.isChangingRawJPEGPairingMode,
+                unavailableReason: store.isChangingRawJPEGPairingMode ? L10n.text("Updating RAW + JPEG review")
+                    : store.isXMPPublicationRunning ? L10n.text("Wait for XMP sidecar work to finish")
+                    : L10n.text("No matching RAW + JPEG pairs in this folder"),
                 perform: {
                     store.setRawJPEGPairingMode(
                         store.rawJPEGPairingMode == .together ? .separate : .together
                     )
                 }
             ),
+        ]
+    }
+
+    private var ratingActions: [ActionPaletteAction] {
+        [
             ActionPaletteAction(
                 id: "mark-yes",
                 category: L10n.text("Rate & label"),
@@ -601,15 +581,17 @@ struct ActionPaletteView: View {
             ),
         ]
         + colorLabelActions()
-        + [
+    }
+
+    private var playbackActions: [ActionPaletteAction] {
+        [
             ActionPaletteAction(
                 id: "select-previous-item",
                 category: L10n.text("Navigate & play"),
                 title: L10n.text("Select Previous Item"),
                 detail: L10n.text("Choose the previous visible item, including when reviewing a video"),
                 symbol: "chevron.left",
-                shortcut: [shortcut(.previous), store.currentItem?.isPlayableMedia == true ? "" : commandShortcut(.slower)]
-                    .filter { !$0.isEmpty }.joined(separator: " / "),
+                shortcut: joined(shortcut(.previous), store.currentItem?.isPlayableMedia == true ? "" : commandShortcut(.slower)),
                 keywords: ["previous", "back", "left", "navigate", L10n.text("video"), "clip"],
                 isEnabled: !store.visibleIndices.isEmpty && !store.isFileOperationRunning,
                 perform: { store.goPrevious() }
@@ -620,8 +602,7 @@ struct ActionPaletteView: View {
                 title: L10n.text("Select Next Item"),
                 detail: L10n.text("Choose the next visible item, including when reviewing a video"),
                 symbol: "chevron.right",
-                shortcut: [shortcut(.next), store.currentItem?.isPlayableMedia == true ? "" : commandShortcut(.faster)]
-                    .filter { !$0.isEmpty }.joined(separator: " / "),
+                shortcut: joined(shortcut(.next), store.currentItem?.isPlayableMedia == true ? "" : commandShortcut(.faster)),
                 keywords: ["next", "forward", "right", "navigate", L10n.text("video"), "clip"],
                 isEnabled: !store.visibleIndices.isEmpty && !store.isFileOperationRunning,
                 perform: { store.goNext() }
@@ -659,11 +640,8 @@ struct ActionPaletteView: View {
                 shortcut: commandShortcut(.slower),
                 keywords: [L10n.text("video"), L10n.text("audio"), "playback", "speed", "slower"],
                 isEnabled: store.canSetCurrentPlayableMediaPlaybackRate,
-                perform: {
-                    _ = store.adjustCurrentPlayableMediaPlaybackRate(
-                        forward: false
-                    )
-                }
+                unavailableReason: playableReason,
+                perform: { _ = store.adjustCurrentPlayableMediaPlaybackRate(forward: false) }
             ),
             ActionPaletteAction(
                 id: "increase-playback-rate",
@@ -674,11 +652,8 @@ struct ActionPaletteView: View {
                 shortcut: commandShortcut(.faster),
                 keywords: [L10n.text("video"), L10n.text("audio"), "playback", "speed", "faster"],
                 isEnabled: store.canSetCurrentPlayableMediaPlaybackRate,
-                perform: {
-                    _ = store.adjustCurrentPlayableMediaPlaybackRate(
-                        forward: true
-                    )
-                }
+                unavailableReason: playableReason,
+                perform: { _ = store.adjustCurrentPlayableMediaPlaybackRate(forward: true) }
             ),
             ActionPaletteAction(
                 id: "seek-video-backward",
@@ -689,6 +664,7 @@ struct ActionPaletteView: View {
                 shortcut: shortcut(.seekBackward),
                 keywords: [L10n.text("video"), "clip", "scrub", "rewind", "back", "left"],
                 isEnabled: store.canSeekCurrentVideo,
+                unavailableReason: L10n.text("Select a playable video in Gallery first"),
                 perform: { store.seekCurrentVideo(by: -0.5) }
             ),
             ActionPaletteAction(
@@ -700,6 +676,7 @@ struct ActionPaletteView: View {
                 shortcut: shortcut(.seekForward),
                 keywords: [L10n.text("video"), "clip", "scrub", "forward", "right"],
                 isEnabled: store.canSeekCurrentVideo,
+                unavailableReason: L10n.text("Select a playable video in Gallery first"),
                 perform: { store.seekCurrentVideo(by: 0.5) }
             ),
             ActionPaletteAction(
@@ -711,6 +688,7 @@ struct ActionPaletteView: View {
                 shortcut: commandShortcut(.seekBackward),
                 keywords: [L10n.text("video"), "clip", "scrub", "rewind", "back", "left", "jump"],
                 isEnabled: store.canSeekCurrentVideo,
+                unavailableReason: L10n.text("Select a playable video in Gallery first"),
                 perform: { store.seekCurrentVideo(by: -5) }
             ),
             ActionPaletteAction(
@@ -722,6 +700,7 @@ struct ActionPaletteView: View {
                 shortcut: commandShortcut(.seekForward),
                 keywords: [L10n.text("video"), "clip", "scrub", "forward", "right", "jump"],
                 isEnabled: store.canSeekCurrentVideo,
+                unavailableReason: L10n.text("Select a playable video in Gallery first"),
                 perform: { store.seekCurrentVideo(by: 5) }
             ),
             ActionPaletteAction(
@@ -733,48 +712,15 @@ struct ActionPaletteView: View {
                 shortcut: shortcut(.playPause),
                 keywords: [L10n.text("video"), L10n.text("audio"), "clip", "recording", "play", "pause", "transport", "k"],
                 isEnabled: store.canToggleCurrentPlayableMedia,
+                unavailableReason: playableReason,
                 perform: { _ = store.toggleCurrentPlayableMedia() }
             ),
-            ActionPaletteAction(
-                id: "set-playback-rate-1x",
-                category: L10n.text("Navigate & play"),
-                title: L10n.text("Set Playback Speed to 1×"),
-                detail: L10n.text("Review the current video or audio recording at normal speed"),
-                symbol: "1.circle",
-                keywords: [L10n.text("video"), L10n.text("audio"), "clip", "recording", "playback", "speed", "normal", "1x"],
-                isEnabled: store.canSetCurrentPlayableMediaPlaybackRate,
-                perform: { store.setCurrentPlayableMediaPlaybackRate(1) }
-            ),
-            ActionPaletteAction(
-                id: "set-playback-rate-1-5x",
-                category: L10n.text("Navigate & play"),
-                title: L10n.text("Set Playback Speed to 1.5×"),
-                detail: L10n.text("Play the current video or audio recording at 1.5× speed"),
-                symbol: "1.circle",
-                keywords: [L10n.text("video"), L10n.text("audio"), "clip", "recording", "playback", "speed", "1.5x"],
-                isEnabled: store.canSetCurrentPlayableMediaPlaybackRate,
-                perform: { store.setCurrentPlayableMediaPlaybackRate(1.5) }
-            ),
-            ActionPaletteAction(
-                id: "set-playback-rate-2x",
-                category: L10n.text("Navigate & play"),
-                title: L10n.text("Set Playback Speed to 2×"),
-                detail: L10n.text("Review the current video or audio recording at double speed"),
-                symbol: "2.circle",
-                keywords: [L10n.text("video"), L10n.text("audio"), "clip", "recording", "playback", "speed", "double", "2x"],
-                isEnabled: store.canSetCurrentPlayableMediaPlaybackRate,
-                perform: { store.setCurrentPlayableMediaPlaybackRate(2) }
-            ),
-            ActionPaletteAction(
-                id: "set-playback-rate-2-5x",
-                category: L10n.text("Navigate & play"),
-                title: L10n.text("Set Playback Speed to 2.5×"),
-                detail: L10n.text("Play the current video or audio recording at 2.5× speed"),
-                symbol: "2.circle",
-                keywords: [L10n.text("video"), L10n.text("audio"), "clip", "recording", "playback", "speed", "2.5x"],
-                isEnabled: store.canSetCurrentPlayableMediaPlaybackRate,
-                perform: { store.setCurrentPlayableMediaPlaybackRate(2.5) }
-            ),
+        ]
+        + playbackRateActions()
+    }
+
+    private var selectionActions: [ActionPaletteAction] {
+        [
             ActionPaletteAction(
                 id: "select-all",
                 category: L10n.text("Select & clean up"),
@@ -817,6 +763,7 @@ struct ActionPaletteView: View {
                 shortcut: "Esc",
                 keywords: ["deselect", "selection"],
                 isEnabled: !store.selectedIndices.isEmpty && !store.isFileOperationRunning,
+                unavailableReason: L10n.text("No multi-selection is active"),
                 perform: { store.clearSelection() }
             ),
             ActionPaletteAction(
@@ -830,6 +777,7 @@ struct ActionPaletteView: View {
                 shortcut: commandShortcut(.trash),
                 keywords: [L10n.text("trash selection"), L10n.text("delete selected"), L10n.text("remove selected"), L10n.text("clean up selection")],
                 isEnabled: store.canCleanUp && store.hasCleanUpTargets(for: .selection),
+                unavailableReason: store.cameraCleanUpReason,
                 perform: { store.requestCleanUp(.selection) }
             ),
             ActionPaletteAction(
@@ -840,6 +788,7 @@ struct ActionPaletteView: View {
                 symbol: "trash",
                 keywords: [L10n.text("clean up"), "reject", "delete"],
                 isEnabled: store.canCleanUp && store.hasCleanUpTargets(for: .trashNo),
+                unavailableReason: store.cameraCleanUpReason,
                 perform: { store.requestCleanUp(.trashNo) }
             ),
             ActionPaletteAction(
@@ -850,8 +799,12 @@ struct ActionPaletteView: View {
                 symbol: "trash",
                 keywords: [L10n.text("clean up"), "delete", "reject", L10n.text("keep only yes")],
                 isEnabled: store.canCleanUp && store.hasCleanUpTargets(for: .keepOnlyYes),
+                unavailableReason: store.cameraCleanUpReason,
                 perform: { store.requestCleanUp(.keepOnlyYes) }
             ),
+        ]
+        // Apple Photos keeps a RAW and its JPEG as one item.
+        + (store.photosBatch == nil ? [
             ActionPaletteAction(
                 id: "trash-paired-jpegs",
                 category: L10n.text("Select & clean up"),
@@ -860,6 +813,7 @@ struct ActionPaletteView: View {
                 symbol: "photo.badge.minus",
                 keywords: [L10n.text("clean up"), "archive", "pair", "raw", "jpeg", "jpg", L10n.text("keep raw"), "delete", "remove"],
                 isEnabled: store.canCleanUp && store.hasCleanUpTargets(for: .pairedJPEGs),
+                unavailableReason: store.cameraCleanUpReason,
                 perform: { store.requestCleanUp(.pairedJPEGs) }
             ),
             ActionPaletteAction(
@@ -870,8 +824,11 @@ struct ActionPaletteView: View {
                 symbol: "photo.badge.minus",
                 keywords: [L10n.text("clean up"), "archive", "pair", "raw", "jpeg", "jpg", L10n.text("keep jpeg"), "delete", "remove"],
                 isEnabled: store.canCleanUp && store.hasCleanUpTargets(for: .pairedRAWs),
+                unavailableReason: store.cameraCleanUpReason,
                 perform: { store.requestCleanUp(.pairedRAWs) }
             ),
+        ] : [])
+        + [
             ActionPaletteAction(
                 id: "undo",
                 category: L10n.text("Select & clean up"),
@@ -881,6 +838,7 @@ struct ActionPaletteView: View {
                 shortcut: shortcut(.undo, command: .undo),
                 keywords: ["restore", "revert", L10n.text("undo action")],
                 isEnabled: store.canUndo,
+                unavailableReason: L10n.text("Nothing to undo"),
                 perform: { store.undo() }
             ),
             ActionPaletteAction(
@@ -904,6 +862,11 @@ struct ActionPaletteView: View {
                 isEnabled: store.canClearArchiveStarsAndLabels,
                 perform: { store.requestClearStarsAndLabels() }
             ),
+        ]
+    }
+
+    private var viewActions: [ActionPaletteAction] {
+        [
             ActionPaletteAction(
                 id: "gallery",
                 category: L10n.text("View & inspect"),
@@ -913,6 +876,7 @@ struct ActionPaletteView: View {
                 shortcut: shortcut(.grid),
                 keywords: ["view", "single"],
                 isEnabled: store.viewMode != .gallery,
+                unavailableReason: L10n.text("This view is already selected"),
                 perform: { store.viewMode = .gallery }
             ),
             ActionPaletteAction(
@@ -924,6 +888,7 @@ struct ActionPaletteView: View {
                 shortcut: shortcut(.grid),
                 keywords: ["view", "thumbnails"],
                 isEnabled: store.viewMode != .grid,
+                unavailableReason: L10n.text("This view is already selected"),
                 perform: { store.viewMode = .grid }
             ),
             ActionPaletteAction(
@@ -935,6 +900,7 @@ struct ActionPaletteView: View {
                 shortcut: shortcut(.map),
                 keywords: ["view", L10n.text("location"), L10n.text("place"), "gps"],
                 isEnabled: store.viewMode != .map,
+                unavailableReason: L10n.text("This view is already selected"),
                 perform: { store.viewMode = .map }
             ),
             ActionPaletteAction(
@@ -946,6 +912,7 @@ struct ActionPaletteView: View {
                 shortcut: commandShortcut(.zoomIn),
                 keywords: [L10n.text("Larger Grid Thumbnails"), L10n.text("zoom grid in"), L10n.text("bigger thumbnails"), L10n.text("increase grid size")],
                 isEnabled: store.canZoomView,
+                unavailableReason: zoomReason,
                 perform: { store.zoomView(larger: true) }
             ),
             ActionPaletteAction(
@@ -957,6 +924,7 @@ struct ActionPaletteView: View {
                 shortcut: commandShortcut(.zoomOut),
                 keywords: [L10n.text("Smaller Grid Thumbnails"), L10n.text("zoom grid out"), L10n.text("smaller thumbnails"), L10n.text("decrease grid size")],
                 isEnabled: store.canZoomView,
+                unavailableReason: zoomReason,
                 perform: { store.zoomView(larger: false) }
             ),
             ActionPaletteAction(
@@ -969,6 +937,7 @@ struct ActionPaletteView: View {
                 keywords: [L10n.text("actual size"), "100 percent", L10n.text("zoom photo"), L10n.text("source pixels")],
                 isEnabled: store.viewMode == .gallery
                     && store.currentItem?.mediaKind == .photo,
+                unavailableReason: L10n.text("Select a photo in Gallery first"),
                 perform: { store.toggleZoom(.actual) }
             ),
             ActionPaletteAction(
@@ -981,6 +950,7 @@ struct ActionPaletteView: View {
                 keywords: [L10n.text("phone size"), L10n.text("small preview"), L10n.text("zoom photo"), "fit"],
                 isEnabled: store.viewMode == .gallery
                     && store.currentItem?.mediaKind == .photo,
+                unavailableReason: L10n.text("Select a photo in Gallery first"),
                 perform: { store.toggleZoom(.small) }
             ),
             ActionPaletteAction(
@@ -1027,7 +997,33 @@ struct ActionPaletteView: View {
                 isEnabled: store.canToggleFocusPeaking,
                 perform: { _ = store.toggleFocusPeaking() }
             ),
-        ].filter { store.photosBatch == nil || !["trash-paired-jpegs", "trash-paired-raws"].contains($0.id) } + archiveFolderActions()
+        ]
+    }
+
+    private func playbackRateActions() -> [ActionPaletteAction] {
+        let rates: [(id: String, rate: Double, title: String, detail: String, symbol: String, keywords: [String])] = [
+            ("1x", 1, L10n.text("Set Playback Speed to 1×"),
+             L10n.text("Review the current video or audio recording at normal speed"), "1.circle", ["normal", "1x"]),
+            ("1-5x", 1.5, L10n.text("Set Playback Speed to 1.5×"),
+             L10n.text("Play the current video or audio recording at 1.5× speed"), "1.circle", ["1.5x"]),
+            ("2x", 2, L10n.text("Set Playback Speed to 2×"),
+             L10n.text("Review the current video or audio recording at double speed"), "2.circle", ["double", "2x"]),
+            ("2-5x", 2.5, L10n.text("Set Playback Speed to 2.5×"),
+             L10n.text("Play the current video or audio recording at 2.5× speed"), "2.circle", ["2.5x"]),
+        ]
+        return rates.map { speed in
+            ActionPaletteAction(
+                id: "set-playback-rate-\(speed.id)",
+                category: L10n.text("Navigate & play"),
+                title: speed.title,
+                detail: speed.detail,
+                symbol: speed.symbol,
+                keywords: [L10n.text("video"), L10n.text("audio"), "clip", "recording", "playback", "speed"] + speed.keywords,
+                isEnabled: store.canSetCurrentPlayableMediaPlaybackRate,
+                unavailableReason: playableReason,
+                perform: { store.setCurrentPlayableMediaPlaybackRate(speed.rate) }
+            )
+        }
     }
 
     private func archiveFolderActions() -> [ActionPaletteAction] {
@@ -1133,6 +1129,7 @@ struct ActionPaletteView: View {
                 symbol: "arrow.up.forward.app",
                 keywords: keywords,
                 isEnabled: isEnabled,
+                unavailableReason: originalsReason,
                 perform: { OriginalFilesOpener.open(.selection, with: .editor(editor), store: store) }
             )
         } + [
@@ -1144,6 +1141,7 @@ struct ActionPaletteView: View {
                 symbol: "arrow.up.forward.app",
                 keywords: keywords,
                 isEnabled: isEnabled,
+                unavailableReason: originalsReason,
                 perform: { OriginalFilesOpener.open(.selection, with: .defaultApplication, store: store) }
             ),
         ]
@@ -1194,12 +1192,14 @@ struct ActionPaletteView: View {
 
         func action(
             _ id: String, _ title: String, detail: String = L10n.text("Hide other types; keep other filters"),
-            symbol: String, keywords: [String], isEnabled: Bool = true, perform: @escaping @MainActor () -> Void
+            symbol: String, keywords: [String], isEnabled: Bool = true, unavailableReason: String? = nil,
+            perform: @escaping @MainActor () -> Void
         ) -> ActionPaletteAction {
             ActionPaletteAction(
                 id: id, category: L10n.text("Find & arrange"), title: title, detail: detail,
                 symbol: symbol, keywords: keywords,
-                isEnabled: isEnabled && !store.isFileOperationRunning, perform: perform
+                isEnabled: isEnabled && !store.isFileOperationRunning,
+                unavailableReason: unavailableReason, perform: perform
             )
         }
 
@@ -1234,7 +1234,8 @@ struct ActionPaletteView: View {
             action("show-all-types", L10n.text("Show All Types"),
                    detail: L10n.text("Stop filtering by type; keep other filters"),
                    symbol: "square.stack", keywords: [L10n.text("File types")],
-                   isEnabled: store.isFilteringByType) { store.showAllTypes() },
+                   isEnabled: store.isFilteringByType,
+                   unavailableReason: L10n.text("All types are already shown")) { store.showAllTypes() },
         ]
     }
 
@@ -1266,6 +1267,8 @@ struct ActionPaletteAction: Identifiable {
     var shortcut: String? = nil
     let keywords: [String]
     let isEnabled: Bool
+    /// Why it is off, when there is more to say than "not available".
+    var unavailableReason: String? = nil
     let perform: @MainActor () -> Void
 }
 
