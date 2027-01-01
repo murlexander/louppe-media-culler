@@ -226,8 +226,16 @@ final class FollowedValues {
 
     func close() { window.contentView = nil; window.close() }
 
+    private var isCurrent: Bool {
+        Self.readings.allSatisfy { shown[$0.name] == $0.read(store) } && menus.state == SessionMenuState(store)
+    }
+
     func assertCurrent(after change: String, file: StaticString = #filePath, line: UInt = #line) async throws {
-        try await SelectionInteractionFixture.settle(try XCTUnwrap(window.contentView))
+        let deadline = ContinuousClock.now + .seconds(5)
+        repeat {
+            try await Task.sleep(for: .milliseconds(5))
+            window.contentView?.layoutSubtreeIfNeeded()
+        } while .now < deadline && !isCurrent
         for reading in Self.readings {
             XCTAssertEqual(shown[reading.name], reading.read(store), "\(reading.name) after \(change)", file: file, line: line)
         }
