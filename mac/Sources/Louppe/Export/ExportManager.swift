@@ -59,6 +59,14 @@ final class ExportManager: ObservableObject {
         case failed(String)
     }
 
+    typealias WillStart = @MainActor (_ mode: ExportMode) -> Bool
+    typealias DidFinish = @MainActor (
+        _ mode: ExportMode,
+        _ movedIDs: [String],
+        _ requiresRecovery: Bool,
+        _ interruptionMessage: String?
+    ) -> Void
+
     @Published var state: State = .summary {
         didSet {
             // "Stop copying?" asks about a running Copy only.
@@ -76,15 +84,11 @@ final class ExportManager: ObservableObject {
     private var copyCancelFlag: ExportWorker.CancelFlag?
     private var photosCopyTask: Task<ExportWorker.CopyResult, Never>?
     private var copyOperationID: UUID?
-    private var xmpPreparationTask: Task<XMPPreparationResult, Never>?
-    private var xmpPreparationID = UUID()
+    /// The background step that is under way, if any: checking a destination,
+    /// preparing XMP or planning routes.
+    private var preparation: (id: UUID, cancel: () -> Void)?
     private var pendingExport: PendingExport?
-    private var multiDestinationPreparationTask:
-        Task<MultiDestinationPreparationResult, Never>?
-    private var multiDestinationPreparationID = UUID()
     private var pendingMultiDestinationExport: PendingMultiDestinationExport?
-    private var destinationValidationTask: Task<DestinationValidationResult, Never>?
-    private var destinationValidationID = UUID()
     /// Normal destination access belongs to its export. Routing access belongs
     /// to the route drafts until removal or dismissal, including a Back/retry.
     /// Detached tasks hold independent leases until they actually finish.
@@ -151,23 +155,43 @@ final class ExportManager: ObservableObject {
     #endif
 
     func reset(keepingRoutingDestinations: Bool = false) {
-        destinationValidationTask?.cancel()
-        destinationValidationTask = nil
-        destinationValidationID = UUID()
-        xmpPreparationTask?.cancel()
-        xmpPreparationTask = nil
-        xmpPreparationID = UUID()
-        pendingExport = nil
-        multiDestinationPreparationTask?.cancel()
-        multiDestinationPreparationTask = nil
-        multiDestinationPreparationID = UUID()
-        pendingMultiDestinationExport = nil
-        state = .summary
+        returnToSummary()
         isCancellingCopy = false
         copyCancelFlag = nil
         copyOperationID = nil
-        releaseDestinationFolderAccesses()
         if !keepingRoutingDestinations { releaseRoutingDestinationAccesses() }
+    }
+
+    private func returnToSummary() {
+        preparation?.cancel()
+        preparation = nil
+        pendingExport = nil
+        pendingMultiDestinationExport = nil
+        releaseDestinationFolderAccesses()
+        state = .summary
+    }
+
+    /// Runs one step off the main actor. Only the newest may report, and each
+    /// holds its folder access until its work has ended.
+    private func prepare<Value: Sendable>(
+        holding accesses: [SecurityScopedFolderAccess],
+        _ work: @escaping @Sendable () async throws -> Value,
+        finished: @escaping @MainActor (Result<Value, any Error>) -> Void
+    ) {
+        preparation?.cancel()
+        let id = UUID()
+        let task = Task.detached(priority: .userInitiated) {
+            () -> Result<Value, any Error> in
+            do { return .success(try await work()) } catch { return .failure(error) }
+        }
+        preparation = (id, { task.cancel() })
+        Task { @MainActor [weak self] in
+            let result = await task.value
+            defer { accesses.forEach { $0.stop() } }
+            guard let self, self.preparation?.id == id else { return }
+            self.preparation = nil
+            finished(result)
+        }
     }
 
     func retainRoutingDestinationAccess(_ url: URL, for routeID: UUID) {
@@ -207,23 +231,14 @@ final class ExportManager: ObservableObject {
         xmpProfile: XMPApplicationProfile,
         visibleDecisionKeywords: Bool,
         allowExternalLabelReplacement: Bool,
-        onOperationWillStart: @escaping @MainActor (ExportMode) -> Bool,
-        onOperationDidFinish: @escaping @MainActor (
-            _ mode: ExportMode,
-            _ movedIDs: [String],
-            _ requiresRecovery: Bool,
-            _ interruptionMessage: String?
-        ) -> Void
+        onOperationWillStart: @escaping WillStart,
+        onOperationDidFinish: @escaping DidFinish
     ) {
         guard !items.contains(where: { $0.primaryFile.photosMedia != nil }) else {
             state = .failed(L10n.text("Photos in Apple Photos can only be copied, to one folder and without XMP files."))
             return
         }
-        multiDestinationPreparationTask?.cancel()
-        let preparationAccesses = routes.compactMap(\.destination).map(makeFolderAccess)
         let prepareRoutingWork = self.prepareRoutingWork
-        let preparationID = UUID()
-        multiDestinationPreparationID = preparationID
         pendingMultiDestinationExport = nil
         state = .preparingMultiDestination
         let input = MultiDestinationExportPlanner.PreparationInput(
@@ -237,54 +252,34 @@ final class ExportManager: ObservableObject {
             visibleDecisionKeywords: visibleDecisionKeywords,
             allowExternalLabelReplacement: allowExternalLabelReplacement
         )
-        let task = Task.detached(priority: .userInitiated) {
-            () -> MultiDestinationPreparationResult in
-            do {
-                return .prepared(try await prepareRoutingWork(input))
-            } catch is CancellationError {
-                return .cancelled
-            } catch {
-                return .failed(error.localizedDescription)
-            }
-        }
-        multiDestinationPreparationTask = task
-        Task { @MainActor [weak self] in
-            let result = await task.value
-            defer { preparationAccesses.forEach { $0.stop() } }
-            guard let self,
-                  self.multiDestinationPreparationID == preparationID else {
-                return
-            }
-            self.multiDestinationPreparationTask = nil
+        prepare(holding: routes.compactMap(\.destination).map(makeFolderAccess)) {
+            try await prepareRoutingWork(input)
+        } finished: { [weak self] result in
+            guard let self else { return }
             switch result {
-            case .prepared(let work):
+            case .success(let work):
                 self.pendingMultiDestinationExport = PendingMultiDestinationExport(
                     work: work,
                     onOperationWillStart: onOperationWillStart,
                     onOperationDidFinish: onOperationDidFinish
                 )
                 self.state = .awaitingMultiDestinationConfirmation(work.plan)
-            case .cancelled:
+            case .failure(is CancellationError):
                 self.state = .summary
-            case .failed(let message):
-                self.state = .failed(L10n.text("The routing copy could not be prepared safely. \(message)"))
+            case .failure(let error):
+                self.state = .failed(L10n.text("The routing copy could not be prepared safely. \(error.localizedDescription)"))
             }
         }
     }
 
     func cancelMultiDestinationPreparation() {
         guard case .preparingMultiDestination = state else { return }
-        multiDestinationPreparationTask?.cancel()
-        multiDestinationPreparationTask = nil
-        multiDestinationPreparationID = UUID()
-        pendingMultiDestinationExport = nil
-        state = .summary
+        returnToSummary()
     }
 
     func backFromMultiDestinationConfirmation() {
         guard case .awaitingMultiDestinationConfirmation = state else { return }
-        pendingMultiDestinationExport = nil
-        state = .summary
+        returnToSummary()
     }
 
     func confirmMultiDestinationExport() {
@@ -292,7 +287,7 @@ final class ExportManager: ObservableObject {
               case .awaitingMultiDestinationConfirmation = state else { return }
         pendingMultiDestinationExport = nil
         let plan = pending.work.plan
-        guard let firstDestination = plan.destinations.first else {
+        guard !plan.destinations.isEmpty else {
             state = .failed(L10n.text("The routing copy no longer has a destination. Review the routes again."))
             return
         }
@@ -305,72 +300,17 @@ final class ExportManager: ObservableObject {
             state = .failed(ExportDestinationValidator.ValidationError.notWritable.localizedDescription)
             return
         }
-        guard plan.totalFiles > 0, pending.onOperationWillStart(.copy) else {
-            state = .failed(L10n.text("Another file operation is already running. Wait for it to finish, then try again."))
-            return
-        }
-        for (destination, access) in zip(plan.destinations, retainedAccesses) {
-            access.recordRecoveryDestination(for: destination)
-        }
-
-        isCancellingCopy = false
-        isCopyStopConfirmationPresented = false
-        let cancelFlag = ExportWorker.CancelFlag()
-        copyCancelFlag = cancelFlag
-        copyOperationID = UUID()
-        state = .working(
-            mode: .copy,
-            completedBytes: 0,
-            totalBytes: plan.workerPlan.totalTransferBytes
+        start(
+            .copy,
+            selected: pending.work.selectedItems,
+            xmpPlan: plan.xmpPlan,
+            preparedPlan: plan.workerPlan,
+            to: plan.destinations,
+            accesses: retainedAccesses,
+            releaseAccesses: { $0.releaseRoutingDestinationAccesses() },
+            onOperationWillStart: pending.onOperationWillStart,
+            onOperationDidFinish: pending.onOperationDidFinish
         )
-        let byteProgress: ExportWorker.ByteProgress = { [weak self] completed, total in
-            Task { @MainActor [weak self] in
-                guard let self, case .working = self.state else { return }
-                self.state = .working(
-                    mode: .copy,
-                    completedBytes: completed,
-                    totalBytes: total
-                )
-            }
-        }
-        let operationAccesses = retainedAccesses.map { $0.makeIndependentAccess() }
-        let journalDirectory = self.journalDirectory
-        let worker = Task.detached(priority: .userInitiated) {
-            ExportWorker.copy(
-                pending.work.selectedItems,
-                to: firstDestination,
-                xmpPlan: plan.xmpPlan,
-                preparedPlan: plan.workerPlan,
-                journalDirectory: journalDirectory,
-                isCancelled: { cancelFlag.isSet },
-                cancellationReason: { cancelFlag.reason },
-                progress: { _, _ in },
-                byteProgress: byteProgress
-            )
-        }
-        Task { @MainActor in
-            let copy = await worker.value
-            defer { operationAccesses.forEach { $0.stop() } }
-            self.recordCopyResult(copy)
-            self.copyCancelFlag = nil
-            self.isCancellingCopy = false
-            self.copyOperationID = nil
-            pending.onOperationDidFinish(
-                .copy,
-                [],
-                copy.requiresRecovery,
-                copy.failureMessage
-            )
-            if !copy.requiresRecovery {
-                SecurityScopedFolderBookmarks.clearRecoveryDestinations()
-            }
-            self.releaseRoutingDestinationAccesses()
-            self.state = .finished(Outcome(
-                copy: copy,
-                destination: firstDestination,
-                destinations: plan.destinations
-            ))
-        }
     }
 
     func promptDestinationAndExport(
@@ -383,13 +323,8 @@ final class ExportManager: ObservableObject {
         xmpProfile: XMPApplicationProfile,
         visibleDecisionKeywords: Bool,
         allowExternalLabelReplacement: Bool,
-        onOperationWillStart: @escaping @MainActor (_ mode: ExportMode) -> Bool,
-        onOperationDidFinish: @escaping @MainActor (
-            _ mode: ExportMode,
-            _ movedIDs: [String],
-            _ requiresRecovery: Bool,
-            _ interruptionMessage: String?
-        ) -> Void
+        onOperationWillStart: @escaping WillStart,
+        onOperationDidFinish: @escaping DidFinish
     ) {
         guard !selected.contains(where: { $0.primaryFile.photosMedia != nil }) || (mode == .copy && !includeXMP) else {
             state = .failed(L10n.text("Photos in Apple Photos can only be copied, to one folder and without XMP files."))
@@ -407,6 +342,16 @@ final class ExportManager: ObservableObject {
         guard case .summary = state,
               let destination = chooseDestination(mode) else { return }
         retainDestinationAccess(destination)
+        let order = Order(
+            selected: selected,
+            sourceFolder: sourceFolder,
+            mode: mode,
+            xmpProfile: xmpProfile,
+            visibleDecisionKeywords: visibleDecisionKeywords,
+            allowExternalLabelReplacement: allowExternalLabelReplacement,
+            onOperationWillStart: onOperationWillStart,
+            onOperationDidFinish: onOperationDidFinish
+        )
 
         validateDestinationOffMain(.init(
             sourceFolder: sourceFolder,
@@ -417,28 +362,16 @@ final class ExportManager: ObservableObject {
             guard let self else { return }
             if includeXMP {
                 self.prepareXMPExport(
-                    selected: selected,
+                    order,
                     familyContextItems: familyContextItems,
                     sessionGeneration: sessionGeneration,
-                    mode: mode,
-                    xmpProfile: xmpProfile,
-                    visibleDecisionKeywords: visibleDecisionKeywords,
-                    allowExternalLabelReplacement:
-                        allowExternalLabelReplacement,
-                    sourceFolder: sourceFolder,
-                    to: validatedDestination,
-                    onOperationWillStart: onOperationWillStart,
-                    onOperationDidFinish: onOperationDidFinish
+                    to: validatedDestination
                 )
             } else {
                 self.export(
-                    selected: selected,
-                    mode: mode,
-                    xmpPlan: nil,
+                    order,
                     to: validatedDestination.url,
-                    destinationBinding: validatedDestination.binding,
-                    onOperationWillStart: onOperationWillStart,
-                    onOperationDidFinish: onOperationDidFinish
+                    destinationBinding: validatedDestination.binding
                 )
             }
         }
@@ -450,82 +383,47 @@ final class ExportManager: ObservableObject {
         _ request: DestinationValidationRequest,
         onValidated: @escaping @MainActor (ExportDestinationValidator.ValidatedDestination) -> Void
     ) {
-        destinationValidationTask?.cancel()
-        let validationID = UUID()
-        destinationValidationID = validationID
-        let validationAccesses = destinationFolderAccesses.map { $0.makeIndependentAccess() }
         let validate = validateDestination
         state = .validatingDestination(request.mode)
-        let task = Task.detached(priority: .userInitiated) {
-            () -> DestinationValidationResult in
-            do {
-                try Task.checkCancellation()
-                let validated = try validate(request)
-                try Task.checkCancellation()
-                return .validated(validated)
-            } catch is CancellationError {
-                return .cancelled
-            } catch {
-                return .failed(error.localizedDescription)
-            }
-        }
-        destinationValidationTask = task
-        Task { @MainActor [weak self] in
-            let result = await task.value
-            defer { validationAccesses.forEach { $0.stop() } }
-            guard let self, self.destinationValidationID == validationID,
-                  case .validatingDestination = self.state else { return }
-            self.destinationValidationTask = nil
+        prepare(holding: destinationFolderAccesses.map { $0.makeIndependentAccess() }) {
+            try Task.checkCancellation()
+            let validated = try validate(request)
+            try Task.checkCancellation()
+            return validated
+        } finished: { [weak self] result in
+            guard let self else { return }
             switch result {
-            case .validated(let destination):
+            case .success(let destination):
                 onValidated(destination)
-            case .cancelled:
+            case .failure(is CancellationError):
+                self.returnToSummary()
+            case .failure(let error):
                 self.releaseDestinationFolderAccesses()
-                self.state = .summary
-            case .failed(let message):
-                self.releaseDestinationFolderAccesses()
-                self.state = .failed(message)
+                self.state = .failed(error.localizedDescription)
             }
         }
     }
 
     func cancelDestinationValidation() {
         guard case .validatingDestination = state else { return }
-        destinationValidationTask?.cancel()
-        destinationValidationTask = nil
-        destinationValidationID = UUID()
-        releaseDestinationFolderAccesses()
-        state = .summary
+        returnToSummary()
     }
 
     private func prepareXMPExport(
-        selected: [PhotoItem],
+        _ order: Order,
         familyContextItems: [PhotoItem],
         sessionGeneration: UInt64,
-        mode: ExportMode,
-        xmpProfile: XMPApplicationProfile,
-        visibleDecisionKeywords: Bool,
-        allowExternalLabelReplacement: Bool,
-        sourceFolder: URL?,
-        to destination: ExportDestinationValidator.ValidatedDestination,
-        onOperationWillStart: @escaping @MainActor (ExportMode) -> Bool,
-        onOperationDidFinish: @escaping @MainActor (
-            ExportMode,
-            [String],
-            Bool,
-            String?
-        ) -> Void
+        to destination: ExportDestinationValidator.ValidatedDestination
     ) {
         let input: XMPExportPreparationInput
         do {
             input = try XMPExportPreparationInput(
-                selected: selected,
+                selected: order.selected,
                 familyContextItems: familyContextItems,
                 sessionGeneration: sessionGeneration,
-                profile: xmpProfile,
-                visibleDecisionKeywords: visibleDecisionKeywords,
-                allowExternalLabelReplacement:
-                    allowExternalLabelReplacement
+                profile: order.xmpProfile,
+                visibleDecisionKeywords: order.visibleDecisionKeywords,
+                allowExternalLabelReplacement: order.allowExternalLabelReplacement
             )
         } catch {
             releaseDestinationFolderAccesses()
@@ -534,69 +432,42 @@ final class ExportManager: ObservableObject {
             )
             return
         }
-        xmpPreparationTask?.cancel()
-        let preparationAccesses = destinationFolderAccesses.map { $0.makeIndependentAccess() }
-        let preparationID = UUID()
-        xmpPreparationID = preparationID
+        let selected = order.selected
+        let mode = order.mode
         state = .preparingXMP(mode)
-        let worker = Task.detached(priority: .userInitiated) {
-            () -> XMPPreparationResult in
-            do {
-                let xmpPlan = try await XMPExportPlanner.prepare(input)
-                return .prepared(
-                    xmpPlan,
-                    try ExportWorker.makePlan(
-                        for: selected,
-                        in: destination.url,
-                        xmpPlan: xmpPlan,
-                        mode: mode,
-                        destinationBinding: destination.binding
-                    )
-                )
-            } catch is CancellationError {
-                return .cancelled
-            } catch {
-                return .failed(error.localizedDescription)
-            }
-        }
-        xmpPreparationTask = worker
-        Task { @MainActor [weak self] in
-            let result = await worker.value
-            defer { preparationAccesses.forEach { $0.stop() } }
-            guard let self, self.xmpPreparationID == preparationID else {
-                return
-            }
-            self.xmpPreparationTask = nil
-            switch result {
-            case .prepared(let plan, let operationPlan):
-                self.pendingExport = PendingExport(
-                    selected: selected,
-                    sourceFolder: sourceFolder,
+        prepare(holding: destinationFolderAccesses.map { $0.makeIndependentAccess() }) {
+            let xmpPlan = try await XMPExportPlanner.prepare(input)
+            return (
+                xmpPlan,
+                try ExportWorker.makePlan(
+                    for: selected,
+                    in: destination.url,
+                    xmpPlan: xmpPlan,
                     mode: mode,
+                    destinationBinding: destination.binding
+                )
+            )
+        } finished: { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let (plan, operationPlan)):
+                self.pendingExport = PendingExport(
+                    order: order,
                     destination: destination.url,
                     plan: plan,
-                    operationPlan: operationPlan,
-                    xmpProfile: xmpProfile,
-                    visibleDecisionKeywords: visibleDecisionKeywords,
-                    allowExternalLabelReplacement:
-                        allowExternalLabelReplacement,
-                    onOperationWillStart: onOperationWillStart,
-                    onOperationDidFinish: onOperationDidFinish
+                    operationPlan: operationPlan
                 )
                 self.state = .awaitingXMPConfirmation(XMPConfirmation(
                     mode: mode,
                     destination: destination.url,
                     plan: plan
                 ))
-            case .cancelled:
-                self.pendingExport = nil
-                self.releaseDestinationFolderAccesses()
-                self.state = .summary
-            case .failed(let message):
-                self.pendingExport = nil
+            case .failure(is CancellationError):
+                self.returnToSummary()
+            case .failure(let error):
                 self.releaseDestinationFolderAccesses()
                 self.state = .failed(
-                    L10n.text("The export could not be prepared safely. \(message)")
+                    L10n.text("The export could not be prepared safely. \(error.localizedDescription)")
                 )
             }
         }
@@ -607,13 +478,10 @@ final class ExportManager: ObservableObject {
               case .awaitingXMPConfirmation = state else { return }
         self.pendingExport = nil
         export(
-            selected: pendingExport.selected,
-            mode: pendingExport.mode,
+            pendingExport.order,
             xmpPlan: pendingExport.plan,
             preparedPlan: pendingExport.operationPlan,
-            to: pendingExport.destination,
-            onOperationWillStart: pendingExport.onOperationWillStart,
-            onOperationDidFinish: pendingExport.onOperationDidFinish
+            to: pendingExport.destination
         )
     }
 
@@ -635,60 +503,39 @@ final class ExportManager: ObservableObject {
             return
         }
         self.pendingExport = nil
+        var order = pendingExport.order
+        order.selected = selected
         validateDestinationOffMain(.init(
-            sourceFolder: pendingExport.sourceFolder,
+            sourceFolder: order.sourceFolder,
             destination: pendingExport.destination,
             items: selected,
-            mode: pendingExport.mode
-        )) { [weak self] destination in
+            mode: order.mode
+        )) { [weak self, order] destination in
             self?.prepareXMPExport(
-                selected: selected,
+                order,
                 familyContextItems: familyContextItems,
                 sessionGeneration: sessionGeneration,
-                mode: pendingExport.mode,
-                xmpProfile: pendingExport.xmpProfile,
-                visibleDecisionKeywords: pendingExport.visibleDecisionKeywords,
-                allowExternalLabelReplacement:
-                    pendingExport.allowExternalLabelReplacement,
-                sourceFolder: pendingExport.sourceFolder,
-                to: destination,
-                onOperationWillStart: pendingExport.onOperationWillStart,
-                onOperationDidFinish: pendingExport.onOperationDidFinish
+                to: destination
             )
         }
     }
 
     func cancelXMPPreparation() {
         guard case .preparingXMP = state else { return }
-        xmpPreparationTask?.cancel()
-        xmpPreparationTask = nil
-        xmpPreparationID = UUID()
-        pendingExport = nil
-        releaseDestinationFolderAccesses()
-        state = .summary
+        returnToSummary()
     }
 
     func backFromXMPConfirmation() {
         guard case .awaitingXMPConfirmation = state else { return }
-        pendingExport = nil
-        releaseDestinationFolderAccesses()
-        state = .summary
+        returnToSummary()
     }
 
     private func export(
-        selected: [PhotoItem],
-        mode: ExportMode,
-        xmpPlan: XMPExportPreparedPlan?,
+        _ order: Order,
+        xmpPlan: XMPExportPreparedPlan? = nil,
         preparedPlan: ExportWorker.Plan? = nil,
         to destination: URL,
-        destinationBinding: DurableFileIO.DirectoryBinding? = nil,
-        onOperationWillStart: @MainActor (_ mode: ExportMode) -> Bool,
-        onOperationDidFinish: @escaping @MainActor (
-            _ mode: ExportMode,
-            _ movedIDs: [String],
-            _ requiresRecovery: Bool,
-            _ interruptionMessage: String?
-        ) -> Void
+        destinationBinding: DurableFileIO.DirectoryBinding? = nil
     ) {
         guard let destinationAccess = destinationFolderAccesses.first(where: {
             ExportDestinationValidator.directoriesReferToSameEntry($0.url, destination)
@@ -697,14 +544,46 @@ final class ExportManager: ObservableObject {
             state = .failed(ExportDestinationValidator.ValidationError.notWritable.localizedDescription)
             return
         }
+        let started = start(
+            order.mode,
+            selected: order.selected,
+            xmpPlan: xmpPlan,
+            preparedPlan: preparedPlan,
+            to: [destination],
+            destinationBinding: destinationBinding,
+            accesses: [destinationAccess],
+            releaseAccesses: { $0.releaseDestinationFolderAccesses() },
+            onOperationWillStart: order.onOperationWillStart,
+            onOperationDidFinish: order.onOperationDidFinish
+        )
+        if !started { releaseDestinationFolderAccesses() }
+    }
+
+    /// `accesses` holds one for each destination. They stay the caller's until
+    /// `releaseAccesses`, which runs only if the export started.
+    @discardableResult
+    private func start(
+        _ mode: ExportMode,
+        selected: [PhotoItem],
+        xmpPlan: XMPExportPreparedPlan?,
+        preparedPlan: ExportWorker.Plan?,
+        to destinations: [URL],
+        destinationBinding: DurableFileIO.DirectoryBinding? = nil,
+        accesses: [SecurityScopedFolderAccess],
+        releaseAccesses: @escaping @MainActor (ExportManager) -> Void,
+        onOperationWillStart: WillStart,
+        onOperationDidFinish: @escaping DidFinish
+    ) -> Bool {
+        let destination = destinations[0]
         let totalFiles = preparedPlan?.totalFiles
             ?? selected.reduce(0) { $0 + $1.allURLs.count }
         guard totalFiles > 0, onOperationWillStart(mode) else {
-            releaseDestinationFolderAccesses()
             state = .failed(L10n.text("Another file operation is already running. Wait for it to finish, then try again."))
-            return
+            return false
         }
-        destinationAccess.recordRecoveryDestination(for: destination)
+        for (destination, access) in zip(destinations, accesses) {
+            access.recordRecoveryDestination(for: destination)
+        }
 
         isCancellingCopy = false
         isCopyStopConfirmationPresented = false
@@ -731,7 +610,7 @@ final class ExportManager: ObservableObject {
             }
         }
 
-        let operationAccesses = destinationFolderAccesses.map { $0.makeIndependentAccess() }
+        let operationAccesses = accesses.map { $0.makeIndependentAccess() }
         let photosProgress = PhotosBatchProgressRecorder()
         photosOriginalProgress = 0
         let journalDirectory = self.journalDirectory
@@ -803,54 +682,29 @@ final class ExportManager: ObservableObject {
             photosCopyTask = nil
             copyCancelFlag = nil
             isCancellingCopy = false
+            let outcome: Outcome
+            var movedItemIDs: [String] = []
             switch result {
             case .copy(let copy):
                 self.recordCopyResult(copy)
-                onOperationDidFinish(
-                    .copy,
-                    [],
-                    copy.requiresRecovery,
-                    copy.failureMessage
-                )
-                state = .finished(Outcome(
-                    copy: copy,
-                    destination: destination,
-                    destinations: [destination]
-                ))
-                if !copy.requiresRecovery {
-                    SecurityScopedFolderBookmarks.clearRecoveryDestinations()
-                }
+                outcome = Outcome(copy: copy, destinations: destinations)
             case .move(let move):
-                // Always deliver, even an empty list — the store clears its
-                // in-flight state here.
-                onOperationDidFinish(
-                    .move,
-                    move.movedItemIDs,
-                    move.requiresRecovery,
-                    move.failureMessage
-                )
-                state = .finished(Outcome(
-                    mode: .move,
-                    files: move.xmpSummary?.mediaFiles
-                        ?? move.movedFiles,
-                    failedPhotos: move.failedPhotos,
-                    inconsistentPhotos: move.inconsistentPhotos,
-                    cancelled: false,
-                    cancellationReason: nil,
-                    journalFailure: move.journalFailure,
-                    recoveryRequired: move.requiresRecovery,
-                    failureMessage: move.failureMessage,
-                    destination: destination,
-                    destinations: [destination],
-                    xmpSummary: move.xmpSummary
-                ))
-                if !move.requiresRecovery {
-                    SecurityScopedFolderBookmarks.clearRecoveryDestinations()
-                }
+                movedItemIDs = move.movedItemIDs
+                outcome = Outcome(move: move, destination: destination)
             }
-            self.releaseDestinationFolderAccesses()
+            // Always, even if nothing moved: the store clears its in-flight
+            // state here.
+            onOperationDidFinish(mode, movedItemIDs, outcome.recoveryRequired, outcome.failureMessage)
+            state = .finished(outcome)
+            if !outcome.recoveryRequired {
+                SecurityScopedFolderBookmarks.clearRecoveryDestinations()
+            }
+            releaseAccesses(self)
         }
+        return true
     }
+
+    private var copyOperation: String { copyOperationID?.uuidString ?? "unknown" }
 
     /// Asks first: a click, Return or Escape never stops a Copy directly.
     func requestCopyStopConfirmation() {
@@ -861,9 +715,8 @@ final class ExportManager: ObservableObject {
         ) = state else { return }
         guard !isCancellingCopy, !isCopyStopConfirmationPresented else { return }
         isCopyStopConfirmationPresented = true
-        let operation = copyOperationID?.uuidString ?? "unknown"
         Self.copyLogger.log(
-            "Copy stop confirmation shown operation=\(operation, privacy: .public)"
+            "Copy stop confirmation shown operation=\(self.copyOperation, privacy: .public)"
         )
     }
 
@@ -882,18 +735,16 @@ final class ExportManager: ObservableObject {
         photosCopyTask?.cancel()
         isCancellingCopy = true
         isCopyStopConfirmationPresented = false
-        let operation = copyOperationID?.uuidString ?? "unknown"
         Self.copyLogger.log(
-            "Copy cancellation confirmed operation=\(operation, privacy: .public)"
+            "Copy cancellation confirmed operation=\(self.copyOperation, privacy: .public)"
         )
     }
 
     func dismissCopyStopConfirmation() {
         guard isCopyStopConfirmationPresented else { return }
         isCopyStopConfirmationPresented = false
-        let operation = copyOperationID?.uuidString ?? "unknown"
         Self.copyLogger.log(
-            "Copy stop confirmation dismissed operation=\(operation, privacy: .public)"
+            "Copy stop confirmation dismissed operation=\(self.copyOperation, privacy: .public)"
         )
     }
 
@@ -908,69 +759,45 @@ final class ExportManager: ObservableObject {
 
     private func recordCopyResult(_ copy: ExportWorker.CopyResult) {
         guard copy.cancelled else { return }
-        let operation = copyOperationID?.uuidString ?? "unknown"
         switch copy.cancellationReason {
         case .userConfirmed:
             Self.copyLogger.log(
-                "Copy stopped by confirmed user request operation=\(operation, privacy: .public)"
+                "Copy stopped by confirmed user request operation=\(self.copyOperation, privacy: .public)"
             )
         case .unrecorded:
             Self.copyLogger.error(
-                "Copy stopped without a recorded reason operation=\(operation, privacy: .public)"
+                "Copy stopped without a recorded reason operation=\(self.copyOperation, privacy: .public)"
             )
         case nil:
             Self.copyLogger.error(
-                "Copy reported cancellation without a reason operation=\(operation, privacy: .public)"
+                "Copy reported cancellation without a reason operation=\(self.copyOperation, privacy: .public)"
             )
         }
     }
 
-    private enum DestinationValidationResult: Sendable {
-        case validated(ExportDestinationValidator.ValidatedDestination)
-        case cancelled
-        case failed(String)
-    }
-
-    private enum XMPPreparationResult: Sendable {
-        case prepared(XMPExportPreparedPlan, ExportWorker.Plan)
-        case cancelled
-        case failed(String)
-    }
-
-    private enum MultiDestinationPreparationResult: Sendable {
-        case prepared(MultiDestinationExportPlanner.PreparedWork)
-        case cancelled
-        case failed(String)
-    }
-
-    private struct PendingExport {
-        let selected: [PhotoItem]
+    /// What the photographer asked for, kept through the steps before the worker.
+    private struct Order {
+        var selected: [PhotoItem]
         let sourceFolder: URL?
         let mode: ExportMode
-        let destination: URL
-        let plan: XMPExportPreparedPlan
-        let operationPlan: ExportWorker.Plan
         let xmpProfile: XMPApplicationProfile
         let visibleDecisionKeywords: Bool
         let allowExternalLabelReplacement: Bool
-        let onOperationWillStart: @MainActor (ExportMode) -> Bool
-        let onOperationDidFinish: @MainActor (
-            ExportMode,
-            [String],
-            Bool,
-            String?
-        ) -> Void
+        let onOperationWillStart: WillStart
+        let onOperationDidFinish: DidFinish
+    }
+
+    private struct PendingExport {
+        let order: Order
+        let destination: URL
+        let plan: XMPExportPreparedPlan
+        let operationPlan: ExportWorker.Plan
     }
 
     private struct PendingMultiDestinationExport {
         let work: MultiDestinationExportPlanner.PreparedWork
-        let onOperationWillStart: @MainActor (ExportMode) -> Bool
-        let onOperationDidFinish: @MainActor (
-            ExportMode,
-            [String],
-            Bool,
-            String?
-        ) -> Void
+        let onOperationWillStart: WillStart
+        let onOperationDidFinish: DidFinish
     }
 }
 
@@ -981,7 +808,7 @@ private extension ExportWorker.XMPResultSummary {
 }
 
 private extension ExportManager.Outcome {
-    init(copy: ExportWorker.CopyResult, destination: URL, destinations: [URL]) {
+    init(copy: ExportWorker.CopyResult, destinations: [URL]) {
         self.init(
             mode: .copy,
             files: copy.xmpSummary?.mediaFiles ?? copy.copiedFiles,
@@ -992,9 +819,26 @@ private extension ExportManager.Outcome {
             journalFailure: copy.journalFailure,
             recoveryRequired: copy.requiresRecovery,
             failureMessage: copy.failureMessage,
-            destination: destination,
+            destination: destinations[0],
             destinations: destinations,
             xmpSummary: copy.xmpSummary
+        )
+    }
+
+    init(move: ExportWorker.MoveResult, destination: URL) {
+        self.init(
+            mode: .move,
+            files: move.xmpSummary?.mediaFiles ?? move.movedFiles,
+            failedPhotos: move.failedPhotos,
+            inconsistentPhotos: move.inconsistentPhotos,
+            cancelled: false,
+            cancellationReason: nil,
+            journalFailure: move.journalFailure,
+            recoveryRequired: move.requiresRecovery,
+            failureMessage: move.failureMessage,
+            destination: destination,
+            destinations: [destination],
+            xmpSummary: move.xmpSummary
         )
     }
 }
