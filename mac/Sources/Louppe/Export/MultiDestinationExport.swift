@@ -53,6 +53,17 @@ enum MultiDestinationRoutePredicate: Equatable, Hashable, Sendable {
         }
     }
 
+    /// The value alone, as the route editor's picker lists it.
+    var valueName: String {
+        switch self {
+        case .decision(let rating): rating.displayName
+        case .stars(let state): state.displayName
+        case .color(let state): state.displayName
+        case .fileType(let type): type
+        case .mediaKind(let kind): kind.label
+        }
+    }
+
     func matches(_ item: PhotoItem) -> Bool {
         let metadata = item.metadataState
         switch self {

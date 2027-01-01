@@ -193,11 +193,10 @@ struct ExportView: View {
 
     private var isWorking: Bool {
         if store.isXMPPublicationRunning { return true }
-        if case .validatingDestination = exporter.state { return true }
-        if case .preparingXMP = exporter.state { return true }
-        if case .preparingMultiDestination = exporter.state { return true }
-        if case .working = exporter.state { return true }
-        return false
+        switch exporter.state {
+        case .validatingDestination, .preparingXMP, .preparingMultiDestination, .working: return true
+        default: return false
+        }
     }
 
     /// A check before any file changes, shown inline in the setup: a
@@ -703,7 +702,15 @@ struct ExportView: View {
                 }
             }
 
-            routingValuePicker(route)
+            // Another dimension is another picker, not new choices in this one.
+            let dimension = route.wrappedValue.predicate.dimension
+            Picker(dimension.title, selection: route.predicate) {
+                ForEach(routingChoices(dimension), id: \.self) { choice in
+                    Text(choice.valueName).tag(choice)
+                }
+            }
+            .disabled(dimension == .fileType && store.availableTypes.isEmpty)
+            .id(dimension)
 
             LabeledContent(L10n.text("Destination")) {
                 Button(route.wrappedValue.destination?.lastPathComponent ?? L10n.text("Choose Folder…")) {
@@ -735,52 +742,20 @@ struct ExportView: View {
         }
     }
 
-    @ViewBuilder
-    private func routingValuePicker(
-        _ route: Binding<MultiDestinationExportRoute>
-    ) -> some View {
-        switch route.wrappedValue.predicate.dimension {
+    /// What a route can match in one dimension; the first is its default.
+    private func routingChoices(_ dimension: MultiDestinationRoutePredicate.Dimension) -> [MultiDestinationRoutePredicate] {
+        switch dimension {
         case .decision:
-            Picker(L10n.text("Decision"), selection: routingDecisionBinding(route)) {
-                ForEach([Rating.yes, .no, .undecided], id: \.self) {
-                    Text($0.displayName).tag($0)
-                }
-            }
+            [.decision(.yes), .decision(.no), .decision(.undecided)]
         case .stars:
-            Picker(L10n.text("Stars"), selection: routingStarsBinding(route)) {
-                ForEach(routingStarStates, id: \.self) {
-                    Text($0.displayName).tag($0)
-                }
-            }
+            [.stars(.unrated)] + StarRating.allCases.map { .stars(.stars($0)) } + [.stars(.mixed)]
         case .color:
-            Picker(L10n.text("Color"), selection: routingColorBinding(route)) {
-                ForEach(routingColorStates, id: \.self) {
-                    Text($0.displayName).tag($0)
-                }
-            }
+            [.color(.none)] + PhotoColorLabel.allCases.map { .color(.label($0)) } + [.color(.mixed)]
         case .fileType:
-            Picker(L10n.text("File type"), selection: routingFileTypeBinding(route)) {
-                ForEach(store.availableTypes, id: \.self) { type in
-                    Text(type).tag(type)
-                }
-            }
-            .disabled(store.availableTypes.isEmpty)
+            store.availableTypes.map { .fileType($0) }
         case .mediaKind:
-            Picker(L10n.text("Media type"), selection: routingMediaKindBinding(route)) {
-                Text(MediaKind.photo.label).tag(MediaKind.photo)
-                Text(MediaKind.video.label).tag(MediaKind.video)
-                Text(MediaKind.audio.label).tag(MediaKind.audio)
-                Text(MediaKind.text.label).tag(MediaKind.text)
-            }
+            [.mediaKind(.photo), .mediaKind(.video), .mediaKind(.audio), .mediaKind(.text)]
         }
-    }
-
-    private var routingStarStates: [PhotoItemStarRatingState] {
-        [.unrated] + StarRating.allCases.map(PhotoItemStarRatingState.stars) + [.mixed]
-    }
-
-    private var routingColorStates: [PhotoItemColorLabelState] {
-        [.none] + PhotoColorLabel.allCases.map(PhotoItemColorLabelState.label) + [.mixed]
     }
 
     private func routingDimensionBinding(
@@ -789,72 +764,8 @@ struct ExportView: View {
         Binding {
             route.wrappedValue.predicate.dimension
         } set: { dimension in
-            switch dimension {
-            case .decision: route.wrappedValue.predicate = .decision(.yes)
-            case .stars: route.wrappedValue.predicate = .stars(.unrated)
-            case .color: route.wrappedValue.predicate = .color(.none)
-            case .fileType:
-                route.wrappedValue.predicate = .fileType(
-                    store.availableTypes.first ?? L10n.text("Unknown")
-                )
-            case .mediaKind: route.wrappedValue.predicate = .mediaKind(.photo)
-            }
+            route.wrappedValue.predicate = routingChoices(dimension).first ?? .fileType(L10n.text("Unknown"))
         }
-    }
-
-    private func routingDecisionBinding(
-        _ route: Binding<MultiDestinationExportRoute>
-    ) -> Binding<Rating> {
-        Binding {
-            if case .decision(let value) = route.wrappedValue.predicate {
-                return value
-            }
-            return .yes
-        } set: { route.wrappedValue.predicate = .decision($0) }
-    }
-
-    private func routingStarsBinding(
-        _ route: Binding<MultiDestinationExportRoute>
-    ) -> Binding<PhotoItemStarRatingState> {
-        Binding {
-            if case .stars(let value) = route.wrappedValue.predicate {
-                return value
-            }
-            return .unrated
-        } set: { route.wrappedValue.predicate = .stars($0) }
-    }
-
-    private func routingColorBinding(
-        _ route: Binding<MultiDestinationExportRoute>
-    ) -> Binding<PhotoItemColorLabelState> {
-        Binding {
-            if case .color(let value) = route.wrappedValue.predicate {
-                return value
-            }
-            return .none
-        } set: { route.wrappedValue.predicate = .color($0) }
-    }
-
-    private func routingFileTypeBinding(
-        _ route: Binding<MultiDestinationExportRoute>
-    ) -> Binding<String> {
-        Binding {
-            if case .fileType(let value) = route.wrappedValue.predicate {
-                return value
-            }
-            return store.availableTypes.first ?? L10n.text("Unknown")
-        } set: { route.wrappedValue.predicate = .fileType($0) }
-    }
-
-    private func routingMediaKindBinding(
-        _ route: Binding<MultiDestinationExportRoute>
-    ) -> Binding<MediaKind> {
-        Binding {
-            if case .mediaKind(let value) = route.wrappedValue.predicate {
-                return value
-            }
-            return .photo
-        } set: { route.wrappedValue.predicate = .mediaKind($0) }
     }
 
     private var routingCanReview: Bool {
@@ -885,8 +796,8 @@ struct ExportView: View {
         return nil
     }
 
-    private func routingItemList(_ indices: [Int], limit: Int = 8) -> String {
-        let names = indices.prefix(limit).compactMap { index in
+    private func routingItemList(_ indices: [Int]) -> String {
+        let names = indices.prefix(8).compactMap { index in
             scopedItems.indices.contains(index) ? scopedItems[index].displayName : nil
         }
         let remainder = max(0, indices.count - names.count)
@@ -1222,7 +1133,6 @@ struct ExportView: View {
 
     private func xmpPreflightView(_ plan: XMPPublicationPlan) -> some View {
         let issues = plan.entries.filter { !$0.category.canPublish }
-        let changes = plan.changeCounts
         return SheetForm(title: L10n.text("Metadata (XMP)")) {
             Text(L10n.text("Ready to write with \(plan.profile.displayName)"))
                 .font(.headline)
@@ -1237,16 +1147,7 @@ struct ExportView: View {
                     L10n.text("Existing recognized sidecars"),
                     plan.existingRecognizedSidecarCount
                 )
-                ForEach(
-                    XMPPublicationCategory.allCases.filter {
-                        !$0.canPublish
-                            && $0 != .copyUnchangedApplicationPacket
-                            && plan.count($0) > 0
-                    },
-                    id: \.rawValue
-                ) { category in
-                    SheetCountRow(category.label, plan.count(category))
-                }
+                xmpIssueRows(plan.count)
             }
 
             Text(xmpApplicationNote(plan.profile))
@@ -1257,12 +1158,7 @@ struct ExportView: View {
             if !plan.bestEffortFilenames.isEmpty {
                 warningText(L10n.text("This app may expect embedded metadata and ignore JPEG, TIFF, DNG, HEIC, or PNG sidecars. Originals stay unchanged. Affected: \(fileList(plan.bestEffortFilenames))"), alignment: .center)
             }
-            if changes.stars + changes.colors + changes.flags + changes.keywords > 0 {
-                warningText(
-                    L10n.text("Existing non-empty values will change — stars: \(L10n.number(changes.stars)), colors: \(L10n.number(changes.colors)), flags: \(L10n.number(changes.flags)), reserved decision keywords: \(L10n.number(changes.keywords))."),
-                    alignment: .center
-                )
-            }
+            xmpChangesWarning(plan.changeCounts, alignment: .center)
             if plan.applicationPacketCount > 0 {
                 Text(L10n.plural("%lld extension-qualified application packets will stay unchanged beside originals.", plan.applicationPacketCount))
                     .font(.caption)
@@ -1291,21 +1187,12 @@ struct ExportView: View {
             if let conflictResolutionNotice {
                 warningText(conflictResolutionNotice, alignment: .center)
             }
-
         } actions: {
             SheetActions {
                 Button(L10n.text("Back")) { store.resetXMPPublication() }
                     .keyboardShortcut(.cancelAction)
             } trailing: {
-                if !plan.resolvableSameStemConflicts.isEmpty {
-                    Button(L10n.text("Resolve RAW + JPEG Conflicts…")) {
-                        conflictResolutionNotice = nil
-                        conflictResolver = XMPConflictResolverPresentation(
-                            conflicts: plan.resolvableSameStemConflicts,
-                            origin: .standalone
-                        )
-                    }
-                }
+                resolveConflictsButton(plan.resolvableSameStemConflicts, origin: .standalone)
                 SheetPrimaryButton(L10n.text("Write Sidecars"), runsOnReturn: true) {
                     store.startXMPPublication(planID: plan.id)
                 }
@@ -1363,6 +1250,34 @@ struct ExportView: View {
         }
     }
 
+    // MARK: - Shared by the two XMP checks
+
+    private func xmpIssueRows(_ count: (XMPPublicationCategory) -> Int) -> some View {
+        let rows = XMPPublicationCategory.allCases
+            .filter { !$0.canPublish && $0 != .copyUnchangedApplicationPacket }
+            .map { (category: $0, count: count($0)) }
+            .filter { $0.count > 0 }
+        return ForEach(rows, id: \.category.rawValue) { SheetCountRow($0.category.label, $0.count) }
+    }
+
+    @ViewBuilder
+    private func xmpChangesWarning(_ changes: XMPPublicationChangeCounts, alignment: TextAlignment) -> some View {
+        if changes.stars + changes.colors + changes.flags + changes.keywords > 0 {
+            warningText(L10n.text("Existing non-empty values will change — stars: \(L10n.number(changes.stars)), colors: \(L10n.number(changes.colors)), flags: \(L10n.number(changes.flags)), reserved decision keywords: \(L10n.number(changes.keywords))."), alignment: alignment)
+        }
+    }
+
+    @ViewBuilder
+    private func resolveConflictsButton(_ conflicts: [XMPSameStemConflictDescriptor],
+                                        origin: XMPConflictResolutionOrigin) -> some View {
+        if !conflicts.isEmpty {
+            Button(L10n.text("Resolve RAW + JPEG Conflicts…")) {
+                conflictResolutionNotice = nil
+                conflictResolver = XMPConflictResolverPresentation(conflicts: conflicts, origin: origin)
+            }
+        }
+    }
+
     private func fileList(_ names: [String]) -> String {
         if names.count <= 4 { return names.joined(separator: ", ") }
         return names.prefix(4).joined(separator: ", ")
@@ -1388,7 +1303,6 @@ struct ExportView: View {
         _ confirmation: ExportManager.XMPConfirmation
     ) -> some View {
         let plan = confirmation.plan
-        let changes = plan.changeCounts
         return SheetForm(title: confirmation.mode == .copy ? L10n.text("Copy with XMP") : L10n.text("Move with XMP")) {
             Text(L10n.text("Ready for \(confirmation.destination.lastPathComponent)"))
                 .font(.headline)
@@ -1412,16 +1326,7 @@ struct ExportView: View {
                         plan.applicationPacketCount
                     )
                 }
-                ForEach(
-                    XMPPublicationCategory.allCases.filter {
-                        !$0.canPublish
-                            && $0 != .copyUnchangedApplicationPacket
-                            && plan.count($0) > 0
-                    },
-                    id: \.rawValue
-                ) { category in
-                    SheetCountRow(category.label, plan.count(category))
-                }
+                xmpIssueRows(plan.count)
                 if plan.excludedACRCompanionCount > 0 {
                     SheetCountRow(
                         L10n.text("Lightroom .acr companions excluded"),
@@ -1430,30 +1335,25 @@ struct ExportView: View {
                 }
             }
 
-            if changes.stars + changes.colors + changes.flags
-                + changes.keywords > 0 {
-                warningText(L10n.text("Existing non-empty values will change — stars: \(L10n.number(changes.stars)), colors: \(L10n.number(changes.colors)), flags: \(L10n.number(changes.flags)), reserved decision keywords: \(L10n.number(changes.keywords))."))
-            }
+            xmpChangesWarning(plan.changeCounts, alignment: .leading)
 
             if !plan.bestEffortFilenames.isEmpty {
                 warningText(L10n.text("Some apps may ignore sidecars for: \(plan.bestEffortFilenames.joined(separator: ", ")). Original media stays unchanged."))
             }
 
             if !plan.issueFamilies.isEmpty {
-                Group {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(plan.issueFamilies, id: \.id) { family in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(family.filenames.joined(separator: ", "))
-                                    .font(.caption.weight(.semibold))
-                                Text(family.message)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(plan.issueFamilies, id: \.id) { family in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(family.filenames.joined(separator: ", "))
+                                .font(.caption.weight(.semibold))
+                            Text(family.message)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             if let conflictResolutionNotice {
@@ -1464,21 +1364,12 @@ struct ExportView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.leading)
-
         } actions: {
             SheetActions {
                 Button(L10n.text("Back")) { exporter.backFromXMPConfirmation() }
                     .keyboardShortcut(.cancelAction)
             } trailing: {
-                if !plan.resolvableSameStemConflicts.isEmpty {
-                    Button(L10n.text("Resolve RAW + JPEG Conflicts…")) {
-                        conflictResolutionNotice = nil
-                        conflictResolver = XMPConflictResolverPresentation(
-                            conflicts: plan.resolvableSameStemConflicts,
-                            origin: .copyOrMove
-                        )
-                    }
-                }
+                resolveConflictsButton(plan.resolvableSameStemConflicts, origin: .copyOrMove)
                 SheetPrimaryButton(confirmation.mode == .copy ? L10n.text("Start Copy") : L10n.text("Start Move"), runsOnReturn: true) {
                     exporter.confirmXMPExport()
                 }
@@ -1488,12 +1379,10 @@ struct ExportView: View {
 
     private func finishedView(outcome: ExportManager.Outcome) -> some View {
         SheetForm(title: outcome.resultTitle, layout: .fitted) {
-            VStack(spacing: 14) {
-                Text(outcome.resultMessage)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text(outcome.resultMessage)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(outcome.sheetSummary)
             // A clean result closes the sheet and speaks from the status
