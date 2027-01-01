@@ -8,6 +8,24 @@ extension SessionPersistence {
         case sidecarChanged
     }
 
+    /// Everything one save works with, fixed once it holds the lock.
+    private struct SaveTransaction {
+        let data: Data
+        /// What a copy has once `data` is in it.
+        let newRevision: SidecarRevision
+        let access: AccessContext
+        let folder: URL
+        let sidecar: URL
+        let backup: URL
+        let sequence: UInt64
+        let generation: UInt64?
+        /// The only contents this save may replace.
+        var sidecarRevision: SidecarRevision
+        let backupRevision: SidecarRevision
+        /// The sidecar was perhaps replaced just before its volume disappeared.
+        var sidecarMayBeNew = false
+    }
+
     func save(
         _ session: SessionFile,
         for folder: URL,
@@ -73,12 +91,6 @@ extension SessionPersistence {
             ))
         }
 
-        let sidecar = Self.sidecarURL(for: sourceFolder)
-        let expectedRevision = revisionByAccessID[access.id]
-            ?? access.sidecarRevision
-        let expectedBackupRevision = backupRevisionByAccessID[access.id]
-            ?? access.backupRevision
-
         do {
             // The first lock excludes a process that opened the folder before
             // iCloud rounded its date; the second, versions that take only it.
@@ -94,20 +106,24 @@ extension SessionPersistence {
                     at: lockURL(key: folderKey)
                 ) { [afterSaveLockAcquiredForTesting] in
                     afterSaveLockAcquiredForTesting?()
-                    return saveWhileHoldingLock(
-                        data,
-                        sidecar: sidecar,
-                        backup: backupSessionURL(for: access.folderIdentity),
-                        sourceFolder: sourceFolder,
-                        sequence: sequence,
-                        folderKey: folderKey,
+                    return try saveWhileHoldingLock(SaveTransaction(
+                        data: data,
+                        newRevision: .content(Self.digest(data)),
                         access: access,
-                        expectedRevision: expectedRevision,
-                        expectedBackupRevision: expectedBackupRevision,
-                        assignedGeneration: assignedGeneration
-                    )
+                        folder: sourceFolder,
+                        sidecar: Self.sidecarURL(for: sourceFolder),
+                        backup: backupSessionURL(for: access.folderIdentity),
+                        sequence: sequence,
+                        generation: assignedGeneration,
+                        sidecarRevision: revisionByAccessID[access.id] ?? access.sidecarRevision,
+                        backupRevision: backupRevisionByAccessID[access.id] ?? access.backupRevision
+                    ))
                 }
             }
+        } catch SaveGuardError.sourceFolderChanged {
+            return .sourceFolderChanged
+        } catch SaveGuardError.sidecarChanged {
+            return .sidecarChanged
         } catch {
             let reason = Self.failureReason(for: error)
             return .failed(SaveFailure(sidecar: reason, backup: reason))
@@ -132,487 +148,215 @@ extension SessionPersistence {
 
     /// The lock between processes covers all of this: reading both revisions
     /// again, replacing the sidecar, and updating or keeping the backup.
-    private func saveWhileHoldingLock(
-        _ data: Data,
-        sidecar: URL,
-        backup: URL,
-        sourceFolder: URL,
-        sequence: UInt64,
-        folderKey: String,
-        access: AccessContext,
-        expectedRevision: SidecarRevision,
-        expectedBackupRevision: SidecarRevision,
-        assignedGeneration: UInt64?
-    ) -> SaveResult {
-        var effectiveSidecarRevision = expectedRevision
-        switch Self.sourceFolderState(
-            expected: access.folderIdentity,
-            at: sourceFolder
-        ) {
-        case .matching:
-            break
-        case .unavailable:
-            return saveToBackupWhileSourceUnavailable(
-                data,
-                backup: backup,
-                sourceFolder: sourceFolder,
-                sequence: sequence,
-                folderKey: folderKey,
-                access: access,
-                expectedSidecarRevision: effectiveSidecarRevision,
-                expectedBackupRevision: expectedBackupRevision,
-                assignedGeneration: assignedGeneration
-            )
-        case .changed:
-            return .sourceFolderChanged
+    private func saveWhileHoldingLock(_ transaction: SaveTransaction) throws -> SaveResult {
+        var save = transaction
+        do {
+            return try saveToSidecar(&save)
+        } catch SaveGuardError.sourceFolderUnavailable {
+            // An ejected card's session goes to its backup, without touching the
+            // absent path. The sidecar can't be inspected any more, so its last
+            // proven revision counts.
+            return try saveToBackup(save, sidecarFailure: .volumeUnavailable, acceptsPossibleSidecar: true)
         }
-        let observedSidecarRevision = self.sidecarRevision(at: sidecar)
-        let observedBackupRevision = self.sidecarRevision(at: backup)
-        if Self.revisionsMatch(
-            expected: effectiveSidecarRevision,
-            current: observedSidecarRevision
-        ) {
-            if let possible = possibleCommittedSidecarRevisionByAccessID[
-                access.id
-            ], possible != observedSidecarRevision {
+    }
+
+    private func requireFolder(of save: SaveTransaction) throws {
+        switch Self.sourceFolderState(expected: save.access.folderIdentity, at: save.folder) {
+        case .matching: break
+        case .unavailable: throw SaveGuardError.sourceFolderUnavailable
+        case .changed: throw SaveGuardError.sourceFolderChanged
+        }
+    }
+
+    private func requireReplaceableCopies(_ save: SaveTransaction) throws {
+        guard Self.revisionsMatch(
+            expected: save.sidecarRevision,
+            current: sidecarRevision(at: save.sidecar)
+        ), Self.backupLineageAllowsSidecarSave(
+            expected: save.backupRevision,
+            current: sidecarRevision(at: save.backup)
+        ) else {
+            throw SaveGuardError.sidecarChanged
+        }
+    }
+
+    private func saveToSidecar(_ save: inout SaveTransaction) throws -> SaveResult {
+        let accessID = save.access.id
+        try requireFolder(of: save)
+        let observed = sidecarRevision(at: save.sidecar)
+        let observedBackup = sidecarRevision(at: save.backup)
+        let possible = possibleCommittedSidecarRevisionByAccessID[accessID]
+        if Self.revisionsMatch(expected: save.sidecarRevision, current: observed) {
+            if possible != observed {
                 // The old sidecar is still here, so the uncertain rename never
                 // happened. Drop the exception before a later save to the backup
                 // could keep it.
-                possibleCommittedSidecarRevisionByAccessID.removeValue(
-                    forKey: access.id
-                )
+                possibleCommittedSidecarRevisionByAccessID[accessID] = nil
             }
         } else {
             // An earlier save may have renamed the sidecar and lost the volume
             // before the folder flush. Adopt only that exact revision; anything
             // else is another writer's change.
-            guard observedSidecarRevision
-                    == possibleCommittedSidecarRevisionByAccessID[access.id]
-            else {
-                return .sidecarChanged
-            }
-            effectiveSidecarRevision = observedSidecarRevision
-            revisionByAccessID[access.id] = observedSidecarRevision
+            guard observed == possible else { throw SaveGuardError.sidecarChanged }
+            save.sidecarRevision = observed
+            revisionByAccessID[accessID] = observed
         }
         guard Self.backupLineageAllowsSidecarSave(
-            expected: expectedBackupRevision,
-            current: observedBackupRevision
+            expected: save.backupRevision,
+            current: observedBackup
         ) else {
-            return .sidecarChanged
+            throw SaveGuardError.sidecarChanged
         }
 
-        let desiredRevision = SidecarRevision.content(Self.digest(data))
-        let afterSidecarReplaceHook = afterSidecarReplaceForTesting
+        let checked = save
         do {
             try DurableFileIO.atomicWrite(
-                data,
-                to: sidecar,
+                checked.data,
+                to: checked.sidecar,
                 fullSync: true,
                 sharesFolderSync: true,
                 validateBeforeReplace: {
-                    switch Self.sourceFolderState(
-                        expected: access.folderIdentity,
-                        at: sourceFolder
-                    ) {
-                    case .matching:
-                        break
-                    case .unavailable:
-                        throw SaveGuardError.sourceFolderUnavailable
-                    case .changed:
-                        throw SaveGuardError.sourceFolderChanged
-                    }
-                    guard Self.revisionsMatch(
-                        expected: effectiveSidecarRevision,
-                        current: self.sidecarRevision(at: sidecar)
-                    ), Self.backupLineageAllowsSidecarSave(
-                        expected: expectedBackupRevision,
-                        current: self.sidecarRevision(at: backup)
-                    ) else {
+                    try requireFolder(of: checked)
+                    try requireReplaceableCopies(checked)
+                },
+                afterReplaceForTesting: { [afterSidecarReplaceForTesting] in
+                    try afterSidecarReplaceForTesting?()
+                }
+            )
+        } catch let error where !(error is SaveGuardError) {
+            return try finishFailedSidecarWrite(&save, error: error)
+        }
+        return finishSidecarSave(save)
+    }
+
+    private func finishSidecarSave(_ save: SaveTransaction) -> SaveResult {
+        recordSuccessfulSave(
+            save,
+            sidecar: save.newRevision,
+            backup: writeBackupBestEffort(save)
+        )
+        possibleCommittedSidecarRevisionByAccessID[save.access.id] = nil
+        return .savedToSidecar
+    }
+
+    private func finishFailedSidecarWrite(_ save: inout SaveTransaction, error: Error) throws -> SaveResult {
+        var sidecarFailure = Self.failureReason(for: error)
+        save.sidecarMayBeNew = true
+        try requireFolder(of: save)
+        save.sidecarMayBeNew = false
+        if sidecarRevision(at: save.sidecar) == save.newRevision {
+            // The new bytes are visible, which doesn't prove that they are
+            // durable. Retry the folder flush; if it fails, only a fully
+            // flushed backup counts as success.
+            save.sidecarRevision = save.newRevision
+            recordObservedSave(save, sidecar: save.newRevision, backup: save.backupRevision)
+            possibleCommittedSidecarRevisionByAccessID[save.access.id] = nil
+            let visible = save
+            do {
+                try retryDirectorySync(at: visible.sidecar) {
+                    try requireFolder(of: visible)
+                    guard sidecarRevision(at: visible.sidecar) == visible.newRevision else {
                         throw SaveGuardError.sidecarChanged
                     }
-                },
-                afterReplaceForTesting: {
-                    try afterSidecarReplaceHook?()
                 }
-            )
-            let finalBackupRevision = writeBackupBestEffort(
-                data,
-                to: backup,
-                expectedRevision: expectedBackupRevision
-            )
-            recordSuccessfulSave(
-                accessID: access.id,
-                sidecarRevision: desiredRevision,
-                backupRevision: finalBackupRevision,
-                assignedGeneration: assignedGeneration,
-                folderKey: folderKey,
-                sequence: sequence
-            )
-            possibleCommittedSidecarRevisionByAccessID.removeValue(
-                forKey: access.id
-            )
-            return .savedToSidecar
-        } catch SaveGuardError.sourceFolderUnavailable {
-            return saveToBackupWhileSourceUnavailable(
-                data,
-                backup: backup,
-                sourceFolder: sourceFolder,
-                sequence: sequence,
-                folderKey: folderKey,
-                access: access,
-                expectedSidecarRevision: effectiveSidecarRevision,
-                expectedBackupRevision: expectedBackupRevision,
-                assignedGeneration: assignedGeneration
-            )
-        } catch SaveGuardError.sourceFolderChanged {
-            return .sourceFolderChanged
-        } catch SaveGuardError.sidecarChanged {
-            return .sidecarChanged
-        } catch {
-            var sidecarFailure = Self.failureReason(for: error)
-            switch Self.sourceFolderState(
-                expected: access.folderIdentity,
-                at: sourceFolder
-            ) {
-            case .matching:
-                break
-            case .unavailable:
-                // The sidecar can't be inspected any more, so keep its last
-                // proven revision and save to the backup.
-                return saveToBackupWhileSourceUnavailable(
-                    data,
-                    backup: backup,
-                    sourceFolder: sourceFolder,
-                    sequence: sequence,
-                    folderKey: folderKey,
-                    access: access,
-                    expectedSidecarRevision: effectiveSidecarRevision,
-                    expectedBackupRevision: expectedBackupRevision,
-                    assignedGeneration: assignedGeneration,
-                    sidecarMayContainDesiredRevision: true
+                return finishSidecarSave(visible)
+            } catch let error where !(error is SaveGuardError) {
+                try requireFolder(of: visible)
+                sidecarFailure = Self.failureReason(for: error)
+            }
+        }
+        try requireReplaceableCopies(save)
+        return try saveToBackup(save, sidecarFailure: sidecarFailure, acceptsPossibleSidecar: false)
+    }
+
+    /// Makes the backup the newest copy. `acceptsPossibleSidecar` is for a folder
+    /// that was gone: if it is back, its sidecar may also be the one that an
+    /// earlier save perhaps left there. If another folder is at the path now, this
+    /// is a conflict, so that it can't inherit the ratings.
+    private func saveToBackup(
+        _ save: SaveTransaction,
+        sidecarFailure: FailureReason,
+        acceptsPossibleSidecar: Bool
+    ) throws -> SaveResult {
+        guard save.backupRevision != .unavailable else {
+            return .failed(SaveFailure(sidecar: sidecarFailure, backup: .other))
+        }
+        let accessID = save.access.id
+        if save.sidecarMayBeNew {
+            // Even if the backup fails too, a reconnect may adopt these bytes.
+            possibleCommittedSidecarRevisionByAccessID[accessID] = save.newRevision
+            if let generation = save.generation { snapshotGenerationByAccessID[accessID] = generation }
+        }
+        var sidecar = save.sidecarRevision
+        do {
+            try writeBackup(save) {
+                sidecar = try requireSidecar(
+                    save.sidecarRevision, of: save, orPossible: acceptsPossibleSidecar
                 )
-            case .changed:
-                return .sourceFolderChanged
             }
-            let observedRevision = self.sidecarRevision(at: sidecar)
-            if observedRevision == desiredRevision {
-                // The new bytes are visible, which doesn't prove that they are
-                // durable. Retry the folder flush; if it fails, only a fully
-                // flushed backup counts as success.
-                effectiveSidecarRevision = desiredRevision
-                recordObservedSave(
-                    accessID: access.id,
-                    sidecarRevision: desiredRevision,
-                    backupRevision: expectedBackupRevision,
-                    assignedGeneration: assignedGeneration
-                )
-                possibleCommittedSidecarRevisionByAccessID.removeValue(
-                    forKey: access.id
-                )
-                do {
-                    try retryDirectorySync(at: sidecar) {
-                        switch Self.sourceFolderState(
-                            expected: access.folderIdentity,
-                            at: sourceFolder
-                        ) {
-                        case .matching: break
-                        case .unavailable:
-                            throw SaveGuardError.sourceFolderUnavailable
-                        case .changed:
-                            throw SaveGuardError.sourceFolderChanged
-                        }
-                        guard self.sidecarRevision(at: sidecar)
-                                == desiredRevision else {
-                            throw SaveGuardError.sidecarChanged
-                        }
-                    }
-                    let finalBackupRevision = writeBackupBestEffort(
-                        data,
-                        to: backup,
-                        expectedRevision: expectedBackupRevision
-                    )
-                    recordSuccessfulSave(
-                        accessID: access.id,
-                        sidecarRevision: desiredRevision,
-                        backupRevision: finalBackupRevision,
-                        assignedGeneration: assignedGeneration,
-                        folderKey: folderKey,
-                        sequence: sequence
-                    )
-                    return .savedToSidecar
-                } catch SaveGuardError.sourceFolderUnavailable {
-                    return saveToBackupWhileSourceUnavailable(
-                        data,
-                        backup: backup,
-                        sourceFolder: sourceFolder,
-                        sequence: sequence,
-                        folderKey: folderKey,
-                        access: access,
-                        expectedSidecarRevision: desiredRevision,
-                        expectedBackupRevision: expectedBackupRevision,
-                        assignedGeneration: assignedGeneration
-                    )
-                } catch SaveGuardError.sourceFolderChanged {
-                    return .sourceFolderChanged
-                } catch SaveGuardError.sidecarChanged {
-                    return .sidecarChanged
-                } catch {
-                    switch Self.sourceFolderState(
-                        expected: access.folderIdentity,
-                        at: sourceFolder
-                    ) {
-                    case .matching: break
-                    case .changed: return .sourceFolderChanged
-                    case .unavailable:
-                        return saveToBackupWhileSourceUnavailable(
-                            data,
-                            backup: backup,
-                            sourceFolder: sourceFolder,
-                            sequence: sequence,
-                            folderKey: folderKey,
-                            access: access,
-                            expectedSidecarRevision: desiredRevision,
-                            expectedBackupRevision: expectedBackupRevision,
-                            assignedGeneration: assignedGeneration
-                        )
-                    }
-                    sidecarFailure = Self.failureReason(for: error)
-                }
+            recordSuccessfulSave(save, sidecar: sidecar, backup: save.newRevision)
+            if sidecar == save.newRevision {
+                possibleCommittedSidecarRevisionByAccessID[accessID] = nil
             }
-            guard Self.revisionsMatch(
-                expected: effectiveSidecarRevision,
-                current: self.sidecarRevision(at: sidecar)
-            ), Self.backupLineageAllowsSidecarSave(
-                expected: expectedBackupRevision,
-                current: self.sidecarRevision(at: backup)
-            ) else {
-                return .sidecarChanged
-            }
-            guard expectedBackupRevision != .unavailable else {
-                return .failed(SaveFailure(
-                    sidecar: sidecarFailure,
-                    backup: .other
-                ))
-            }
+            return .savedToBackup(sidecarFailure: sidecarFailure)
+        } catch let error where !(error is SaveGuardError) {
+            var backupError = error
             do {
-                try writeBackup(
-                    data,
-                    to: backup,
-                    expectedRevision: expectedBackupRevision,
-                    validateBeforeReplace: {
-                        switch Self.sourceFolderState(
-                            expected: access.folderIdentity,
-                            at: sourceFolder
-                        ) {
-                        case .unavailable: break
-                        case .changed:
-                            throw SaveGuardError.sourceFolderChanged
-                        case .matching:
-                            guard Self.revisionsMatch(
-                                expected: effectiveSidecarRevision,
-                                current: self.sidecarRevision(at: sidecar)
-                            ) else {
-                                throw SaveGuardError.sidecarChanged
-                            }
-                        }
-                    }
-                )
-                recordSuccessfulSave(
-                    accessID: access.id,
-                    sidecarRevision: effectiveSidecarRevision,
-                    backupRevision: desiredRevision,
-                    assignedGeneration: assignedGeneration,
-                    folderKey: folderKey,
-                    sequence: sequence
-                )
-                return .savedToBackup(sidecarFailure: sidecarFailure)
-            } catch SaveGuardError.sourceFolderChanged {
-                return .sourceFolderChanged
-            } catch SaveGuardError.sidecarChanged {
-                return .sidecarChanged
-            } catch {
-                let backupFailure: FailureReason
-                do {
-                    if try recordCommittedBackupIfObserved(
-                        desiredRevision: desiredRevision,
-                        backup: backup,
-                        folderIdentity: access.folderIdentity,
-                        sourceFolder: sourceFolder,
-                        accessID: access.id,
-                        sidecarRevision: effectiveSidecarRevision,
-                        assignedGeneration: assignedGeneration,
-                        folderKey: folderKey,
-                        sequence: sequence
-                    ) {
-                        return .savedToBackup(sidecarFailure: sidecarFailure)
-                    }
-                    backupFailure = Self.failureReason(for: error)
-                } catch SaveGuardError.sourceFolderChanged {
-                    return .sourceFolderChanged
-                } catch SaveGuardError.sidecarChanged {
-                    return .sidecarChanged
-                } catch {
-                    backupFailure = Self.failureReason(for: error)
+                if try finishVisibleBackup(save, sidecar: sidecar) {
+                    return .savedToBackup(sidecarFailure: sidecarFailure)
                 }
-                // Keep the request retryable unless one destination flushed.
-                return .failed(SaveFailure(
-                    sidecar: sidecarFailure,
-                    backup: backupFailure
-                ))
+            } catch let error where !(error is SaveGuardError) {
+                backupError = error
             }
+            // Keep the request retryable unless one destination flushed.
+            return .failed(SaveFailure(
+                sidecar: sidecarFailure,
+                backup: Self.failureReason(for: backupError)
+            ))
         }
     }
 
-    /// Saves an ejected card's session to its backup, under the same lock and
-    /// without touching the absent path. If another folder appears there first,
-    /// this is a conflict, so that it can't inherit the ratings.
-    private func saveToBackupWhileSourceUnavailable(
-        _ data: Data,
-        backup: URL,
-        sourceFolder: URL,
-        sequence: UInt64,
-        folderKey: String,
-        access: AccessContext,
-        expectedSidecarRevision: SidecarRevision,
-        expectedBackupRevision: SidecarRevision,
-        assignedGeneration: UInt64?,
-        sidecarMayContainDesiredRevision: Bool = false
-    ) -> SaveResult {
-        guard expectedBackupRevision != .unavailable else {
-            return .failed(SaveFailure(
-                sidecar: .volumeUnavailable,
-                backup: .other
-            ))
-        }
-        let desiredRevision = SidecarRevision.content(Self.digest(data))
-        var validatedSidecarRevision = expectedSidecarRevision
-        if sidecarMayContainDesiredRevision {
-            // Even if the backup fails too, a reconnect may adopt these bytes.
-            possibleCommittedSidecarRevisionByAccessID[access.id] =
-                desiredRevision
-            if let assignedGeneration {
-                snapshotGenerationByAccessID[access.id] = assignedGeneration
-            }
-        }
+    /// The revision of a sidecar that is still the expected one. An absent folder
+    /// can't be inspected, so the expected revision stands.
+    private func requireSidecar(
+        _ expected: SidecarRevision,
+        of save: SaveTransaction,
+        orPossible: Bool
+    ) throws -> SidecarRevision {
         do {
-            try writeBackup(
-                data,
-                to: backup,
-                expectedRevision: expectedBackupRevision,
-                validateBeforeReplace: {
-                    switch Self.sourceFolderState(
-                        expected: access.folderIdentity,
-                        at: sourceFolder
-                    ) {
-                    case .unavailable:
-                        validatedSidecarRevision = expectedSidecarRevision
-                    case .changed:
-                        throw SaveGuardError.sourceFolderChanged
-                    case .matching:
-                        let current = self.sidecarRevision(
-                            at: Self.sidecarURL(for: sourceFolder)
-                        )
-                        guard Self.revisionsMatch(
-                            expected: expectedSidecarRevision,
-                            current: current
-                        ) || (
-                            sidecarMayContainDesiredRevision
-                                && current == desiredRevision
-                        ) || current == possibleCommittedSidecarRevisionByAccessID[access.id]
-                        else {
-                            throw SaveGuardError.sidecarChanged
-                        }
-                        validatedSidecarRevision = current
-                    }
-                }
-            )
-            recordSuccessfulSave(
-                accessID: access.id,
-                sidecarRevision: validatedSidecarRevision,
-                backupRevision: desiredRevision,
-                assignedGeneration: assignedGeneration,
-                folderKey: folderKey,
-                sequence: sequence
-            )
-            if sidecarMayContainDesiredRevision,
-               validatedSidecarRevision != desiredRevision {
-                possibleCommittedSidecarRevisionByAccessID[access.id] =
-                    desiredRevision
-            } else if validatedSidecarRevision == desiredRevision {
-                possibleCommittedSidecarRevisionByAccessID.removeValue(
-                    forKey: access.id
-                )
-            }
-            return .savedToBackup(sidecarFailure: .volumeUnavailable)
-        } catch SaveGuardError.sourceFolderChanged {
-            return .sourceFolderChanged
-        } catch SaveGuardError.sidecarChanged {
-            return .sidecarChanged
-        } catch {
-            let possibleSidecarRevision = sidecarMayContainDesiredRevision
-                    && validatedSidecarRevision != desiredRevision
-                ? desiredRevision
-                : nil
-            let backupFailure: FailureReason
-            do {
-                if try recordCommittedBackupIfObserved(
-                    desiredRevision: desiredRevision,
-                    backup: backup,
-                    folderIdentity: access.folderIdentity,
-                    sourceFolder: sourceFolder,
-                    accessID: access.id,
-                    sidecarRevision: validatedSidecarRevision,
-                    assignedGeneration: assignedGeneration,
-                    folderKey: folderKey,
-                    sequence: sequence,
-                    possibleSidecarRevision: possibleSidecarRevision
-                ) {
-                    return .savedToBackup(sidecarFailure: .volumeUnavailable)
-                }
-                backupFailure = Self.failureReason(for: error)
-            } catch SaveGuardError.sourceFolderChanged {
-                return .sourceFolderChanged
-            } catch SaveGuardError.sidecarChanged {
-                return .sidecarChanged
-            } catch {
-                backupFailure = Self.failureReason(for: error)
-            }
-            return .failed(SaveFailure(
-                sidecar: .volumeUnavailable,
-                backup: backupFailure
-            ))
+            try requireFolder(of: save)
+        } catch SaveGuardError.sourceFolderUnavailable {
+            return expected
         }
+        let current = sidecarRevision(at: save.sidecar)
+        guard Self.revisionsMatch(expected: expected, current: current)
+                || orPossible && current == possibleCommittedSidecarRevisionByAccessID[save.access.id]
+        else {
+            throw SaveGuardError.sidecarChanged
+        }
+        return current
     }
 
     private func recordSuccessfulSave(
-        accessID: UUID,
-        sidecarRevision: SidecarRevision,
-        backupRevision: SidecarRevision,
-        assignedGeneration: UInt64?,
-        folderKey: String,
-        sequence: UInt64
+        _ save: SaveTransaction,
+        sidecar: SidecarRevision,
+        backup: SidecarRevision
     ) {
-        recordObservedSave(
-            accessID: accessID,
-            sidecarRevision: sidecarRevision,
-            backupRevision: backupRevision,
-            assignedGeneration: assignedGeneration
-        )
-        latestSequenceByFolder[folderKey] = sequence
+        recordObservedSave(save, sidecar: sidecar, backup: backup)
+        latestSequenceByFolder[save.access.folderIdentity.storageKey] = save.sequence
     }
 
     /// The next save starts from a rename that was seen. Without the sequence,
     /// the request isn't done, so Retry still works.
     private func recordObservedSave(
-        accessID: UUID,
-        sidecarRevision: SidecarRevision,
-        backupRevision: SidecarRevision,
-        assignedGeneration: UInt64?
+        _ save: SaveTransaction,
+        sidecar: SidecarRevision,
+        backup: SidecarRevision
     ) {
-        revisionByAccessID[accessID] = sidecarRevision
-        backupRevisionByAccessID[accessID] = backupRevision
-        if let assignedGeneration {
-            snapshotGenerationByAccessID[accessID] = assignedGeneration
+        revisionByAccessID[save.access.id] = sidecar
+        backupRevisionByAccessID[save.access.id] = backup
+        if let generation = save.generation {
+            snapshotGenerationByAccessID[save.access.id] = generation
         }
     }
 
@@ -630,113 +374,60 @@ extension SessionPersistence {
     }
 
     /// True if the new bytes are at the backup path and the missing flush worked.
-    private func recordCommittedBackupIfObserved(
-        desiredRevision: SidecarRevision,
-        backup: URL,
-        folderIdentity: SourceFolderIdentity,
-        sourceFolder: URL,
-        accessID: UUID,
-        sidecarRevision: SidecarRevision,
-        assignedGeneration: UInt64?,
-        folderKey: String,
-        sequence: UInt64,
-        possibleSidecarRevision: SidecarRevision? = nil
-    ) throws -> Bool {
-        guard self.sidecarRevision(at: backup) == desiredRevision else {
-            return false
-        }
-        recordObservedSave(
-            accessID: accessID,
-            sidecarRevision: sidecarRevision,
-            backupRevision: desiredRevision,
-            assignedGeneration: assignedGeneration
-        )
-        if let possibleSidecarRevision {
-            possibleCommittedSidecarRevisionByAccessID[accessID] =
-                possibleSidecarRevision
-        }
-        try retryDirectorySync(at: backup) {
-            switch Self.sourceFolderState(expected: folderIdentity, at: sourceFolder) {
-            case .unavailable: break
-            case .changed: throw SaveGuardError.sourceFolderChanged
-            case .matching:
-                let observed = self.sidecarRevision(at: Self.sidecarURL(for: sourceFolder))
-                guard Self.revisionsMatch(expected: sidecarRevision, current: observed)
-                        || observed == possibleCommittedSidecarRevisionByAccessID[accessID]
-                else { throw SaveGuardError.sidecarChanged }
-            }
-            guard self.sidecarRevision(at: backup) == desiredRevision else {
+    private func finishVisibleBackup(_ save: SaveTransaction, sidecar: SidecarRevision) throws -> Bool {
+        guard sidecarRevision(at: save.backup) == save.newRevision else { return false }
+        recordObservedSave(save, sidecar: sidecar, backup: save.newRevision)
+        try retryDirectorySync(at: save.backup) {
+            _ = try requireSidecar(sidecar, of: save, orPossible: true)
+            guard sidecarRevision(at: save.backup) == save.newRevision else {
                 throw SaveGuardError.sidecarChanged
             }
         }
-        recordSuccessfulSave(
-            accessID: accessID,
-            sidecarRevision: sidecarRevision,
-            backupRevision: desiredRevision,
-            assignedGeneration: assignedGeneration,
-            folderKey: folderKey,
-            sequence: sequence
-        )
+        recordSuccessfulSave(save, sidecar: sidecar, backup: save.newRevision)
         return true
     }
 
     /// After a durable sidecar the backup may fail. `atomicWrite` can report a
     /// failed folder flush after its rename worked, so the bytes decide.
-    private func writeBackupBestEffort(
-        _ data: Data,
-        to backup: URL,
-        expectedRevision: SidecarRevision
-    ) -> SidecarRevision {
+    private func writeBackupBestEffort(_ save: SaveTransaction) -> SidecarRevision {
         // An unreadable backup can't be compared, so it stays as it is.
-        guard expectedRevision != .unavailable else { return .unavailable }
-        let desiredRevision = SidecarRevision.content(Self.digest(data))
+        guard save.backupRevision != .unavailable else { return .unavailable }
         do {
-            try writeBackup(
-                data,
-                to: backup,
-                expectedRevision: expectedRevision
-            )
-            return desiredRevision
+            try writeBackup(save)
+            return save.newRevision
         } catch {
-            let observed = self.sidecarRevision(at: backup)
-            if observed == desiredRevision || observed == expectedRevision {
-                return observed
-            }
+            let observed = sidecarRevision(at: save.backup)
             // Another writer changed the backup. The next save must fail until
             // the folder is read again.
-            return .unavailable
+            return observed == save.newRevision || observed == save.backupRevision ? observed : .unavailable
         }
     }
 
     private func writeBackup(
-        _ data: Data,
-        to backup: URL,
-        expectedRevision: SidecarRevision,
+        _ save: SaveTransaction,
         validateBeforeReplace: () throws -> Void = {}
     ) throws {
         try FileManager.default.createDirectory(
             at: backupDirectory,
             withIntermediateDirectories: true
         )
-        let beforeValidationForTesting = beforeBackupValidationForTesting
-        let afterReplaceForTesting = afterBackupReplaceForTesting
         try DurableFileIO.atomicWrite(
-            data,
-            to: backup,
+            save.data,
+            to: save.backup,
             fullSync: true,
             sharesFolderSync: true,
             validateBeforeReplace: {
-                try beforeValidationForTesting?()
+                try beforeBackupValidationForTesting?()
                 try validateBeforeReplace()
                 guard Self.revisionsMatch(
-                    expected: expectedRevision,
-                    current: self.sidecarRevision(at: backup)
+                    expected: save.backupRevision,
+                    current: sidecarRevision(at: save.backup)
                 ) else {
                     throw SaveGuardError.sidecarChanged
                 }
             },
-            afterReplaceForTesting: {
-                try afterReplaceForTesting?()
+            afterReplaceForTesting: { [afterBackupReplaceForTesting] in
+                try afterBackupReplaceForTesting?()
             }
         )
     }
@@ -745,15 +436,7 @@ extension SessionPersistence {
         expected: SidecarRevision,
         current: SidecarRevision
     ) -> Bool {
-        switch (expected, current) {
-        case (.absent, .absent):
-            return true
-        case (.content(let lhs), .content(let rhs)):
-            return lhs == rhs
-        case (.unavailable, _), (_, .unavailable),
-             (.absent, .content), (.content, .absent):
-            return false
-        }
+        expected == current && expected != .unavailable
     }
 
     static func backupLineageAllowsSidecarSave(

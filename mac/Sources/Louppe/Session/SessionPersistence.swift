@@ -257,12 +257,6 @@ actor SessionPersistence: SessionPersistenceClient {
         }
     }
 
-    enum SourceFolderState {
-        case matching
-        case unavailable
-        case changed
-    }
-
     var latestSequenceByFolder: [String: UInt64] = [:]
     var revisionByAccessID: [UUID: SidecarRevision] = [:]
     var backupRevisionByAccessID: [UUID: SidecarRevision] = [:]
@@ -598,7 +592,7 @@ actor SessionPersistence: SessionPersistenceClient {
     static func sourceFolderState(
         expected: SourceFolderIdentity,
         at folder: URL
-    ) -> SourceFolderState {
+    ) -> SourceFolderIdentity.PathState {
         // Another device number is fine only once the folder's identity proves
         // that the same volume came back. Without the folder, check devices
         // strictly: a blank card must not pass for the ejected one because both
