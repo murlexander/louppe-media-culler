@@ -1,9 +1,8 @@
 import SwiftUI
 import AppKit
 
-/// AppKit-backed 100% image viewport. One instance survives Gallery
-/// navigation, so its normalized inspection position can be restored for the
-/// next photo instead of every new SwiftUI ScrollView centering itself.
+/// The 100% viewport. One instance survives Gallery navigation, so the next
+/// photo opens at the same place.
 struct ActualSizeImageView: NSViewRepresentable {
     @Environment(\.mediaReadAccess) private var mediaReadAccess
     let item: PhotoItem
@@ -69,7 +68,6 @@ struct ActualSizeImageView: NSViewRepresentable {
 @MainActor
 final class ActualSizeScrollView: NSScrollView {
     private let canvas = ActualSizeCanvasView()
-    private var sourceLoader: (@MainActor (PhotoItem, AppleRawDecoder) async -> ZoomImageSource?)?
     var displayedSourceKey: String? { canvas.source?.key }
     private var tilePipeline = HighResolutionImagePipeline.shared
 
@@ -79,12 +77,23 @@ final class ActualSizeScrollView: NSScrollView {
         self.tilePipeline = tilePipeline
         canvas.tilePipeline = tilePipeline
     }
-    #endif
 
+    private var sourceLoader: (@MainActor (PhotoItem, AppleRawDecoder) async -> ZoomImageSource?)?
     convenience init(sourceLoader: @escaping @MainActor (PhotoItem, AppleRawDecoder) async -> ZoomImageSource?) {
         self.init(frame: .zero)
         self.sourceLoader = sourceLoader
     }
+    #endif
+
+    private func loadSource(
+        for item: PhotoItem, decoder: AppleRawDecoder, sourceAccess: MediaReadAccess?
+    ) async -> ZoomImageSource? {
+        #if LOUPPE_TEST_SEAMS
+        if let sourceLoader { return await sourceLoader(item, decoder)?.retainingSourceAccess(sourceAccess) }
+        #endif
+        return await tilePipeline.source(for: item, decoder: decoder, sourceAccess: sourceAccess)
+    }
+
     private var sourceTask: Task<Void, Never>?
     private var currentContentRevision: PhotoContentRevision?
     private var currentSourceKey: String?
@@ -180,9 +189,6 @@ final class ActualSizeScrollView: NSScrollView {
         setAccessibilityHelp(resetKeys.isEmpty
             ? L10n.text("Scroll or pinch to inspect; double-click for Fit. Navigation keeps the position.")
             : L10n.text("Scroll or pinch to inspect; double-click for Fit. Navigation keeps the position; \(resetKeys) resets it."))
-        canvas.onTileActivityChanged = { [weak self] active in
-            self?.onLoading(active)
-        }
         canvas.onDoubleClick = onDoubleClick
         representationGeneration &+= 1
         let representationGeneration = self.representationGeneration
@@ -217,9 +223,8 @@ final class ActualSizeScrollView: NSScrollView {
         let itemChanged = currentContentRevision != requestedRevision || currentSourceKey != sourceKey || currentRetryGeneration != retryGeneration
         if itemChanged {
             if zoomAnimationTask != nil {
-                // The store has already requested the centered S destination.
-                // Do not let a transient animation frame replace it on a
-                // quick navigation to the next photo.
+                // The store already asked for the centered 100%: don't let a frame of the
+                // animation replace it.
                 cancelZoomAnimation()
             } else {
                 captureViewport()
@@ -235,14 +240,7 @@ final class ActualSizeScrollView: NSScrollView {
             tilePipeline.cancelAllTileRequests()
             sourceTask = awaitsFile ? nil : Task { @MainActor [weak self] in
                 guard let self else { return }
-                let source: ZoomImageSource?
-                if let sourceLoader = self.sourceLoader {
-                    source = await sourceLoader(item, decoder)?.retainingSourceAccess(sourceAccess)
-                } else {
-                    source = await self.tilePipeline.source(
-                        for: item, decoder: decoder, sourceAccess: sourceAccess
-                    )
-                }
+                let source = await self.loadSource(for: item, decoder: decoder, sourceAccess: sourceAccess)
                 guard !Task.isCancelled,
                       self.sourceGeneration == generation,
                       self.currentContentRevision == requestedRevision
@@ -318,9 +316,8 @@ final class ActualSizeScrollView: NSScrollView {
         endPhotoPan()
         let wasAnimating = zoomAnimationTask != nil
         cancelZoomAnimation()
-        // S requests the centered viewport before SwiftUI removes this
-        // representable. Do not capture the old scroll position over a newer
-        // explicit position request.
+        // S asks for the centered viewport before SwiftUI removes this view: don't
+        // save the old position over that.
         if !wasAnimating,
            appliedPositionRequestGeneration
             == viewport?.positionRequestGeneration {
@@ -424,10 +421,8 @@ final class ActualSizeScrollView: NSScrollView {
         captureViewport()
     }
 
-    /// The S key's explicit return from custom zoom to centered 100% is the
-    /// only animated programmatic zoom. A short fixed frame count keeps the
-    /// viewport position and zoom moving together; continuous slider and
-    /// trackpad updates remain immediate.
+    /// S from a custom zoom is the only animated zoom. A fixed number of frames
+    /// keeps position and zoom moving together.
     private func animateCenteredReset(to target: NormalizedImagePosition) {
         cancelZoomAnimation()
         let startScale = magnification
@@ -485,8 +480,7 @@ final class ActualSizeScrollView: NSScrollView {
         }
     }
 
-    /// Shared with focused tests: native magnification has already changed
-    /// the scroll view's transform and pointer anchor before this runs.
+    /// The scroll view has already changed its own transform when this runs.
     func didChangeNativeMagnification(ended: Bool) {
         updateAccessibilityZoomLabel()
         canvas.setUsesSourceTiles(magnification >= 1)
@@ -701,13 +695,18 @@ private final class ActualSizeCanvasView: NSView {
         failedCoordinates = []
         source = nil
         standInPixels = nil
+        discardTiles()
+        imageSize = .zero
+        imageFrame = bounds
+        needsDisplay = true
+    }
+
+    /// The new generation also turns away the tiles still on their way.
+    private func discardTiles() {
+        generation &+= 1
         tiles = [:]
         pending = [:]
         wanted = []
-        imageSize = .zero
-        imageFrame = bounds
-        generation &+= 1
-        needsDisplay = true
     }
 
     /// True when it changed where the photo lies.
@@ -736,10 +735,7 @@ private final class ActualSizeCanvasView: NSView {
         failedCoordinates = []
         if !value {
             stopReportingActivity()
-            generation &+= 1
-            pending = [:]
-            wanted = []
-            tiles = [:]
+            discardTiles()
             if let source {
                 tilePipeline.retainTileRequests(
                     sourceKey: source.key,
@@ -761,10 +757,7 @@ private final class ActualSizeCanvasView: NSView {
         showsClippingWarnings = clipping
         showsFocusPeaking = focusPeaking
         failedCoordinates = []
-        tiles = [:]
-        pending = [:]
-        wanted = []
-        generation &+= 1
+        discardTiles()
         tilePipeline.cancelAllTileRequests()
         needsDisplay = true
         return true
@@ -779,10 +772,7 @@ private final class ActualSizeCanvasView: NSView {
         failedCoordinates = []
         visibleCoordinates = []
         self.backingScale = validScale(backingScale)
-        tiles = [:]
-        pending = [:]
-        wanted = []
-        generation &+= 1
+        discardTiles()
         needsDisplay = true
     }
 
@@ -876,15 +866,11 @@ private final class ActualSizeCanvasView: NSView {
 
     func prepareForRemoval() {
         cancelPhotoPan()
-        // AppKit may still deliver layout/scroll callbacks as this view leaves
-        // its window. Retire the source before reporting idle, so those late
-        // callbacks cannot request new tiles whose owner is about to disappear.
+        // AppKit may still call layout and scroll while this view leaves its window.
+        // Without a source, those calls can't ask for new tiles.
         source = nil
         itemKey = nil
-        generation &+= 1
-        pending = [:]
-        wanted = []
-        tiles = [:]
+        discardTiles()
         stopReportingActivity()
     }
 
@@ -929,30 +915,15 @@ private final class ActualSizeCanvasView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         if pixelSize == nil {
-            drawPreviewFitted()
+            let rect = fittedPreviewFrame()
+            if !rect.isEmpty { drawPreview(in: rect) }
             return
         }
-        if let preview {
-            NSGraphicsContext.current?.imageInterpolation = .high
-            preview.draw(
-                in: imageFrame,
-                from: .zero,
-                operation: .sourceOver,
-                fraction: 1,
-                respectFlipped: true,
-                hints: nil
-            )
-            drawPeakingOverPreview(in: imageFrame)
-        }
+        drawPreview(in: imageFrame)
         guard usesSourceTiles else { return }
         NSGraphicsContext.current?.imageInterpolation = .none
         for tile in tiles.values {
-            let rect = CGRect(
-                x: imageFrame.minX + tile.pixelRect.minX / backingScale,
-                y: imageFrame.minY + tile.pixelRect.minY / backingScale,
-                width: tile.pixelRect.width / backingScale,
-                height: tile.pixelRect.height / backingScale
-            )
+            let rect = displayRect(of: tile.pixelRect)
             guard rect.intersects(dirtyRect) else { continue }
             tile.image.draw(
                 in: rect,
@@ -965,10 +936,17 @@ private final class ActualSizeCanvasView: NSView {
         }
     }
 
-    private func drawPreviewFitted() {
+    private func displayRect(of pixelRect: CGRect) -> CGRect {
+        CGRect(
+            x: imageFrame.minX + pixelRect.minX / backingScale,
+            y: imageFrame.minY + pixelRect.minY / backingScale,
+            width: pixelRect.width / backingScale,
+            height: pixelRect.height / backingScale
+        )
+    }
+
+    private func drawPreview(in rect: CGRect) {
         guard let preview else { return }
-        let rect = fittedPreviewFrame()
-        guard !rect.isEmpty else { return }
         NSGraphicsContext.current?.imageInterpolation = .high
         preview.draw(
             in: rect,
@@ -1041,21 +1019,10 @@ private final class ActualSizeCanvasView: NSView {
                     self.failedCoordinates.insert(coordinate)
                     return
                 }
-                let pointSize = CGSize(
-                    width: tile.pixelRect.width / self.backingScale,
-                    height: tile.pixelRect.height / self.backingScale
-                )
+                let rect = self.displayRect(of: tile.pixelRect)
                 self.tiles[coordinate] = DisplayTile(
-                    image: NSImage(cgImage: tile.image, size: pointSize),
+                    image: NSImage(cgImage: tile.image, size: rect.size),
                     pixelRect: tile.pixelRect
-                )
-                let rect = CGRect(
-                    x: self.imageFrame.minX
-                        + tile.pixelRect.minX / self.backingScale,
-                    y: self.imageFrame.minY
-                        + tile.pixelRect.minY / self.backingScale,
-                    width: pointSize.width,
-                    height: pointSize.height
                 )
                 self.setNeedsDisplay(rect)
             }
@@ -1068,14 +1035,15 @@ private final class ActualSizeCanvasView: NSView {
     }
 
     func reportRepresentation() {
-        onRenderingFailure(sourceFailed || !failedCoordinates.isDisjoint(with: visibleCoordinates))
+        let failed = sourceFailed || !failedCoordinates.isDisjoint(with: visibleCoordinates)
+        onRenderingFailure(failed)
         onRepresentation(PhotoRepresentation.viewport(
             hasSource: source != nil,
             usesTiles: usesSourceTiles,
             visibleTilesReady: !visibleCoordinates.isEmpty && visibleCoordinates.isSubset(of: Set(tiles.keys)),
             hasPreview: preview != nil,
             previewIsRAW: previewIsRAW,
-            failed: sourceFailed || !failedCoordinates.isDisjoint(with: visibleCoordinates)
+            failed: failed
         ))
     }
 
