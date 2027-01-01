@@ -25,13 +25,7 @@ enum FileRetirement {
         try DurableFileIO.renameWithoutOverwrite(from: copy, to: reserved, strategy: rename)
         try DurableFileIO.syncRenameDirectories(from: copy, to: reserved, policy: sync)
         // The rename changed the status date, so it can't count here.
-        let retired = try FileOperationJournal.captureIdentity(at: reserved)
-        guard FileOperationJournal.identitiesMatch(
-            expected: identity, actual: retired, includeStatusChange: false
-        ) else {
-            throw FileOperationJournal.RecoveryError.unverifiedOwnedFile(reserved)
-        }
-        try prove(retired)
+        try prove(FileOperationJournal.requireIdentity(identity, at: reserved))
         try DurableFileIO.unlinkRegularFile(at: reserved)
         try DurableFileIO.syncRemoval(of: reserved, fullSync: true, policy: sync)
     }

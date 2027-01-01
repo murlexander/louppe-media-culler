@@ -1027,366 +1027,374 @@ enum FileOperationJournal {
         planVersion: Int,
         preserveCompletedMove: Bool
     ) throws -> RecoveredFileCounts {
-        if file.effectiveRole == .preparedXMP {
-            if kind.isAtomicMove, !preserveCompletedMove {
-                return try rollbackPreparedMoveCopy(
-                    file,
-                    state: state,
-                    operationID: operationID,
-                    fileIndex: fileIndex,
-                    planVersion: planVersion
-                )
+        let role = file.effectiveRole
+        // The photographer chose to trash these files. Recovery must not reverse
+        // that, search the Trash for an inode, or guess whether it was emptied
+        // since. Retiring the journal accepts the files as they are.
+        if kind == .moveToTrash, role != .preparedXMP { return RecoveredFileCounts() }
+        if kind == .restoreFromTrash, role != .preparedXMP {
+            return try recoverTrashRestore(file, planVersion: planVersion)
+        }
+        let step = try RecoveryStep(
+            file,
+            kind: kind,
+            state: state,
+            operationID: operationID,
+            fileIndex: fileIndex,
+            planVersion: planVersion
+        )
+        switch role {
+        case .preparedXMP:
+            return kind.isAtomicMove && !preserveCompletedMove
+                ? try step.rollbackPreparedMoveCopy()
+                : try step.recoverPreparedCopy()
+        case .retiredXMPSource where kind.isAtomicMove && preserveCompletedMove:
+            return try step.finishRetiringXMPSource()
+        case .media, .applicationXMP, .retiredXMPSource:
+            return kind.isAtomicMove
+                ? try step.recoverMove(preserveDestination: preserveCompletedMove)
+                : try step.recoverCopy()
+        }
+    }
+
+    /// One file of an interrupted operation that has a temporary and a final name.
+    private struct RecoveryStep {
+        let file: PlannedFile
+        let state: StateRecord?
+        let source: URL
+        let temporary: URL
+        let destination: URL
+        let sync: DurableFileIO.DirectorySyncPolicy
+        let rename: DurableFileIO.NoOverwriteRenameStrategy
+
+        init(
+            _ file: PlannedFile,
+            kind: Kind,
+            state: StateRecord?,
+            operationID: String,
+            fileIndex: Int,
+            planVersion: Int
+        ) throws {
+            func url(_ role: PlannedPathRole) throws -> URL {
+                try plannedURL(for: file, role: role, planVersion: planVersion)
             }
-            return try recoverPreparedCopy(
-                file,
-                state: state,
-                operationID: operationID,
-                fileIndex: fileIndex,
-                planVersion: planVersion
-            )
-        }
-        if file.effectiveRole == .retiredXMPSource,
-           kind.isAtomicMove {
-            return try recoverRetiredXMPSource(
-                file,
-                state: state,
-                operationID: operationID,
-                fileIndex: fileIndex,
-                planVersion: planVersion,
-                preserveDestination: preserveCompletedMove
-            )
-        }
-        switch kind {
-        case .exportCopy:
-            return try recoverCopy(
-                file,
-                state: state,
-                operationID: operationID,
-                fileIndex: fileIndex,
-                planVersion: planVersion
-            )
-        case .exportMove, .organizeSource, .restoreOrganization,
-             .renameSource, .restoreRename:
+            self.file = file
+            self.state = state
+            source = try url(.source)
+            temporary = try url(.temporary)
+            destination = try url(.destination)
+            guard exactPathsEqual(temporary, try temporaryURL(
+                beside: destination, operationID: operationID, fileIndex: fileIndex
+            )) else {
+                throw RecoveryError.unsafeTemporaryPath(temporary)
+            }
             let safety = organizationStorageSafety(kind: kind, file: file)
-            return try recoverMove(
-                file,
-                state: state,
-                operationID: operationID,
-                fileIndex: fileIndex,
-                planVersion: planVersion,
-                preserveDestination: preserveCompletedMove,
-                directorySyncPolicy: safety?.directorySyncPolicy ?? .required,
-                renameStrategy: safety?.noOverwriteRenameStrategy
-                    ?? .exclusivePOSIX
-            )
-        case .moveToTrash:
-            // The photographer chose to trash these files. Recovery must not
-            // reverse that, search the Trash for an inode, or guess whether it
-            // was emptied since. Retiring the journal accepts the files as they are.
-            return RecoveredFileCounts()
-        case .restoreFromTrash:
-            return try recoverTrashRestore(
-                file,
-                planVersion: planVersion
-            )
+            sync = safety?.directorySyncPolicy ?? .required
+            rename = safety?.noOverwriteRenameStrategy ?? .exclusivePOSIX
         }
-    }
 
-    private static func rollbackPreparedMoveCopy(
-        _ file: PlannedFile,
-        state: StateRecord?,
-        operationID: String,
-        fileIndex: Int,
-        planVersion: Int
-    ) throws -> RecoveredFileCounts {
-        guard let expectedDigest = file.preparedContentDigest else {
-            throw RecoveryError.unverifiedOwnedFile(
-                try plannedURL(
-                    for: file,
-                    role: .source,
-                    planVersion: planVersion
-                )
-            )
+        /// The file at either reserved path. Two are ambiguous, so neither is touched.
+        private func ownedFile(reportedAs name: URL) throws -> URL? {
+            let found = [temporary, destination].filter(isOccupiedOrUnknown)
+            guard found.count <= 1 else {
+                throw RecoveryError.multipleRecoveryCandidates(name)
+            }
+            return found.first
         }
-        let temporary = try plannedURL(
-            for: file,
-            role: .temporary,
-            planVersion: planVersion
-        )
-        let destination = try plannedURL(
-            for: file,
-            role: .destination,
-            planVersion: planVersion
-        )
-        try validateTemporary(
-            temporary,
-            for: file,
-            operationID: operationID,
-            fileIndex: fileIndex,
-            planVersion: planVersion
-        )
-        let candidates = [temporary, destination].filter(isOccupiedOrUnknown)
-        guard candidates.count <= 1 else {
-            throw RecoveryError.multipleRecoveryCandidates(destination)
-        }
-        guard let copy = candidates.first else {
-            return RecoveredFileCounts()
-        }
-        let current = try captureIdentity(at: copy)
-        guard let recorded = state?.resolvedIdentity,
-              state?.state == .started || state?.state == .staged
-                || state?.state == .completed,
-              identitiesMatch(
-                expected: recorded,
-                actual: current,
-                includeStatusChange: false
-              ) else {
-            // A complete generated packet without a recorded inode is safe to
-            // preserve during Copy, but Move rollback must never delete it by
-            // filename and digest alone.
-            throw RecoveryError.unverifiedOwnedFile(copy)
-        }
-        if state?.state != .started,
-           try contentDigest(at: copy) != expectedDigest {
-            throw RecoveryError.unverifiedOwnedFile(copy)
-        }
-        // A failed generated write checkpoints its exact partial inode as
-        // started. Rollback owns that inode without requiring complete bytes.
-        return try removeRecordedPartialCopy(
-            copy,
-            temporary: temporary,
-            destination: destination,
-            identity: current
-        )
-    }
 
-    private static func recoverPreparedCopy(
-        _ file: PlannedFile,
-        state: StateRecord?,
-        operationID: String,
-        fileIndex: Int,
-        planVersion: Int
-    ) throws -> RecoveredFileCounts {
-        let source = try plannedURL(
-            for: file,
-            role: .source,
-            planVersion: planVersion
-        )
-        guard let expectedDigest = file.preparedContentDigest,
-              file.temporaryPath != nil,
-              file.destinationPath != nil else {
-            throw RecoveryError.unverifiedOwnedFile(source)
+        private func isTemporary(_ url: URL) -> Bool { exactPathsEqual(url, temporary) }
+
+        private func requireSourceDigest(at url: URL) throws {
+            if let expected = file.expectedSourceDigest, try contentDigest(at: url) != expected {
+                throw RecoveryError.unverifiedOwnedFile(url)
+            }
         }
-        let temporary = try plannedURL(
-            for: file,
-            role: .temporary,
-            planVersion: planVersion
-        )
-        let destination = try plannedURL(
-            for: file,
-            role: .destination,
-            planVersion: planVersion
-        )
-        try validateTemporary(
-            temporary,
-            for: file,
-            operationID: operationID,
-            fileIndex: fileIndex,
-            planVersion: planVersion
-        )
-        let candidates = [temporary, destination].filter(isOccupiedOrUnknown)
-        guard candidates.count <= 1 else {
-            throw RecoveryError.multipleRecoveryCandidates(source)
-        }
-        guard let copy = candidates.first else {
-            return RecoveredFileCounts()
-        }
-        let identity = try captureIdentity(at: copy)
-        let digestMatches = try contentDigest(at: copy) == expectedDigest
-        if !digestMatches {
-            guard state?.state == .started,
-                  let recorded = state?.resolvedIdentity,
-                  identitiesMatch(
-                    expected: recorded,
-                    actual: identity,
-                    includeStatusChange: false
-                  ) else {
+
+        func rollbackPreparedMoveCopy() throws -> RecoveredFileCounts {
+            guard let copy = try ownedFile(reportedAs: destination) else {
+                return RecoveredFileCounts()
+            }
+            // Copy may keep a complete generated packet that has no recorded
+            // identity. Move rollback must never delete one by name and digest alone.
+            guard let state, state.state != .rolledBack, let recorded = state.resolvedIdentity else {
                 throw RecoveryError.unverifiedOwnedFile(copy)
             }
-            return try removeRecordedPartialCopy(
-                copy,
-                temporary: temporary,
-                destination: destination,
-                identity: identity
-            )
-        }
-
-        switch state?.state {
-        case .started:
-            // Before the staged identity exists, only the operation's own
-            // temporary may be adopted, because its bytes match the plan's digest.
-            guard exactPathsEqual(copy, temporary) else {
+            let identity = try requireIdentity(recorded, at: copy)
+            // A failed write records its partial file as started, so that one
+            // need not be complete.
+            if state.state != .started,
+               try contentDigest(at: copy) != file.preparedContentDigest {
                 throw RecoveryError.unverifiedOwnedFile(copy)
             }
-            if let recorded = state?.resolvedIdentity {
-                guard identitiesMatch(
-                    expected: recorded,
-                    actual: identity,
-                    includeStatusChange: false
-                ) else {
+            return try removePartialCopy(copy, identity: identity)
+        }
+
+        func recoverPreparedCopy() throws -> RecoveredFileCounts {
+            guard let copy = try ownedFile(reportedAs: source) else {
+                return RecoveredFileCounts()
+            }
+            guard let state, state.state != .rolledBack else {
+                throw RecoveryError.unverifiedOwnedFile(copy)
+            }
+            let recorded = try state.resolvedIdentity.map { try requireIdentity($0, at: copy) }
+            let identity = try recorded ?? captureIdentity(at: copy)
+            guard try contentDigest(at: copy) == file.preparedContentDigest else {
+                guard state.state == .started, recorded != nil else {
                     throw RecoveryError.unverifiedOwnedFile(copy)
                 }
+                return try removePartialCopy(copy, identity: identity)
             }
-        case .staged, .completed:
-            guard let recorded = state?.resolvedIdentity,
-                  identitiesMatch(
-                    expected: recorded,
-                    actual: identity,
-                    includeStatusChange: false
-                  ) else {
+            // Before the staged identity exists, only the operation's own
+            // temporary may be adopted, because its bytes match the plan's digest.
+            guard state.state == .started ? isTemporary(copy) : recorded != nil else {
                 throw RecoveryError.unverifiedOwnedFile(copy)
             }
-        case .rolledBack, nil:
-            throw RecoveryError.unverifiedOwnedFile(copy)
+            try requireIdentity(identity, at: copy)
+            if isTemporary(copy) {
+                try DurableFileIO.syncFile(at: temporary)
+                try DurableFileIO.atomicExclusiveRename(from: temporary, to: destination)
+                try DurableFileIO.syncRenameDirectories(from: temporary, to: destination)
+            }
+            guard try contentDigest(at: destination) == file.preparedContentDigest else {
+                throw RecoveryError.unverifiedOwnedFile(destination)
+            }
+            return RecoveredFileCounts(preservedCopies: 1)
         }
 
-        try requireIdentity(identity, at: copy, includeStatusChange: false)
-        let final: URL
-        if exactPathsEqual(copy, temporary) {
-            try DurableFileIO.syncFile(at: temporary)
-            try DurableFileIO.atomicExclusiveRename(
-                from: temporary,
-                to: destination
-            )
-            try DurableFileIO.syncRenameDirectories(
-                from: temporary,
-                to: destination
-            )
-            final = destination
-        } else {
-            final = destination
-        }
-        guard try contentDigest(at: final) == expectedDigest else {
-            throw RecoveryError.unverifiedOwnedFile(final)
-        }
-        var counts = RecoveredFileCounts()
-        counts.preservedCopies = 1
-        return counts
-    }
-
-    private static func recoverRetiredXMPSource(
-        _ file: PlannedFile,
-        state: StateRecord?,
-        operationID: String,
-        fileIndex: Int,
-        planVersion: Int,
-        preserveDestination: Bool
-    ) throws -> RecoveredFileCounts {
-        guard preserveDestination else {
-            return try recoverMove(
-                file,
-                state: state,
-                operationID: operationID,
-                fileIndex: fileIndex,
-                planVersion: planVersion,
-                preserveDestination: false
-            )
-        }
-        let source = try plannedURL(
-            for: file,
-            role: .source,
-            planVersion: planVersion
-        )
-        let temporary = try plannedURL(
-            for: file,
-            role: .temporary,
-            planVersion: planVersion
-        )
-        let destination = try plannedURL(
-            for: file,
-            role: .destination,
-            planVersion: planVersion
-        )
-        try validateTemporary(
-            temporary,
-            for: file,
-            operationID: operationID,
-            fileIndex: fileIndex,
-            planVersion: planVersion
-        )
-        let sourceExists = isOccupiedOrUnknown(source)
-        let candidates = [temporary, destination].filter(isOccupiedOrUnknown)
-        guard candidates.count <= 1,
-              !(sourceExists && !candidates.isEmpty) else {
-            throw RecoveryError.multipleRecoveryCandidates(source)
-        }
-        guard state?.state == .completed else {
-            throw RecoveryError.unverifiedOwnedFile(source)
-        }
-
-        if try XMPFamilyMembership.retainPacketIfOwned(
-            packet: XMPExactFileSystemPath(url: source),
-            artifact: candidates.first,
-            identity: state?.resolvedIdentity ?? file.identity,
-            digest: file.expectedSourceDigest) {
-            return RecoveredFileCounts()
-        }
-
-        if sourceExists {
-            try requireIdentity(
-                file.identity,
-                at: source,
-                includeStatusChange: false
-            )
-            if let expected = file.expectedSourceDigest,
-               try contentDigest(at: source) != expected {
+        /// The photo's Move finished, so its old packet goes, unless another
+        /// photo may still own it.
+        func finishRetiringXMPSource() throws -> RecoveredFileCounts {
+            let sourceExists = isOccupiedOrUnknown(source)
+            let retired = try ownedFile(reportedAs: source)
+            guard !sourceExists || retired == nil else {
+                throw RecoveryError.multipleRecoveryCandidates(source)
+            }
+            guard state?.state == .completed else {
                 throw RecoveryError.unverifiedOwnedFile(source)
             }
-            try DurableFileIO.atomicExclusiveRename(
-                from: source,
-                to: destination
-            )
-            try DurableFileIO.syncRenameDirectories(
-                from: source,
-                to: destination
-            )
+            let expected = state?.resolvedIdentity ?? file.identity
+            if try XMPFamilyMembership.retainPacketIfOwned(
+                packet: XMPExactFileSystemPath(url: source), artifact: retired,
+                identity: expected, digest: file.expectedSourceDigest) {
+                return RecoveredFileCounts()
+            }
+            if sourceExists {
+                try requireIdentity(file.identity, at: source)
+                try requireSourceDigest(at: source)
+                try DurableFileIO.atomicExclusiveRename(from: source, to: destination)
+                try DurableFileIO.syncRenameDirectories(from: source, to: destination)
+            }
+            guard let artifact = sourceExists ? destination : retired else {
+                // The worker or an earlier recovery already retired it.
+                return RecoveredFileCounts()
+            }
+            // A crash during this cleanup can leave the packet at either
+            // reserved name.
+            let current = try requireIdentity(expected, at: artifact)
+            try requireSourceDigest(at: artifact)
+            if try XMPFamilyMembership.retainPacketIfOwned(
+                packet: XMPExactFileSystemPath(url: source), artifact: artifact,
+                identity: current, digest: file.expectedSourceDigest) {
+                return RecoveredFileCounts()
+            }
+            _ = try removePartialCopy(artifact, identity: current)
+            // A finished Move, not a failed copy to report.
+            return RecoveredFileCounts()
         }
 
-        let artifact = sourceExists ? destination : candidates.first
-        guard let artifact else {
-            // The worker or an earlier recovery already retired it.
-            return RecoveredFileCounts()
+        func recoverCopy() throws -> RecoveredFileCounts {
+            guard let copy = try ownedFile(reportedAs: source) else {
+                return RecoveredFileCounts()
+            }
+            let recorded = try state?.resolvedIdentity.map { try requireIdentity($0, at: copy) }
+            let identity = try recorded ?? captureIdentity(at: copy)
+            switch state?.state {
+            case .started:
+                // Louppe may have died between the copy and its staged checkpoint.
+                // The reserved path alone doesn't prove ownership; the unchanged
+                // original and a full byte comparison do.
+                guard recorded != nil || isTemporary(copy) else {
+                    throw RecoveryError.unverifiedOwnedFile(copy)
+                }
+                // A failed copy call can still have written the entire file.
+                if !completedCopyMatchesSource(copy, identity: identity) {
+                    guard recorded != nil else {
+                        throw RecoveryError.unverifiedOwnedFile(copy)
+                    }
+                    try setLock(0, onCopy: copy, identity: identity)
+                    return try removePartialCopy(copy, identity: identity)
+                }
+            case .staged, .completed:
+                // A staged copy was flushed and verified against its source, so it
+                // is kept even if that source is gone by now. The recorded identity,
+                // not the temporary name, proves that it is ours.
+                guard recorded != nil else {
+                    throw RecoveryError.unverifiedOwnedFile(copy)
+                }
+            case .rolledBack, nil:
+                throw RecoveryError.unverifiedOwnedFile(copy)
+            }
+            try requireIdentity(identity, at: copy)
+
+            if isTemporary(copy) {
+                // Flushed before its checkpoint already, but an older version's
+                // recovery may have moved a completed copy back to this name.
+                let lock = try setLock(0, onCopy: temporary, identity: identity)
+                try DurableFileIO.syncFile(at: temporary)
+                try DurableFileIO.atomicExclusiveRename(from: temporary, to: destination)
+                try DurableFileIO.syncRenameDirectories(from: temporary, to: destination)
+                if lock != 0 { _ = try? setLock(lock, onCopy: destination, identity: identity) }
+            } else if state?.state == .staged {
+                // The rename may have outrun its folder flush or checkpoint.
+                try DurableFileIO.syncFile(at: destination)
+                try DurableFileIO.syncDirectory(
+                    destination.deletingLastPathComponent(),
+                    fullSync: true
+                )
+            }
+            try requireIdentity(identity, at: destination)
+            return RecoveredFileCounts(preservedCopies: 1)
         }
-        // Cleanup can crash after transferring the retired packet from its
-        // target to the other journal-owned path. Both names are recoverable.
-        let current = try captureIdentity(at: artifact)
-        let expected = state?.resolvedIdentity ?? file.identity
-        guard identitiesMatch(
-            expected: expected,
-            actual: current,
-            includeStatusChange: false
-        ) else {
-            throw RecoveryError.unverifiedOwnedFile(artifact)
+
+        private func completedCopyMatchesSource(_ copy: URL, identity: FileIdentity) -> Bool {
+            do {
+                try requireIdentity(file.identity, at: source, includeStatusChange: true)
+                guard contentsEqual(source, copy) else { return false }
+                // Again after the long read, so no replacement can be accepted.
+                try requireIdentity(file.identity, at: source, includeStatusChange: true)
+                try requireIdentity(identity, at: copy)
+                return true
+            } catch {
+                return false
+            }
         }
-        if let digest = file.expectedSourceDigest,
-           try contentDigest(at: artifact) != digest {
-            throw RecoveryError.unverifiedOwnedFile(artifact)
+
+        /// Deletes only the exact file that the checkpoint recorded.
+        private func removePartialCopy(
+            _ copy: URL,
+            identity: FileIdentity
+        ) throws -> RecoveredFileCounts {
+            let reserved = isTemporary(copy) ? destination : temporary
+            try FileRetirement.retireOwnedCopy(copy, via: reserved, identity: identity)
+            guard !isOccupiedOrUnknown(copy), !isOccupiedOrUnknown(reserved) else {
+                throw RecoveryError.unverifiedOwnedFile(reserved)
+            }
+            return RecoveredFileCounts(removedCopies: 1)
         }
-        if try XMPFamilyMembership.retainPacketIfOwned(
-            packet: XMPExactFileSystemPath(url: source), artifact: artifact,
-            identity: current, digest: file.expectedSourceDigest) {
-            return RecoveredFileCounts()
+
+        func recoverMove(preserveDestination: Bool) throws -> RecoveredFileCounts {
+            let sourceExists = isOccupiedOrUnknown(source)
+            let moved = try ownedFile(reportedAs: source)
+
+            if preserveDestination {
+                if sourceExists {
+                    // The worker may have rolled back after the final checkpoint.
+                    // Accept that, but never remove a second location.
+                    guard moved == nil else {
+                        throw RecoveryError.bothLocationsExist(source)
+                    }
+                    try requireIdentity(file.identity, at: source)
+                    try syncRestoredFolders()
+                    return RecoveredFileCounts()
+                }
+                guard let moved, !isTemporary(moved) else {
+                    throw RecoveryError.missingMovedFile(source)
+                }
+                try requireIdentity(movedFileIdentity(at: moved), at: moved)
+                return RecoveredFileCounts(preservedMoves: 1)
+            }
+
+            if sourceExists {
+                // A same-named replacement doesn't prove that the move rolled back:
+                // check the original before deleting anything elsewhere. A rollback
+                // changes its ctime, so that is left out.
+                let sourceIdentity = try requireIdentity(file.identity, at: source)
+                if let moved {
+                    try removeDuplicate(at: moved, sourceIdentity: sourceIdentity)
+                }
+                try syncRestoredFolders()
+                return RecoveredFileCounts()
+            }
+
+            guard let moved else {
+                // The worker already brought it home and recorded that; the folder
+                // itself was moved.
+                if state?.state == .rolledBack { return RecoveredFileCounts() }
+                throw RecoveryError.missingMovedFile(source)
+            }
+            try FileRetirement.bringHome(
+                moved,
+                to: source,
+                identity: movedFileIdentity(at: moved),
+                creatingFolder: true,
+                flushing: .both,
+                rename: rename,
+                sync: sync
+            )
+            return RecoveredFileCounts(restoredFiles: 1)
         }
-        var result = try removeRecordedPartialCopy(
-            artifact,
-            temporary: temporary,
-            destination: destination,
-            identity: current
-        )
-        // This was the intentional source-retirement half of a completed XMP
-        // transfer, not a failed Copy artifact.
-        result.removedCopies = 0
-        return result
+
+        /// The original is home and a second file has a reserved name. It goes
+        /// only if it is the recorded file with the same bytes.
+        private func removeDuplicate(at url: URL, sourceIdentity: FileIdentity) throws {
+            func requireUnchanged(_ identity: FileIdentity, at other: URL) throws {
+                try requireIdentity(sourceIdentity, at: source, includeStatusChange: true)
+                try requireIdentity(identity, at: other, includeStatusChange: true)
+            }
+            let identity = try requireIdentity(movedFileIdentity(at: url), at: url)
+            guard contentsEqual(source, url) else {
+                throw RecoveryError.contentMismatch(source, url)
+            }
+            try requireUnchanged(identity, at: url)
+            let reserved = isTemporary(url) ? destination : temporary
+            try FileRetirement.retireOwnedCopy(
+                url, via: reserved, identity: identity, rename: rename, sync: sync
+            ) { retired in
+                guard contentsEqual(source, reserved) else {
+                    throw RecoveryError.contentMismatch(source, reserved)
+                }
+                try requireUnchanged(retired, at: reserved)
+            }
+        }
+
+        private func movedFileIdentity(at url: URL) throws -> FileIdentity {
+            // Before the staged checkpoint, the plan can only prove a same-volume
+            // move to the reserved temporary path.
+            if state?.state == .started, isTemporary(url) {
+                return file.identity
+            }
+            // A cross-volume move creates a new identity, and its checkpoint is the
+            // proof from then on.
+            if state?.state == .staged || state?.state == .completed,
+               let identity = state?.resolvedIdentity {
+                return identity
+            }
+            throw RecoveryError.unverifiedOwnedFile(url)
+        }
+
+        /// An earlier restore may have renamed the file home, then failed a
+        /// directory flush. Its current name proves identity, not durability.
+        /// Repeat both sides before retiring recovery; an unstarted record need
+        /// not have created its planned destination directories yet.
+        private func syncRestoredFolders() throws {
+            var synced = Set<Data>()
+            for (index, location) in ([source] + (state == nil ? [] : [temporary, destination])).enumerated() {
+                var parent = try XMPExactFileSystemPath(url: location).parent
+                while synced.insert(parent.bytes).inserted {
+                    do {
+                        try DurableFileIO.syncDirectory(parent.url, fullSync: true, policy: sync)
+                        break
+                    } catch DurableFileIO.IOError.system(_, _, let code) where index > 0 && code == ENOENT {
+                        // An empty former destination may have been removed after
+                        // rollback. Persist its absence in the nearest surviving
+                        // ancestor; permission errors and redirected paths still fail.
+                        let ancestor = parent.parent
+                        guard ancestor.bytes != parent.bytes else { throw POSIXError(.ENOENT) }
+                        parent = ancestor
+                    }
+                }
+            }
+        }
     }
 
     /// A single trashed file can be accepted in any crash state. If Louppe
@@ -1424,155 +1432,6 @@ enum FileOperationJournal {
         }
     }
 
-    private static func recoverCopy(
-        _ file: PlannedFile,
-        state: StateRecord?,
-        operationID: String,
-        fileIndex: Int,
-        planVersion: Int
-    ) throws -> RecoveredFileCounts {
-        let source = try plannedURL(
-            for: file,
-            role: .source,
-            planVersion: planVersion
-        )
-        guard file.temporaryPath != nil,
-              file.destinationPath != nil else {
-            throw RecoveryError.unverifiedOwnedFile(source)
-        }
-        let temporary = try plannedURL(
-            for: file,
-            role: .temporary,
-            planVersion: planVersion
-        )
-        let destination = try plannedURL(
-            for: file,
-            role: .destination,
-            planVersion: planVersion
-        )
-        var existingCopies: [URL] = []
-        try validateTemporary(
-            temporary,
-            for: file,
-            operationID: operationID,
-            fileIndex: fileIndex,
-            planVersion: planVersion
-        )
-        if isOccupiedOrUnknown(temporary) {
-            existingCopies.append(temporary)
-        }
-        if isOccupiedOrUnknown(destination) {
-            existingCopies.append(destination)
-        }
-
-        guard existingCopies.count <= 1 else {
-            throw RecoveryError.multipleRecoveryCandidates(source)
-        }
-        guard let copy = existingCopies.first else {
-            return RecoveredFileCounts()
-        }
-        let currentCopyIdentity = try captureIdentity(at: copy)
-        if state?.state == .started {
-            if let recordedIdentity = state?.resolvedIdentity {
-                guard identitiesMatch(
-                    expected: recordedIdentity,
-                    actual: currentCopyIdentity,
-                    includeStatusChange: false
-                ) else {
-                    throw RecoveryError.unverifiedOwnedFile(copy)
-                }
-                // A failed copy call can still have written the entire file.
-                // Keep it only when the exact planned original is available
-                // and a race-safe byte comparison proves completion.
-                if !completedCopyMatchesSource(
-                    plannedSourceIdentity: file.identity,
-                    source: source,
-                    copy: copy,
-                    copyIdentity: currentCopyIdentity
-                ) {
-                    try setLock(0, onCopy: copy, identity: currentCopyIdentity)
-                    return try removeRecordedPartialCopy(
-                        copy,
-                        temporary: temporary,
-                        destination: destination,
-                        identity: currentCopyIdentity
-                    )
-                }
-            } else {
-                // Louppe may have died between the copy and its staged
-                // checkpoint. The reserved path alone doesn't prove ownership;
-                // the unchanged original and a full byte comparison do.
-                guard exactPathsEqual(copy, temporary),
-                      completedCopyMatchesSource(
-                        plannedSourceIdentity: file.identity,
-                        source: source,
-                        copy: copy,
-                        copyIdentity: currentCopyIdentity
-                      ) else {
-                    throw RecoveryError.unverifiedOwnedFile(copy)
-                }
-            }
-        } else {
-            // A staged copy was flushed and verified against its source, so it
-            // is kept even if that source is gone by now. The recorded identity,
-            // not the temporary name, proves that it is ours.
-            guard state?.state == .staged || state?.state == .completed,
-                  let identity = state?.resolvedIdentity,
-                  identitiesMatch(
-                    expected: identity,
-                    actual: currentCopyIdentity,
-                    includeStatusChange: false
-                  ) else {
-                throw RecoveryError.unverifiedOwnedFile(copy)
-            }
-        }
-        try requireIdentity(
-            currentCopyIdentity,
-            at: copy,
-            includeStatusChange: false
-        )
-
-        let finalCopy: URL
-        if exactPathsEqual(copy, temporary) {
-            // Flushed before its checkpoint already, but an older version's
-            // recovery may have moved a completed copy back to this name.
-            let lock = try setLock(0, onCopy: temporary, identity: currentCopyIdentity)
-            try DurableFileIO.syncFile(at: temporary)
-            try DurableFileIO.atomicExclusiveRename(
-                from: temporary,
-                to: destination
-            )
-            try DurableFileIO.syncRenameDirectories(
-                from: temporary,
-                to: destination
-            )
-            if lock != 0 { _ = try? setLock(lock, onCopy: destination, identity: currentCopyIdentity) }
-            finalCopy = destination
-        } else {
-            if state?.state == .staged {
-                // The rename may have outrun its folder flush or checkpoint.
-                try DurableFileIO.syncFile(at: destination)
-                try DurableFileIO.syncDirectory(
-                    destination.deletingLastPathComponent(),
-                    fullSync: true
-                )
-            }
-            finalCopy = destination
-        }
-
-        let finalIdentity = try captureIdentity(at: finalCopy)
-        guard identitiesMatch(
-            expected: currentCopyIdentity,
-            actual: finalIdentity,
-            includeStatusChange: false
-        ) else {
-            throw RecoveryError.unverifiedOwnedFile(finalCopy)
-        }
-        var counts = RecoveredFileCounts()
-        counts.preservedCopies = 1
-        return counts
-    }
-
     private static let lockFlags = UInt32(UF_IMMUTABLE | UF_APPEND)
 
     /// A copy of a locked photo is locked as well, as in Finder, and nothing can
@@ -1598,250 +1457,6 @@ enum FileOperationJournal {
         return opened.st_flags & lockFlags
     }
 
-    private static func completedCopyMatchesSource(
-        plannedSourceIdentity: FileIdentity,
-        source: URL,
-        copy: URL,
-        copyIdentity: FileIdentity
-    ) -> Bool {
-        do {
-            try requireIdentity(
-                plannedSourceIdentity,
-                at: source,
-                includeStatusChange: true
-            )
-            guard contentsEqual(source, copy) else { return false }
-            // Again after the long read, so no replacement can be accepted.
-            try requireIdentity(
-                plannedSourceIdentity,
-                at: source,
-                includeStatusChange: true
-            )
-            try requireIdentity(
-                copyIdentity,
-                at: copy,
-                includeStatusChange: false
-            )
-            return true
-        } catch {
-            return false
-        }
-    }
-
-    /// Deletes only the exact file that the checkpoint recorded.
-    private static func removeRecordedPartialCopy(
-        _ copy: URL,
-        temporary: URL,
-        destination: URL,
-        identity: FileIdentity
-    ) throws -> RecoveredFileCounts {
-        let quarantine = exactPathsEqual(copy, temporary)
-            ? destination
-            : temporary
-        try FileRetirement.retireOwnedCopy(copy, via: quarantine, identity: identity)
-        guard !isOccupiedOrUnknown(copy), !isOccupiedOrUnknown(quarantine) else {
-            throw RecoveryError.unverifiedOwnedFile(quarantine)
-        }
-        var counts = RecoveredFileCounts()
-        counts.removedCopies = 1
-        return counts
-    }
-
-    private static func recoverMove(
-        _ file: PlannedFile,
-        state: StateRecord?,
-        operationID: String,
-        fileIndex: Int,
-        planVersion: Int,
-        preserveDestination: Bool,
-        directorySyncPolicy: DurableFileIO.DirectorySyncPolicy = .required,
-        renameStrategy: DurableFileIO.NoOverwriteRenameStrategy =
-            .exclusivePOSIX
-    ) throws -> RecoveredFileCounts {
-        let source = try plannedURL(
-            for: file,
-            role: .source,
-            planVersion: planVersion
-        )
-        let temporary = file.temporaryPath == nil
-            ? nil
-            : try plannedURL(
-                for: file,
-                role: .temporary,
-                planVersion: planVersion
-            )
-        if let temporary {
-            try validateTemporary(
-                temporary,
-                for: file,
-                operationID: operationID,
-                fileIndex: fileIndex,
-                planVersion: planVersion
-            )
-        }
-        let destination = file.destinationPath == nil
-            ? nil
-            : try plannedURL(
-                for: file,
-                role: .destination,
-                planVersion: planVersion
-            )
-        let sourceExists = isOccupiedOrUnknown(source)
-        let temporaryExists = temporary.map(isOccupiedOrUnknown) ?? false
-        let destinationExists = destination.map(isOccupiedOrUnknown) ?? false
-
-        var existingLocations: [(url: URL, isTemporary: Bool)] = []
-        if temporaryExists, let temporary {
-            existingLocations.append((temporary, true))
-        }
-        if destinationExists, let destination {
-            existingLocations.append((destination, false))
-        }
-        guard existingLocations.count <= 1 else {
-            throw RecoveryError.multipleRecoveryCandidates(source)
-        }
-
-        if preserveDestination {
-            if sourceExists {
-                // The worker may have rolled back after the final checkpoint.
-                // Accept that, but never remove a second location.
-                guard existingLocations.isEmpty else {
-                    throw RecoveryError.bothLocationsExist(source)
-                }
-                try requireIdentity(
-                    file.identity,
-                    at: source,
-                    includeStatusChange: false
-                )
-                try syncRestoredMoveDirectories(
-                    source: source,
-                    previousLocations: state == nil ? [] : [temporary, destination].compactMap { $0 },
-                    policy: directorySyncPolicy
-                )
-                return RecoveredFileCounts()
-            }
-
-            guard let location = existingLocations.first,
-                  !location.isTemporary else {
-                throw RecoveryError.missingMovedFile(source)
-            }
-            let identity = try movedArtifactIdentity(
-                file,
-                state: state,
-                at: location.url,
-                isTemporary: false
-            )
-            try requireIdentity(identity, at: location.url)
-            var counts = RecoveredFileCounts()
-            counts.preservedMoves = 1
-            return counts
-        }
-
-        if sourceExists {
-            // A same-named replacement doesn't prove that the move rolled back:
-            // check the original before deleting anything elsewhere. A rollback
-            // changes its ctime, so that is left out.
-            let restoredSourceIdentity = try captureIdentity(at: source)
-            guard identitiesMatch(
-                expected: file.identity,
-                actual: restoredSourceIdentity,
-                includeStatusChange: false
-            ) else {
-                throw RecoveryError.unverifiedOwnedFile(source)
-            }
-            if let location = existingLocations.first {
-                let identity = try movedArtifactIdentity(
-                    file,
-                    state: state,
-                    at: location.url,
-                    isTemporary: location.isTemporary
-                )
-                let currentArtifactIdentity = try captureIdentity(
-                    at: location.url
-                )
-                guard identitiesMatch(
-                    expected: identity,
-                    actual: currentArtifactIdentity,
-                    includeStatusChange: false
-                ) else {
-                    throw RecoveryError.unverifiedOwnedFile(location.url)
-                }
-                guard contentsEqual(source, location.url) else {
-                    throw RecoveryError.contentMismatch(
-                        source,
-                        location.url
-                    )
-                }
-                try requireIdentity(
-                    restoredSourceIdentity,
-                    at: source,
-                    includeStatusChange: true
-                )
-                try requireIdentity(
-                    currentArtifactIdentity,
-                    at: location.url,
-                    includeStatusChange: true
-                )
-                guard let temporary, let destination else {
-                    throw RecoveryError.unverifiedOwnedFile(location.url)
-                }
-                let quarantine = location.isTemporary
-                    ? destination
-                    : temporary
-                try FileRetirement.retireOwnedCopy(
-                    location.url,
-                    via: quarantine,
-                    identity: currentArtifactIdentity,
-                    rename: renameStrategy,
-                    sync: directorySyncPolicy
-                ) { retired in
-                    guard contentsEqual(source, quarantine) else {
-                        throw RecoveryError.contentMismatch(source, quarantine)
-                    }
-                    try requireIdentity(
-                        restoredSourceIdentity,
-                        at: source,
-                        includeStatusChange: true
-                    )
-                    try requireIdentity(
-                        retired,
-                        at: quarantine,
-                        includeStatusChange: true
-                    )
-                }
-            }
-            try syncRestoredMoveDirectories(
-                source: source,
-                previousLocations: state == nil ? [] : [temporary, destination].compactMap { $0 },
-                policy: directorySyncPolicy
-            )
-            return RecoveredFileCounts()
-        }
-
-        guard let location = existingLocations.first else {
-            // The worker already brought it home and recorded that; the folder
-            // itself was moved.
-            if state?.state == .rolledBack { return RecoveredFileCounts() }
-            throw RecoveryError.missingMovedFile(source)
-        }
-        let identity = try movedArtifactIdentity(
-            file,
-            state: state,
-            at: location.url,
-            isTemporary: location.isTemporary
-        )
-        try FileRetirement.bringHome(
-            location.url,
-            to: source,
-            identity: identity,
-            creatingFolder: true,
-            flushing: .both,
-            rename: renameStrategy,
-            sync: directorySyncPolicy
-        )
-        return RecoveredFileCounts(restoredFiles: 1)
-    }
-
     /// How the source's volume syncs and renames; nil for kinds that don't
     /// reorganize the source.
     private static func organizationStorageSafety(
@@ -1858,26 +1473,6 @@ enum FileOperationJournal {
         ))
     }
 
-    private static func movedArtifactIdentity(
-        _ file: PlannedFile,
-        state: StateRecord?,
-        at url: URL,
-        isTemporary: Bool
-    ) throws -> FileIdentity {
-        // Before the staged checkpoint, the plan can only prove a same-volume
-        // move to the reserved temporary path.
-        if state?.state == .started, isTemporary {
-            return file.identity
-        }
-        // A cross-volume move creates a new identity, and its checkpoint is the
-        // proof from then on.
-        if state?.state == .staged || state?.state == .completed,
-           let identity = state?.resolvedIdentity {
-            return identity
-        }
-        throw RecoveryError.unverifiedOwnedFile(url)
-    }
-
     private static func recoverTrashRestore(
         _ file: PlannedFile,
         planVersion: Int
@@ -1887,9 +1482,6 @@ enum FileOperationJournal {
             role: .source,
             planVersion: planVersion
         )
-        guard file.destinationPath != nil else {
-            throw RecoveryError.missingTrashedFile(source)
-        }
         let trash = try plannedURL(
             for: file,
             role: .destination,
@@ -1927,64 +1519,13 @@ enum FileOperationJournal {
         return RecoveredFileCounts(restoredFiles: 1)
     }
 
-    /// An earlier restore may have renamed the file home, then failed a
-    /// directory flush. Its current name proves identity, not durability.
-    /// Repeat both sides before retiring recovery; an unstarted record need
-    /// not have created its planned destination directories yet.
-    private static func syncRestoredMoveDirectories(
-        source: URL,
-        previousLocations: [URL],
-        policy: DurableFileIO.DirectorySyncPolicy
-    ) throws {
-        var synced = Set<Data>()
-        for (index, location) in ([source] + previousLocations).enumerated() {
-            var parent = try XMPExactFileSystemPath(url: location).parent
-            while synced.insert(parent.bytes).inserted {
-                do {
-                    try DurableFileIO.syncDirectory(parent.url, fullSync: true, policy: policy)
-                    break
-                } catch DurableFileIO.IOError.system(_, _, let code) where index > 0 && code == ENOENT {
-                    // An empty former destination may have been removed after
-                    // rollback. Persist its absence in the nearest surviving
-                    // ancestor; permission errors and redirected paths still fail.
-                    let ancestor = parent.parent
-                    guard ancestor.bytes != parent.bytes else { throw POSIXError(.ENOENT) }
-                    parent = ancestor
-                }
-            }
-        }
-    }
-
-    private static func validateTemporary(
-        _ url: URL,
-        for file: PlannedFile,
-        operationID: String,
-        fileIndex: Int,
-        planVersion: Int
-    ) throws {
-        guard file.destinationPath != nil else {
-            throw RecoveryError.unsafeTemporaryPath(url)
-        }
-        let destination = try plannedURL(
-            for: file,
-            role: .destination,
-            planVersion: planVersion
-        )
-        let expected = try temporaryURL(
-            beside: destination,
-            operationID: operationID,
-            fileIndex: fileIndex
-        )
-        guard exactPathsEqual(url, expected) else {
-            throw RecoveryError.unsafeTemporaryPath(url)
-        }
-    }
-
+    /// Returns the identity the file has now.
+    @discardableResult
     static func requireIdentity(
         _ expected: FileIdentity,
         at url: URL,
         includeStatusChange: Bool = false
-    ) throws {
+    ) throws -> FileIdentity {
         let actual = try captureIdentity(at: url)
         guard identitiesMatch(
             expected: expected,
@@ -1993,6 +1534,7 @@ enum FileOperationJournal {
         ) else {
             throw RecoveryError.unverifiedOwnedFile(url)
         }
+        return actual
     }
 
     static func identitiesMatch(
