@@ -31,65 +31,22 @@ enum NumericFilterRangeDraft {
     }
 }
 
-
 /// The toolbar filter popover. Metadata is cached during scanning, so every
 /// control below only filters in-memory `PhotoItem` values.
 struct FilterView: View {
     @ObservedObject var store: SessionStore
 
-    @State private var qualityExpanded = false
-    @State private var burstsExpanded = false
-    @State private var decisionExpanded = false
-    @State private var starsExpanded = false
-    @State private var colorExpanded = false
-    @State private var dateExpanded = false
-    @State private var mediaExpanded = false
-    @State private var durationExpanded = false
-    @State private var videoDetailsExpanded = false
-    @State private var cameraSettingsExpanded = false
-    @State private var subfoldersExpanded = false
-    @State private var fileTypesExpanded = false
-    @State private var camerasExpanded = false
-    @State private var lensesExpanded = false
-    @State private var filmSimulationsExpanded = false
-
-    @State private var apertureFromText = ""
-    @State private var apertureToText = ""
-    @State private var shutterFromText = ""
-    @State private var shutterToText = ""
-    @State private var isoFromText = ""
-    @State private var isoToText = ""
-    @State private var durationFromText = ""
-    @State private var durationToText = ""
-    @State private var videoFrameRateFromText = ""
-    @State private var videoFrameRateToText = ""
-    @State private var settingCommitTask: Task<Void, Never>?
-    @State private var editedSettingFields: Set<SettingField> = []
-    @State private var isSearchFocusRequested = false
-    @FocusState private var focusedSettingField: SettingField?
-
-    private enum SettingField: Hashable {
-        case apertureFrom, apertureTo
-        case shutterFrom, shutterTo
-        case isoFrom, isoTo
-        case durationFrom, durationTo
-        case videoFrameRateFrom, videoFrameRateTo
-
-        var accessibilityLabel: String {
-            switch self {
-            case .apertureFrom: return L10n.text("Minimum aperture")
-            case .apertureTo: return L10n.text("Maximum aperture")
-            case .shutterFrom: return L10n.text("Minimum shutter speed")
-            case .shutterTo: return L10n.text("Maximum shutter speed")
-            case .isoFrom: return L10n.text("Minimum ISO")
-            case .isoTo: return L10n.text("Maximum ISO")
-            case .durationFrom: return L10n.text("Minimum media duration")
-            case .durationTo: return L10n.text("Maximum media duration")
-            case .videoFrameRateFrom: return L10n.text("Minimum video frame rate")
-            case .videoFrameRateTo: return L10n.text("Maximum video frame rate")
-            }
-        }
+    private enum Disclosure {
+        case quality, bursts, decision, stars, color, date, media, duration, videoDetails
+        case cameraSettings, subfolders, fileTypes, cameras, lenses, filmSimulations
     }
+
+    @State private var open: Set<Disclosure> = []
+    @State private var settingTexts: [FilterNumericRange.Field: String] = [:]
+    @State private var settingCommitTask: Task<Void, Never>?
+    @State private var editedSettingFields: Set<FilterNumericRange.Field> = []
+    @State private var isSearchFocusRequested = false
+    @FocusState private var focusedSettingField: FilterNumericRange.Field?
 
     var body: some View {
         // What the nested closures below read.
@@ -216,7 +173,7 @@ struct FilterView: View {
     }
 
     private var qualitySection: some View {
-        FilterDisclosureSection(title: L10n.text("Quality cues"), isExpanded: $qualityExpanded) {
+        FilterDisclosureSection(title: L10n.text("Quality cues"), isExpanded: $open[contains: .quality]) {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(CameraQualityWarning.Kind.allCases, id: \.self) { kind in
                     Toggle(isOn: Binding(
@@ -245,7 +202,7 @@ struct FilterView: View {
     }
 
     private var captureBurstsSection: some View {
-        FilterDisclosureSection(title: L10n.text("Capture bursts"), isExpanded: $burstsExpanded) {
+        FilterDisclosureSection(title: L10n.text("Capture bursts"), isExpanded: $open[contains: .bursts]) {
             VStack(alignment: .leading, spacing: 8) {
                 Toggle(L10n.text("Show capture bursts"), isOn: Binding(
                     get: { store.groupedReviewMode == .captureBursts },
@@ -328,7 +285,7 @@ struct FilterView: View {
     }
 
     private var decisionSection: some View {
-        FilterDisclosureSection(title: L10n.text("Decision details"), isExpanded: $decisionExpanded,
+        FilterDisclosureSection(title: L10n.text("Decision details"), isExpanded: $open[contains: .decision],
                                 isActive: !store.filter.excludedDecisionStates.isEmpty) {
             VStack(alignment: .leading, spacing: 7) {
                 metadataToggle(
@@ -360,7 +317,7 @@ struct FilterView: View {
     }
 
     private var starsSection: some View {
-        FilterDisclosureSection(title: L10n.text("Star rating"), isExpanded: $starsExpanded,
+        FilterDisclosureSection(title: L10n.text("Star rating"), isExpanded: $open[contains: .stars],
                                 isActive: !store.filter.excludedStarStates.isEmpty) {
             VStack(alignment: .leading, spacing: 7) {
                 metadataToggle(
@@ -388,7 +345,7 @@ struct FilterView: View {
     }
 
     private var colorSection: some View {
-        FilterDisclosureSection(title: L10n.text("Color label"), isExpanded: $colorExpanded,
+        FilterDisclosureSection(title: L10n.text("Color label"), isExpanded: $open[contains: .color],
                                 isActive: !store.filter.excludedColorStates.isEmpty) {
             VStack(alignment: .leading, spacing: 7) {
                 metadataToggle(
@@ -450,183 +407,88 @@ struct FilterView: View {
     // MARK: - Date
 
     private var dateSection: some View {
-        FilterDateSection(store: store, isExpanded: $dateExpanded)
+        FilterDateSection(store: store, isExpanded: $open[contains: .date])
     }
 
     // MARK: - Media
 
     private var mediaSection: some View {
-        FilterDisclosureSection(title: L10n.text("Media"), isExpanded: $mediaExpanded) {
-            VStack(alignment: .leading, spacing: 7) {
-                ForEach(store.availableMediaKinds, id: \.self) { kind in
-                    Toggle(isOn: exclusionBinding(kind, \.excludedMediaKinds)) {
-                        labeledCount(kind.localizedLabel, store.mediaKindCounts[kind, default: 0])
-                    }
-                }
-            }
-        }
+        facetSection(L10n.text("Media"), .media, store.availableMediaKinds, \.excludedMediaKinds,
+                     counts: store.mediaKindCounts) { $0.localizedLabel }
     }
 
     private var durationSection: some View {
-        FilterDisclosureSection(title: L10n.text("Media duration"), isExpanded: $durationExpanded) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 5) {
-                    Text(L10n.text("From"))
-                    validatedTextField(
-                        $durationFromText,
-                        field: .durationFrom,
-                        width: 76,
-                        invalid: !durationDraftIsValid
-                    )
-                    Text(L10n.text("to")).foregroundStyle(.secondary)
-                    validatedTextField(
-                        $durationToText,
-                        field: .durationTo,
-                        width: 76,
-                        invalid: !durationDraftIsValid
-                    )
-                }
-                .padding(.leading, 20)
-                Text(L10n.text("Use m:ss or h:mm:ss"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.leading, 20)
-                if !durationDraftIsValid { invalidRangeMessage }
-            }
-            .onChange(of: durationFromText) { scheduleSettingCommit() }
-            .onChange(of: durationToText) { scheduleSettingCommit() }
+        FilterDisclosureSection(title: L10n.text("Media duration"), isExpanded: $open[contains: .duration]) {
+            rangeSetting(.duration)
         }
     }
 
     private var videoDetailsSection: some View {
-        FilterDisclosureSection(title: L10n.text("Video details"), isExpanded: $videoDetailsExpanded) {
+        FilterDisclosureSection(title: L10n.text("Video details"), isExpanded: $open[contains: .videoDetails]) {
             VStack(alignment: .leading, spacing: 10) {
                 if !store.availableVideoResolutions.isEmpty {
-                    videoFacet(
-                        title: L10n.text("Resolution"),
-                        values: store.availableVideoResolutions,
-                        counts: store.videoResolutionCounts,
-                        set: \.excludedVideoResolutions
-                    )
+                    videoFacet(L10n.text("Resolution"), store.availableVideoResolutions, \.excludedVideoResolutions,
+                               counts: store.videoResolutionCounts)
                 }
                 if !store.availableVideoCodecs.isEmpty {
-                    videoFacet(
-                        title: L10n.text("Codec"),
-                        values: store.availableVideoCodecs,
-                        counts: store.videoCodecCounts,
-                        set: \.excludedVideoCodecs
-                    )
+                    videoFacet(L10n.text("Codec"), store.availableVideoCodecs, \.excludedVideoCodecs,
+                               counts: store.videoCodecCounts)
                 }
                 if store.videoFrameRateRange != nil {
-                    videoFrameRateSetting
+                    rangeSetting(.videoFrameRate)
                 }
             }
         }
     }
 
-    private func videoFacet(
-        title: String,
-        values: [String],
-        counts: [String: Int],
-        set: WritableKeyPath<PhotoFilter, Set<String>>
-    ) -> some View {
+    private func videoFacet(_ title: String, _ values: [String], _ set: WritableKeyPath<PhotoFilter, Set<String>>,
+                            counts: [String: Int]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
                 .font(.callout)
-            ForEach(values, id: \.self) { value in
-                Toggle(isOn: exclusionBinding(value, set)) {
-                    labeledCount(value == "Unknown resolution" || value == "Unknown video codec" ? L10n.label(value) : value, counts[value, default: 0])
-                }
+            facetList(values, set, counts: counts) {
+                $0 == "Unknown resolution" || $0 == "Unknown video codec" ? L10n.label($0) : $0
             }
         }
-    }
-
-    private var videoFrameRateSetting: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(L10n.text("Frame rate"))
-                .font(.callout)
-            HStack(spacing: 5) {
-                Text(L10n.text("From"))
-                validatedTextField(
-                    $videoFrameRateFromText,
-                    field: .videoFrameRateFrom,
-                    width: 62,
-                    invalid: !videoFrameRateDraftIsValid
-                )
-                Text(L10n.text("to")).foregroundStyle(.secondary)
-                validatedTextField(
-                    $videoFrameRateToText,
-                    field: .videoFrameRateTo,
-                    width: 62,
-                    invalid: !videoFrameRateDraftIsValid
-                )
-                Text("fps").foregroundStyle(.secondary)
-            }
-            .padding(.leading, 20)
-            if !videoFrameRateDraftIsValid { invalidRangeMessage }
-        }
-        .onChange(of: videoFrameRateFromText) { scheduleSettingCommit() }
-        .onChange(of: videoFrameRateToText) { scheduleSettingCommit() }
     }
 
     private var cameraSettingsSection: some View {
-        FilterDisclosureSection(title: L10n.text("Camera settings"), isExpanded: $cameraSettingsExpanded) {
+        FilterDisclosureSection(title: L10n.text("Camera settings"), isExpanded: $open[contains: .cameraSettings]) {
             VStack(alignment: .leading, spacing: 10) {
-                if store.apertureRange != nil { apertureSetting }
-                if store.shutterRange != nil { shutterSetting }
-                if store.isoRange != nil { isoSetting }
+                if store.apertureRange != nil { rangeSetting(.aperture) }
+                if store.shutterRange != nil { rangeSetting(.shutter) }
+                if store.isoRange != nil { rangeSetting(.iso) }
             }
         }
     }
 
-    private var apertureSetting: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(L10n.text("Aperture"))
+    private func rangeSetting(_ range: FilterNumericRange) -> some View {
+        let isValid = draftIsValid(range)
+        return VStack(alignment: .leading, spacing: 6) {
+            if let title = range.title {
+                Text(title)
+                    .font(range == .videoFrameRate ? .callout : nil)
+            }
             HStack(spacing: 5) {
                 Text(L10n.text("From"))
-                Text("f/").foregroundStyle(.secondary)
-                validatedTextField($apertureFromText, field: .apertureFrom, width: 52, invalid: !apertureDraftIsValid)
+                if range == .aperture { Text(verbatim: "f/").foregroundStyle(.secondary) }
+                rangeField(range.from, invalid: !isValid)
                 Text(L10n.text("to")).foregroundStyle(.secondary)
-                Text("f/").foregroundStyle(.secondary)
-                validatedTextField($apertureToText, field: .apertureTo, width: 52, invalid: !apertureDraftIsValid)
+                if range == .aperture { Text(verbatim: "f/").foregroundStyle(.secondary) }
+                rangeField(range.to, invalid: !isValid)
+                if range == .videoFrameRate { Text(verbatim: "fps").foregroundStyle(.secondary) }
             }
             .padding(.leading, 20)
-            if !apertureDraftIsValid { invalidRangeMessage }
-        }
-        .onChange(of: apertureFromText) { scheduleSettingCommit() }
-        .onChange(of: apertureToText) { scheduleSettingCommit() }
-    }
-
-    private var shutterSetting: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(L10n.text("Shutter speed"))
-            HStack(spacing: 5) {
-                Text(L10n.text("From"))
-                validatedTextField($shutterFromText, field: .shutterFrom, width: 72, invalid: !shutterDraftIsValid)
-                Text(L10n.text("to")).foregroundStyle(.secondary)
-                validatedTextField($shutterToText, field: .shutterTo, width: 72, invalid: !shutterDraftIsValid)
+            if range == .duration {
+                Text(L10n.text("Use m:ss or h:mm:ss"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 20)
             }
-            .padding(.leading, 20)
-            if !shutterDraftIsValid { invalidRangeMessage }
+            if !isValid { invalidRangeMessage }
         }
-        .onChange(of: shutterFromText) { scheduleSettingCommit() }
-        .onChange(of: shutterToText) { scheduleSettingCommit() }
-    }
-
-    private var isoSetting: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("ISO")
-            HStack(spacing: 5) {
-                Text(L10n.text("From"))
-                validatedTextField($isoFromText, field: .isoFrom, width: 68, invalid: !isoDraftIsValid)
-                Text(L10n.text("to")).foregroundStyle(.secondary)
-                validatedTextField($isoToText, field: .isoTo, width: 68, invalid: !isoDraftIsValid)
-            }
-            .padding(.leading, 20)
-            if !isoDraftIsValid { invalidRangeMessage }
-        }
-        .onChange(of: isoFromText) { scheduleSettingCommit() }
-        .onChange(of: isoToText) { scheduleSettingCommit() }
+        .onChange(of: settingTexts[range.from]) { scheduleSettingCommit() }
+        .onChange(of: settingTexts[range.to]) { scheduleSettingCommit() }
     }
 
     private var invalidRangeMessage: some View {
@@ -636,25 +498,20 @@ struct FilterView: View {
             .padding(.leading, 20)
     }
 
-    private func validatedTextField(
-        _ text: Binding<String>,
-        field: SettingField,
-        width: CGFloat,
-        invalid: Bool
-    ) -> some View {
+    private func rangeField(_ field: FilterNumericRange.Field, invalid: Bool) -> some View {
         TextField("", text: Binding {
-            text.wrappedValue
+            settingTexts[field, default: ""]
         } set: { value in
             editedSettingFields.insert(field)
-            text.wrappedValue = value
+            settingTexts[field] = value
         })
             .textFieldStyle(.roundedBorder)
             .multilineTextAlignment(.trailing)
             .monospacedDigit()
             .focused($focusedSettingField, equals: field)
-            .accessibilityLabel(field.accessibilityLabel)
+            .accessibilityLabel(field.range.accessibilityLabel(of: field.bound))
             .accessibilityHint(invalid ? L10n.text("Invalid range") : "")
-            .frame(width: width)
+            .frame(width: field.range.fieldWidth)
             .overlay {
                 RoundedRectangle(cornerRadius: 5)
                     .stroke(invalid ? Color.red : Color.clear, lineWidth: 1)
@@ -663,28 +520,35 @@ struct FilterView: View {
 
     // MARK: - Facet sections
 
-    private var subfoldersSection: some View {
-        FilterDisclosureSection(title: L10n.text("Subfolders"), isExpanded: $subfoldersExpanded) {
+    /// A checklist of a facet's values; clearing one leaves its items out.
+    private func facetList<Value: Hashable>(
+        _ values: [Value], _ set: WritableKeyPath<PhotoFilter, Set<Value>>,
+        counts: [Value: Int], label: @escaping (Value) -> String
+    ) -> some View {
+        ForEach(values, id: \.self) { value in
+            metadataToggle(label(value), count: counts[value, default: 0], value: value, set: set)
+        }
+    }
+
+    private func facetSection<Value: Hashable>(
+        _ title: String, _ disclosure: Disclosure, _ values: [Value], _ set: WritableKeyPath<PhotoFilter, Set<Value>>,
+        counts: [Value: Int], label: @escaping (Value) -> String
+    ) -> some View {
+        FilterDisclosureSection(title: title, isExpanded: $open[contains: disclosure]) {
             VStack(alignment: .leading, spacing: 7) {
-                ForEach(store.availableSubfolders, id: \.self) { subfolder in
-                    Toggle(isOn: exclusionBinding(subfolder, \.excludedSubfolders)) {
-                        labeledCount(subfolder == "None" ? L10n.text("None") : subfolder, store.subfolderCounts[subfolder, default: 0])
-                    }
-                }
+                facetList(values, set, counts: counts, label: label)
             }
         }
     }
 
+    private var subfoldersSection: some View {
+        facetSection(L10n.text("Subfolders"), .subfolders, store.availableSubfolders, \.excludedSubfolders,
+                     counts: store.subfolderCounts) { $0 == "None" ? L10n.text("None") : $0 }
+    }
+
     private var fileTypesSection: some View {
-        FilterDisclosureSection(title: L10n.text("File types"), isExpanded: $fileTypesExpanded) {
-            VStack(alignment: .leading, spacing: 7) {
-                ForEach(store.availableTypes, id: \.self) { type in
-                    Toggle(isOn: exclusionBinding(type, \.excludedTypes)) {
-                        labeledCount(type, store.typeCounts[type, default: 0])
-                    }
-                }
-            }
-        }
+        facetSection(L10n.text("File types"), .fileTypes, store.availableTypes, \.excludedTypes,
+                     counts: store.typeCounts) { $0 }
     }
 
     private var rawJPEGPairingToggle: some View {
@@ -742,42 +606,25 @@ struct FilterView: View {
     }
 
     private var camerasSection: some View {
-        FilterDisclosureSection(title: L10n.text("Camera"), isExpanded: $camerasExpanded) {
-            VStack(alignment: .leading, spacing: 7) {
-                ForEach(store.availableCameras, id: \.self) { camera in
-                    Toggle(isOn: exclusionBinding(camera, \.excludedCameras)) {
-                        labeledCount(camera == "Unknown" ? L10n.text("Unknown") : camera, store.cameraCounts[camera, default: 0])
-                    }
-                }
-            }
-        }
+        facetSection(L10n.text("Camera"), .cameras, store.availableCameras, \.excludedCameras,
+                     counts: store.cameraCounts) { $0 == "Unknown" ? L10n.text("Unknown") : $0 }
     }
 
     private var lensesSection: some View {
-        FilterDisclosureSection(title: L10n.text("Lens"), isExpanded: $lensesExpanded) {
-            VStack(alignment: .leading, spacing: 7) {
-                ForEach(store.availableLenses, id: \.self) { lens in
-                    Toggle(isOn: exclusionBinding(lens, \.excludedLenses)) {
-                        labeledCount(lens == "Unknown" ? L10n.text("Unknown") : lens, store.lensCounts[lens, default: 0])
-                    }
-                }
-            }
-        }
+        facetSection(L10n.text("Lens"), .lenses, store.availableLenses, \.excludedLenses,
+                     counts: store.lensCounts) { $0 == "Unknown" ? L10n.text("Unknown") : $0 }
     }
 
     private var filmSimulationsSection: some View {
-        FilterDisclosureSection(title: L10n.text("Film simulation"), isExpanded: $filmSimulationsExpanded) {
+        FilterDisclosureSection(title: L10n.text("Film simulation"), isExpanded: $open[contains: .filmSimulations]) {
             VStack(alignment: .leading, spacing: 7) {
                 FilterSelectionActions(selectAllTitle: L10n.text("All"), clearTitle: L10n.text("None")) {
                     store.filter.excludedFilmSimulations = []
                 } clear: {
                     store.filter.excludedFilmSimulations = Set(store.availableFilmSimulations)
                 }
-                ForEach(store.availableFilmSimulations, id: \.self) { simulation in
-                    Toggle(isOn: exclusionBinding(simulation, \.excludedFilmSimulations)) {
-                        labeledCount(simulation.label, store.filmSimulationCounts[simulation, default: 0])
-                    }
-                }
+                facetList(store.availableFilmSimulations, \.excludedFilmSimulations,
+                          counts: store.filmSimulationCounts) { $0.label }
             }
         }
     }
@@ -814,211 +661,29 @@ struct FilterView: View {
 
     // MARK: - Range drafts
 
-    private var apertureDraftIsValid: Bool {
-        draftIsValid(
-            available: store.apertureRange,
-            currentFrom: store.filter.apertureFrom, currentTo: store.filter.apertureTo,
-            isEnabled: store.filter.apertureEnabled,
-            fromText: apertureFromText, toText: apertureToText,
-            fromField: .apertureFrom, toField: .apertureTo,
-            parse: Self.parseAperture,
-            snap: { Self.snapAperture($0, toDisplayedBound: $1) }
-        )
+    private func draftIsValid(_ range: FilterNumericRange) -> Bool {
+        editedSettingFields.isDisjoint(with: [range.from, range.to]) || resolvedDraft(range) != nil
     }
 
-    private var shutterDraftIsValid: Bool {
-        draftIsValid(
-            available: store.shutterRange,
-            currentFrom: store.filter.shutterFrom, currentTo: store.filter.shutterTo,
-            isEnabled: store.filter.shutterEnabled,
-            fromText: shutterFromText, toText: shutterToText,
-            fromField: .shutterFrom, toField: .shutterTo,
-            parse: Self.parseShutter,
-            snap: { Self.snapShutter($0, toDisplayedBound: $1) }
-        )
-    }
-
-    private var isoDraftIsValid: Bool {
-        draftIsValid(
-            available: store.isoRange,
-            currentFrom: store.filter.isoFrom, currentTo: store.filter.isoTo,
-            isEnabled: store.filter.isoEnabled,
-            fromText: isoFromText, toText: isoToText,
-            fromField: .isoFrom, toField: .isoTo,
-            parse: Self.parseISO,
-            snap: { Self.snapISO($0, toDisplayedBound: $1) }
-        )
-    }
-
-    private var durationDraftIsValid: Bool {
-        draftIsValid(
-            available: store.durationRange,
-            currentFrom: store.filter.durationFrom, currentTo: store.filter.durationTo,
-            isEnabled: store.filter.durationEnabled,
-            fromText: durationFromText, toText: durationToText,
-            fromField: .durationFrom, toField: .durationTo,
-            parse: Self.parseDuration,
-            snap: { Self.snapDuration($0, toDisplayedBound: $1) }
-        )
-    }
-
-    private var videoFrameRateDraftIsValid: Bool {
-        draftIsValid(
-            available: store.videoFrameRateRange,
-            currentFrom: store.filter.videoFrameRateFrom, currentTo: store.filter.videoFrameRateTo,
-            isEnabled: store.filter.videoFrameRateEnabled,
-            fromText: videoFrameRateFromText, toText: videoFrameRateToText,
-            fromField: .videoFrameRateFrom, toField: .videoFrameRateTo,
-            parse: Self.parseVideoFrameRate,
-            snap: { Self.snapVideoFrameRate($0, toDisplayedBound: $1) }
-        )
-    }
-
-    private func draftIsValid(
-        available: ClosedRange<Double>?, currentFrom: Double, currentTo: Double,
-        isEnabled: Bool, fromText: String, toText: String,
-        fromField: SettingField, toField: SettingField,
-        parse: (String) -> Double?, snap: (Double, Double) -> Double
-    ) -> Bool {
-        let editedFrom = editedSettingFields.contains(fromField)
-        let editedTo = editedSettingFields.contains(toField)
-        guard editedFrom || editedTo else { return true }
-        guard let available else { return false }
+    private func resolvedDraft(_ range: FilterNumericRange) -> (from: Double, to: Double)? {
+        guard let available = range.available(in: store) else { return nil }
         return NumericFilterRangeDraft.resolve(
-            available: available, currentFrom: currentFrom, currentTo: currentTo,
-            isEnabled: isEnabled, fromText: fromText, toText: toText,
-            editedFrom: editedFrom, editedTo: editedTo, parse: parse, snap: snap
-        ) != nil
-    }
-
-    private func commitApertureDrafts(to filter: inout PhotoFilter) {
-        guard let available = store.apertureRange,
-              let resolved = NumericFilterRangeDraft.resolve(
-                available: available,
-                currentFrom: filter.apertureFrom, currentTo: filter.apertureTo,
-                isEnabled: filter.apertureEnabled,
-                fromText: apertureFromText, toText: apertureToText,
-                editedFrom: editedSettingFields.contains(.apertureFrom),
-                editedTo: editedSettingFields.contains(.apertureTo),
-                parse: Self.parseAperture,
-                snap: { Self.snapAperture($0, toDisplayedBound: $1) }
-              ) else { return }
-        filter.apertureFrom = resolved.from
-        filter.apertureTo = resolved.to
-        filter.apertureEnabled = resolved.from != available.lowerBound
-            || resolved.to != available.upperBound
-        editedSettingFields.subtract([.apertureFrom, .apertureTo])
-    }
-
-    private func commitShutterDrafts(to filter: inout PhotoFilter) {
-        guard let available = store.shutterRange,
-              let resolved = NumericFilterRangeDraft.resolve(
-                available: available,
-                currentFrom: filter.shutterFrom, currentTo: filter.shutterTo,
-                isEnabled: filter.shutterEnabled,
-                fromText: shutterFromText, toText: shutterToText,
-                editedFrom: editedSettingFields.contains(.shutterFrom),
-                editedTo: editedSettingFields.contains(.shutterTo),
-                parse: Self.parseShutter,
-                snap: { Self.snapShutter($0, toDisplayedBound: $1) }
-              ) else { return }
-        filter.shutterFrom = resolved.from
-        filter.shutterTo = resolved.to
-        filter.shutterEnabled = resolved.from != available.lowerBound
-            || resolved.to != available.upperBound
-        editedSettingFields.subtract([.shutterFrom, .shutterTo])
-    }
-
-    private func commitISODrafts(to filter: inout PhotoFilter) {
-        guard let available = store.isoRange,
-              let resolved = NumericFilterRangeDraft.resolve(
-                available: available,
-                currentFrom: filter.isoFrom, currentTo: filter.isoTo,
-                isEnabled: filter.isoEnabled,
-                fromText: isoFromText, toText: isoToText,
-                editedFrom: editedSettingFields.contains(.isoFrom),
-                editedTo: editedSettingFields.contains(.isoTo),
-                parse: Self.parseISO,
-                snap: { Self.snapISO($0, toDisplayedBound: $1) }
-              ) else { return }
-        filter.isoFrom = resolved.from
-        filter.isoTo = resolved.to
-        filter.isoEnabled = resolved.from != available.lowerBound
-            || resolved.to != available.upperBound
-        editedSettingFields.subtract([.isoFrom, .isoTo])
-    }
-
-    private func commitDurationDrafts(to filter: inout PhotoFilter) {
-        guard let available = store.durationRange,
-              let resolved = NumericFilterRangeDraft.resolve(
-                available: available,
-                currentFrom: filter.durationFrom, currentTo: filter.durationTo,
-                isEnabled: filter.durationEnabled,
-                fromText: durationFromText, toText: durationToText,
-                editedFrom: editedSettingFields.contains(.durationFrom),
-                editedTo: editedSettingFields.contains(.durationTo),
-                parse: Self.parseDuration,
-                snap: { Self.snapDuration($0, toDisplayedBound: $1) }
-              ) else { return }
-        filter.durationFrom = resolved.from
-        filter.durationTo = resolved.to
-        filter.durationEnabled = resolved.from != available.lowerBound
-            || resolved.to != available.upperBound
-        editedSettingFields.subtract([.durationFrom, .durationTo])
-    }
-
-    private func commitVideoFrameRateDrafts(to filter: inout PhotoFilter) {
-        guard let available = store.videoFrameRateRange,
-              let resolved = NumericFilterRangeDraft.resolve(
-                available: available,
-                currentFrom: filter.videoFrameRateFrom, currentTo: filter.videoFrameRateTo,
-                isEnabled: filter.videoFrameRateEnabled,
-                fromText: videoFrameRateFromText, toText: videoFrameRateToText,
-                editedFrom: editedSettingFields.contains(.videoFrameRateFrom),
-                editedTo: editedSettingFields.contains(.videoFrameRateTo),
-                parse: Self.parseVideoFrameRate,
-                snap: { Self.snapVideoFrameRate($0, toDisplayedBound: $1) }
-              ) else { return }
-        filter.videoFrameRateFrom = resolved.from
-        filter.videoFrameRateTo = resolved.to
-        filter.videoFrameRateEnabled = resolved.from != available.lowerBound
-            || resolved.to != available.upperBound
-        editedSettingFields.subtract([.videoFrameRateFrom, .videoFrameRateTo])
+            available: available,
+            currentFrom: store.filter[keyPath: range.fields.from], currentTo: store.filter[keyPath: range.fields.to],
+            isEnabled: store.filter[keyPath: range.fields.isEnabled],
+            fromText: settingTexts[range.from, default: ""], toText: settingTexts[range.to, default: ""],
+            editedFrom: editedSettingFields.contains(range.from), editedTo: editedSettingFields.contains(range.to),
+            parse: range.parse, snap: range.snap
+        )
     }
 
     private func syncAllSettingDrafts() {
         editedSettingFields.removeAll()
-        if let range = store.apertureRange {
-            let from = store.filter.apertureFrom > 0 ? store.filter.apertureFrom : range.lowerBound
-            let to = store.filter.apertureTo > 0 ? store.filter.apertureTo : range.upperBound
-            apertureFromText = Self.formatDecimal(from)
-            apertureToText = Self.formatDecimal(to)
-        }
-        if let range = store.shutterRange {
-            let from = store.filter.shutterFrom > 0 ? store.filter.shutterFrom : range.lowerBound
-            let to = store.filter.shutterTo > 0 ? store.filter.shutterTo : range.upperBound
-            shutterFromText = Self.formatShutter(from)
-            shutterToText = Self.formatShutter(to)
-        }
-        if let range = store.isoRange {
-            let from = store.filter.isoFrom > 0 ? store.filter.isoFrom : range.lowerBound
-            let to = store.filter.isoTo > 0 ? store.filter.isoTo : range.upperBound
-            isoFromText = Self.formatISO(from)
-            isoToText = Self.formatISO(to)
-        }
-        if let range = store.durationRange {
-            let from = store.filter.durationEnabled ? store.filter.durationFrom : range.lowerBound
-            let to = store.filter.durationEnabled ? store.filter.durationTo : range.upperBound
-            durationFromText = Self.formatDuration(from)
-            durationToText = Self.formatDuration(to)
-        }
-        if let range = store.videoFrameRateRange {
-            let from = store.filter.videoFrameRateEnabled
-                ? store.filter.videoFrameRateFrom : range.lowerBound
-            let to = store.filter.videoFrameRateEnabled
-                ? store.filter.videoFrameRateTo : range.upperBound
-            videoFrameRateFromText = Self.formatVideoFrameRate(from)
-            videoFrameRateToText = Self.formatVideoFrameRate(to)
+        for range in FilterNumericRange.allCases {
+            guard let available = range.available(in: store) else { continue }
+            let isEnabled = store.filter[keyPath: range.fields.isEnabled]
+            settingTexts[range.from] = range.format(isEnabled ? store.filter[keyPath: range.fields.from] : available.lowerBound)
+            settingTexts[range.to] = range.format(isEnabled ? store.filter[keyPath: range.fields.to] : available.upperBound)
         }
     }
 
@@ -1038,11 +703,14 @@ struct FilterView: View {
 
     private func commitAllSettingDrafts() {
         var updated = store.filter
-        commitApertureDrafts(to: &updated)
-        commitShutterDrafts(to: &updated)
-        commitISODrafts(to: &updated)
-        commitDurationDrafts(to: &updated)
-        commitVideoFrameRateDrafts(to: &updated)
+        for range in FilterNumericRange.allCases {
+            guard let available = range.available(in: store), let resolved = resolvedDraft(range) else { continue }
+            updated[keyPath: range.fields.from] = resolved.from
+            updated[keyPath: range.fields.to] = resolved.to
+            updated[keyPath: range.fields.isEnabled] = resolved.from != available.lowerBound
+                || resolved.to != available.upperBound
+            editedSettingFields.subtract([range.from, range.to])
+        }
         if updated != store.filter {
             // One assignment means one pass across the photo list even if
             // several camera-setting fields changed before the debounce fired.
@@ -1050,162 +718,11 @@ struct FilterView: View {
         }
     }
 
-    private func restoreInvalidDraft(for field: SettingField) {
-        switch field {
-        case .apertureFrom where !apertureDraftIsValid:
-            apertureFromText = Self.formatDecimal(store.filter.apertureFrom)
-        case .apertureTo where !apertureDraftIsValid:
-            apertureToText = Self.formatDecimal(store.filter.apertureTo)
-        case .shutterFrom where !shutterDraftIsValid:
-            shutterFromText = Self.formatShutter(store.filter.shutterFrom)
-        case .shutterTo where !shutterDraftIsValid:
-            shutterToText = Self.formatShutter(store.filter.shutterTo)
-        case .isoFrom where !isoDraftIsValid:
-            isoFromText = Self.formatISO(store.filter.isoFrom)
-        case .isoTo where !isoDraftIsValid:
-            isoToText = Self.formatISO(store.filter.isoTo)
-        case .durationFrom where !durationDraftIsValid:
-            durationFromText = Self.formatDuration(store.filter.durationFrom)
-        case .durationTo where !durationDraftIsValid:
-            durationToText = Self.formatDuration(store.filter.durationTo)
-        case .videoFrameRateFrom where !videoFrameRateDraftIsValid:
-            videoFrameRateFromText = Self.formatVideoFrameRate(
-                store.filter.videoFrameRateFrom
-            )
-        case .videoFrameRateTo where !videoFrameRateDraftIsValid:
-            videoFrameRateToText = Self.formatVideoFrameRate(
-                store.filter.videoFrameRateTo
-            )
-        default:
-            return
-        }
+    private func restoreInvalidDraft(for field: FilterNumericRange.Field) {
+        guard !draftIsValid(field.range) else { return }
+        let fields = field.range.fields
+        settingTexts[field] = field.range.format(store.filter[keyPath: field.bound == .from ? fields.from : fields.to])
         editedSettingFields.remove(field)
-    }
-
-    // MARK: - Formatting
-
-    private static func parseAperture(_ text: String) -> Double? {
-        var value = normalizedNumberText(text).lowercased()
-        if value.hasPrefix("f/") { value.removeFirst(2) }
-        guard let number = Double(value), number.isFinite, number > 0 else { return nil }
-        return number
-    }
-
-    private static func parseShutter(_ text: String) -> Double? {
-        var value = normalizedNumberText(text).lowercased()
-        if value.hasSuffix("s") { value.removeLast() }
-        let components = value.split(separator: "/", omittingEmptySubsequences: false)
-        let seconds: Double?
-        if components.count == 2,
-           let numerator = Double(components[0]),
-           let denominator = Double(components[1]),
-           denominator != 0 {
-            seconds = numerator / denominator
-        } else if components.count == 1 {
-            seconds = Double(value)
-        } else {
-            seconds = nil
-        }
-        guard let seconds, seconds.isFinite, seconds > 0 else { return nil }
-        return seconds
-    }
-
-    private static func parseISO(_ text: String) -> Double? {
-        guard let number = Double(normalizedNumberText(text)),
-              number.isFinite,
-              number > 0,
-              number.rounded() == number else { return nil }
-        return number
-    }
-
-    private static func parseDuration(_ text: String) -> Double? {
-        var value = normalizedNumberText(text).lowercased()
-        if value.hasSuffix("s") { value.removeLast() }
-        let fields = value.split(separator: ":", omittingEmptySubsequences: false)
-        let seconds: Double?
-        switch fields.count {
-        case 1:
-            seconds = Double(fields[0])
-        case 2:
-            if let minutes = Double(fields[0]), minutes >= 0,
-               let remainder = Double(fields[1]), remainder >= 0, remainder < 60 {
-                seconds = minutes * 60 + remainder
-            } else {
-                seconds = nil
-            }
-        case 3:
-            if let hours = Double(fields[0]), hours >= 0,
-               let minutes = Double(fields[1]), minutes >= 0, minutes < 60,
-               let remainder = Double(fields[2]), remainder >= 0, remainder < 60 {
-                seconds = hours * 3600 + minutes * 60 + remainder
-            } else {
-                seconds = nil
-            }
-        default:
-            seconds = nil
-        }
-        guard let seconds, seconds.isFinite, seconds >= 0 else { return nil }
-        return seconds
-    }
-
-    private static func parseVideoFrameRate(_ text: String) -> Double? {
-        guard let value = Double(normalizedNumberText(text)),
-              MediaNumeric.frameRate(value) != nil
-        else { return nil }
-        return value
-    }
-
-    private static func normalizedNumberText(_ text: String) -> String {
-        text.trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: " ", with: "")
-            .replacingOccurrences(of: ",", with: ".")
-    }
-
-    private static func formatDecimal(_ value: Double) -> String {
-        MetadataFormat.decimal(value)
-    }
-
-    private static func formatShutter(_ seconds: Double) -> String {
-        MetadataFormat.shutter(seconds)
-    }
-
-    private static func formatISO(_ value: Double) -> String {
-        MetadataFormat.iso(value)
-    }
-
-    private static func formatDuration(_ value: Double) -> String {
-        MediaDurationFormat.display(value)
-    }
-
-    private static func formatVideoFrameRate(_ value: Double) -> String {
-        VideoMetadataFormat.frameRate(value)
-            .replacingOccurrences(of: " fps", with: "")
-    }
-
-    /// Display formatting rounds some legal EXIF values. If the user-entered
-    /// value equals what a folder bound displays, retain the exact bound so a
-    /// neutral full range cannot accidentally exclude its edge photo.
-    private static func snapAperture(_ value: Double, toDisplayedBound bound: Double) -> Double {
-        parseAperture(formatDecimal(bound)) == value ? bound : value
-    }
-
-    private static func snapShutter(_ value: Double, toDisplayedBound bound: Double) -> Double {
-        parseShutter(formatShutter(bound)) == value ? bound : value
-    }
-
-    private static func snapISO(_ value: Double, toDisplayedBound bound: Double) -> Double {
-        parseISO(formatISO(bound)) == value ? bound : value
-    }
-
-    private static func snapDuration(_ value: Double, toDisplayedBound bound: Double) -> Double {
-        parseDuration(formatDuration(bound)) == value ? bound : value
-    }
-
-    private static func snapVideoFrameRate(
-        _ value: Double,
-        toDisplayedBound bound: Double
-    ) -> Double {
-        parseVideoFrameRate(formatVideoFrameRate(bound)) == value ? bound : value
     }
 
     private func labeledCount(_ label: String, _ count: Int) -> some View {
@@ -1290,6 +807,16 @@ struct FilterDisclosureSection<Content: View>: View {
         }
         // One header height whether open or closed, so titles never jump.
         .disclosureGroupStyle(FullWidthDisclosureStyle(minimumHeaderHeight: 38, headerPadding: 8))
+    }
+}
+
+private extension Set {
+    /// Membership as a binding, which keeps the disclosure's animation.
+    subscript(contains member: Element) -> Bool {
+        get { contains(member) }
+        set {
+            if newValue { insert(member) } else { remove(member) }
+        }
     }
 }
 
