@@ -3,10 +3,10 @@
 # Run: ./build_app.sh [--app-store|--developer-id 'Developer ID Application: …']
 set -euo pipefail
 cd "$(dirname "$0")"
+source Scripts/lib/release.sh
 
 APP_STORE=false
 DEVELOPER_IDENTITY=""
-EXPECTED_DEVELOPER_TEAM_ID="P6F95J4ZPA"
 if [[ $# -eq 1 && "$1" == "--app-store" ]]; then
     APP_STORE=true
 elif [[ $# -eq 2 && "$1" == "--developer-id" ]]; then
@@ -16,31 +16,15 @@ elif [[ $# -ne 0 ]]; then
     exit 2
 fi
 
-VERSION_FILE="$PWD/VERSION"
-CHANGELOG_FILE="$PWD/CHANGELOG.md"
-MARKETING_VERSION="$(awk -F= '$1 == "MARKETING_VERSION" { print $2 }' "$VERSION_FILE")"
-BUILD_NUMBER="$(awk -F= '$1 == "BUILD_NUMBER" { print $2 }' "$VERSION_FILE")"
-
-if ! print -r -- "$MARKETING_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-    echo "Invalid MARKETING_VERSION in VERSION: $MARKETING_VERSION" >&2
-    exit 1
-fi
-if ! print -r -- "$BUILD_NUMBER" | grep -Eq '^[1-9][0-9]*$'; then
-    echo "Invalid BUILD_NUMBER in VERSION: $BUILD_NUMBER" >&2
-    exit 1
-fi
-if ! grep -Fq "## $MARKETING_VERSION ($BUILD_NUMBER) " "$CHANGELOG_FILE"; then
-    echo "CHANGELOG.md has no entry for version $MARKETING_VERSION ($BUILD_NUMBER)" >&2
-    exit 1
-fi
+read_release_version
 
 if [[ -n "$DEVELOPER_IDENTITY" ]]; then
     if [[ "$DEVELOPER_IDENTITY" != "Developer ID Application: "* ]]; then
         echo "Developer ID builds require a Developer ID Application identity." >&2
         exit 1
     fi
-    if [[ "$DEVELOPER_IDENTITY" != *"($EXPECTED_DEVELOPER_TEAM_ID)" ]]; then
-        echo "Developer ID builds must use the SAMO DANNI EOOD team ($EXPECTED_DEVELOPER_TEAM_ID)." >&2
+    if [[ "$DEVELOPER_IDENTITY" != *"($LOUPPE_TEAM_ID)" ]]; then
+        echo "Developer ID builds must use the SAMO DANNI EOOD team ($LOUPPE_TEAM_ID)." >&2
         exit 1
     fi
     if ! security find-identity -v -p codesigning | \
@@ -59,17 +43,10 @@ else
 fi
 # Sparkle is a public, checksum-pinned binary. Do not ask macOS Keychain for
 # unrelated github.com credentials while downloading it.
-# Release products default to a per-checkout folder outside iCloud/File
-# Provider, which reattaches Finder metadata and breaks SwiftPM's signing; CI
-# uses .build. LOUPPE_SCRATCH_PATH overrides both; capture it before
-# xcode_env.sh fills in the debug default.
-RELEASE_SCRATCH_OVERRIDE="${LOUPPE_SCRATCH_PATH:-}"
-# CI selects its own Xcode (not /Applications/Xcode.app); locally, pin full Xcode.
-[[ -n "${CI:-}" ]] || source "$PWD/Scripts/lib/xcode_env.sh"
-SCRATCH_PATH="${RELEASE_SCRATCH_OVERRIDE:-${LOUPPE_RELEASE_SCRATCH_PATH:-.build}}"
+use_release_toolchain
 # verify_release.sh below finds Sparkle's tools in the same scratch path.
-export LOUPPE_SCRATCH_PATH="$SCRATCH_PATH"
-BUILD_ARGUMENTS=(--disable-keychain --scratch-path "$SCRATCH_PATH" -c release)
+export LOUPPE_SCRATCH_PATH="$RELEASE_SCRATCH_PATH"
+BUILD_ARGUMENTS=(--disable-keychain --scratch-path "$RELEASE_SCRATCH_PATH" -c release)
 if $APP_STORE; then
     BUILD_ARGUMENTS+=(-Xswiftc -DAPP_STORE)
     export LOUPPE_APP_STORE=1
@@ -166,7 +143,7 @@ cp Packaging/PrivacyInfo.xcprivacy "$APP_DIR/Contents/Resources/PrivacyInfo.xcpr
 # macOS reads permission prompts from the main bundle's InfoPlist.strings;
 # SwiftPM's resource bundle cannot localize them.
 INFOPLIST_STRINGS="Packaging/InfoPlist"
-for language in en es zh-Hans hi pt ar; do
+for language in "${LOUPPE_LANGUAGES[@]}"; do
     plutil -lint "$INFOPLIST_STRINGS/$language.lproj/InfoPlist.strings" >/dev/null
     mkdir -p "$APP_DIR/Contents/Resources/$language.lproj"
     ditto --noextattr --noqtn "$INFOPLIST_STRINGS/$language.lproj/InfoPlist.strings" \
@@ -174,7 +151,7 @@ for language in en es zh-Hans hi pt ar; do
 done
 
 if ! $APP_STORE; then
-    SPARKLE_FRAMEWORK="$(find "$SCRATCH_PATH/artifacts" -type d \
+    SPARKLE_FRAMEWORK="$(find "$RELEASE_SCRATCH_PATH/artifacts" -type d \
         -path '*/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework' \
         -print -quit)"
     if [[ -z "$SPARKLE_FRAMEWORK" ]]; then
@@ -195,8 +172,7 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
     <string>en</string>
     <key>CFBundleLocalizations</key>
     <array>
-        <string>en</string><string>es</string><string>zh-Hans</string>
-        <string>hi</string><string>pt</string><string>ar</string>
+$(printf '        <string>%s</string>\n' "${LOUPPE_LANGUAGES[@]}")
     </array>
     <key>CFBundleName</key>
     <string>Louppe</string>

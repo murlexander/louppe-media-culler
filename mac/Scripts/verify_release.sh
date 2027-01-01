@@ -5,6 +5,8 @@
 # which deliberately contains no Sparkle updater.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source Scripts/lib/release.sh
+source Scripts/lib/release_signatures.sh
 
 PUBLISHING=false
 APP_STORE=false
@@ -20,19 +22,16 @@ elif [[ $# -ne 0 ]]; then
     exit 2
 fi
 
-VERSION_FILE="$PWD/VERSION"
-CHANGELOG_FILE="$PWD/CHANGELOG.md"
 APP="$PWD/dist/Louppe.app"
 ARCHIVE="$PWD/dist/Louppe.zip"
 # The feed stays at the repository root, where installed apps read it.
 APPCAST="${PWD:h}/appcast.xml"
 ACCOUNT="com.alexandermarkin.louppe"
+# Written out here as well as in build_app.sh, to catch a wrong value there.
 EXPECTED_PUBLIC_KEY="ZT/Kv98/mVd/uo2iUyBb0Gj0ShZqZ+FdfthHBjyH86k="
 EXPECTED_FEED_URL="https://raw.githubusercontent.com/murlexander/louppe-media-culler/main/appcast.xml"
-EXPECTED_DEVELOPER_TEAM_ID="P6F95J4ZPA"
 
-MARKETING_VERSION="$(awk -F= '$1 == "MARKETING_VERSION" { print $2 }' "$VERSION_FILE")"
-BUILD_NUMBER="$(awk -F= '$1 == "BUILD_NUMBER" { print $2 }' "$VERSION_FILE")"
+read_release_version
 EXPECTED_TAG="v$MARKETING_VERSION"
 # The feed's enclosure is a byte-identical copy of Louppe.zip under its own
 # name, so GitHub's download counts tell updates from new downloads.
@@ -48,13 +47,7 @@ plist_value() {
     /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist"
 }
 
-source "$PWD/Scripts/lib/release_signatures.sh"
-# Sparkle's tools come from build_app.sh's scratch path: LOUPPE_SCRATCH_PATH
-# when set, otherwise the per-checkout release default (.build in CI).
-RELEASE_SCRATCH_OVERRIDE="${LOUPPE_SCRATCH_PATH:-}"
-# CI selects its own Xcode (not /Applications/Xcode.app); locally, pin full Xcode.
-[[ -n "${CI:-}" ]] || source "$PWD/Scripts/lib/xcode_env.sh"
-RELEASE_SCRATCH_PATH="${RELEASE_SCRATCH_OVERRIDE:-${LOUPPE_RELEASE_SCRATCH_PATH:-.build}}"
+use_release_toolchain
 
 verify_app_bundle() {
     local bundle="$1"
@@ -111,7 +104,7 @@ print("\n".join(key for key in plistlib.load(open(sys.argv[1], "rb"))
                 if key.startswith("NS") and key.endswith("UsageDescription")))' \
         "$bundle/Contents/Info.plist")"})
     (( ${#usage_keys} )) || fail "$label Info.plist has no permission explanations."
-    for locale in en es zh-Hans hi pt ar; do
+    for locale in "${LOUPPE_LANGUAGES[@]}"; do
         [[ "$declared_languages" == *"\"$locale\""* ]] \
             || fail "$label Info.plist does not declare the $locale localization."
         usage_strings="$bundle/Contents/Resources/$locale.lproj/InfoPlist.strings"
@@ -161,7 +154,7 @@ print(types == [{"NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeProduc
         || fail "$label privacy manifest must declare only unlinked product-interaction analytics."
 
     if $DEVELOPER_ID || $PUBLISHING; then
-        verify_developer_id_signatures "$bundle" "$label" "$EXPECTED_DEVELOPER_TEAM_ID"
+        verify_developer_id_signatures "$bundle" "$label" "$LOUPPE_TEAM_ID"
     fi
 
     if $PUBLISHING; then
@@ -218,12 +211,6 @@ print(types == [{"NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeProduc
     fi
 }
 
-[[ "$MARKETING_VERSION" =~ '^[0-9]+\.[0-9]+\.[0-9]+$' ]] \
-    || fail "VERSION has an invalid marketing version."
-[[ "$BUILD_NUMBER" =~ '^[1-9][0-9]*$' ]] \
-    || fail "VERSION has an invalid build number."
-grep -Fq "## $MARKETING_VERSION ($BUILD_NUMBER) " "$CHANGELOG_FILE" \
-    || fail "CHANGELOG.md has no matching top-level release entry."
 [[ -d "$APP" ]] || fail "dist/Louppe.app is missing; run ./build_app.sh."
 [[ -f "$ARCHIVE" ]] || fail "dist/Louppe.zip is missing; run ./build_app.sh."
 if ! $APP_STORE; then
@@ -248,9 +235,7 @@ xattr -cr "$VERIFIED_APP"
 verify_app_bundle "$VERIFIED_APP" "the loose app's"
 
 if ! $APP_STORE; then
-    SPARKLE_TOOLS="$(find "$RELEASE_SCRATCH_PATH/artifacts" -type d -path '*/Sparkle/bin' -print -quit 2>/dev/null || true)"
-    [[ -n "$SPARKLE_TOOLS" && -x "$SPARKLE_TOOLS/sign_update" ]] \
-        || fail "Sparkle's verification tool is missing from $RELEASE_SCRATCH_PATH; restore it without touching dist/ with: swift package --disable-keychain --scratch-path \"$RELEASE_SCRATCH_PATH\" resolve"
+    find_sparkle_tools
     if $PUBLISHING; then
         # Sparkle's verifier intentionally reads the matching private key from the
         # release owner's Keychain. This is the authoritative cryptographic check.

@@ -3,6 +3,7 @@
 # checked app/ZIP. Signing and package expansion use the local temporary volume.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source Scripts/lib/release.sh
 
 if [[ $# -ne 4 || "$1" != "--application-identity" || "$3" != "--installer-identity" ]]; then
     echo "Usage: $0 --application-identity 'Apple Distribution: …' --installer-identity '3rd Party Mac Developer Installer: …'" >&2
@@ -11,7 +12,6 @@ fi
 
 APPLICATION_IDENTITY="$2"
 INSTALLER_IDENTITY="$4"
-EXPECTED_TEAM="P6F95J4ZPA"
 APP="$PWD/dist/Louppe.app"
 PACKAGE="$PWD/dist/Louppe.pkg"
 STAGING_ROOT=""
@@ -28,9 +28,9 @@ case "$APPLICATION_IDENTITY" in
 esac
 [[ "$INSTALLER_IDENTITY" == '3rd Party Mac Developer Installer: '* ]] \
     || fail "Use a Mac Installer Distribution identity, not Developer ID Installer."
-[[ "$APPLICATION_IDENTITY" == *"($EXPECTED_TEAM)" \
-   && "$INSTALLER_IDENTITY" == *"($EXPECTED_TEAM)" ]] \
-    || fail "Both identities must belong to SAMO DANNI EOOD ($EXPECTED_TEAM)."
+[[ "$APPLICATION_IDENTITY" == *"($LOUPPE_TEAM_ID)" \
+   && "$INSTALLER_IDENTITY" == *"($LOUPPE_TEAM_ID)" ]] \
+    || fail "Both identities must belong to SAMO DANNI EOOD ($LOUPPE_TEAM_ID)."
 
 identity_hash() {
     local identity="$1"
@@ -82,7 +82,7 @@ verify_signed_app() {
     details="$(codesign -dvvv "$bundle" 2>&1)"
     print -r -- "$details" | grep -Fxq "Authority=$APPLICATION_IDENTITY" \
         || fail "The signed app has the wrong application certificate."
-    print -r -- "$details" | grep -Fxq "TeamIdentifier=$EXPECTED_TEAM" \
+    print -r -- "$details" | grep -Fxq "TeamIdentifier=$LOUPPE_TEAM_ID" \
         || fail "The signed app has the wrong Apple Developer team."
     print -r -- "$details" | grep -Eq 'flags=.*\(runtime\)' \
         || fail "The signed app has no hardened runtime."
