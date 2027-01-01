@@ -85,7 +85,8 @@ struct GridBar<Panel: View>: ToolbarContent {
     /// Without a number when the picks were all imported before and the sheet has to ask about them.
     var start: some View {
         let count = toImport ?? 0
-        return Button(action: onImport) { Text(count > 0 ? "Import \(count)" : "Import").rolls(with: count) }
+        // iOS 26 writes it in black in a dark bar.
+        return Button(action: onImport) { Text(count > 0 ? "Import \(count)" : "Import").rolls(with: count).foregroundStyle(.white) }
             .buttonStyle(.glassProminent).tint(.louppeFilledAccent)
             .accessibilityIdentifier("import picks")
     }
