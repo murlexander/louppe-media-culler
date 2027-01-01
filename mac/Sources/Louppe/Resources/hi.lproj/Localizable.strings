@@ -418,9 +418,7 @@
 "Longest first" = "सबसे लंबा पहले";
 "Look closer and find similar photos" = "नज़दीक से देखो और इसी तरह की तस्वीरें खोजें";
 "Looking for media…" = "मीडिया की तलाश में...";
-"Louppe ExFAT move probe" = "Louppe ExFAT स्थानांतरण जाँच";
 "Louppe Help" = "Louppe की सहायता";
-"Louppe collision guard" = "Louppe टकराव सुरक्षा";
 "Louppe could not advance its durable file-safety record: {0}" = "Louppe टिकाऊ फ़ाइल सुरक्षा रिकॉर्ड आगे नहीं बढ़ा सका: {0}";
 "Louppe could not associate {0} with exactly one media file. Nothing was changed." = "Louppe {0} को ठीक एक मीडिया फ़ाइल से नहीं जोड़ सका। कुछ भी नहीं बदला।";
 "Louppe could not complete its ExFAT safety check: {0}" = "Louppe अपनी ExFAT सुरक्षा जाँच पूरी नहीं कर सका: {0}";
@@ -797,7 +795,6 @@
 "Show Browser" = "ब्राउज़र दिखाएं";
 "Show Details" = "विवरण दिखाएं";
 "Show First Folder" = "पहला फ़ोल्डर दिखाएँ";
-"Show Item" = "आइटम दिखाएँ";
 "Show Info" = "जानकारी दिखाएँ";
 "Show Preview Clipping Overlay" = "पूर्वावलोकन का क्लिपिंग ओवरले दिखाएँ";
 "Show Videos Only" = "केवल वीडियो दिखाएं";
@@ -1079,7 +1076,6 @@
 "Yellow" = "पीला";
 "Yes" = "हाँ";
 "Yes decisions, with any stars or colors, from the current filter" = "वर्तमान फ़िल्टर में हाँ चिह्नित आइटम, किसी भी स्टार या रंग के साथ";
-"Yes decisions, with any stars or colors, from the whole folder" = "पूरे फ़ोल्डर में हाँ चिह्नित आइटम, किसी भी स्टार या रंग के साथ";
 "Yes first" = "हाँ चिह्नित पहले";
 "You chose to stop copying." = "आपने कॉपी रोकना चुना।";
 "Your latest ratings are not saved because Louppe cannot write to the folder or its backup location. Fix the permissions and retry." = "आपकी नवीनतम रेटिंग नहीं सहेजी गईं, क्योंकि Louppe फ़ोल्डर या बैकअप स्थान में नहीं लिख सकता। अनुमतियाँ ठीक करें और फिर आज़माएँ।";
@@ -1140,7 +1136,6 @@
 "identical files" = "समान फ़ाइलें";
 "increase grid size" = "ग्रिड आकार में वृद्धि";
 "independent files" = "स्वतंत्र फाइलें";
-"item" = "आइटम";
 "keep jpeg" = "JPEG रखें";
 "keep only yes" = "केवल हाँ रखना";
 "keep photo" = "फोटो";
@@ -1244,7 +1239,6 @@
 "{0} available · Capacity unknown" = "{0} उपलब्ध है · क्षमता अज्ञात";
 "{0} changed after it was scanned. Rescan the folder before changing files." = "स्कैन होने के बाद {0} बदल गया। फ़ाइलें बदलने से पहले फ़ोल्डर फिर स्कैन करें।";
 "{0} color label" = "{0} रंग लेबल";
-"{0} duration: {1}" = "{0} अवधि: {1}";
 "{0} exists in both locations; Louppe left both untouched." = "{0} दोनों जगह है; Louppe ने किसी को नहीं बदला।";
 "{0} failed for {1} ({2}: {3})." = "{1} के लिए {0} विफल हुआ ({2}: {3})।";
 "{0} fps" = "{0} fps";
@@ -1276,7 +1270,6 @@
 "Show capture bursts" = "फ़ोटो बर्स्ट दिखाएँ";
 "inferred dates" = "अनुमानित समय";
 
-/* Quality cues, capture bursts, and date evidence. */
 "Checks found matching photos. Select one to continue reviewing." = "जाँच में मेल खाने वाली फ़ोटो मिलीं। समीक्षा जारी रखने के लिए एक चुनें।";
 "Choose a matching item" = "मेल खाने वाला आइटम चुनें";
 
@@ -1459,10 +1452,8 @@
 "Seek video by five seconds in Gallery" = "गैलरी में वीडियो में पाँच सेकंड जाएँ";
 "Clear selection" = "चयन साफ़ करें";
 
-/* Multiple keyboard shortcuts and context-specific assignments. */
 "Open folder" = "फ़ोल्डर खोलें";
 
-/* Multiple keyboard shortcuts and context-specific assignments. */
 "Settings" = "सेटिंग्स";
 
 /* Help: renaming keepers. */
@@ -1562,7 +1553,6 @@
 "This photo couldn’t be loaded." = "यह फ़ोटो लोड नहीं हो सकी।";
 "This video couldn’t be loaded." = "यह वीडियो लोड नहीं हो सका।";
 "This file is too large to open here. The limit is 5 GB." = "यह फ़ाइल यहाँ खोलने के लिए बहुत बड़ी है। सीमा 5 GB है।";
-"Availability" = "उपलब्धता";
 /* Settings pages. */
 "General" = "सामान्य";
 
@@ -1757,9 +1747,9 @@
 "reset stars" = "स्टार रीसेट करें";
 "remove color labels" = "रंग लेबल हटाएँ";
 
-/* 1.15 scroller date label */
+/* Scroller date label */
 
-/* 1.15 drag-out, Open With, Maps */
+/* Drag-out, Open With, Maps */
 "Share…" = "साझा करें…";
 "Send the selected originals with AirDrop, Messages or another app" = "चुनी गई मूल फ़ाइलें AirDrop, Messages या किसी दूसरे ऐप से भेजें";
 "Send these originals with AirDrop, Messages or another app instead of copying them to a folder." = "इन मूल फ़ाइलों को फ़ोल्डर में कॉपी करने के बजाय AirDrop, Messages या किसी दूसरे ऐप से भेजें।";

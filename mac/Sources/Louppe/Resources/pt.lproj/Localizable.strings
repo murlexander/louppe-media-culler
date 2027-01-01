@@ -418,9 +418,7 @@
 "Longest first" = "Mais longo primeiro";
 "Look closer and find similar photos" = "Olhe mais de perto e encontre fotos semelhantes";
 "Looking for media…" = "Buscando mídia…";
-"Louppe ExFAT move probe" = "Teste de movimentação ExFAT do Louppe";
 "Louppe Help" = "Ajuda do Louppe";
-"Louppe collision guard" = "Proteção do Louppe contra conflitos";
 "Louppe could not advance its durable file-safety record: {0}" = "O Louppe não conseguiu avançar seu registro persistente de segurança dos arquivos: {0}";
 "Louppe could not associate {0} with exactly one media file. Nothing was changed." = "O Louppe não conseguiu associar {0} a exatamente um arquivo de mídia. Nada foi alterado.";
 "Louppe could not complete its ExFAT safety check: {0}" = "O Louppe não conseguiu concluir a verificação de segurança ExFAT: {0}";
@@ -797,7 +795,6 @@
 "Show Browser" = "Mostrar navegador";
 "Show Details" = "Mostrar detalhes";
 "Show First Folder" = "Mostrar primeira pasta";
-"Show Item" = "Mostrar item";
 "Show Info" = "Mostrar informações";
 "Show Preview Clipping Overlay" = "Mostrar aviso de recorte tonal";
 "Show Videos Only" = "Mostrar apenas vídeos";
@@ -1079,7 +1076,6 @@
 "Yellow" = "Amarelo";
 "Yes" = "Sim";
 "Yes decisions, with any stars or colors, from the current filter" = "Itens marcados Sim do filtro atual, com quaisquer estrelas ou cores";
-"Yes decisions, with any stars or colors, from the whole folder" = "Itens marcados Sim de toda a pasta, com quaisquer estrelas ou cores";
 "Yes first" = "Sim primeiro";
 "You chose to stop copying." = "Você escolheu parar a cópia.";
 "Your latest ratings are not saved because Louppe cannot write to the folder or its backup location. Fix the permissions and retry." = "Suas avaliações recentes não foram salvas: o Louppe não consegue gravar na pasta nem no local do backup. Corrija as permissões e tente novamente.";
@@ -1140,7 +1136,6 @@
 "identical files" = "arquivos idênticos";
 "increase grid size" = "aumentar tamanho da grade";
 "independent files" = "arquivos independentes";
-"item" = "item";
 "keep jpeg" = "manter o jpeg";
 "keep only yes" = "manter apenas sim";
 "keep photo" = "manter a fotografia";
@@ -1244,7 +1239,6 @@
 "{0} available · Capacity unknown" = "{0} disponível · Capacidade desconhecida";
 "{0} changed after it was scanned. Rescan the folder before changing files." = "{0} mudou após a verificação. Verifique a pasta novamente antes de alterar arquivos.";
 "{0} color label" = "etiqueta de cor {0}";
-"{0} duration: {1}" = "Duração de {0}: {1}";
 "{0} exists in both locations; Louppe left both untouched." = "{0} existe nos dois locais; o Louppe não alterou nenhum.";
 "{0} failed for {1} ({2}: {3})." = "{0} falhou para {1} ({2}: {3}).";
 "{0} fps" = "{0} fps";
@@ -1276,7 +1270,6 @@
 "Show capture bursts" = "Mostrar sequências de fotos";
 "inferred dates" = "datas inferidas";
 
-/* Quality cues, capture bursts, and date evidence. */
 "Checks found matching photos. Select one to continue reviewing." = "As verificações encontraram fotos correspondentes. Selecione uma para continuar a revisão.";
 "Choose a matching item" = "Escolha um item correspondente";
 
@@ -1459,10 +1452,8 @@
 "Seek video by five seconds in Gallery" = "Avançar ou retroceder cinco segundos no vídeo da Galeria";
 "Clear selection" = "Limpar seleção";
 
-/* Multiple keyboard shortcuts and context-specific assignments. */
 "Open folder" = "Abrir pasta";
 
-/* Multiple keyboard shortcuts and context-specific assignments. */
 "Settings" = "Ajustes";
 
 /* Help: renaming keepers. */
@@ -1562,7 +1553,6 @@
 "This photo couldn’t be loaded." = "Não foi possível carregar esta foto.";
 "This video couldn’t be loaded." = "Não foi possível carregar este vídeo.";
 "This file is too large to open here. The limit is 5 GB." = "Este arquivo é grande demais para abrir aqui. O limite é 5 GB.";
-"Availability" = "Disponibilidade";
 /* Settings pages. */
 "General" = "Geral";
 
@@ -1757,9 +1747,9 @@
 "reset stars" = "redefinir estrelas";
 "remove color labels" = "remover etiquetas de cor";
 
-/* 1.15 scroller date label */
+/* Scroller date label */
 
-/* 1.15 drag-out, Open With, Maps */
+/* Drag-out, Open With, Maps */
 "Share…" = "Compartilhar…";
 "Send the selected originals with AirDrop, Messages or another app" = "Envia os originais selecionados por AirDrop, Mensagens ou outro app";
 "Send these originals with AirDrop, Messages or another app instead of copying them to a folder." = "Envia estes originais por AirDrop, Mensagens ou outro app em vez de copiá-los para uma pasta.";

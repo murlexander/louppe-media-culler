@@ -418,9 +418,7 @@
 "Longest first" = "الأطول أولًا";
 "Look closer and find similar photos" = "افحص عن قرب واعثر على الصور المتشابهة";
 "Looking for media…" = "جارٍ البحث عن الوسائط…";
-"Louppe ExFAT move probe" = "اختبار نقل ExFAT في Louppe";
 "Louppe Help" = "مساعدة Louppe";
-"Louppe collision guard" = "حماية Louppe من التعارضات";
 "Louppe could not advance its durable file-safety record: {0}" = "تعذّر على Louppe تحديث سجل أمان الملفات الدائم: {0}";
 "Louppe could not associate {0} with exactly one media file. Nothing was changed." = "تعذّر على Louppe ربط {0} بملف وسائط واحد فقط. لم يتغير شيء.";
 "Louppe could not complete its ExFAT safety check: {0}" = "تعذّر على Louppe إكمال فحص أمان ExFAT: {0}";
@@ -797,7 +795,6 @@
 "Show Browser" = "إظهار متصفح الصور";
 "Show Details" = "إظهار التفاصيل";
 "Show First Folder" = "إظهار المجلد الأول";
-"Show Item" = "إظهار العنصر";
 "Show Info" = "إظهار المعلومات";
 "Show Preview Clipping Overlay" = "إظهار تراكب فقدان التفاصيل في المعاينة";
 "Show Videos Only" = "إظهار الفيديوهات فقط";
@@ -1079,7 +1076,6 @@
 "Yellow" = "أصفر";
 "Yes" = "نعم";
 "Yes decisions, with any stars or colors, from the current filter" = "عناصر بقرار نعم من التصفية الحالية، بأي نجوم أو ألوان";
-"Yes decisions, with any stars or colors, from the whole folder" = "عناصر بقرار نعم من المجلد كله، بأي نجوم أو ألوان";
 "Yes first" = "نعم أولاً";
 "You chose to stop copying." = "اخترت إيقاف النسخ.";
 "Your latest ratings are not saved because Louppe cannot write to the folder or its backup location. Fix the permissions and retry." = "لم تُحفظ أحدث تقييماتك لأن Louppe لا يستطيع الكتابة في المجلد أو موقع النسخة الاحتياطية. أصلح الأذونات وأعد المحاولة.";
@@ -1140,7 +1136,6 @@
 "identical files" = "ملفات متطابقة";
 "increase grid size" = "تكبير حجم الشبكة";
 "independent files" = "ملفات مستقلة";
-"item" = "عنصر";
 "keep jpeg" = "الاحتفاظ بـ JPEG";
 "keep only yes" = "الاحتفاظ بنعم فقط";
 "keep photo" = "إحتفظ بالصورة";
@@ -1244,7 +1239,6 @@
 "{0} available · Capacity unknown" = "{0} · السعة غير معروفة";
 "{0} changed after it was scanned. Rescan the folder before changing files." = "تغيّر {0} بعد الفحص. أعد فحص المجلد قبل تغيير الملفات.";
 "{0} color label" = "تصنيف لوني: {0}";
-"{0} duration: {1}" = "{0} · المدة: {1}";
 "{0} exists in both locations; Louppe left both untouched." = "يوجد {0} في كلا الموقعين؛ لم يغيّر Louppe أيًا منهما.";
 "{0} failed for {1} ({2}: {3})." = "فشل {0} لـ{1} ({2}: {3}).";
 "{0} fps" = "{0} fps";
@@ -1276,7 +1270,6 @@
 "Show capture bursts" = "إظهار تتابعات الصور";
 "inferred dates" = "أوقات مستنتجة";
 
-/* Quality cues, capture bursts, and date evidence. */
 "Checks found matching photos. Select one to continue reviewing." = "عثر التحقق على صور مطابقة. اختر واحدة لمتابعة المراجعة.";
 "Choose a matching item" = "اختر عنصرًا مطابقًا";
 
@@ -1459,10 +1452,8 @@
 "Seek video by five seconds in Gallery" = "التنقل خمس ثوانٍ في فيديو المعرض";
 "Clear selection" = "مسح التحديد";
 
-/* Multiple keyboard shortcuts and context-specific assignments. */
 "Open folder" = "فتح مجلد";
 
-/* Multiple keyboard shortcuts and context-specific assignments. */
 "Settings" = "الإعدادات";
 
 /* Help: renaming keepers. */
@@ -1562,7 +1553,6 @@
 "This photo couldn’t be loaded." = "تعذر تحميل هذه الصورة.";
 "This video couldn’t be loaded." = "تعذر تحميل هذا الفيديو.";
 "This file is too large to open here. The limit is 5 GB." = "هذا الملف أكبر من أن يُفتح هنا. الحد الأقصى 5 غيغابايت.";
-"Availability" = "التوفر";
 /* Settings pages. */
 "General" = "عام";
 
@@ -1757,9 +1747,9 @@
 "reset stars" = "إعادة ضبط النجوم";
 "remove color labels" = "إزالة التصنيفات اللونية";
 
-/* 1.15 scroller date label */
+/* Scroller date label */
 
-/* 1.15 drag-out, Open With, Maps */
+/* Drag-out, Open With, Maps */
 "Share…" = "مشاركة…";
 "Send the selected originals with AirDrop, Messages or another app" = "إرسال الملفات الأصلية المحددة عبر AirDrop أو الرسائل أو تطبيق آخر";
 "Send these originals with AirDrop, Messages or another app instead of copying them to a folder." = "إرسال هذه الملفات الأصلية عبر AirDrop أو الرسائل أو تطبيق آخر بدلًا من نسخها إلى مجلد.";
