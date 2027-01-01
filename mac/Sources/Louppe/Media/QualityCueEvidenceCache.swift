@@ -22,7 +22,6 @@ final class QualityCueEvidenceCache: @unchecked Sendable {
     private struct WeakInstance { weak var cache: QualityCueEvidenceCache? }
     private static let magic: [UInt8] = [0x4C, 0x50, 0x51, 0x43] // "LPQC"
     private static let formatVersion: UInt8 = 1
-    private static let digestBytes = 32
     private static let maximumCount = 1 << 40
 
     static var defaultDirectory: URL? {
@@ -46,14 +45,7 @@ final class QualityCueEvidenceCache: @unchecked Sendable {
     /// different value discards RAW-decode entries only.
     static let decoderContext: String = {
         let version = ProcessInfo.processInfo.operatingSystemVersion
-        var build = ""
-        var size = 0
-        if sysctlbyname("kern.osversion", nil, &size, nil, 0) == 0, size > 0, size <= 1_024 {
-            var bytes = [CChar](repeating: 0, count: size)
-            if sysctlbyname("kern.osversion", &bytes, &size, nil, 0) == 0 {
-                build = String(decoding: bytes.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-            }
-        }
+        let build = BinarySnapshot.operatingSystemBuild ?? ""
         return "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)|\(build)"
     }()
 
@@ -123,7 +115,7 @@ final class QualityCueEvidenceCache: @unchecked Sendable {
         self.analyzerContext = analyzer
         self.decoderContext = decoder
         let binding = folderBinding
-        entries = Self.read(cacheURL, limit: Self.maximumSnapshotBytes).flatMap {
+        entries = BinarySnapshot.read(cacheURL, limit: Self.maximumSnapshotBytes).flatMap {
             Self.decode($0, analyzerContext: analyzer, decoderContext: decoder, folderBinding: binding)
         } ?? [:]
     }
@@ -165,7 +157,7 @@ final class QualityCueEvidenceCache: @unchecked Sendable {
             fileNumber: identity.fileNumber, birthTime: identity.birthTime,
             path: FolderScanner.fileSystemIdentityPath(for: folder))
         return (binding, directory.appendingPathComponent(
-            hex(SHA256.hash(data: Data(binding.utf8))) + "." + snapshotExtension))
+            BinarySnapshot.hex(SHA256.hash(data: Data(binding.utf8))) + "." + snapshotExtension))
     }
 
     var hasUnsavedChanges: Bool { lock.withLock { isDirty } }
@@ -338,37 +330,20 @@ final class QualityCueEvidenceCache: @unchecked Sendable {
     /// Runs only after a snapshot write: oldest snapshots go first, by count
     /// and then by total bytes. Only our own flat digest filenames are touched.
     private static func maintain(directory: URL, preserving current: String) {
-        guard let stream = directory.withUnsafeFileSystemRepresentation({ $0.map { opendir($0) } }),
-              let stream else { return }
-        defer { closedir(stream) }
-        let descriptor = dirfd(stream)
-        struct File { let name: String; let size: Int64; let date: Double }
-        var files: [File] = []
-        var inspected = 0
         let suffix = "." + snapshotExtension
-        while let entry = readdir(stream) {
-            inspected += 1
-            guard inspected <= 1_024 else { break }
-            let name = withUnsafePointer(to: &entry.pointee.d_name) {
-                $0.withMemoryRebound(to: CChar.self, capacity: Int(entry.pointee.d_namlen) + 1) { String(cString: $0) }
-            }
-            guard name.utf8.count == 64 + suffix.utf8.count, name.hasSuffix(suffix),
-                  name.utf8.prefix(64).allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
-            else { continue }
-            var status = stat()
-            guard fstatat(descriptor, name, &status, AT_SYMLINK_NOFOLLOW) == 0,
-                  status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { continue }
-            files.append(File(name: name, size: Int64(status.st_size),
-                              date: Double(status.st_mtimespec.tv_sec) + Double(status.st_mtimespec.tv_nsec) / 1e9))
+        func isOurs(_ name: String) -> Bool {
+            name.utf8.count == 64 + suffix.utf8.count && name.hasSuffix(suffix)
+                && name.utf8.prefix(64).allSatisfy(BinarySnapshot.isLowerHex)
         }
-        files.sort { $0.date < $1.date }
-        var count = files.count
-        var bytes = files.reduce(Int64(0)) { $0 + $1.size }
-        for file in files where file.name != current {
-            guard count > maximumFolderSnapshots || bytes > Int64(maximumTotalBytes) else { break }
-            if unlinkat(descriptor, file.name, 0) == 0 {
-                count -= 1
-                bytes -= file.size
+        BinarySnapshot.cleanUp(directory, isOurs: isOurs) { files, remove in
+            var count = files.count
+            var bytes = files.reduce(Int64(0)) { $0 + $1.size }
+            for file in files where file.name != current {
+                guard count > maximumFolderSnapshots || bytes > Int64(maximumTotalBytes) else { break }
+                if remove(file) {
+                    count -= 1
+                    bytes -= file.size
+                }
             }
         }
     }
@@ -382,48 +357,17 @@ final class QualityCueEvidenceCache: @unchecked Sendable {
     // and width, height, sample, shadow and highlight counts. A SHA-256 of all
     // preceding bytes ends the file.
 
-    private static func read(_ url: URL, limit: Int) -> Data? {
-        let descriptor = url.withUnsafeFileSystemRepresentation { path in
-            path.map { Darwin.open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC) } ?? -1
-        }
-        guard descriptor >= 0 else { return nil }
-        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        defer { try? handle.close() }
-        var status = stat()
-        guard fstat(descriptor, &status) == 0,
-              status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
-              status.st_size >= 0, status.st_size <= Int64(limit) else { return nil }
-        // The bounded read also covers growth or replacement while reading.
-        guard let data = try? handle.read(upToCount: limit + 1), data.count <= limit else { return nil }
-        return data
-    }
-
-    private static func appendVarint(_ value: UInt64, to bytes: inout [UInt8]) {
-        var value = value
-        while value >= 0x80 {
-            bytes.append(UInt8(truncatingIfNeeded: value) | 0x80)
-            value >>= 7
-        }
-        bytes.append(UInt8(value))
-    }
-
-    private static func appendString(_ value: String, to bytes: inout [UInt8]) {
-        appendVarint(UInt64(value.utf8.count), to: &bytes)
-        bytes.append(contentsOf: value.utf8)
-    }
-
     static func encode(_ entries: [String: Record], analyzerContext: String, decoderContext: String,
                        folderBinding: String) -> Data? {
-        var bytes = magic
-        bytes.append(formatVersion)
-        appendString(analyzerContext, to: &bytes)
-        appendString(decoderContext, to: &bytes)
-        appendString(folderBinding, to: &bytes)
+        var output = BinarySnapshot.Writer(bytes: magic + [formatVersion])
+        output.string(analyzerContext)
+        output.string(decoderContext)
+        output.string(folderBinding)
         // Percent-encoded ASCII paths: String order equals byte order.
         var keys = entries.keys.sorted()
         // Worst case per entry: two path varints, the path, digest, flags and
         // five count varints. Excess entries are simply measured again.
-        var budget = maximumSnapshotBytes - bytes.count - 10 - digestBytes
+        var budget = maximumSnapshotBytes - output.bytes.count - 10 - BinarySnapshot.digestBytes
         var kept = 0
         for key in keys.prefix(maximumEntries) {
             budget -= key.utf8.count + 20 + 16 + 1 + 50
@@ -431,101 +375,47 @@ final class QualityCueEvidenceCache: @unchecked Sendable {
             kept += 1
         }
         keys.removeSubrange(kept...)
-        appendVarint(UInt64(keys.count), to: &bytes)
-        bytes.reserveCapacity(bytes.count + keys.count * 48 + digestBytes)
+        output.count(keys.count)
+        output.bytes.reserveCapacity(output.bytes.count + keys.count * 48 + BinarySnapshot.digestBytes)
         var previous: [UInt8] = []
         for key in keys {
             guard let record = entries[key] else { return nil }
-            let path = Array(key.utf8)
-            var shared = 0
-            let limit = min(path.count, previous.count)
-            while shared < limit && path[shared] == previous[shared] { shared += 1 }
-            appendVarint(UInt64(shared), to: &bytes)
-            appendVarint(UInt64(path.count - shared), to: &bytes)
-            bytes.append(contentsOf: path[shared...])
-            previous = path
-            for word in [record.identityHigh, record.identityLow] {
-                for shift in stride(from: 56, through: 0, by: -8) { bytes.append(UInt8(truncatingIfNeeded: word >> UInt64(shift))) }
-            }
-            bytes.append((record.source == .rawDecode ? 1 : 0) | (record.isApproximate ? 2 : 0))
+            output.frontCoded(Array(key.utf8), after: &previous)
+            output.bigEndian(record.identityHigh)
+            output.bigEndian(record.identityLow)
+            output.bytes.append((record.source == .rawDecode ? 1 : 0) | (record.isApproximate ? 2 : 0))
             for value in [record.width, record.height, record.sampleCount, record.shadowCount, record.highlightCount] {
                 guard value >= 0 else { return nil }
-                appendVarint(UInt64(value), to: &bytes)
+                output.count(value)
             }
         }
-        bytes.append(contentsOf: SHA256.hash(data: bytes))
-        guard bytes.count <= maximumSnapshotBytes else { return nil }
-        return Data(bytes)
-    }
-
-    private struct DecodeFailure: Error {}
-
-    private struct Reader {
-        let base: UnsafeRawBufferPointer
-        var offset: Int
-        let end: Int
-
-        mutating func byte() throws -> UInt8 {
-            guard offset < end else { throw DecodeFailure() }
-            defer { offset += 1 }
-            return base[offset]
-        }
-
-        mutating func varint() throws -> UInt64 {
-            var result: UInt64 = 0
-            var shift: UInt64 = 0
-            while true {
-                let byte = try byte()
-                guard shift < 63 || byte <= 1 else { throw DecodeFailure() }
-                result |= UInt64(byte & 0x7F) << shift
-                if byte < 0x80 { return result }
-                shift += 7
-            }
-        }
-
-        mutating func count(limit: Int) throws -> Int {
-            let value = try varint()
-            guard limit >= 0, value <= UInt64(limit) else { throw DecodeFailure() }
-            return Int(value)
-        }
-
-        mutating func slice(_ count: Int) throws -> UnsafeRawBufferPointer {
-            guard count >= 0, count <= end - offset else { throw DecodeFailure() }
-            defer { offset += count }
-            return UnsafeRawBufferPointer(rebasing: base[offset..<(offset + count)])
-        }
-
-        mutating func string(limit: Int) throws -> String {
-            String(decoding: try slice(try count(limit: min(limit, end - offset))), as: UTF8.self)
-        }
-
-        mutating func word() throws -> UInt64 {
-            try slice(8).reduce(0) { $0 << 8 | UInt64($1) }
-        }
+        output.bytes.append(contentsOf: SHA256.hash(data: output.bytes))
+        guard output.bytes.count <= maximumSnapshotBytes else { return nil }
+        return Data(output.bytes)
     }
 
     /// Nil for corrupt, truncated, oversized, unsupported or foreign data.
     /// Entries decoded under another OS build lose their RAW-decode results.
     static func decode(_ data: Data, analyzerContext: String, decoderContext: String,
                        folderBinding: String) -> [String: Record]? {
-        guard data.count >= magic.count + 1 + digestBytes, data.count <= maximumSnapshotBytes else { return nil }
+        guard data.count >= magic.count + 1 + BinarySnapshot.digestBytes, data.count <= maximumSnapshotBytes else { return nil }
         return data.withUnsafeBytes { raw -> [String: Record]? in
-            let payloadEnd = raw.count - digestBytes
+            let payloadEnd = raw.count - BinarySnapshot.digestBytes
             guard raw.prefix(magic.count).elementsEqual(magic), raw[magic.count] == formatVersion,
                   SHA256.hash(data: UnsafeRawBufferPointer(rebasing: raw[0..<payloadEnd]))
                     .elementsEqual(raw[payloadEnd...]) else { return nil }
-            var reader = Reader(base: raw, offset: magic.count + 1, end: payloadEnd)
+            var reader = BinarySnapshot.Reader(base: raw, offset: magic.count + 1, end: payloadEnd)
             return try? decodePayload(&reader, analyzerContext: analyzerContext,
                                       decoderContext: decoderContext, folderBinding: folderBinding)
         }
     }
 
-    private static func decodePayload(_ reader: inout Reader, analyzerContext: String, decoderContext: String,
+    private static func decodePayload(_ reader: inout BinarySnapshot.Reader, analyzerContext: String, decoderContext: String,
                                       folderBinding: String) throws -> [String: Record]? {
         guard try reader.string(limit: maximumPathBytes) == analyzerContext else { return nil }
         let sameDecoder = try reader.string(limit: maximumPathBytes) == decoderContext
         guard try reader.string(limit: 4 * maximumPathBytes) == folderBinding else { return nil }
-        let count = try reader.count(limit: min(maximumEntries, (reader.end - reader.offset) / 24))
+        let count = try reader.count(limit: min(maximumEntries, reader.remaining / 24))
         var result: [String: Record] = [:]
         result.reserveCapacity(count)
         var path: [UInt8] = []
@@ -534,16 +424,16 @@ final class QualityCueEvidenceCache: @unchecked Sendable {
             let suffix = try reader.slice(try reader.count(limit: maximumPathBytes))
             // Canonical strictly increasing order also proves uniqueness.
             guard suffix.allSatisfy({ $0 < 128 }), let first = suffix.first,
-                  offset == 0 || shared == path.count || first > path[shared] else { throw DecodeFailure() }
+                  offset == 0 || shared == path.count || first > path[shared] else { throw BinarySnapshot.DecodeFailure() }
             path.removeSubrange(shared...)
             path.append(contentsOf: suffix)
-            guard path.count <= maximumPathBytes else { throw DecodeFailure() }
-            let high = try reader.word(), low = try reader.word()
+            guard path.count <= maximumPathBytes else { throw BinarySnapshot.DecodeFailure() }
+            let high = try reader.bigEndian(), low = try reader.bigEndian()
             let flags = try reader.byte()
-            guard flags < 3 else { throw DecodeFailure() }
+            guard flags < 3 else { throw BinarySnapshot.DecodeFailure() }
             let width = try reader.count(limit: maximumCount), height = try reader.count(limit: maximumCount)
             let samples = try reader.count(limit: maximumCount)
-            guard samples > 0 else { throw DecodeFailure() }
+            guard samples > 0 else { throw BinarySnapshot.DecodeFailure() }
             let shadows = try reader.count(limit: samples), highlights = try reader.count(limit: samples)
             let source: HistogramAnalysisSource = flags & 1 != 0 ? .rawDecode : .renderedPreview
             if source == .rawDecode && !sameDecoder { continue }
@@ -551,24 +441,14 @@ final class QualityCueEvidenceCache: @unchecked Sendable {
                 source: source, isApproximate: flags & 2 != 0, width: width, height: height,
                 sampleCount: samples, shadowCount: shadows, highlightCount: highlights)
         }
-        guard reader.offset == reader.end else { return nil }
+        guard reader.remaining == 0 else { return nil }
         return result
-    }
-
-    private static func hex<S: Sequence>(_ bytes: S) -> String where S.Element == UInt8 {
-        let digits = Array("0123456789abcdef".utf8)
-        var result: [UInt8] = []
-        for byte in bytes {
-            result.append(digits[Int(byte >> 4)])
-            result.append(digits[Int(byte & 15)])
-        }
-        return String(decoding: result, as: UTF8.self)
     }
 
     #if LOUPPE_TEST_SEAMS
     /// The entries a reopen would decode from disk, sorted by path.
     func storedRecordsForTesting() -> [(path: String, record: Record)]? {
-        Self.read(cacheURL, limit: Self.maximumSnapshotBytes)
+        BinarySnapshot.read(cacheURL, limit: Self.maximumSnapshotBytes)
             .flatMap { Self.decode($0, analyzerContext: analyzerContext, decoderContext: decoderContext,
                                    folderBinding: folderBinding) }
             .map { $0.sorted { $0.key < $1.key }.map { ($0.key, $0.value) } }

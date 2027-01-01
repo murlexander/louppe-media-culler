@@ -41,7 +41,6 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
     private static let maintenanceLock = NSLock()
     private static let magic: [UInt8] = [0x4C, 0x50, 0x4D, 0x49] // "LPMI"
     private static let formatVersion: UInt8 = 2
-    private static let digestBytes = 32
     private static let fixedEntryCost = 256
 
     static var defaultDirectory: URL? {
@@ -51,20 +50,9 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
 
     static var currentContext: String {
         let version = ProcessInfo.processInfo.operatingSystemVersion
-        return "\(MetadataExtractor.archiveSchemaVersion)|\(TimeZone.current.identifier)|\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)|\(operatingSystemBuild)"
+        let build = BinarySnapshot.operatingSystemBuild ?? ProcessInfo.processInfo.operatingSystemVersionString
+        return "\(MetadataExtractor.archiveSchemaVersion)|\(TimeZone.current.identifier)|\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)|\(build)"
     }
-
-    private static let operatingSystemBuild: String = {
-        var size = 0
-        guard sysctlbyname("kern.osversion", nil, &size, nil, 0) == 0, size > 0, size <= 1_024 else {
-            return ProcessInfo.processInfo.operatingSystemVersionString
-        }
-        var bytes = [CChar](repeating: 0, count: size)
-        guard sysctlbyname("kern.osversion", &bytes, &size, nil, 0) == 0 else {
-            return ProcessInfo.processInfo.operatingSystemVersionString
-        }
-        return String(decoding: bytes.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-    }()
 
     struct Entry: Equatable, Sendable {
         let path: String
@@ -326,7 +314,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
             volumeUUIDString: identity.volumeUUIDString, systemNumber: identity.systemNumber,
             fileNumber: identity.fileNumber, birthTime: identity.birthTime, path: folderPath)
         self.folderBinding = folderBinding
-        let digest = Self.hex(SHA256.hash(data: Data(folderBinding.utf8)))
+        let digest = BinarySnapshot.hex(SHA256.hash(data: Data(folderBinding.utf8)))
         protectionKey = Self.protectionKey(volumeRootPath: identity.volumeRootPath,
             volumeUUIDString: identity.volumeUUIDString, systemNumber: identity.systemNumber,
             fileNumber: identity.fileNumber, birthTime: identity.birthTime)
@@ -336,7 +324,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
         // Taken before reading: a replacement during the read only makes a
         // later commit skip conservatively.
         loadedRevision = SnapshotRevision(at: cacheURL)
-        let snapshot = Self.read(cacheURL, limit: Self.maximumSnapshotBytes, isCancelled: isCancelled).map {
+        let snapshot = BinarySnapshot.read(cacheURL, limit: Self.maximumSnapshotBytes, isCancelled: isCancelled).map {
             Self.loadSnapshot($0, context: context, folderPath: folderPath, folderBinding: folderBinding,
                               allowsOSBuildReuse: allowsOSBuildReuse, isCancelled: isCancelled)
         }
@@ -559,7 +547,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
                               fileNumber: UInt64, birthTime: FileOperationJournal.FileIdentity.Timestamp) -> String {
         let volume = volumeUUIDString.map { "uuid\n\($0)" } ?? "device\n\(systemNumber)\n\(volumeRootPath)"
         let key = "louppe-pin-v1\n\(volume)\n\(fileNumber)\n\(birthTime.seconds)\n\(birthTime.nanoseconds)"
-        return hex(SHA256.hash(data: Data(key.utf8)).prefix(16))
+        return BinarySnapshot.hex(SHA256.hash(data: Data(key.utf8)).prefix(16))
     }
 
     private final class ProtectionRegistry: @unchecked Sendable {
@@ -594,19 +582,15 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
     static func protectedKeys(in directory: URL) -> Set<String> {
         let id = directory.standardizedFileURL.path
         if let published = protection.lock.withLock({ protection.published[id] }) { return published }
-        guard let data = read(directory.appendingPathComponent(protectedListName),
-                              limit: maximumProtectedListBytes, isCancelled: { false }) else { return [] }
+        guard let data = BinarySnapshot.read(directory.appendingPathComponent(protectedListName),
+                                             limit: maximumProtectedListBytes) else { return [] }
         let lines = String(decoding: data, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
         guard lines.first == "LPIN1" else { return [] }
         return Set(lines.dropFirst().prefix(maximumProtectedFolders).map(String.init).filter(isProtectionKey))
     }
 
     private static func isProtectionKey(_ key: String) -> Bool {
-        key.utf8.count == 32 && key.utf8.allSatisfy(isLowerHex)
-    }
-
-    private static func isLowerHex(_ byte: UInt8) -> Bool {
-        (48...57).contains(byte) || (97...102).contains(byte)
+        key.utf8.count == 32 && key.utf8.allSatisfy(BinarySnapshot.isLowerHex)
     }
 
     /// `<32 hex protection>-<64 hex bucket>.lmi`; nil for every other name.
@@ -615,13 +599,13 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
         let suffix = Array(".\(snapshotExtension)".utf8)
         guard bytes.count == 32 + 1 + 64 + suffix.count, bytes[32] == 45,
               Array(bytes[(97)...]) == suffix,
-              bytes[0..<32].allSatisfy(isLowerHex), bytes[33..<97].allSatisfy(isLowerHex) else { return nil }
+              bytes[0..<32].allSatisfy(BinarySnapshot.isLowerHex), bytes[33..<97].allSatisfy(BinarySnapshot.isLowerHex) else { return nil }
         return String(decoding: bytes[0..<32], as: UTF8.self)
     }
 
     #if LOUPPE_TEST_SEAMS
     func storedEntriesForTesting() -> [Entry]? {
-        Self.read(cacheURL, limit: Self.maximumSnapshotBytes, isCancelled: { false })
+        BinarySnapshot.read(cacheURL, limit: Self.maximumSnapshotBytes)
             .flatMap { Self.decode($0, context: context, folderPath: folderPath, folderBinding: folderBinding,
                                    isCancelled: { false }) }
             .map { $0.values.sorted { $0.path < $1.path } }
@@ -634,67 +618,28 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
     /// ceiling oldest-first; bytes evict unpinned first, then the oldest pins.
     private static func maintain(directory: URL, preserving current: String) {
         let protected = protectedKeys(in: directory)
-        guard let stream = directory.withUnsafeFileSystemRepresentation({ $0.map { opendir($0) } }),
-              let stream else { return }
-        defer { closedir(stream) }
-        let descriptor = dirfd(stream)
-        struct File { let name: String; let size: Int64; let date: Double; var isProtected: Bool; let key: String }
-        var files: [File] = []
-        var inspected = 0
-        // Only our own flat digest filenames, never source files or other caches.
-        while let entry = readdir(stream) {
-            inspected += 1
-            guard inspected <= 1_024 else { break }
-            let name = withUnsafePointer(to: &entry.pointee.d_name) {
-                $0.withMemoryRebound(to: CChar.self, capacity: Int(entry.pointee.d_namlen) + 1) { String(cString: $0) }
+        BinarySnapshot.cleanUp(directory, isOurs: { snapshotProtectionKey(fileName: $0) != nil }) { files, remove in
+            // A moved or remounted UUID-less pin gets a new bucket with the same key; only its
+            // newest snapshot stays protected, so stale copies age out normally.
+            var newestKeys: Set<String> = [], pinned: Set<String> = []
+            for file in files.reversed() {
+                guard let key = snapshotProtectionKey(fileName: file.name), protected.contains(key),
+                      newestKeys.insert(key).inserted else { continue }
+                pinned.insert(file.name)
             }
-            guard let key = snapshotProtectionKey(fileName: name) else { continue }
-            var status = stat()
-            guard fstatat(descriptor, name, &status, AT_SYMLINK_NOFOLLOW) == 0,
-                  status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { continue }
-            let date = Double(status.st_mtimespec.tv_sec) + Double(status.st_mtimespec.tv_nsec) / 1e9
-            files.append(File(name: name, size: Int64(status.st_size), date: date,
-                              isProtected: protected.contains(key), key: key))
-        }
-        files.sort { $0.date < $1.date }
-        // A moved or remounted UUID-less pin gets a new bucket with the same key; only its
-        // newest snapshot stays protected, so stale copies age out normally.
-        var newestProtected: Set<String> = []
-        for index in files.indices.reversed() where files[index].isProtected {
-            files[index].isProtected = newestProtected.insert(files[index].key).inserted
-        }
-        var unprotectedCount = files.filter { !$0.isProtected }.count
-        var bytes = files.reduce(Int64(0)) { $0 + $1.size }
-        for pass in [false, true] {
-            for file in files where file.isProtected == pass && file.name != current {
-                let overCount = !pass && unprotectedCount > maximumFolderSnapshots
-                guard overCount || bytes > Int64(maximumTotalBytes) else { continue }
-                if unlinkat(descriptor, file.name, 0) == 0 {
-                    if !pass { unprotectedCount -= 1 }
-                    bytes -= file.size
+            var unpinnedCount = files.count - pinned.count
+            var bytes = files.reduce(Int64(0)) { $0 + $1.size }
+            for pass in [false, true] {
+                for file in files where pinned.contains(file.name) == pass && file.name != current {
+                    let overCount = !pass && unpinnedCount > maximumFolderSnapshots
+                    guard overCount || bytes > Int64(maximumTotalBytes) else { continue }
+                    if remove(file) {
+                        if !pass { unpinnedCount -= 1 }
+                        bytes -= file.size
+                    }
                 }
             }
         }
-    }
-
-    // MARK: - Bounded reads
-
-    private static func read(_ url: URL, limit: Int, isCancelled: @Sendable () -> Bool) -> Data? {
-        guard !isCancelled() else { return nil }
-        let descriptor = url.withUnsafeFileSystemRepresentation { path in
-            path.map { Darwin.open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC) } ?? -1
-        }
-        guard descriptor >= 0 else { return nil }
-        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-        defer { try? handle.close() }
-        var status = stat()
-        guard fstat(descriptor, &status) == 0,
-              status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
-              status.st_size >= 0, status.st_size <= Int64(limit) else { return nil }
-        // Bounded descriptor read also handles growth/replacement during reading.
-        guard let data = try? handle.read(upToCount: limit + 1),
-              data.count <= limit, !isCancelled() else { return nil }
-        return data
     }
 
     // MARK: - v2 binary format
@@ -711,98 +656,6 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
         let root: String
         let uuid: String?
         let device: UInt64
-    }
-
-    private struct Writer {
-        var bytes: [UInt8] = []
-
-        mutating func varint(_ value: UInt64) {
-            var value = value
-            while value >= 0x80 {
-                bytes.append(UInt8(truncatingIfNeeded: value) | 0x80)
-                value >>= 7
-            }
-            bytes.append(UInt8(value))
-        }
-
-        mutating func count(_ value: Int) { varint(UInt64(value)) }
-        mutating func signed(_ value: Int64) { varint(UInt64(bitPattern: (value << 1) ^ (value >> 63))) }
-
-        mutating func string(_ value: String) {
-            count(value.utf8.count)
-            bytes.append(contentsOf: value.utf8)
-        }
-
-        mutating func raw64(_ value: UInt64) {
-            withUnsafeBytes(of: value.littleEndian) { bytes.append(contentsOf: $0) }
-        }
-
-        mutating func frontCoded(_ value: [UInt8], after previous: inout [UInt8]) {
-            var shared = 0
-            let limit = min(value.count, previous.count)
-            while shared < limit && value[shared] == previous[shared] { shared += 1 }
-            count(shared)
-            count(value.count - shared)
-            bytes.append(contentsOf: value[shared...])
-            previous = value
-        }
-    }
-
-    private struct DecodeFailure: Error {}
-
-    private struct Reader {
-        let base: UnsafeRawBufferPointer
-        var offset: Int
-        let end: Int
-
-        var remaining: Int { end - offset }
-
-        mutating func byte() throws -> UInt8 {
-            guard offset < end else { throw DecodeFailure() }
-            defer { offset += 1 }
-            return base[offset]
-        }
-
-        mutating func varint() throws -> UInt64 {
-            var result: UInt64 = 0
-            var shift: UInt64 = 0
-            while true {
-                let byte = try byte()
-                guard shift < 63 || byte <= 1 else { throw DecodeFailure() }
-                result |= UInt64(byte & 0x7F) << shift
-                if byte < 0x80 { return result }
-                shift += 7
-            }
-        }
-
-        mutating func count(limit: Int) throws -> Int {
-            let value = try varint()
-            guard limit >= 0, value <= UInt64(limit) else { throw DecodeFailure() }
-            return Int(value)
-        }
-
-        mutating func signed() throws -> Int64 {
-            let value = try varint()
-            return Int64(bitPattern: value >> 1) ^ -Int64(bitPattern: value & 1)
-        }
-
-        mutating func slice(_ count: Int) throws -> UnsafeRawBufferPointer {
-            guard count >= 0, count <= remaining else { throw DecodeFailure() }
-            defer { offset += count }
-            return UnsafeRawBufferPointer(rebasing: base[offset..<(offset + count)])
-        }
-
-        mutating func string(limit: Int) throws -> String {
-            let length = try count(limit: min(limit, remaining))
-            return String(decoding: try slice(length), as: UTF8.self)
-        }
-
-        mutating func raw64() throws -> UInt64 {
-            let bytes = try slice(8)
-            var value: UInt64 = 0
-            for index in (0..<8).reversed() { value = value << 8 | UInt64(bytes[index]) }
-            return value
-        }
     }
 
     private static func strings(of metadata: Metadata) -> [String] {
@@ -846,19 +699,19 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
         for index in selected.indices.dropFirst() where selected[index - 1].path == selected[index].path {
             return nil // Callers deduplicate; never write an ambiguous snapshot.
         }
-        var stringIndex: [String: Int] = [:], stringTable = Writer()
-        var doubleIndex: [UInt64: Int] = [:], doubleTable = Writer()
-        var volumeIndex: [VolumeKey: Int] = [:], volumeTable = Writer()
-        var body = Writer()
+        var stringIndex: [String: Int] = [:], stringTable = BinarySnapshot.Writer()
+        var doubleIndex: [UInt64: Int] = [:], doubleTable = BinarySnapshot.Writer()
+        var volumeIndex: [VolumeKey: Int] = [:], volumeTable = BinarySnapshot.Writer()
+        var body = BinarySnapshot.Writer()
         body.bytes.reserveCapacity(min(selected.count * 96, maximumSnapshotBytes))
-        var header = Writer()
+        var header = BinarySnapshot.Writer()
         header.bytes.append(contentsOf: magic)
         header.bytes.append(formatVersion)
         header.string(context)
         header.string(folderBinding ?? folderPath)
         header.string(folderPath)
         // Five table/entry count varints are at most 10 bytes each.
-        let fixed = header.bytes.count + 5 * 10 + digestBytes
+        let fixed = header.bytes.count + 5 * 10 + BinarySnapshot.digestBytes
         var written = 0
         var previousPath: [UInt8] = []
         var previousRaw: [UInt8] = []
@@ -874,7 +727,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
             guard let value else { return }
             if let index = doubleIndex[value.bitPattern] { body.count(index); return }
             doubleIndex[value.bitPattern] = doubleIndex.count
-            doubleTable.raw64(value.bitPattern)
+            doubleTable.littleEndian(value.bitPattern)
             body.count(doubleIndex.count - 1)
         }
         for entry in selected {
@@ -937,8 +790,8 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
             stringReference(metadata.audioCodec)
             // Positions rarely repeat exactly, so they skip the Double table.
             if let latitude = metadata.latitude, let longitude = metadata.longitude {
-                body.raw64(latitude.bitPattern)
-                body.raw64(longitude.bitPattern)
+                body.littleEndian(latitude.bitPattern)
+                body.littleEndian(longitude.bitPattern)
             }
             if let capture = metadata.capture {
                 let interval = capture.date.timeIntervalSinceReferenceDate
@@ -949,7 +802,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
                 if capture.subsecondDigits != nil { captureFlags |= 1 << 5 }
                 if capture.utcOffset != nil { captureFlags |= 1 << 6 }
                 body.bytes.append(captureFlags)
-                if integral { body.signed(Int64(interval)) } else { body.raw64(interval.bitPattern) }
+                if integral { body.signed(Int64(interval)) } else { body.littleEndian(interval.bitPattern) }
                 if let raw = capture.rawDateTime { body.frontCoded(Array(raw.utf8), after: &previousRaw) }
                 stringReference(capture.subsecondDigits)
                 stringReference(capture.utcOffset)
@@ -989,13 +842,13 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
                                      allowsOSBuildReuse: Bool,
                                      isCancelled: @Sendable () -> Bool) -> SnapshotLoad {
         let absent = SnapshotLoad(entries: nil, reason: .none)
-        guard data.count >= magic.count + 1 + digestBytes, data.count <= maximumSnapshotBytes else { return absent }
+        guard data.count >= magic.count + 1 + BinarySnapshot.digestBytes, data.count <= maximumSnapshotBytes else { return absent }
         return data.withUnsafeBytes { raw -> SnapshotLoad in
-            let payloadEnd = raw.count - digestBytes
+            let payloadEnd = raw.count - BinarySnapshot.digestBytes
             guard raw.prefix(magic.count).elementsEqual(magic), raw[magic.count] == formatVersion,
                   SHA256.hash(data: UnsafeRawBufferPointer(rebasing: raw[0..<payloadEnd]))
                     .elementsEqual(raw[payloadEnd...]) else { return absent }
-            var reader = Reader(base: raw, offset: magic.count + 1, end: payloadEnd)
+            var reader = BinarySnapshot.Reader(base: raw, offset: magic.count + 1, end: payloadEnd)
             guard let savedContext = try? reader.string(limit: maximumEntryBytes),
                   let binding = try? reader.string(limit: maximumEntryBytes) else { return absent }
             guard binding == folderBinding else { return SnapshotLoad(entries: nil, reason: .identity) }
@@ -1014,7 +867,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
         folderPath.hasSuffix("/") ? folderPath : folderPath + "/"
     }
 
-    private static func decodePayload(_ reader: inout Reader, folderPath: String,
+    private static func decodePayload(_ reader: inout BinarySnapshot.Reader, folderPath: String,
                                       isCancelled: @Sendable () -> Bool) throws -> [String: Entry]? {
         let writerPath = try reader.string(limit: maximumEntryBytes)
         // Only entries below the writer's folder can be rebased; others keep
@@ -1030,7 +883,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
             if index % 4_096 == 0 && isCancelled() { return nil }
             let root = try reader.string(limit: maximumEntryBytes)
             let hasUUID = try reader.byte()
-            guard hasUUID <= 1 else { throw DecodeFailure() }
+            guard hasUUID <= 1 else { throw BinarySnapshot.DecodeFailure() }
             let uuid = hasUUID == 1 ? try reader.string(limit: maximumEntryBytes) : nil
             volumes.append(VolumeKey(root: root, uuid: uuid, device: try reader.varint()))
         }
@@ -1044,7 +897,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
         let doubleCount = try reader.count(limit: min(reader.remaining / 8, maximumEntries * 7))
         for index in 0..<doubleCount {
             if index % 4_096 == 0 && isCancelled() { return nil }
-            doubles.append(Double(bitPattern: try reader.raw64()))
+            doubles.append(Double(bitPattern: try reader.littleEndian()))
         }
         let entryLimit = min(maximumEntries, reader.remaining / 8)
         let count = try reader.count(limit: entryLimit)
@@ -1057,16 +910,16 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
             let shared = try reader.count(limit: previous.count)
             let length = try reader.count(limit: maximumEntryBytes)
             let suffix = try reader.slice(length)
-            if ascii { guard suffix.allSatisfy({ $0 < 128 }) else { throw DecodeFailure() } }
+            if ascii { guard suffix.allSatisfy({ $0 < 128 }) else { throw BinarySnapshot.DecodeFailure() } }
             if requireIncreasing {
                 // Canonical strictly increasing order also proves uniqueness.
                 guard let first = suffix.first, shared == previous.count || first > previous[shared] else {
-                    throw DecodeFailure()
+                    throw BinarySnapshot.DecodeFailure()
                 }
             }
             previous.removeSubrange(shared...)
             previous.append(contentsOf: suffix)
-            guard previous.count <= maximumEntryBytes else { throw DecodeFailure() }
+            guard previous.count <= maximumEntryBytes else { throw BinarySnapshot.DecodeFailure() }
         }
         func string(_ present: Bool) throws -> String? {
             present ? strings[try reader.count(limit: strings.count - 1)] : nil
@@ -1077,7 +930,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
         for offset in 0..<count {
             if offset % 1_024 == 0 && isCancelled() { return nil }
             try frontCoded(&previousPath, requireIncreasing: offset > 0, ascii: true)
-            guard offset > 0 || !previousPath.isEmpty else { throw DecodeFailure() }
+            guard offset > 0 || !previousPath.isEmpty else { throw BinarySnapshot.DecodeFailure() }
             let path: String
             if let rebase, previousPath.starts(with: rebase.old) {
                 path = String(decoding: rebase.new + previousPath[rebase.old.count...], as: UTF8.self)
@@ -1088,7 +941,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
             let fileNumber = previousFile &+ UInt64(bitPattern: try reader.signed())
             previousFile = fileNumber
             let flags = try reader.byte()
-            guard flags <= 15 else { throw DecodeFailure() }
+            guard flags <= 15 else { throw BinarySnapshot.DecodeFailure() }
             let size: Int64? = flags & 1 != 0 ? try reader.signed() : nil
             let modification: FileOperationJournal.FileIdentity.Timestamp? = flags & 2 != 0
                 ? .init(seconds: try reader.signed(), nanoseconds: try reader.signed()) : nil
@@ -1101,7 +954,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
                 volumeUUIDString: volume.uuid, systemNumber: volume.device, fileNumber: fileNumber,
                 logicalSize: size, modificationTime: modification, statusChangeTime: change, birthTime: birth)
             let mask = try reader.varint()
-            guard mask < 1 << 16 else { throw DecodeFailure() }
+            guard mask < 1 << 16 else { throw BinarySnapshot.DecodeFailure() }
             func has(_ bit: UInt64) -> Bool { mask & (1 << bit) != 0 }
             let camera = try string(has(1)), lens = try string(has(2)), film = try string(has(3))
             let aperture = try double(has(4)), shutter = try double(has(5)), iso = try double(has(6))
@@ -1110,18 +963,18 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
             let audioCodec = try string(has(13))
             var latitude: Double?, longitude: Double?
             if has(15) {
-                latitude = MediaNumeric.latitude(Double(bitPattern: try reader.raw64()))
-                longitude = MediaNumeric.longitude(Double(bitPattern: try reader.raw64()))
-                guard latitude != nil, longitude != nil else { throw DecodeFailure() }
+                latitude = MediaNumeric.latitude(Double(bitPattern: try reader.littleEndian()))
+                longitude = MediaNumeric.longitude(Double(bitPattern: try reader.littleEndian()))
+                guard latitude != nil, longitude != nil else { throw BinarySnapshot.DecodeFailure() }
             }
             var capture: Capture?
             if has(0) {
                 let captureFlags = try reader.byte()
                 let sourceCode = Int(captureFlags & 7)
-                guard sourceCode < Capture.sources.count else { throw DecodeFailure() }
+                guard sourceCode < Capture.sources.count else { throw BinarySnapshot.DecodeFailure() }
                 let interval = captureFlags & (1 << 3) != 0
-                    ? Double(try reader.signed()) : Double(bitPattern: try reader.raw64())
-                guard interval.isFinite else { throw DecodeFailure() }
+                    ? Double(try reader.signed()) : Double(bitPattern: try reader.littleEndian())
+                guard interval.isFinite else { throw BinarySnapshot.DecodeFailure() }
                 var raw: String?
                 if captureFlags & (1 << 4) != 0 {
                     try frontCoded(&previousRaw, requireIncreasing: false, ascii: false)
@@ -1140,19 +993,9 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
                 audioCodec: audioCodec, audioPlayable: has(14), latitude: latitude, longitude: longitude)
             // Rebasing could only collide for paths outside the folder.
             guard result.updateValue(Entry(path: path, identity: identity, metadata: metadata),
-                                     forKey: path) == nil else { throw DecodeFailure() }
+                                     forKey: path) == nil else { throw BinarySnapshot.DecodeFailure() }
         }
         guard reader.remaining == 0 else { return nil }
         return result
-    }
-
-    private static func hex<S: Sequence>(_ bytes: S) -> String where S.Element == UInt8 {
-        let digits = Array("0123456789abcdef".utf8)
-        var result: [UInt8] = []
-        for byte in bytes {
-            result.append(digits[Int(byte >> 4)])
-            result.append(digits[Int(byte & 15)])
-        }
-        return String(decoding: result, as: UTF8.self)
     }
 }
