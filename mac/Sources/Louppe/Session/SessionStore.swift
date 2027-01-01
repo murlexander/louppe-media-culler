@@ -163,7 +163,6 @@ struct XMPConflictResolutionOutcome: Equatable, Sendable {
     let appliedConflictIDs: [String]
     let staleConflictIDs: [String]
     let ineligibleConflictIDs: [String]
-    let skippedConflictIDs: [String]
 
     var appliedCount: Int { appliedConflictIDs.count }
 }
@@ -487,7 +486,6 @@ final class SessionStore: ObservableObject {
     var archiveNavigationSaveTask: Task<Void, Never>?
     var archiveNavigationWriteTask: Task<Void, Never>?
     var archiveNavigationWriteID: UUID?
-    var archiveNavigationSequence: UInt64 = 0
     var archiveViewportGeneration = UUID()
     var archiveIsRestoringPosition = false
     @Announced var zoomMode: ZoomMode = .fit {
@@ -529,7 +527,6 @@ final class SessionStore: ObservableObject {
     /// How long the Export notice stays without a hovering pointer; captures
     /// and tests lengthen it. Rename and Organize notices stay until closed.
     var exportCompletionVisibleDuration: Duration = .seconds(6)
-    @Announced var exportKeepersRequested = false
     /// The running Export flow's owner, from `presentExport` to `endExportFlow`.
     @Announced private(set) var exportFlow: ExportFlowOwner?
     /// A Copy, Move or Metadata (XMP) result with problems waits for its
@@ -3631,9 +3628,8 @@ final class SessionStore: ObservableObject {
 
     /// Not a bare `PhotoFilter()`: the date pickers' days must lie inside the
     /// folder's range.
-    func resetFilter(keepersOnly: Bool = false) {
+    func resetFilter() {
         var reset = PhotoFilter()
-        if keepersOnly { reset.excludedDecisionStates = [.no, .undecided, .mixed] }
         if let available = captureDateRange {
             reset.dateFrom = available.lowerBound
             reset.dateTo = available.upperBound
@@ -6054,10 +6050,9 @@ final class SessionStore: ObservableObject {
         return count > 1 ? L10n.plural("Trash %lld Selected…", count) : L10n.text("Trash Selected…")
     }
 
-    func presentExport(keepersOnly: Bool = false) {
+    func presentExport() {
         guard canExport else { return }
         dismissStatusNotice()
-        exportKeepersRequested = keepersOnly
         exportFlow = ExportFlowOwner(store: self)
         isExportPresented = true
     }
@@ -7438,16 +7433,13 @@ final class SessionStore: ObservableObject {
                 appliedConflictIDs: [],
                 staleConflictIDs: requests.filter { $0.choice != .skip }
                     .map(\.conflict.id),
-                ineligibleConflictIDs: [],
-                skippedConflictIDs: requests.filter { $0.choice == .skip }
-                    .map(\.conflict.id)
+                ineligibleConflictIDs: []
             )
         }
 
         var pending: [PendingMutation] = []
         var stale: [String] = []
         var ineligible: [String] = []
-        var skipped: [String] = []
 
         // The planner emits one disjoint row per sidecar family. If a conflict
         // repeats or two claim the same file, reject the whole row, so that nothing
@@ -7481,10 +7473,7 @@ final class SessionStore: ObservableObject {
                 }
                 continue
             }
-            guard request.choice != .skip else {
-                skipped.append(conflict.id)
-                continue
-            }
+            guard request.choice != .skip else { continue }
             guard conflict.isStructurallyResolvable,
                   let raw = conflict.rawMember,
                   let jpeg = conflict.jpegMember else {
@@ -7551,8 +7540,7 @@ final class SessionStore: ObservableObject {
             return XMPConflictResolutionOutcome(
                 appliedConflictIDs: [],
                 staleConflictIDs: stale,
-                ineligibleConflictIDs: ineligible,
-                skippedConflictIDs: skipped
+                ineligibleConflictIDs: ineligible
             )
         }
 
@@ -7623,8 +7611,7 @@ final class SessionStore: ObservableObject {
         return XMPConflictResolutionOutcome(
             appliedConflictIDs: pending.map(\.conflictID),
             staleConflictIDs: stale,
-            ineligibleConflictIDs: ineligible,
-            skippedConflictIDs: skipped
+            ineligibleConflictIDs: ineligible
         )
     }
 

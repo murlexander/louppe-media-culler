@@ -1729,37 +1729,6 @@ struct PhotoSort: Hashable, Sendable {
         }
     }
 
-    /// PreparedSessionIndex captures the marks once per item, so a sort doesn't
-    /// take locks for every comparison.
-    func areInOrder(
-        _ a: PhotoItem,
-        metadata aMetadata: PhotoItemMetadataState,
-        _ b: PhotoItem,
-        metadata bMetadata: PhotoItemMetadataState
-    ) -> Bool {
-        switch key {
-        case .decision:
-            let aRank = decisionRank(aMetadata.decision)
-            let bRank = decisionRank(bMetadata.decision)
-            if aRank != bRank { return ascending ? aRank < bRank : aRank > bRank }
-            return dateThenNameInOrder(a, b)
-        case .starRating:
-            return metadataValuesInOrder(
-                starSortValue(aMetadata.stars),
-                starSortValue(bMetadata.stars),
-                ascending: ascending
-            ) { dateThenNameInOrder(a, b) }
-        case .colorLabel:
-            return metadataValuesInOrder(
-                colorSortValue(aMetadata.color),
-                colorSortValue(bMetadata.color),
-                ascending: ascending
-            ) { dateThenNameInOrder(a, b) }
-        default:
-            return areInOrder(a, b)
-        }
-    }
-
     private func decisionRank(_ state: PhotoItemRatingState) -> Int {
         switch state {
         case .yes: return 0

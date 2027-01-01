@@ -1079,7 +1079,6 @@
 "Yellow" = "黄色";
 "Yes" = "是";
 "Yes decisions, with any stars or colors, from the current filter" = "当前筛选结果中所有标为是的项目，不限星级或颜色";
-"Yes decisions, with any stars or colors, from the whole folder" = "整个文件夹中所有标为是的项目，不限星级或颜色";
 "Yes first" = "是优先";
 "You chose to stop copying." = "您选择了停止复制。";
 "Your latest ratings are not saved because Louppe cannot write to the folder or its backup location. Fix the permissions and retry." = "最新评分未保存，因为 Louppe 无法写入文件夹或其备份位置。请修复权限并重试。";

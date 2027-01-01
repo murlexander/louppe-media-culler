@@ -1079,7 +1079,6 @@
 "Yellow" = "Amarelo";
 "Yes" = "Sim";
 "Yes decisions, with any stars or colors, from the current filter" = "Itens marcados Sim do filtro atual, com quaisquer estrelas ou cores";
-"Yes decisions, with any stars or colors, from the whole folder" = "Itens marcados Sim de toda a pasta, com quaisquer estrelas ou cores";
 "Yes first" = "Sim primeiro";
 "You chose to stop copying." = "Você escolheu parar a cópia.";
 "Your latest ratings are not saved because Louppe cannot write to the folder or its backup location. Fix the permissions and retry." = "Suas avaliações recentes não foram salvas: o Louppe não consegue gravar na pasta nem no local do backup. Corrija as permissões e tente novamente.";

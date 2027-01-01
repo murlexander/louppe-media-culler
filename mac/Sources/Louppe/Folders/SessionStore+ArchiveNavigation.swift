@@ -343,7 +343,6 @@ extension SessionStore {
 
     func scheduleArchiveNavigationSave() {
         guard !archiveIsRestoringPosition, archiveFolderIndex != nil else { return }
-        archiveNavigationSequence &+= 1
         guard archiveNavigationSaveTask == nil else { return }
         archiveNavigationSaveTask = Task { @MainActor [weak self] in
             do { try await Task.sleep(for: .milliseconds(500)) } catch { return }

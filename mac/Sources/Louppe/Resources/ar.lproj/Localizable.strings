@@ -1079,7 +1079,6 @@
 "Yellow" = "أصفر";
 "Yes" = "نعم";
 "Yes decisions, with any stars or colors, from the current filter" = "عناصر بقرار نعم من التصفية الحالية، بأي نجوم أو ألوان";
-"Yes decisions, with any stars or colors, from the whole folder" = "عناصر بقرار نعم من المجلد كله، بأي نجوم أو ألوان";
 "Yes first" = "نعم أولاً";
 "You chose to stop copying." = "اخترت إيقاف النسخ.";
 "Your latest ratings are not saved because Louppe cannot write to the folder or its backup location. Fix the permissions and retry." = "لم تُحفظ أحدث تقييماتك لأن Louppe لا يستطيع الكتابة في المجلد أو موقع النسخة الاحتياطية. أصلح الأذونات وأعد المحاولة.";
