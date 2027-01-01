@@ -229,20 +229,7 @@ extension SessionStore {
         guard case .ready = phase, let index = archiveFolderIndex, index.node(for: id) != nil,
               id != archiveSelectedFolderID, !isFileOperationRunning, !isSessionTransitioning,
               !isPreparingForTermination, !isSessionCommandPresentationActive else { return }
-        captureArchivePosition()
-        let previousItemID = currentItem?.id
-        archiveIsRestoringPosition = true
-        archiveSelectedFolderID = id
-        if id.isEmpty { archiveIncludesDescendants = true }
-        archiveViewportGeneration = UUID()
-        clearArchiveViewportReceipts()
-        refreshArchiveScope()
-        flushPendingFilter()
-        applyFilter()
-        settleArchiveCurrentItem(previousItemID: previousItemID, restored: restoreArchivePosition())
-        archiveIsRestoringPosition = false
-        captureArchivePosition()
-        scheduleArchiveNavigationSave()
+        changeArchiveScope(to: id, includingDescendants: id.isEmpty || archiveIncludesDescendants)
         ForegroundWorkCoordinator.shared.noteInteraction()
     }
 
@@ -250,10 +237,15 @@ extension SessionStore {
         guard !archiveSelectedFolderID.isEmpty, included != archiveIncludesDescendants, case .ready = phase,
               !isFileOperationRunning, !isSessionTransitioning, !isPreparingForTermination,
               !isSessionCommandPresentationActive else { return }
+        changeArchiveScope(to: archiveSelectedFolderID, includingDescendants: included)
+    }
+
+    private func changeArchiveScope(to id: String, includingDescendants included: Bool) {
         captureArchivePosition()
         let previousItemID = currentItem?.id
         archiveIsRestoringPosition = true
-        archiveIncludesDescendants = included
+        if archiveSelectedFolderID != id { archiveSelectedFolderID = id }
+        if archiveIncludesDescendants != included { archiveIncludesDescendants = included }
         archiveViewportGeneration = UUID()
         clearArchiveViewportReceipts()
         refreshArchiveScope()
