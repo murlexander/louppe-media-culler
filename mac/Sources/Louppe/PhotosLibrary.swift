@@ -401,10 +401,7 @@ enum PhotosBatchCleanup {
 
     private static func matches(_ fd: Int32, _ binding: DurableFileIO.DirectoryBinding) -> Bool {
         var status = stat()
-        return fstat(fd, &status) == 0 && status.st_dev == binding.device
-            && status.st_ino == binding.inode
-            && status.st_birthtimespec.tv_sec == binding.birthSeconds
-            && status.st_birthtimespec.tv_nsec == binding.birthNanoseconds
+        return fstat(fd, &status) == 0 && binding.matches(status)
     }
 
     private static func openRoot(_ url: URL) throws -> Int32 {

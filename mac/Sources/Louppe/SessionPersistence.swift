@@ -231,23 +231,8 @@ actor SessionPersistence: SessionPersistenceClient {
             }
             return sameVolume
                 && rhs.fileNumber == lhs.fileNumber
-                && isSameCreationDate(rhs.birthTime, lhs.birthTime)
+                && rhs.birthTime.isSameFolderCreationDate(as: lhs.birthTime)
         }
-
-        /// While iCloud Drive uploads a new folder it can write the creation
-        /// date back through a floating-point date, up to a few hundred
-        /// nanoseconds off. Volume and inode carry the identity; the date only
-        /// rules out a reused inode, so 1 µs of tolerance is enough.
-        private static func isSameCreationDate(
-            _ lhs: FileOperationJournal.FileIdentity.Timestamp,
-            _ rhs: FileOperationJournal.FileIdentity.Timestamp
-        ) -> Bool {
-            let seconds = lhs.seconds - rhs.seconds
-            guard (-1...1).contains(seconds) else { return false }
-            return abs(seconds * 1_000_000_000 + lhs.nanoseconds - rhs.nanoseconds) <= creationDateTolerance
-        }
-
-        private static let creationDateTolerance: Int64 = 1_000
 
         func hash(into hasher: inout Hasher) {
             if let volumeUUIDString {
@@ -299,7 +284,7 @@ actor SessionPersistence: SessionPersistenceClient {
 
         /// The `storageKey` of every identity that is `==` to this one.
         fileprivate var equalStorageKeys: [String] {
-            let prefix = undatedKey, tolerance = Self.creationDateTolerance, second: Int64 = 1_000_000_000
+            let prefix = undatedKey, tolerance = type(of: birthTime).folderCreationDateTolerance, second: Int64 = 1_000_000_000
             return (birthTime.nanoseconds - tolerance...birthTime.nanoseconds + tolerance).map { nanoseconds in
                 let carry: Int64 = nanoseconds < 0 ? -1 : nanoseconds / second
                 return SessionPersistence.digest(Data(

@@ -98,6 +98,19 @@ enum FileOperationJournal {
         struct Timestamp: Codable, Equatable, Sendable {
             let seconds: Int64
             let nanoseconds: Int64
+
+            /// While iCloud Drive uploads a new folder it can write the creation
+            /// date back through a floating-point date, up to a few hundred
+            /// nanoseconds off. Volume and inode carry a folder's identity; the
+            /// date only rules out a reused inode, so 1 µs of tolerance is enough.
+            func isSameFolderCreationDate(as other: Self) -> Bool {
+                let difference = seconds - other.seconds
+                guard (-1...1).contains(difference) else { return false }
+                return abs(difference * 1_000_000_000 + nanoseconds - other.nanoseconds)
+                    <= Self.folderCreationDateTolerance
+            }
+
+            static let folderCreationDateTolerance: Int64 = 1_000
         }
 
         let volumeRootPath: String

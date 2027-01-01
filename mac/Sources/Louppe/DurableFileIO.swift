@@ -17,8 +17,7 @@ enum DurableFileIO {
         let url: URL
         let device: dev_t
         let inode: ino_t
-        let birthSeconds: Int
-        let birthNanoseconds: Int
+        let birthTime: FileOperationJournal.FileIdentity.Timestamp
 
         init(url: URL) throws {
             let descriptor = try openDescriptor(url,
@@ -36,15 +35,17 @@ enum DurableFileIO {
             self.url = url
             device = status.st_dev
             inode = status.st_ino
-            birthSeconds = status.st_birthtimespec.tv_sec
-            birthNanoseconds = status.st_birthtimespec.tv_nsec
+            birthTime = .init(seconds: Int64(status.st_birthtimespec.tv_sec),
+                              nanoseconds: Int64(status.st_birthtimespec.tv_nsec))
         }
 
-        fileprivate func matches(_ status: stat) -> Bool {
-            status.st_mode & S_IFMT == S_IFDIR
-                && status.st_dev == device && status.st_ino == inode
-                && status.st_birthtimespec.tv_sec == birthSeconds
-                && status.st_birthtimespec.tv_nsec == birthNanoseconds
+        func matches(_ status: stat) -> Bool {
+            status.st_mode & S_IFMT == S_IFDIR && self == Self(url: url, status: status)
+        }
+
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.url == rhs.url && lhs.device == rhs.device && lhs.inode == rhs.inode
+                && lhs.birthTime.isSameFolderCreationDate(as: rhs.birthTime)
         }
 
         func requireCurrentPath() throws {
