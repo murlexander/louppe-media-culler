@@ -6,37 +6,32 @@ Louppe builds two products:
 - `./build_app.sh --app-store`: sandboxed Store app with a privacy manifest,
   no Sparkle or update feed. Its ZIP is for local checks, not upload.
 
-Keep both distribution channels shipping each version. Publish the GitHub build
-when its notarized archive and signed update feed are ready, without waiting for
-Store approval. See [direct releases](UPDATES.md) for that handoff. Both builds
-remain free; their update and tipping routes stay separate as described below.
+Both channels ship each version; the GitHub build doesn't wait for the Store ([direct
+releases](UPDATES.md)). Both builds are free.
 
-Store updates come through Apple; the app cannot add code after review.
-The app requests read/write file access only to selected folders. Recent folders
-use security-scoped bookmarks. Export destinations retain access while a
-recovery journal needs it; completing or retiring that record releases access.
-Opening Apple Photos requests Photos library permission. The Photos entitlement
-and usage description are required. Reviewing changes nothing in the library.
-Only two commands do, each after the person confirms: Add to Album, and Clean Up,
-which asks PhotoKit to move the items to Recently Deleted.
-The outgoing-network entitlement (`com.apple.security.network.client`) exists
-for the anonymous usage counts below and for Apple's map in the map view, which
-MapKit loads inside the app's sandbox. MapKit needs no entitlement of its own on
-macOS: `com.apple.developer.maps` is for routing apps. Apple Photos' iCloud downloads go
-through PhotoKit and need no entitlement of Louppe's own.
-Edit the prompt in `Packaging/InfoPlist/*.lproj`; English fills Info.plist.
-Optional iCloud downloads use PhotoKit after the person enables them. The app
-requests no broad Pictures, Movies, Music, Full Disk Access, camera (as in taking
-pictures), microphone, contacts, or accessibility permissions.
+The app requests read/write file access only to selected folders. Recent folders use
+security-scoped bookmarks. Export destinations retain access while a recovery journal
+needs it; completing or retiring that record releases access. Opening Apple Photos
+requests Photos library permission. The Photos entitlement and usage description are
+required. Reviewing changes nothing in the library. Only two commands do, each after the
+person confirms: Add to Album, and Clean Up, which asks PhotoKit to move the items to
+Recently Deleted. The outgoing-network entitlement
+(`com.apple.security.network.client`) exists for the anonymous usage counts below and
+for Apple's map in the map view, which MapKit loads inside the app's sandbox. MapKit
+needs no entitlement of its own on macOS: `com.apple.developer.maps` is for routing
+apps. Apple Photos' iCloud downloads go through PhotoKit and need no entitlement of
+Louppe's own. Edit the prompt in `Packaging/InfoPlist/*.lproj`; English fills
+Info.plist. The app requests no broad Pictures, Movies, Music, Full Disk Access, camera
+(as in taking pictures), microphone, contacts, or accessibility permissions.
 
-Opening a camera on a cable uses ImageCaptureCore, which inside the sandbox
-needs `com.apple.security.device.usb` ([Apple](https://developer.apple.com/documentation/imagecapturecore)).
-It is an ordinary sandbox entitlement: no provisioning profile, approval or
-written justification. When a camera is connected, macOS asks once for access to
-removable volumes, with `NSRemovableVolumesUsageDescription`. Louppe reads
-the camera, and deletes from it only after the person confirms Clean Up. Nothing leaves the
-Mac, so the App Privacy answers and the privacy manifest stay as they are. Name
-the feature in the description and paste this into the review notes:
+Opening a camera on a cable uses ImageCaptureCore, which inside the sandbox needs
+`com.apple.security.device.usb`
+([Apple](https://developer.apple.com/documentation/imagecapturecore)). It needs no
+provisioning profile, approval or justification. When a camera is connected, macOS asks
+once for access to removable volumes, with `NSRemovableVolumesUsageDescription`. Louppe
+reads the camera, and deletes from it only after the person confirms Clean Up. Nothing
+leaves the Mac, so the App Privacy answers and the privacy manifest stay as they are.
+Name the feature in the description and paste this into the review notes:
 
 > New: review photos and videos on a camera connected by USB. Connect a camera
 > set to PTP or MTP and switch it on. macOS asks for access to removable volumes;
@@ -52,23 +47,18 @@ Listing text, keywords, localizations, and search measurement: [APP_STORE_LISTIN
 
 ## Release-note copy
 
-App Store release notes must not mention Revolut or the GitHub version, and must
-not reuse the GitHub support-link introduction. Describe the Store app’s changes;
-optional Apple in-app tips may be mentioned. The prepared 1.11 Store update copy
-contains no Revolut or GitHub reference.
+App Store release notes must not mention Revolut or the GitHub version, and must not
+reuse the GitHub support-link introduction. Describe the Store app’s changes; optional
+Apple in-app tips may be mentioned.
 
 ## Optional tips
 
-The Store build adds **Louppe → Support Louppe…**. Tips use StoreKit 2
-consumables; they are repeatable, grant no features, and never renew. The same
-menu in the direct download opens `https://revolut.me/murlexander`, matching
-the website's support link. Routing is fixed at compile time with `APP_STORE`;
-the Store executable includes no Revolut route, and the direct executable
-includes no StoreKit payment flow. Existing GitHub installations receive the
-button when updated. Apple supplies localized prices and product names.
+The Store build adds **Louppe → Support Louppe…**. Tips use StoreKit 2 consumables; they
+are repeatable, grant no features, and never renew. The same menu in the direct download
+opens `https://revolut.me/murlexander`. `APP_STORE` fixes the route when compiling:
+the Store app has no Revolut link, and the direct one has no StoreKit payment.
 
-Before live testing or submission, create these **Consumable** products in
-the existing App Store Connect record (prices are configured there):
+The products in App Store Connect, which also holds the prices:
 
 | Product ID | Reference/display name | Base price (EUR) |
 | --- | --- | --- |
@@ -76,20 +66,16 @@ the existing App Store Connect record (prices are configured there):
 | `com.alexandermarkin.louppe.tip.medium` | Medium Tip | €7 |
 | `com.alexandermarkin.louppe.tip.large` | Large Tip | €18 |
 
-The iPhone and iPad app shares this record as a universal purchase and sells the
-same three products (Alex approved 26 December 2026). It is an iOS 1.0 draft
-there and must ship with the Mac app's bundle ID, `com.alexandermarkin.louppe`.
-Name, subtitle, categories, age rating, privacy answers and tips are shared, so
-a change to them changes both apps. iOS can be removed from the record until its
-first build is uploaded. Its release plan is `ios/Store/README.md`.
+The iPhone and iPad app shares this record as a universal purchase and sells the same
+three products. It is an iOS 1.0 draft there and must ship with the Mac app's bundle ID,
+`com.alexandermarkin.louppe`. Name, subtitle, categories, age rating, privacy answers
+and tips are shared, so a change to them changes both apps. iOS can be removed from the
+record until its first build is uploaded. Its release plan is `ios/Store/README.md`.
 
-Add localized names/descriptions, pricing, availability, and review screenshots.
-Describe each as an optional one-time tip with no feature unlock. Complete the
-Paid Apps agreement, tax, and banking requirements. Submit the first in-app
-purchases with the app version. Enrollment in Apple's Small Business Program
-is separate from implementing payments; it determines the applicable reduced
-commission. Do not upload or alter the version already under review as part of
-local implementation.
+Each needs localized names and descriptions, prices, availability and a review
+screenshot, and is described as an optional one-time tip with no feature unlock. Tips
+need the Paid Apps agreement, tax and bank details. Local work must not upload or change
+a version that is under review.
 
 The transaction listener starts at app launch and finishes only verified,
 non-revoked tip transactions, including unfinished purchases and later
@@ -152,24 +138,23 @@ launch with no letter due.
 
 Both builds can send six anonymous counts, each at most once per install, to
 `https://louppe-counts.alex-markin.com/v1/count` (Alex's Cloudflare Worker):
-`opted_in` when the person first chooses Share, `first_mark` for their first
-Yes or No, `second_day` for a Yes or No on a later calendar day, 12 hours to
-30 days after the first, `first_finish` for the first job that finished cleanly
-(the jobs that count toward the rating request), `first_camera` for the first
-photos opened from a camera or from a volume with a DCIM folder, and
-`first_photos` for the first opened from Apple Photos. The list is final for
-1.16: consent covers only the counts the question names, so a later addition
-means asking everyone again. The iPhone and iPad app sends the same counts, except
-`first_photos`, with the channel `ios`. Each request is
-`{"event", "channel": "store"|"direct", "cohort": "<UTC ISO week>"|"existing"}`
-and nothing else: no version, device, locale, folder, file or count. Nothing is
-sent until the person chooses **Share** on the start screen or turns on
-**Settings → Permissions → Share anonymous stats**; **Don’t Share** and turning the
-switch off stop sending. Milestones are kept locally either way and go once
-sharing is on. Debug and review builds, tests, captures and background launch
-checks never send, and a background launch records nothing. Installs that were used before this version report the
-cohort `existing`. A 2xx response marks an event sent; 400 and 405 end it; other
-failures wait for the next launch, with no retry loop.
+`opted_in` when the person first chooses Share, `first_mark` for their first Yes or
+No, `second_day` for a Yes or No on a later calendar day, 12 hours to 30 days after the
+first, `first_finish` for the first job that finished cleanly (the jobs that count
+toward the rating request), `first_camera` for the first photos opened from a camera or
+from a volume with a DCIM folder, and `first_photos` for the first opened from Apple
+Photos. The list is final for 1.16: consent covers only the counts the question names,
+so a later addition means asking everyone again. The iPhone and iPad app sends the same
+counts, except `first_photos`, with the channel `ios`. Each request is
+`{"event", "channel": "store"|"direct", "cohort": "<UTC ISO week>"|"existing"}` and
+nothing else: no version, device, locale, folder, file or count. Nothing is sent until
+the person chooses **Share** on the start screen or turns on **Settings → Permissions →
+Share anonymous stats**; **Don’t Share** and turning the switch off stop sending.
+Milestones are kept locally either way and go once sharing is on. Debug builds, tests,
+captures and background launch checks never send, and a background launch records
+nothing. Installs that were used before this version report the cohort `existing`. A
+2xx response marks an event sent; 400 and 405 end it; other failures wait for the next
+launch, with no retry loop.
 
 Review-notes paragraph (paste into App Store Connect):
 
@@ -285,6 +270,10 @@ Browser show all of them.
 
 ## App Store Connect facts
 
+- Export compliance: Louppe uses only the cryptography in Apple's systems
+  (`usesNonExemptEncryption=false`).
+- The review notes carry `sample-media.zip` with sample photos, about 33 MB. Larger
+  files didn't pass the browser upload.
 - A browser sign-in lasts about a day. Batch every App Store Connect task right
   after one, rather than spreading them over days.
 - A screenshot stuck in processing (`UPLOAD_COMPLETE`) recovers when you delete
@@ -304,8 +293,5 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer ./build_app.sh --app-st
 ./Scripts/package_app_store.sh --application-identity '…' --installer-identity '…'
 ```
 
-Packaging requires the correct team’s Store certificates. App Store Connect
-requires an authorized account and complete listing/review fields.
-
-Developer ID signing can test sandbox permissions locally; upload requires Apple Distribution and
-installer signatures.
+Developer ID signing can test sandbox permissions locally. An upload needs the Apple
+Distribution and installer signatures.

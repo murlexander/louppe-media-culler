@@ -1,6 +1,6 @@
-# App Store listing and search (ASO) — 4 November 2026
+# App Store listing and search
 
-## 1.16.0: text ready, not submitted (27 December 2026)
+## Text for 1.16.0
 
 [metadata.json](app-store-1.16/metadata.json) holds the name, subtitle, keywords,
 promotional text, description and What’s New for 15 locales: the 11 live ones and
@@ -35,43 +35,7 @@ Add this to the review notes, after the usage-counts paragraph of
 > Map in the toolbar, or press M. Nothing loads until the person chooses Show Map.
 > Louppe does not use Location Services and never asks for the Mac’s location.
 
-Current Store state: **1.15.0 (20) is live**, released automatically on 8 December after review; its What's New covers all 11 locales, and the metadata and screenshots are inherited.
-
-Earlier (18 November): 1.14.1 (19) was released automatically on 18 November after review (submitted 17 November); its What's New covers 1.14.0 and 1.14.1 in all 11 locales, other metadata and screenshots are inherited, and export compliance is unchanged (`usesNonExemptEncryption=false`).
-
-Previous state (8 November): 1.13.1 (16) was Ready for Distribution and security update 1.13.2 (17) was Waiting for Review. Apple accepted the delivered build as VALID / VALID_BINARY; export compliance is confirmed as Apple-system cryptography only (`usesNonExemptEncryption=false`).
-
-All 11 localized security notes and exact existing promotional text are saved; descriptions, keywords, 88 screenshots and existing ratings are preserved. Review notes identify the parser maintenance update. The attached `sample-media.zip` is a 33,273,155-byte subset of the unchanged existing review files, below the browser transfer limit. Alex completed the Transporter Deliver click; build selection, compliance and final submission were then completed and verified in App Store Connect.
-
-Previous submission state (5 November): live version was 1.12.0 (Ready for Sale). macOS **1.13.1 (16)** was submitted on 5 November 2026 and was **Waiting for Review**, releasing automatically after approval. Later on 5 November it was removed from review once more to replace
-all 88 screenshots with active-window recaptures from 1.13.1 (the first set
-showed Louppe as an inactive window), then resubmitted at 02:55 UTC with the
-same build and export compliance. It replaced the 1.13.0 (15) submission of 4 November, which was removed
-from review before Apple reviewed it; the same draft was renamed 1.13.1, so it
-keeps all final metadata below for 11 localizations, the 88 new screenshots, no
-preview videos (the 1.10-era previews were removed), the 1.12 review notes with
-`sample-media.zip`, and export compliance answered as Apple-system cryptography
-only. What's New keeps the 1.13 text and adds one line in es-ES, es-MX, pt-BR,
-zh-Hans, hi, and ar-SA: the Photos access prompt now appears in that language
-(the app has no German, French, or Japanese UI). Build 16 came from
-`dist/release-preparation/1.13.1-16-2026-11-04/store/Louppe.pkg` (SHA-256
-`0488c0e6…6245`, tag `v1.13.1`, `db6e707`) through one Transporter delivery.
-
-## Baseline (13 Oct – 2 Nov 2026)
-
-45 downloads, 181 impressions, 96 page views, 40.5% conversion. Search: 14
-impressions, 3 page views, 7 downloads. Browse: 21 / 6 / 2. Zero ratings.
-
-Mac App Store web search (US, 4 Nov, top 12 results): Louppe is absent for every
-generic term tried, including `photo culling`, `culling`, `raw viewer`,
-`photo viewer`, `image viewer`, `photo rating`, `cull raw`, `video culling`,
-`photo browser`, and `exif viewer`. It ranks #1 for `louppe culling`. A search
-for `louppe` is corrected to `loupe`, and Louppe does not appear. About 15 Mac
-culling apps put `Cull`, `Culling`, or `RAW` in their name (OptiCull, Cull,
-Shuttery, CullKit, Palomino, BridgeLite, ApolloOne, Speed Contact Sheet). The
-name "Louppe" alone carries no search terms.
-
-## Apple rules used (checked 4 Nov 2026)
+## Apple rules (checked 4 November 2026)
 
 - Indexed: name, subtitle, keywords, and categories, plus downloads and ratings.
   The description and promotional text are not indexed. ([Apple: search](https://developer.apple.com/app-store/search/))
@@ -134,83 +98,26 @@ ranking. Keep video in the subtitle. Checked **4 November 2026**:
   also cautions that sampled, normalized interest can show zero for low-volume
   terms. Apple hints and result rankings cannot substitute for measured volumes.
 
-## Applied live (4 Nov 2026, version 1.12.0, all 6 locales)
+## Keywords, category and release notes
 
-The promotional text was empty everywhere. It now reads:
-
-| Locale | Promotional text |
-| --- | --- |
-| en-US | Free and open source. Open a folder or memory card, mark keepers with one key, and copy them out. RAW+JPEG pairs, video and audio. No account, import, or upload. |
-| es-ES | Gratis y de código abierto. Abre una carpeta o tarjeta, marca las mejores fotos con una tecla y cópialas. RAW+JPEG, vídeo y audio. Sin cuenta, importación ni subidas. |
-| pt-BR | Grátis e de código aberto. Abra uma pasta ou cartão, marque as melhores fotos com uma tecla e copie-as. RAW+JPEG, vídeo e áudio. Sem conta, importação ou upload. |
-| zh-Hans | 免费开源。打开文件夹或存储卡，一键标记要保留的照片，再复制出来。支持 RAW+JPEG 配对、视频和音频。无需账户、导入或上传。 |
-| hi | मुफ़्त और ओपन सोर्स। फ़ोल्डर या मेमोरी कार्ड खोलें, एक कुंजी से अच्छी फ़ोटो चुनें और कॉपी करें। RAW+JPEG, वीडियो और ऑडियो। कोई खाता, इम्पोर्ट या अपलोड नहीं। |
-| ar-SA | مجاني ومفتوح المصدر. افتح مجلدًا أو بطاقة ذاكرة، وحدد الصور التي تريد الاحتفاظ بها بمفتاح واحد، ثم انسخها. أزواج RAW+JPEG والفيديو والصوت. بلا حساب أو استيراد أو رفع. |
-
-Why: it is the first text on the product page. It now states what sets Louppe
-apart from paid and AI culling apps. It affects conversion, not search.
-
-## Staged for the next Store version
-
-Entered in the 1.13.0 draft on 4 November (name and subtitle on App
-Information; keywords, description, promotional text, What's New and
-screenshots on the version).
-
-### Final metadata for 1.13
-
-`git show 6eb18985:mac/Docs/app-store-1.13/metadata.json` prints the final six fields for
-all 11 locales: name, subtitle, keywords, promotional text, full description,
-and What’s New. Names/subtitles below are final; keyword counts are UTF-8 bytes.
-The five new locales are en-GB, de-DE, fr-FR, ja, and es-MX.
-
-| Locale | Name | Subtitle | Keywords (bytes) |
-| --- | --- | --- | --- |
-| en-US | Louppe: Photo Culling & Viewer | Rate & sort RAW, JPEG, video | `loupe,image,browser,exif,metadata,xmp,star,rating,duplicate,burst,picker,selector,sidecar` (89) |
-| en-GB | Louppe: Photo Culling & Viewer | Rate & sort RAW, JPEG, video | `loupe,image,browser,exif,metadata,xmp,star,rating,duplicate,burst,picker,organiser,shortlist,cull` (97) |
-| de-DE | Louppe: Fotos aussortieren | RAW, JPEG & Video bewerten | `bilder,bildbetrachter,sortieren,auswahl,sterne,metadaten,duplikat,serienaufnahme,lupe` (85) |
-| fr-FR | Louppe : tri photo et RAW | Visionneuse JPEG et vidéo | `trier,sélection,image,étoile,métadonnées,doublon,rafale,shortlist,archive,album` (83) |
-| ja | Louppe: 写真選別・画像ビューア | RAW+JPEGペア・動画を選別 | `メタデータ,連写,重複,整理,セレクト,ヒストグラム,フォルダ` (81) |
-| es-MX | Louppe: Selección de fotos | Visor RAW, JPEG y video | `cull,imágenes,clasificar,ordenar,estrella,metadatos,duplicado,ráfaga,organizer` (80) |
-| es-ES | Louppe: Selección de fotos | Visor RAW, JPEG y vídeo | `imágenes,clasificar,ordenar,estrella,metadatos,duplicado,ráfaga,lupa,carpeta,etiqueta` (87) |
-| pt-BR | Louppe: Seleção de fotos | Avalie RAW, JPEG e vídeo | `visualizador,imagens,classificar,organizar,estrela,metadados,duplicata,sorter,lupa` (82) |
-| zh-Hans | Louppe：照片筛选与 RAW 看图 | JPEG 配对、照片与视频选片 | `图片浏览器,元数据,连拍,重复,查看器,culler,heic,tiff,png` (70) |
-| hi | Louppe: फ़ोटो चयन | RAW, JPEG और वीडियो देखें | `रेटिंग,मेटाडेटा,छँटाई,गैलरी,culling,viewer` (90) |
-| ar-SA | Louppe: فرز الصور | عرض RAW وJPEG والفيديو | `اختيار,بيانات,تكرار,عارض,select,jxl,avif,webp,audio` (72) |
-
-Keep core English terms in en-US/en-GB because they serve different storefront
-sets. Spread extra US-indexed English terms: `shortlist` in fr-FR,
-`cull,organizer` in es-MX, `sorter` in pt-BR, `culler,heic,tiff,png` in zh-Hans,
-and `select,jxl,avif,webp,audio` in ar-SA. Local-language phrases remain the
-priority. `loupe` is the generic spelling/brand-search variant seen in Apple’s
-correction. No camera brands or competitor names are keywords. Apple’s language
-table supports this coverage plan; it does not guarantee that words from
-separate localizations combine into every possible search phrase.
-
-Descriptions follow the existing listing’s action → review → media → privacy
-→ file safety → requirements structure, adding 1.13 folder navigation, pins,
-and Apple Photos. The opening uses “choose the photos to keep” instead of
-assuming readers know culling. Photos review is limited to the System Photo
-Library; previews exclude Photos edits, iCloud access needs permission, and
-folder file actions are unavailable there. The en-GB, de-DE, fr-FR, and ja
-descriptions end with the six supported interface languages.
+Each list stays within 100 bytes, without spaces or repeated words. Keep core English
+terms in en-US/en-GB because they serve different storefront sets. Spread extra
+US-indexed English terms: `shortlist` in fr-FR, `cull,organizer` in es-MX, `sorter`
+in pt-BR, `culler,heic,tiff,png` in zh-Hans, and `select,jxl,avif,webp,audio` in
+ar-SA. Local-language phrases remain the priority. `loupe` is the generic
+spelling/brand-search variant seen in Apple’s correction. No camera brands or competitor
+names are keywords. Apple’s language table supports this coverage plan; it does not
+guarantee that words from separate localizations combine into every possible search
+phrase.
 
 Keep **Photo & Video**; leave the secondary category **empty** (`null` in JSON).
 It describes the app accurately; no evidence justifies broadening into
 Productivity or Graphics & Design. Release notes describe Store features and
 fixes only, without payment or distribution-channel references.
 
-Validated by script: 11 locales, all six required fields; name/subtitle ≤30
-characters, promotional text ≤170, description/What’s New ≤4000, keywords ≤100
-UTF-8 bytes. Keyword lists have no spaces, empty entries, repeated tokens,
-plural duplicates, or repeated name/subtitle/category words.
+## Screenshots (order and captions)
 
-### Screenshots (order and captions)
-
-Produced 4 November 2026 from authentic captures and Alex's own photographs
-(no people); recaptured 5 November from 1.13.1 (`db6e707`) with Louppe as the
-active window, same scenes and captions: `media-library/2026-11-04-store/` (README, sources
-with hashes, captions for all 11 locales, validation). Eight 2880×1800 images
-per locale:
+Eight 2880×1800 images per locale, without people:
 
 1. **Mark keepers with one key** / Yes/No, stars, and color labels
 2. **See the whole shoot** / Open a folder or card. No import.
@@ -220,20 +127,6 @@ per locale:
 6. **Copy keepers out** / Originals stay in place
 7. **Review video and audio too**
 8. **Browse a whole archive** / Every folder, one window
-
-The planned RAW+JPEG pair shot needs a real camera RAW+JPEG pair; the archive
-has none (Louppe doesn't pair RAW+JXL), so scene 3 shows RAW review. Known
-native-UI issues in captures: Spanish Info truncates "Balance de blancos";
-Arabic Copy sheet keeps some LTR control order.
-
-## Other next-version items (not done here)
-
-- **Ratings:** done in 1.13. The Store build asks at most once per version
-  through Apple's standard prompt after three clean finished jobs on two
-  different days, at least 14 days after any earlier request
-  ([APP_STORE.md](APP_STORE.md#rating-requests)); there were 0 ratings before it.
-- Keep the website's App Store links tagged (`ct=`). Web Referrer is already the
-  second-largest source.
 
 ## Measuring
 
@@ -245,9 +138,10 @@ days before it. Note the change date here:
 | Date | Change | Expected effect |
 | --- | --- | --- |
 | 2026-11-04 | Promotional text, 6 locales | Page view → download conversion; no search effect |
-| (1.13.1 release; submitted 2026-11-05) | Name, subtitle, keywords, new locales, screenshots, previews removed | Search impressions and downloads; per-storefront impressions in DE, JP, FR, CN |
+| 2026-11-05 (sent with 1.13.1) | Name, subtitle, keywords, new locales, screenshots, previews removed | Search impressions and downloads; per-storefront impressions in DE, JP, FR, CN |
 
 Also rerun the search checks for the terms above in the US, DE, JP, FR, and CN
-storefronts via `apps.apple.com/<cc>/mac/search?term=…`, and record Louppe's
-position. Volumes are low (14 search impressions in 3 weeks), so don't judge a
-change before 28 days. Change one thing at a time where possible.
+storefronts via `apps.apple.com/<cc>/mac/search?term=…`, and record Louppe's position.
+Before these changes there were 14 search impressions, 181 impressions in all and 45
+downloads in three weeks (13 October to 2 November 2026). Volumes are low, so don't
+judge a change before 28 days. Change one thing at a time where possible.
