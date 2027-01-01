@@ -71,6 +71,7 @@ import Photos
         }
     }
 
+    /// The lock is let go before anything of Photos is called, which may answer on the same thread.
     private final class Once: @unchecked Sendable {
         private let lock = NSLock()
         private var isDone = false
@@ -78,16 +79,21 @@ import Photos
         var continuation: CheckedContinuation<Bool, Never>?
 
         func answer(_ value: Bool) {
-            lock.lock(); defer { lock.unlock() }
-            guard !isDone else { return }
+            lock.lock()
+            let isFirst = !isDone, cancel = cancel
             isDone = true
+            lock.unlock()
+            guard isFirst else { return }
             continuation?.resume(returning: value)
             cancel?()
         }
 
         func stop(_ cancel: @escaping () -> Void) {
-            lock.lock(); defer { lock.unlock() }
-            if isDone { cancel() } else { self.cancel = cancel }
+            lock.lock()
+            let isLate = isDone
+            if !isLate { self.cancel = cancel }
+            lock.unlock()
+            if isLate { cancel() }
         }
     }
 }
