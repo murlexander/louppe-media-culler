@@ -279,7 +279,7 @@ enum SessionOpeningWorker {
                pendingRestoration.permitsNestedSessionMerge(persistenceResult: saved) {
                 let mergeStart = ProcessInfo.processInfo.systemUptime
                 pendingRestoration.nestedSessionMerge = try await NestedSessionMerge.apply(
-                    to: pendingRestoration.items, rewrittenFrom: pendingRestoration.rewrittenFrom, root: folder, rootIdentity: identity,
+                    to: pendingRestoration.items, rewrittenFileIDs: pendingRestoration.rewrittenFileIDs, root: folder, rootIdentity: identity,
                     descendants: inventory.sessionSidecarFolders, environment: nestedSessions,
                     isCancelled: { cancelFlag.isSet })
                 recorder.record(.nestedSessionMerge, seconds: ProcessInfo.processInfo.systemUptime - mergeStart)

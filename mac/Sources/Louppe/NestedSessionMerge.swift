@@ -111,14 +111,14 @@ enum NestedSessionMerge {
 
     static func apply(
         to items: [PhotoItem],
-        rewrittenFrom: [String: FileOperationJournal.FileIdentity] = [:],
+        rewrittenFileIDs: Set<String> = [],
         root: URL,
         rootIdentity: SessionPersistence.SourceFolderIdentity,
         descendants: [FolderScanner.SessionSidecarFolder],
         environment: Environment,
         isCancelled: @Sendable () -> Bool
     ) async throws -> Summary {
-        let reducer = Reducer(items: items, rewrittenFrom: rewrittenFrom)
+        let reducer = Reducer(items: items, rewrittenFileIDs: rewrittenFileIDs)
         var batch = environment.makeBatch()
         for folder in descendants {
             if isCancelled() { throw CancellationError() }
@@ -256,16 +256,16 @@ enum NestedSessionMerge {
     /// fold order (latest date, then closeness; sources only counted).
     fileprivate final class Reducer: @unchecked Sendable {
         let items: [PhotoItem]
-        private let rewrittenFrom: [String: FileOperationJournal.FileIdentity]
+        private let rewrittenFileIDs: Set<String>
         private let lock = NSLock()
         private var files: [PhotoFile] = []
         private var fileIndexByID: [String: Int]?
         private var pending: [Int: Pending] = [:]
         private var failure: Error?
 
-        init(items: [PhotoItem], rewrittenFrom: [String: FileOperationJournal.FileIdentity]) {
+        init(items: [PhotoItem], rewrittenFileIDs: Set<String>) {
             self.items = items
-            self.rewrittenFrom = rewrittenFrom
+            self.rewrittenFileIDs = rewrittenFileIDs
         }
 
         var hasFailed: Bool { lock.withLock { failure != nil } }
@@ -310,9 +310,8 @@ enum NestedSessionMerge {
                 if fileIndexByID == nil { buildIndex() }
                 guard let index = fileIndexByID?[fileID], let actual = files[index].scannedIdentity,
                       SessionRatingIndex.persistedIdentityMatches(expected: expected, actual: actual)
-                        || rewrittenFrom[fileID].map({
-                            SessionRatingIndex.persistedIdentityMatches(expected: expected, actual: $0)
-                        }) == true
+                        || (rewrittenFileIDs.contains(fileID)
+                            && SessionRecoveryPolicy.isSamePhotoRewritten(from: expected, to: actual))
                 else { continue }
                 pending[index, default: Pending(file: index)].take(
                     rating: rating, ratedAt: ratedAt, stars: entry.stars, starsAt: starsAt,

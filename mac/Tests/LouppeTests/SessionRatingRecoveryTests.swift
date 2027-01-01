@@ -294,9 +294,12 @@ final class SessionRatingRecoveryTests: XCTestCase {
         let photo = day.appendingPathComponent("A.png")
         try FileManager.default.moveItem(at: f.a, to: photo)
         let no = try entry(photo, name: "Day/A.png")
+        let date = try XCTUnwrap(no.fileIdentity?.modificationTime)
+        // Rewritten once before the Yes and once after it.
+        try (Data(contentsOf: photo) + Data([0])).write(to: photo, options: .atomic)
+        try setDate(date, of: photo)
         var yes = try entry(photo, rating: .yes)
         yes.ratedAt = Date(timeIntervalSince1970: 456)
-        let date = try XCTUnwrap(no.fileIdentity?.modificationTime)
         try await save([no], fixture: f)
         try await save([yes], fixture: Fixture(root: f.root, photos: day, backups: f.backups))
         try Data(contentsOf: URL(fileURLWithPath: "Packaging/AppIcon/AppIcon.iconset/icon_16x16.png"))

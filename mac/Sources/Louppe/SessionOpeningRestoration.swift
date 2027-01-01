@@ -14,9 +14,9 @@ struct SessionOpeningRestoration: Sendable {
     let unmatchedLegacyPhysicalFileCount: Int
     let legacySessionNeedsConfirmation: Bool
     let hasIdentityConflicts: Bool
-    /// The saved identity of each photo another app rewrote, so that other
-    /// folders' newer marks for it still match.
-    var rewrittenFrom: [String: FileOperationJournal.FileIdentity] = [:]
+    /// Photos another app rewrote, whose date belongs to them alone. Newer
+    /// marks in other folders' sessions still match them by it.
+    var rewrittenFileIDs = Set<String>()
     /// What `NestedSessionMerge` applied on top of this restoration.
     var nestedSessionMerge = NestedSessionMerge.Summary()
 
@@ -46,7 +46,7 @@ struct SessionOpeningRestoration: Sendable {
              unmatchedLegacyPhysicalFileCount: unmatchedLegacyPhysicalFileCount,
              legacySessionNeedsConfirmation: legacySessionNeedsConfirmation,
              hasIdentityConflicts: hasIdentityConflicts)
-        replaced.rewrittenFrom = rewrittenFrom
+        replaced.rewrittenFileIDs = rewrittenFileIDs
         replaced.nestedSessionMerge = nestedSessionMerge
         return replaced
     }
@@ -69,7 +69,7 @@ struct SessionOpeningRestoration: Sendable {
         // `index` is the item that now has the saved name, if it may be the same photo.
         var pendingConflictEntries: [(entry: SessionEntry, index: Int?, file: PhotoFile)] = []
         var unmatchedFiles: [PhotoFile] = []
-        var rewrittenFrom: [String: FileOperationJournal.FileIdentity] = [:]
+        var rewrittenFileIDs = Set<String>()
         var consumedPersistedFileIDs = Set<SessionRatingIndex.ExactName>()
         var restoredOrganizationOrigins: [String: Data] = [:]
         var relocatedSessionNeedsIdentityProof = false
@@ -157,7 +157,7 @@ struct SessionOpeningRestoration: Sendable {
                     from: old.fileIdentity, to: file.scannedIdentity),
                    let date = SessionRecoveryPolicy.SharedDate(filename: file.id, identity: file.scannedIdentity),
                    namesByDate[date]?.count == 1 {
-                    rewrittenFrom[file.id] = old.fileIdentity
+                    rewrittenFileIDs.insert(file.id)
                     loaded[index].restoreMetadata(PhotoFileMetadataSnapshot(
                         fileID: file.id, rating: Rating(rawValue: old.rating) ?? .undecided,
                         ratedAt: old.ratedAt, starRating: old.stars,
@@ -227,7 +227,7 @@ struct SessionOpeningRestoration: Sendable {
             legacySessionNeedsConfirmation: legacySessionNeedsConfirmation,
             hasIdentityConflicts: !pendingConflictEntries.isEmpty
         )
-        restoration.rewrittenFrom = rewrittenFrom
+        restoration.rewrittenFileIDs = rewrittenFileIDs
         return restoration
     }
 }
