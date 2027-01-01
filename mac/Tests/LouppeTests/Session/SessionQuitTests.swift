@@ -8,7 +8,6 @@ import XCTest
 final class SessionQuitTests: SessionDurabilityTestCase {
     func testTerminationPreparationBlocksLateRatingMutations() async throws {
         let fixture = try makeFixture(named: "TerminationBarrier")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
 
         let store = SessionStore(
             persistence: SessionPersistence(
@@ -34,7 +33,6 @@ final class SessionQuitTests: SessionDurabilityTestCase {
 
     func testFinalSaveConsumesDeferredCheckpointWithoutStartingAThirdWrite() async throws {
         let fixture = try makeFixture(named: "SaveCoalescing")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
 
         let persistence = GatedSessionPersistence()
         let store = SessionStore(
@@ -90,7 +88,6 @@ final class SessionQuitTests: SessionDurabilityTestCase {
 
     func testCleanTerminationAwaitsOptionalInitialCheckpointWithoutDuplicatingIt() async throws {
         let fixture = try makeFixture(named: "CleanActiveTermination")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
 
         let persistence = GatedSessionPersistence()
         let store = SessionStore(persistence: persistence)
@@ -127,7 +124,6 @@ final class SessionQuitTests: SessionDurabilityTestCase {
 
     func testFailedOptionalInitialCheckpointDoesNotBlockCleanQuit() async throws {
         let fixture = try makeFixture(named: "CleanFailedActiveTermination")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
 
         let failure = SessionPersistence.SaveResult.failed(
             SessionPersistence.SaveFailure(
@@ -168,7 +164,6 @@ final class SessionQuitTests: SessionDurabilityTestCase {
 
     func testTerminationRetriesAGenuinelyUnsavedSnapshotOnce() async throws {
         let fixture = try makeFixture(named: "RequiredTerminationRetry")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
 
         let failure = SessionPersistence.SaveResult.failed(
             SessionPersistence.SaveFailure(
@@ -197,7 +192,6 @@ final class SessionQuitTests: SessionDurabilityTestCase {
 
     func testTerminationDoesNotRepeatAnInvalidSnapshotCheck() async throws {
         let fixture = try makeFixture(named: "InvalidTerminationSnapshot")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
 
         let persistence = GatedSessionPersistence(
             results: [.rejectedInvalidSnapshot]
@@ -219,7 +213,6 @@ final class SessionQuitTests: SessionDurabilityTestCase {
 
     func testDirtyDisconnectedSessionQuitsAfterSavingToLocalBackup() async throws {
         let fixture = try makeFixture(named: "DisconnectedStoreTermination")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
 
         let persistence = SessionPersistence(backupDirectory: fixture.backup)
         let store = SessionStore(persistence: persistence)
@@ -284,7 +277,6 @@ final class SessionQuitTests: SessionDurabilityTestCase {
 
     func testBackupOnlyCloseRemainsOptionalOnTheWelcomeScreen() async throws {
         let fixture = try makeFixture(named: "BackupOnlyClose")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
 
         let persistence = GatedSessionPersistence(
             results: [
@@ -329,7 +321,6 @@ final class SessionQuitTests: SessionDurabilityTestCase {
 
     func testNewRatingClearsOptionalSafeWarningAndOlderRepairCannotRestoreIt() async throws {
         let fixture = try makeFixture(named: "OptionalRepairBecomesDirty")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
 
         let repairFailure = SessionPersistence.SaveResult.failed(
             SessionPersistence.SaveFailure(
@@ -380,7 +371,6 @@ final class SessionQuitTests: SessionDurabilityTestCase {
 
     func testOversizedDirtySessionKeepsRetryAndRefusesCloseAndQuit() async throws {
         let fixture = try makeFixture(named: "OversizedDirtySession")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let seedStore = SessionStore(
             persistence: SessionPersistence(backupDirectory: fixture.backup),
             saveTrailingDelay: 10, saveMaximumDelay: 20
@@ -449,7 +439,6 @@ final class SessionQuitTests: SessionDurabilityTestCase {
 
     func testUnsyncedVisibleSidecarCannotMakeDirtySessionSafeForQuit() async throws {
         let fixture = try makeFixture(named: "QuitAfterDirectoryFlushFailure")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let failures = PersistenceFailureSwitch()
         let persistence = SessionPersistence(
             backupDirectory: fixture.backup,

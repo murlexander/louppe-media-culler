@@ -1,5 +1,4 @@
 import XCTest
-import CryptoKit
 import AppKit
 import SwiftUI
 @testable import Louppe
@@ -209,58 +208,6 @@ final class LocalizationTests: XCTestCase {
         for key in ["NSMessage", "NSPortName", "NSSendFileTypes", "NSRequiredContext"] {
             XCTAssertEqual(localized[key] as? NSObject, service[key] as? NSObject, key)
         }
-    }
-
-    // These contracts run again in isolated processes for every app language.
-    // Expected backup names match the pre-localization on-disk protocol.
-    func testBackupAndLockKeepExistingIdentityAndRecoverRatings() async throws {
-        let root = try localizationFixture()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let photos = root.appendingPathComponent("Photos")
-        let backups = root.appendingPathComponent("Backups")
-        let file = photos.appendingPathComponent("A.JPG")
-        try Data("original".utf8).write(to: file)
-        let identity = try SessionPersistence.SourceFolderIdentity.capture(at: photos)
-        let volume = identity.volumeUUIDString.map { "uuid:\($0)" }
-            ?? "legacy:\(identity.volumeRootPath):\(identity.systemNumber)"
-        let input = "\(volume)|\(identity.fileNumber)|\(identity.birthTime.seconds)|\(identity.birthTime.nanoseconds)"
-        let digest = SHA256.hash(data: Data(input.utf8))
-            .map { String(format: "%02x", $0) }.joined()
-        let backup = backups.appendingPathComponent("folder-\(digest).json")
-        let lock = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Louppe/SessionLocks/folder-\(digest).lock")
-        defer { try? FileManager.default.removeItem(at: lock) }
-        let persistence = SessionPersistence(backupDirectory: backups)
-        let session = SessionFile(
-            version: SessionConstants.currentSchemaVersion,
-            sourcePath: photos.path,
-            scannedAt: Date(),
-            entries: [SessionEntry(
-                filename: "A.JPG", pairedFilename: nil, rating: "yes", ratedAt: nil,
-                fileIdentity: try FileOperationJournal.captureIdentity(at: file)
-            )],
-            fileIDEncoding: .percentEncodedFileSystemPath
-        )
-        let saved = await persistence.save(session, for: photos, sequence: 1)
-        XCTAssertEqual(saved, .savedToSidecar)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: backup.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: lock.path))
-        try FileManager.default.removeItem(at: SessionPersistence.sidecarURL(for: photos))
-        let recovered = await SessionPersistence(backupDirectory: backups).read(for: photos)
-        XCTAssertEqual(recovered.session?.entries.first?.rating, "yes")
-        XCTAssertEqual(recovered.session?.entries.first?.filename, "A.JPG")
-        XCTAssertEqual(try Data(contentsOf: file), Data("original".utf8))
-    }
-
-    private func localizationFixture() throws -> URL {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("LouppeLocalization-\(UUID().uuidString)")
-        for name in ["Photos", "Destination"] {
-            try FileManager.default.createDirectory(
-                at: root.appendingPathComponent(name), withIntermediateDirectories: true
-            )
-        }
-        return root
     }
 
     private func catalog(_ language: String) throws -> [String: String] {

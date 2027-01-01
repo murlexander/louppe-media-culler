@@ -8,7 +8,6 @@ import XCTest
 final class OfflineDriveSessionTests: SessionDurabilityTestCase {
     func testNonDirectoryAncestorIsAReplacementNotAnOfflineVolume() async throws {
         let fixture = try makeFixture(named: "NonDirectoryAncestor")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
 
         let mount = fixture.root.appendingPathComponent("Card", isDirectory: true)
         let photos = mount.appendingPathComponent("DCIM", isDirectory: true)
@@ -73,7 +72,6 @@ final class OfflineDriveSessionTests: SessionDurabilityTestCase {
 
     func testReplacedMissingAncestorIsNotAnOfflineVolume() async throws {
         let fixture = try makeFixture(named: "SymlinkAncestor")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
 
         let mount = fixture.root.appendingPathComponent(
             "Card",
@@ -167,7 +165,6 @@ final class OfflineDriveSessionTests: SessionDurabilityTestCase {
 
     func testUUIDOwnedFolderStillMatchesAfterDeviceNumberChanges() throws {
         let fixture = try makeFixture(named: "RemountedDeviceNumber")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let identity = try SessionPersistence.SourceFolderIdentity.capture(
             at: fixture.photos
         )
@@ -193,7 +190,6 @@ final class OfflineDriveSessionTests: SessionDurabilityTestCase {
 
     func testChangedDeviceWithMissingFolderCannotAdvanceOfflineBackup() async throws {
         let fixture = try makeFixture(named: "DifferentCardMissingFolder")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let persistence = SessionPersistence(backupDirectory: fixture.backup)
         let source = fixture.photos.appendingPathComponent("A.png")
         var session = currentSession(
@@ -261,7 +257,6 @@ final class OfflineDriveSessionTests: SessionDurabilityTestCase {
 
     func testDisconnectedFolderSavesLatestRatingsToIdentityBackup() async throws {
         let fixture = try makeFixture(named: "DisconnectedFolderBackup")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let persistence = SessionPersistence(backupDirectory: fixture.backup)
         let source = fixture.photos.appendingPathComponent("A.png")
         var session = currentSession(
@@ -345,7 +340,6 @@ final class OfflineDriveSessionTests: SessionDurabilityTestCase {
 
     func testReconnectWithExternalSidecarEditAbortsOfflineBackupCommit() async throws {
         let fixture = try makeFixture(named: "ReconnectDuringOfflineSave")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let source = fixture.photos.appendingPathComponent("A.png")
         var session = currentSession(
             folder: fixture.photos,
@@ -417,7 +411,6 @@ final class OfflineDriveSessionTests: SessionDurabilityTestCase {
 
     func testOfflineBackupAdoptsACommittedRenameAfterTrailingError() async throws {
         let fixture = try makeFixture(named: "OfflineBackupRenameCommit")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let source = fixture.photos.appendingPathComponent("A.png")
         var session = currentSession(
             folder: fixture.photos,
@@ -499,7 +492,6 @@ final class OfflineDriveSessionTests: SessionDurabilityTestCase {
 
     func testReconnectedSidecarAdoptsTheExactBackupOwnedCommit() async throws {
         let fixture = try makeFixture(named: "ReconnectAfterSidecarRename")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let source = fixture.photos.appendingPathComponent("A.png")
         var session = currentSession(
             folder: fixture.photos,
@@ -569,7 +561,6 @@ final class OfflineDriveSessionTests: SessionDurabilityTestCase {
 
     func testExternalRollbackToOlderBackupIsNotAdoptedAsOwnCommit() async throws {
         let fixture = try makeFixture(named: "ExternalBackupRollback")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let source = fixture.photos.appendingPathComponent("A.png")
         let baseline = SessionPersistence(backupDirectory: fixture.backup)
         let initialSession = currentSession(
@@ -622,7 +613,6 @@ final class OfflineDriveSessionTests: SessionDurabilityTestCase {
 
     func testOfflineBackupRenameWithFailedFlushRemainsRetryable() async throws {
         let fixture = try makeFixture(named: "OfflineBackupFlushFailure")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let failures = PersistenceFailureSwitch()
         failures.setEnabled(true)
         let persistence = SessionPersistence(
@@ -660,7 +650,6 @@ final class OfflineDriveSessionTests: SessionDurabilityTestCase {
 
     func testFailedBackupAfterSidecarDisconnectStillAdoptsOwnCommitOnReconnect() async throws {
         let fixture = try makeFixture(named: "BothFailAfterDisconnect")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let disconnected = fixture.root.appendingPathComponent("Disconnected", isDirectory: true)
         let folder = fixture.photos
         let disconnectOnce = OneShotFlag()
@@ -707,7 +696,6 @@ final class OfflineDriveSessionTests: SessionDurabilityTestCase {
 
     func testDirectorySyncRetryRevalidatesSourceFolderBeforeTouchingReplacement() async throws {
         let fixture = try makeFixture(named: "SyncRetryFolderReplacement")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let folder = fixture.photos
         let retired = fixture.root.appendingPathComponent("Retired", isDirectory: true)
         let replacementBytes = Data("replacement folder owns this file".utf8)
@@ -735,7 +723,6 @@ final class OfflineDriveSessionTests: SessionDurabilityTestCase {
 
     func testOfflineBackupSyncRetryRejectsExternalDestinationEdit() async throws {
         let fixture = try makeFixture(named: "SyncRetryBackupEdit")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let externalBytes = Data("external backup writer".utf8)
         let persistence = SessionPersistence(
             backupDirectory: fixture.backup,
@@ -762,7 +749,6 @@ final class OfflineDriveSessionTests: SessionDurabilityTestCase {
 
     func testRetryReconnectingDuringBackupValidationAdoptsOnlyItsMarkedSidecar() async throws {
         let fixture = try makeFixture(named: "ReconnectDuringFailedSaveRetry")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let folder = fixture.photos
         let disconnected = fixture.root.appendingPathComponent("Disconnected", isDirectory: true)
         let disconnectOnce = OneShotFlag()

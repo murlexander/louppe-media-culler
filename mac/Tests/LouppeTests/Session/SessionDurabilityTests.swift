@@ -1,3 +1,4 @@
+import CryptoKit
 import Darwin
 import Foundation
 import XCTest
@@ -7,7 +8,6 @@ import XCTest
 final class SessionDurabilityTests: SessionDurabilityTestCase {
     func testContinuousRatingsReachMaximumAgeCheckpoint() async throws {
         let fixture = try makeFixture(named: "MaximumDirtyAge")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
 
         let store = SessionStore(
             persistence: SessionPersistence(
@@ -51,7 +51,6 @@ final class SessionDurabilityTests: SessionDurabilityTestCase {
 
     func testSameFolderOpenPersistsPendingRatingBeforeRescan() async throws {
         let fixture = try makeFixture(named: "SameFolderOpen")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
 
         // Long delays make this specifically exercise the folder-transition
         // barrier rather than the normal scheduled save.
@@ -95,7 +94,6 @@ final class SessionDurabilityTests: SessionDurabilityTestCase {
 
     func testDeferredCheckpointAutomaticallyFlushesLatestSnapshot() async throws {
         let fixture = try makeFixture(named: "AutomaticSaveCoalescing")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
 
         let persistence = GatedSessionPersistence()
         let store = SessionStore(
@@ -135,7 +133,6 @@ final class SessionDurabilityTests: SessionDurabilityTestCase {
 
     func testOversizedSnapshotPreservesSavedCopiesAndSameSequenceRetry() async throws {
         let fixture = try makeFixture(named: "OversizedSnapshot")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let seed = SessionPersistence(backupDirectory: fixture.backup)
         var session = currentSession(
             folder: fixture.photos,
@@ -186,7 +183,6 @@ final class SessionDurabilityTests: SessionDurabilityTestCase {
 
     func testSnapshotAtExactByteLimitIsWritableAndReadable() async throws {
         let fixture = try makeFixture(named: "ExactSnapshotByteLimit")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let session = currentSession(
             folder: fixture.photos,
             file: fixture.photos.appendingPathComponent("A.png"),
@@ -218,7 +214,6 @@ final class SessionDurabilityTests: SessionDurabilityTestCase {
 
     func testInvalidCurrentSnapshotCannotReplaceValidSidecar() async throws {
         let fixture = try makeFixture(named: "InvalidWriteContract")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
 
         let persistence = SessionPersistence(backupDirectory: fixture.backup)
         let valid = SessionFile(
@@ -291,7 +286,6 @@ final class SessionDurabilityTests: SessionDurabilityTestCase {
 
     func testSidecarCASProtectsExternalCreationAndEdit() async throws {
         let fixture = try makeFixture(named: "SidecarCAS")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let persistence = SessionPersistence(backupDirectory: fixture.backup)
         let source = fixture.photos.appendingPathComponent("A.png")
         let folderIdentity = try SessionPersistence.SourceFolderIdentity
@@ -792,7 +786,6 @@ final class SessionDurabilityTests: SessionDurabilityTestCase {
 
     func testUnreadableBackupDoesNotBlockExactSidecarSaveOrGetReplaced() async throws {
         let fixture = try makeFixture(named: "UnreadableBackupLineage")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let source = fixture.photos.appendingPathComponent("A.png")
         let initial = SessionPersistence(backupDirectory: fixture.backup)
         var session = currentSession(
@@ -850,7 +843,6 @@ final class SessionDurabilityTests: SessionDurabilityTestCase {
 
     func testReadRejectsSidecarChangedAfterExactBytesWereDecoded() async throws {
         let fixture = try makeFixture(named: "ReadLineage")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let source = fixture.photos.appendingPathComponent("A.png")
         let initialPersistence = SessionPersistence(
             backupDirectory: fixture.backup
@@ -902,7 +894,6 @@ final class SessionDurabilityTests: SessionDurabilityTestCase {
     /// Identical bytes are decoded once; the folder rules still differ per place.
     func testBackupWithTheSidecarsBytesKeepsItsOwnFolderCheck() async throws {
         let fixture = try makeFixture(named: "SharedDecode")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let source = fixture.photos.appendingPathComponent("A.png")
         let persistence = SessionPersistence(backupDirectory: fixture.backup)
         let current = currentSession(folder: fixture.photos, file: source, rating: .yes)
@@ -943,7 +934,6 @@ final class SessionDurabilityTests: SessionDurabilityTestCase {
 
     func testCancelledEarlyReadStopsBeforeDecoding() async throws {
         let fixture = try makeFixture(named: "CancelledEarlyRead")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let source = fixture.photos.appendingPathComponent("A.png")
         try writeSession(currentSession(folder: fixture.photos, file: source, rating: .yes),
                          to: fixture.photos.appendingPathComponent(SessionConstants.sidecarName))
@@ -960,7 +950,6 @@ final class SessionDurabilityTests: SessionDurabilityTestCase {
     /// Another window or Mac can save between the early decode and the read.
     func testEarlyReadOfAReplacedSidecarIsNotReused() async throws {
         let fixture = try makeFixture(named: "StaleEarlyRead")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let source = fixture.photos.appendingPathComponent("A.png")
         let sidecar = fixture.photos.appendingPathComponent(SessionConstants.sidecarName)
         let identity = try SessionPersistence.SourceFolderIdentity.capture(at: fixture.photos)
@@ -979,7 +968,6 @@ final class SessionDurabilityTests: SessionDurabilityTestCase {
 
     func testSnapshotGenerationOutranksWallClockAndLegacySnapshots() async throws {
         let fixture = try makeFixture(named: "SnapshotGenerationOrdering")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let source = fixture.photos.appendingPathComponent("A.png")
         let persistence = SessionPersistence(backupDirectory: fixture.backup)
         var initial = currentSession(
@@ -1052,7 +1040,6 @@ final class SessionDurabilityTests: SessionDurabilityTestCase {
 
     func testSnapshotGenerationAdvancesAcrossBackupOnlyAndOrdinarySaves() async throws {
         let fixture = try makeFixture(named: "BackupGeneration")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let source = fixture.photos.appendingPathComponent("A.png")
         let persistence = SessionPersistence(backupDirectory: fixture.backup)
         var session = currentSession(
@@ -1136,7 +1123,6 @@ final class SessionDurabilityTests: SessionDurabilityTestCase {
 
     func testCommittedSidecarRequiresDirectoryFlushOrDurableBackupBeforeSuccess() async throws {
         let fixture = try makeFixture(named: "SidecarFlushFailure")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let failures = PersistenceFailureSwitch()
         failures.setEnabled(true)
         let persistence = SessionPersistence(
@@ -1178,7 +1164,6 @@ final class SessionDurabilityTests: SessionDurabilityTestCase {
 
     func testCommittedSidecarRecoversWithARealDirectoryFlushEvenWithoutBackup() async throws {
         let fixture = try makeFixture(named: "RetrySidecarDirectoryFlush")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         // A regular file cannot host a backup snapshot.
         try Data("not a directory".utf8).write(to: fixture.backup)
         let flushReached = DispatchSemaphore(value: 0)
@@ -1202,7 +1187,6 @@ final class SessionDurabilityTests: SessionDurabilityTestCase {
 
     func testFailedSidecarFlushUsesDurableBackupAndReportsBackupSuccess() async throws {
         let fixture = try makeFixture(named: "SidecarFlushBackupFallback")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let persistence = SessionPersistence(
             backupDirectory: fixture.backup,
             afterSidecarReplaceForTesting: {
@@ -1271,7 +1255,6 @@ final class SessionDurabilityTests: SessionDurabilityTestCase {
 
     func testLateSaveCannotReplaceANewerOneAndAnEmptySessionCan() async throws {
         let fixture = try makeFixture(named: "SaveOrder")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let source = fixture.photos.appendingPathComponent("A.png")
         let persistence = SessionPersistence(backupDirectory: fixture.backup)
         func save(_ session: SessionFile, _ sequence: UInt64) async -> SessionFile? {
@@ -1290,7 +1273,6 @@ final class SessionDurabilityTests: SessionDurabilityTestCase {
 
     func testCorruptSidecarRecoversFromTheBackupAndSaysSo() async throws {
         let fixture = try makeFixture(named: "CorruptSidecar")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let persistence = SessionPersistence(backupDirectory: fixture.backup)
         _ = await persistence.save(
             currentSession(folder: fixture.photos, file: fixture.photos.appendingPathComponent("A.png"), rating: .yes),
@@ -1306,7 +1288,6 @@ final class SessionDurabilityTests: SessionDurabilityTestCase {
     /// A valid backup is no reason to overrule a sidecar that Louppe can't trust.
     func testInvalidSidecarsStopOpeningDespiteAValidBackup() async throws {
         let fixture = try makeFixture(named: "InvalidSidecars")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let persistence = SessionPersistence(backupDirectory: fixture.backup)
         // Version 3 added the exact names and needs no file identity, so each
         // file below is wrong in one way only.
@@ -1344,6 +1325,45 @@ final class SessionDurabilityTests: SessionDurabilityTestCase {
         let loaded = await persistence.read(for: fixture.photos)
         XCTAssertNil(loaded.session)
         XCTAssertNotNil(loaded.blockingMessage)
+    }
+
+    /// Backup and lock names follow the folder's identity, never the app's language.
+    func testBackupAndLockKeepExistingIdentityAndRecoverRatings() async throws {
+        let fixture = try makeFixture(named: "BackupName")
+        let photos = fixture.photos
+        let backups = fixture.backup
+        let file = photos.appendingPathComponent("A.JPG")
+        try Data("original".utf8).write(to: file)
+        let identity = try SessionPersistence.SourceFolderIdentity.capture(at: photos)
+        let volume = identity.volumeUUIDString.map { "uuid:\($0)" }
+            ?? "legacy:\(identity.volumeRootPath):\(identity.systemNumber)"
+        let input = "\(volume)|\(identity.fileNumber)|\(identity.birthTime.seconds)|\(identity.birthTime.nanoseconds)"
+        let digest = SHA256.hash(data: Data(input.utf8))
+            .map { String(format: "%02x", $0) }.joined()
+        let backup = backups.appendingPathComponent("folder-\(digest).json")
+        let lock = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Louppe/SessionLocks/folder-\(digest).lock")
+        defer { try? FileManager.default.removeItem(at: lock) }
+        let persistence = SessionPersistence(backupDirectory: backups)
+        let session = SessionFile(
+            version: SessionConstants.currentSchemaVersion,
+            sourcePath: photos.path,
+            scannedAt: Date(),
+            entries: [SessionEntry(
+                filename: "A.JPG", pairedFilename: nil, rating: "yes", ratedAt: nil,
+                fileIdentity: try FileOperationJournal.captureIdentity(at: file)
+            )],
+            fileIDEncoding: .percentEncodedFileSystemPath
+        )
+        let saved = await persistence.save(session, for: photos, sequence: 1)
+        XCTAssertEqual(saved, .savedToSidecar)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: backup.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: lock.path))
+        try FileManager.default.removeItem(at: SessionPersistence.sidecarURL(for: photos))
+        let recovered = await SessionPersistence(backupDirectory: backups).read(for: photos)
+        XCTAssertEqual(recovered.session?.entries.first?.rating, "yes")
+        XCTAssertEqual(recovered.session?.entries.first?.filename, "A.JPG")
+        XCTAssertEqual(try Data(contentsOf: file), Data("original".utf8))
     }
 
     private func rawChildURL(

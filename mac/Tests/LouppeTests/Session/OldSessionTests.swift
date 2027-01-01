@@ -8,7 +8,6 @@ import XCTest
 final class OldSessionTests: SessionDurabilityTestCase {
     func testSchemaFourPairedEntryCannotReplaceValidSidecar() async throws {
         let fixture = try makeFixture(named: "InvalidPairedWriteContract")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
 
         let persistence = SessionPersistence(backupDirectory: fixture.backup)
         let identity = try FileOperationJournal.captureIdentity(
@@ -54,7 +53,6 @@ final class OldSessionTests: SessionDurabilityTestCase {
 
     func testLegacySidecarMigratesAutomaticallyWhenEveryFilenameIsPresent() async throws {
         let fixture = try makeFixture(named: "LegacyConfirmation")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let sidecar = fixture.photos.appendingPathComponent(
             SessionConstants.sidecarName
         )
@@ -189,7 +187,6 @@ final class OldSessionTests: SessionDurabilityTestCase {
 
     func testLegacyOpenAnywayAuthorizationRejectsChangedSidecar() async throws {
         let fixture = try makeFixture(named: "LegacyAuthorizationRevision")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let sidecar = fixture.photos.appendingPathComponent(
             SessionConstants.sidecarName
         )
@@ -236,7 +233,6 @@ final class OldSessionTests: SessionDurabilityTestCase {
 
     func testLegacyPathBackupCanBeReviewedAndClosedWithoutMigration() async throws {
         let fixture = try makeFixture(named: "LegacyPathBackup")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         try FileManager.default.createDirectory(
             at: fixture.backup,
             withIntermediateDirectories: true
@@ -299,7 +295,6 @@ final class OldSessionTests: SessionDurabilityTestCase {
 
     func testUnmatchedLegacyEntryCanBeForgottenAfterExplicitConfirmation() async throws {
         let fixture = try makeFixture(named: "LegacyMissing")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let persistence = SessionPersistence(backupDirectory: fixture.backup)
         let a = fixture.photos.appendingPathComponent("A.png")
         let b = fixture.photos.appendingPathComponent("B.png")
@@ -395,7 +390,6 @@ final class OldSessionTests: SessionDurabilityTestCase {
 
     func testLegacySidecarKeepsNamesThatDifferOnlyInUnicodeSpelling() async throws {
         let fixture = try makeFixture(named: "UnicodeSpelling")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let persistence = SessionPersistence(backupDirectory: fixture.backup)
         let entries = zip(["caf\u{00E9}.NEF", "cafe\u{0301}.NEF"], [Rating.yes, .no]).map {
             SessionEntry(filename: $0, pairedFilename: nil, rating: $1.rawValue, ratedAt: nil)
@@ -412,31 +406,18 @@ final class OldSessionTests: SessionDurabilityTestCase {
         XCTAssertEqual(bytes(try XCTUnwrap(loaded.session).entries), bytes(entries))
     }
 
-    private func waitForScanError(
-        containing text: String,
-        in store: SessionStore
-    ) async throws {
-        for _ in 0..<240 {
-            if case .welcome = store.phase,
-               store.scanError?.contains(text) == true {
-                return
-            }
-            try await Task.sleep(nanoseconds: 25_000_000)
+    private func waitForScanError(containing text: String, in store: SessionStore) async throws {
+        try await waitUntil("the opening error", timeout: .seconds(6)) {
+            guard case .welcome = store.phase else { return false }
+            return store.scanError?.contains(text) == true
         }
-        throw WaitError.timedOut
     }
 
-    private func waitForLegacyMigrationConfirmation(
-        in store: SessionStore
-    ) async throws {
-        for _ in 0..<240 {
-            if case .ready = store.phase,
-               store.isLegacySessionMigrationConfirmationPresented {
-                return
-            }
-            try await Task.sleep(nanoseconds: 25_000_000)
+    private func waitForLegacyMigrationConfirmation(in store: SessionStore) async throws {
+        try await waitUntil("the question about the old session", timeout: .seconds(6)) {
+            guard case .ready = store.phase else { return false }
+            return store.isLegacySessionMigrationConfirmationPresented
         }
-        throw WaitError.timedOut
     }
 
     private func legacyPathBackupURL(

@@ -12,27 +12,13 @@ class SessionDurabilityTestCase: XCTestCase {
         let backup: URL
     }
 
-    enum WaitError: Error {
-        case timedOut
-    }
-
     func makeFixture(named name: String) throws -> Fixture {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "Louppe-\(name)-\(UUID().uuidString)",
-            isDirectory: true
-        )
+        let root = try temporaryFolder(name)
         let photos = root.appendingPathComponent("Photos", isDirectory: true)
         let backup = root.appendingPathComponent("Backup", isDirectory: true)
-        try FileManager.default.createDirectory(
-            at: photos,
-            withIntermediateDirectories: true
-        )
-        let source = URL(
-            fileURLWithPath: "Packaging/AppIcon/AppIcon.iconset/icon_16x16.png"
-        )
-        try Data(contentsOf: source).write(
-            to: photos.appendingPathComponent("A.png")
-        )
+        try FileManager.default.createDirectory(at: photos, withIntermediateDirectories: true)
+        let source = URL(fileURLWithPath: "Packaging/AppIcon/AppIcon.iconset/icon_16x16.png")
+        try Data(contentsOf: source).write(to: photos.appendingPathComponent("A.png"))
         return Fixture(root: root, photos: photos, backup: backup)
     }
 
@@ -42,19 +28,11 @@ class SessionDurabilityTestCase: XCTestCase {
         requiresTransitionToFinish: Bool = false
     ) async throws {
         var observedTransition = !requiresTransitionToFinish
-        for _ in 0..<240 {
-            if store.isSessionTransitioning {
-                observedTransition = true
-            }
-            if observedTransition,
-               !store.isSessionTransitioning,
-               case .ready = store.phase,
-               store.items.count == expectedItems {
-                return
-            }
-            try await Task.sleep(nanoseconds: 25_000_000)
+        try await waitUntil("an open folder", timeout: .seconds(6)) {
+            if store.isSessionTransitioning { observedTransition = true }
+            guard observedTransition, !store.isSessionTransitioning, case .ready = store.phase else { return false }
+            return store.items.count == expectedItems
         }
-        throw WaitError.timedOut
     }
 
     func waitForSemaphore(
@@ -97,39 +75,20 @@ class SessionDurabilityTestCase: XCTestCase {
         in folder: URL,
         where predicate: (SessionFile) -> Bool
     ) async throws -> SessionFile {
-        for _ in 0..<200 {
-            if let session = try readSidecar(in: folder),
-               predicate(session) {
-                return session
-            }
-            try await Task.sleep(nanoseconds: 25_000_000)
+        var found: SessionFile?
+        try await waitUntil("the saved session", timeout: .seconds(5)) {
+            found = try readSidecar(in: folder).flatMap { predicate($0) ? $0 : nil }
+            return found != nil
         }
-        throw WaitError.timedOut
+        return try XCTUnwrap(found)
     }
 
-    func waitForSaveCalls(
-        _ expected: Int,
-        in persistence: GatedSessionPersistence
-    ) async throws {
-        for _ in 0..<200 {
-            if await persistence.saveCallCount() >= expected {
-                return
-            }
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
-        throw WaitError.timedOut
+    func waitForSaveCalls(_ expected: Int, in persistence: GatedSessionPersistence) async throws {
+        try await waitUntil("save \(expected)", timeout: .seconds(2)) { await persistence.saveCallCount() >= expected }
     }
 
-    func waitForDeferredSave(
-        in store: SessionStore
-    ) async throws {
-        for _ in 0..<200 {
-            if store.hasDeferredPersistenceSave {
-                return
-            }
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
-        throw WaitError.timedOut
+    func waitForDeferredSave(in store: SessionStore) async throws {
+        try await waitUntil("a save that waits its turn", timeout: .seconds(2)) { store.hasDeferredPersistenceSave }
     }
 
     func readSidecar(in folder: URL) throws -> SessionFile? {

@@ -8,7 +8,6 @@ import XCTest
 final class MovedPhotoSessionTests: SessionDurabilityTestCase {
     func testSamePathReplacementOpensAndPreservesSavedRatingsInRecovery() async throws {
         let fixture = try makeFixture(named: "ReplacementConflict")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
 
         let persistence = SessionPersistence(backupDirectory: fixture.backup)
         let source = fixture.photos.appendingPathComponent("A.png")
@@ -80,7 +79,6 @@ final class MovedPhotoSessionTests: SessionDurabilityTestCase {
 
     func testMissingPhysicalFileRatingSurvivesAutosaveAndReturns() async throws {
         let fixture = try makeFixture(named: "MissingFileRetention")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let persistence = SessionPersistence(backupDirectory: fixture.backup)
         let a = fixture.photos.appendingPathComponent("A.png")
         let b = fixture.photos.appendingPathComponent("B.png")
@@ -146,7 +144,6 @@ final class MovedPhotoSessionTests: SessionDurabilityTestCase {
 
     func testVerifiedPhysicalRenameCarriesRatingToNewFileID() async throws {
         let fixture = try makeFixture(named: "PhysicalRename")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let persistence = SessionPersistence(backupDirectory: fixture.backup)
         let original = fixture.photos.appendingPathComponent("A.png")
         let saved = SessionFile(
@@ -196,7 +193,6 @@ final class MovedPhotoSessionTests: SessionDurabilityTestCase {
 
     func testVerifiedFolderRenameKeepsRatingsAndUpdatesSourcePath() async throws {
         let fixture = try makeFixture(named: "FolderRename")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let persistence = SessionPersistence(backupDirectory: fixture.backup)
         let source = fixture.photos.appendingPathComponent("A.png")
         let saved = SessionFile(
@@ -250,7 +246,6 @@ final class MovedPhotoSessionTests: SessionDurabilityTestCase {
 
     func testRelocatedSidecarWithoutPhysicalMatchOpensAndRetainsOldDecisions() async throws {
         let fixture = try makeFixture(named: "UnverifiedRelocation")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let persistence = SessionPersistence(backupDirectory: fixture.backup)
         let source = fixture.photos.appendingPathComponent("A.png")
         let saved = SessionFile(
@@ -316,7 +311,6 @@ final class MovedPhotoSessionTests: SessionDurabilityTestCase {
 
     func testRenamedOriginalLetsSamePathReplacementStartUndecided() async throws {
         let fixture = try makeFixture(named: "RenameAndReplacement")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let persistence = SessionPersistence(backupDirectory: fixture.backup)
         let original = fixture.photos.appendingPathComponent("A.png")
         let saved = SessionFile(
@@ -384,7 +378,6 @@ final class MovedPhotoSessionTests: SessionDurabilityTestCase {
     /// the creation date back 80 ns off. That is still the opened folder.
     func testSaveContinuesAfterICloudRoundsFolderCreationDate() async throws {
         let fixture = try makeFixture(named: "ICloudCreationDate")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let persistence = SessionPersistence(backupDirectory: fixture.backup)
         let opened = try SessionPersistence.SourceFolderIdentity.capture(at: fixture.photos)
         let read = await persistence.read(for: fixture.photos, folderIdentity: opened)
@@ -499,7 +492,6 @@ final class MovedPhotoSessionTests: SessionDurabilityTestCase {
 
     func testFolderPathSwapCannotTouchNewFolderOrOriginalBackup() async throws {
         let fixture = try makeFixture(named: "FolderPathSwap")
-        defer { try? FileManager.default.removeItem(at: fixture.root) }
         let persistence = SessionPersistence(backupDirectory: fixture.backup)
         let source = fixture.photos.appendingPathComponent("A.png")
         let folderIdentity = try SessionPersistence.SourceFolderIdentity
