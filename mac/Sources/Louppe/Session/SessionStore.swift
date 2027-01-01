@@ -282,20 +282,10 @@ final class SessionStore: ObservableObject {
     @Announced var isExportPresented = false
     /// A clean Export, Rename, Organize or restore result, shown in the status
     /// panel until another sheet, file operation or folder dismisses it.
-    @Announced private(set) var statusNotice: SessionStatusNotice?
-    private var statusNoticeFolder: URL?
+    @Announced var statusNotice: SessionStatusNotice?
+    var statusNoticeFolder: URL?
     /// The notice VoiceOver has heard; each notice is spoken once.
-    private var announcedStatusNoticeID: UUID?
-    /// A notice is showing; the Store review prompt waits.
-    var hasStatusNotice: Bool { statusNotice != nil }
-    var exportCompletionNotice: ExportCompletionNotice? {
-        if case .export(let notice) = statusNotice { return notice }
-        return nil
-    }
-    var sourceOperationNotice: SourceOperationNotice? {
-        if case .sourceOperation(let notice) = statusNotice { return notice }
-        return nil
-    }
+    var announcedStatusNoticeID: UUID?
     /// How long the Export notice stays without a hovering pointer; captures
     /// and tests lengthen it. Rename and Organize notices stay until closed.
     var exportCompletionVisibleDuration: Duration = .seconds(6)
@@ -303,9 +293,9 @@ final class SessionStore: ObservableObject {
     @Announced var exportFlow: ExportFlowOwner?
     /// A Copy, Move or Metadata (XMP) result with problems waits for its
     /// sheet; the window stays locked until it attaches.
-    @Published private(set) var isExportResultPending = false
+    @Published var isExportResultPending = false
     /// The panel's Copy, Move or XMP job.
-    private var exportJobFlow: ProgressFlow?
+    var exportJobFlow: ProgressFlow?
     /// Fires when the handed-off flow's worker changes, for the panel and
     /// the "Stop copying?" dialog.
     let exportPanelRelay = ObservableRelay()
@@ -558,7 +548,7 @@ final class SessionStore: ObservableObject {
     var listedCamera: ((String) -> ConnectedCamera?)?
     let photosBrowser: PhotosLibraryBrowser
     private let photosLibrary: any PhotosLibraryClient
-    private let photosOrganization: any PhotosLibraryOrganizationClient
+    let photosOrganization: any PhotosLibraryOrganizationClient
     let photosDeletion: any PhotosDeletionLibrary
     /// What the Clean Up confirmation of a Photos review names (`SessionStore+PhotosDeletion`).
     @Announced var photosDeletionPlan: PhotosDeletionPlan?
@@ -575,7 +565,7 @@ final class SessionStore: ObservableObject {
     @Announced private(set) var isPhotosOrganizationCancelling = false
     /// The album result waits for the window to have no sheet before its
     /// sheet reopens (`RootView`), so it never races the setup sheet closing.
-    @Announced private(set) var isPhotosOrganizationResultPending = false
+    @Announced var isPhotosOrganizationResultPending = false
 
     struct PhotosOrganizationContext: Sendable {
         let source: URL?
@@ -760,7 +750,7 @@ final class SessionStore: ObservableObject {
     /// mounts again after wake.
     private var fileOperationPowerActivity: NSObjectProtocol?
     /// Set between choosing a palette action and the sheet being gone.
-    private var actionPaletteFollowUp: (@MainActor () -> Void)?
+    var actionPaletteFollowUp: (@MainActor () -> Void)?
     var isPreventingIdleSystemSleep: Bool {
         fileOperationPowerActivity != nil
     }
@@ -2496,20 +2486,9 @@ final class SessionStore: ObservableObject {
     }
     /// The job the progress panel reports and that locks the window. Its `id`, not
     /// any sheet flag, identifies it across sheet handoffs.
-    @Published private(set) var progressFlow: ProgressFlow?
+    @Published var progressFlow: ProgressFlow?
     /// A quick job never flashes a panel, takes VoiceOver focus or announces.
     var progressPanelMountDelay: Duration = .milliseconds(250)
-
-    @discardableResult
-    func beginProgressFlow(_ kind: ProgressFlow.Kind, origin: ProgressFlow.Origin) -> ProgressFlow {
-        let flow = ProgressFlow(kind: kind, origin: origin)
-        progressFlow = flow
-        return flow
-    }
-
-    func endProgressFlow() {
-        progressFlow = nil
-    }
 
     private var cleanUpCandidates: [Int] {
         cleanUpScope.candidateIndices(
@@ -2719,123 +2698,6 @@ final class SessionStore: ObservableObject {
         publishStatusNotice(notice)
     }
 
-    /// For the Store build's rating request and the first-job usage count. Call it
-    /// before the job publishes its result.
-    func recordFinishedJob(_ job: ReviewPromptJob) {
-        if job.counts { usageCounts.recordFirst(\.firstFinish) }
-        #if APP_STORE
-        if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
-            appStoreReviewPrompt.recordCompletion(job, version: version)
-        }
-        #endif
-    }
-
-    /// `StatusNoticeHosting` speaks it once the window has no sheet.
-    func publishStatusNotice(_ notice: SessionStatusNotice) {
-        statusNotice = notice
-        statusNoticeFolder = sourceFolder?.standardizedFileURL
-    }
-
-    func postponeSupportLetter() {
-        if supportLetter != nil { supportLetter = nil }
-        supportAsks.postponeLetter()
-    }
-
-    /// The only place Alex's letter opens, so it never shares the window with a
-    /// result or a problem.
-    var isWelcomeQuiet: Bool {
-        guard case .welcome = phase else { return false }
-        return statusNotice == nil && scanError == nil && persistenceWarning == nil
-            && cameraOpening.notice == nil && pinnedFolders.statusMessage == nil
-            && nestedSessionMergeNotice == nil && operationRecoveryReport == nil
-            && !recoveryNeedsAttention && !isRecoveringInterruptedOperations
-            && !isFileOperationRunning && !isXMPPublicationRunning && !isProgressFlowLocking
-            && !isSessionCommandPresentationActive
-    }
-
-    /// Today counts as a sorting day.
-    func userDidMark() {
-        usageCounts.recordUserMark()
-        supportAsks.recordSorting()
-    }
-
-    /// Once per launch, before any folder opens: classifies the install for usage
-    /// counts, sends anything pending and picks the support letter, if one is due.
-    /// A background smoke launch (`LOUPPE_BACKGROUND_LAUNCH=1`) uses the real
-    /// preferences, so it must not classify the install or record a mark.
-    func prepareUserAsksForLaunch(
-        environment: [String: String] = ProcessInfo.processInfo.environment,
-        now: Date = .now
-    ) {
-        guard !supportAsks.isActive, !LouppeLaunchEnvironment.isBackgroundLaunch(in: environment) else { return }
-        ReviewPromptHistory.dateRequestWithoutDate(in: reviewDefaults, now: now)
-        usageCounts.prepareForLaunch {
-            UsageCountsInstallSignals.isExistingInstall(defaults: reviewDefaults)
-        }
-        supportAsks.activate(
-            version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
-            isExistingInstall: usageCounts.state.isExistingInstall == true,
-            lastRatingRequest: reviewDefaults.object(forKey: ReviewPromptHistory.lastRequestDateKey) as? Date)
-    }
-
-    /// A Rename or Organize reminder is spoken only while its Undo is available.
-    func announceStatusNoticeIfNeeded() {
-        guard let notice = statusNotice, announcedStatusNoticeID != notice.id else { return }
-        announcedStatusNoticeID = notice.id
-        switch notice {
-        case .export(let export):
-            announce(export.announcement)
-        case .sourceOperation(let source):
-            announce(source.announcement(includingReminder: isNextUndo(of: source)))
-        case .countReport(let report):
-            announce(report.announcement)
-        }
-    }
-
-    func dismissStatusNotice() {
-        statusNotice = nil
-        statusNoticeFolder = nil
-    }
-
-    /// Root's sheets belong to their folder: Welcome or another folder retires
-    /// them, their results and the lock a requested result holds.
-    private func retireSessionSheets() {
-        supportLetter = nil
-        if !isChangingSourceFiles {
-            isRenamePresented = false
-            isOrganizePresented = false
-            sourceOperationProblem = nil
-            organizationError = nil
-        }
-        if exportJobFlow == nil {
-            isExportPresented = false
-            endExportFlow()
-        }
-        isExportResultPending = false
-        if activeFileOperation != .photosOrganization {
-            isPhotosOrganizationResultPending = false
-            if isPhotosOrganizationPresented { dismissPhotosOrganization() }
-        }
-    }
-
-    /// A setup sheet closes with the refreshed session; a result that reopened
-    /// after its job stays up.
-    private func closeSetupSheetsForRefresh() {
-        if isExportPresented, exportFlow?.showsHandedOffResult != true {
-            isExportPresented = false
-        }
-        if isPhotosOrganizationPresented, activeFileOperation != .photosOrganization {
-            if case .finished = photosOrganizationModel.phase {} else { dismissPhotosOrganization() }
-        }
-    }
-
-    func dismissSourceOperationProblem() {
-        guard sourceOperationProblem != nil else { return }
-        sourceOperationProblem = nil
-        guard !isChangingSourceFiles else { return }
-        organizationError = nil
-    }
-
     func revealExportCompletion() {
         guard let notice = exportCompletionNotice else { return }
         NSWorkspace.shared.activateFileViewerSelecting([notice.revealURL])
@@ -2862,36 +2724,6 @@ final class SessionStore: ObservableObject {
     }
 
     // MARK: - Command Palette
-
-    /// `SessionView` owns ⌘K. A menu key equivalent would bypass its text-focus and
-    /// window checks.
-    func presentActionPalette() {
-        guard case .ready = phase,
-              !isFileOperationRunning,
-              !isSessionCommandPresentationActive else { return }
-        isActionPalettePresented = true
-    }
-
-    /// Closes without running an action.
-    func dismissActionPalette() {
-        actionPaletteFollowUp = nil
-        isActionPalettePresented = false
-    }
-
-    /// The sheet must be gone before another sheet, popover or dialog opens, so the
-    /// action waits for its `onDismiss`.
-    func dismissActionPalette(then action: @escaping @MainActor () -> Void) {
-        guard isActionPalettePresented else { return }
-        actionPaletteFollowUp = action
-        isActionPalettePresented = false
-    }
-
-    func finishActionPaletteDismissal() {
-        guard !isActionPalettePresented else { return }
-        let action = actionPaletteFollowUp
-        actionPaletteFollowUp = nil
-        action?()
-    }
 
     func requestCleanUp(_ mode: CleanUpMode) {
         guard canCleanUp else { return }
