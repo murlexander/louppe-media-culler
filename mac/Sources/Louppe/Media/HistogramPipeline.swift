@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import CoreImage
+import os
 
 enum HistogramAnalysisSource: Equatable, Sendable {
     case renderedPreview
@@ -246,30 +247,12 @@ enum ClippingWarningProcessor {
     }
 }
 
-private struct HistogramAnalysisWaiter {
-    let continuation: CheckedContinuation<HistogramAnalysis?, Never>
-    /// A session's folder-access lease must outlive native reads that cannot
-    /// stop mid-decode. Info navigation can retire its own interest immediately.
-    let waitsForWorkerExit: Bool
-}
-
 /// Bounded, coalesced histogram work. At most two 1,024-pixel analysis
 /// previews are decoded at once; the cache retains tiny value results, never
 /// decoded bitmaps. Whole-image formats measure the Fit preview instead, so
 /// Info does not decode a photo that Gallery is already decoding.
 final class HistogramPipeline: @unchecked Sendable {
-    enum RequestPurpose: Sendable {
-        case info, backgroundQuality
-
-        var qualityOfService: QualityOfService {
-            self == .info ? .userInitiated : .utility
-        }
-
-        var queuePriority: Operation.QueuePriority {
-            self == .info ? .high : .low
-        }
-    }
-
+    typealias RequestPurpose = HistogramRequestPurpose
     typealias Decoder = @Sendable (URL) -> HistogramAnalysis?
 
     static let shared = HistogramPipeline()
@@ -286,39 +269,11 @@ final class HistogramPipeline: @unchecked Sendable {
         case measured(HistogramAnalysis), failed, noFit
     }
 
-    private final class PendingAnalysis {
-        var waiters: [UUID: HistogramAnalysisWaiter]
-        let operation: BlockOperation
-        let readAccess: MediaOperationReadAccess
-        let completionID: UUID
-        var admissionTask: Task<Void, Never>?
-        var submitted = false
-
-        init(
-            waiters: [UUID: HistogramAnalysisWaiter],
-            operation: BlockOperation,
-            readAccess: MediaOperationReadAccess,
-            completionID: UUID
-        ) {
-            self.waiters = waiters
-            self.operation = operation
-            self.readAccess = readAccess
-            self.completionID = completionID
-        }
-    }
-
-    private let foregroundWork: ForegroundWorkCoordinator
     private let imagePipeline: ImagePipeline
-    private let queue: OperationQueue
     private let decoder: Decoder
-    private let lock = NSLock()
-    private var cache: [String: HistogramAnalysis] = [:]
-    private var cacheOrder: [String] = []
-    private var inFlight: [String: PendingAnalysis] = [:]
-    /// Retired requests cannot publish/cache or be confused with a renewed key.
-    private var retiredWaiters: [UUID: [CheckedContinuation<HistogramAnalysis?, Never>]] = [:]
+    private let lane: HistogramRequestLane
     #if LOUPPE_TEST_SEAMS
-    private var sourceDecodes = 0
+    private let sourceDecodes = OSAllocatedUnfairLock(initialState: 0)
     #endif
 
     /// Isolated workers/queues make resource and cancellation contracts testable;
@@ -328,18 +283,14 @@ final class HistogramPipeline: @unchecked Sendable {
             ImagePipeline.decodeImage(url: url, maxPixel: HistogramPipeline.analysisPixelSize)
                 .flatMap(ClippingWarningProcessor.analyze)
         },
-        operationQueue: OperationQueue? = nil,
+        operationQueue: OperationQueue = OperationQueue(),
         foregroundWork: ForegroundWorkCoordinator = .shared,
         imagePipeline: ImagePipeline = .shared
     ) {
-        self.foregroundWork = foregroundWork
         self.imagePipeline = imagePipeline
         self.decoder = decoder
-        let queue = operationQueue ?? OperationQueue()
-        queue.name = "louppe.histogram"
-        queue.maxConcurrentOperationCount = 2
-        queue.qualityOfService = .utility
-        self.queue = queue
+        lane = HistogramRequestLane(name: "louppe.histogram", width: 2, cacheLimit: Self.resultCacheLimit,
+                                    foregroundWork: foregroundWork, queue: operationQueue)
     }
 
     func analysis(for item: PhotoItem, purpose: RequestPurpose = .info, sourceAccess: MediaReadAccess? = nil) async -> HistogramAnalysis? {
@@ -353,18 +304,11 @@ final class HistogramPipeline: @unchecked Sendable {
     func sharedFitAnalysis(for item: PhotoItem, sourceAccess: MediaReadAccess? = nil) async -> SharedFitResult {
         guard ImagePipeline.decodesWholeImage(item), item.isSupported else { return .failed }
         let key = Self.cacheKey(for: item)
-        func cachedResult() -> HistogramAnalysis? {
-            lock.withLock {
-                guard let cached = cache[key] else { return nil }
-                touch(key)
-                return cached
-            }
-        }
-        if let cached = cachedResult() { return .measured(cached) }
+        if let cached = lane.cached(key) { return .measured(cached) }
         guard let fit = await imagePipeline.fullImageIfCachedOrInFlight(for: item, sourceAccess: sourceAccess)?
             .cgImage(forProposedRect: nil, context: nil, hints: nil) else {
             // Info may have measured the photo meanwhile.
-            return cachedResult().map(SharedFitResult.measured) ?? .noFit
+            return lane.cached(key).map(SharedFitResult.measured) ?? .noFit
         }
         return await analysis(for: item, purpose: .backgroundQuality, sourceAccess: sourceAccess, sharedFit: fit)
             .map(SharedFitResult.measured) ?? .failed
@@ -378,99 +322,18 @@ final class HistogramPipeline: @unchecked Sendable {
         let key = Self.cacheKey(for: item)
         let measuresFit = ImagePipeline.decodesWholeImage(item)
         if measuresFit, sharedFit == nil {
-            let cached = lock.withLock { cache[key] }
             // Let a Fit that is already decoding finish; the worker then
             // finds it cached. Joining starts none, so Info in Grid decodes.
-            if cached == nil { _ = await imagePipeline.fullImageIfCachedOrInFlight(for: item, sourceAccess: sourceAccess) }
+            if lane.cached(key) == nil {
+                _ = await imagePipeline.fullImageIfCachedOrInFlight(for: item, sourceAccess: sourceAccess)
+            }
         }
         let revision = MediaSourceRevision(item)
-        let requestID = UUID()
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                lock.lock()
-                guard !Task.isCancelled else {
-                    lock.unlock()
-                    continuation.resume(returning: nil)
-                    return
-                }
-                if let cached = cache[key] {
-                    touch(key)
-                    lock.unlock()
-                    continuation.resume(returning: cached)
-                    return
-                }
-                if let pending = inFlight[key] {
-                    pending.readAccess.retainIfNeeded(sourceAccess)
-                    pending.waiters[requestID] = HistogramAnalysisWaiter(
-                        continuation: continuation,
-                        waitsForWorkerExit: purpose == .backgroundQuality
-                    )
-                    if purpose == .info {
-                        pending.operation.queuePriority = .high
-                        pending.operation.qualityOfService = .userInitiated
-                        pending.admissionTask?.cancel()
-                        pending.admissionTask = nil
-                    }
-                    let operation = pending.operation
-                    lock.unlock()
-                    if purpose == .info { submit(key: key, operation: operation) }
-                    return
-                }
-
-                let completionID = UUID()
-                let readAccess = MediaOperationReadAccess(sourceAccess)
-                let operation = BlockOperation()
-                operation.completionBlock = { [weak self] in
-                    readAccess.finish()
-                    self?.completeOperation(completionID)
-                }
-                operation.addExecutionBlock { [weak self, weak operation] in
-                    guard let self, let operation, !operation.isCancelled
-                    else { return }
-                    defer { readAccess.finish() }
-                    let result = autoreleasepool {
-                        measuresFit
-                            ? self.fitAnalysis(for: item, revision: revision, sharedFit: sharedFit)
-                            : self.decodedAnalysis(revision) { self.decoder($0) }
-                    }
-                    self.finish(key: key, operation: operation, result: result)
-                }
-                operation.qualityOfService = purpose.qualityOfService
-                operation.queuePriority = purpose.queuePriority
-                let pending = PendingAnalysis(
-                    waiters: [requestID: HistogramAnalysisWaiter(
-                        continuation: continuation,
-                        waitsForWorkerExit: purpose == .backgroundQuality
-                    )],
-                    operation: operation,
-                    readAccess: readAccess,
-                    completionID: completionID
-                )
-                inFlight[key] = pending
-                if purpose == .backgroundQuality {
-                    pending.admissionTask = Task.detached(priority: .utility) { [weak self, weak operation, foregroundWork] in
-                        guard await foregroundWork.waitForBackgroundAdmission(), !Task.isCancelled,
-                              let self, let operation else { return }
-                        self.submit(key: key, operation: operation)
-                    }
-                }
-                lock.unlock()
-                if purpose == .info { submit(key: key, operation: operation) }
-            }
-        } onCancel: { [weak self] in
-            self?.cancelWaiter(requestID, for: key)
+        return await lane.analysis(forKey: key, purpose: purpose, sourceAccess: sourceAccess) { [self] in
+            measuresFit
+                ? fitAnalysis(for: item, revision: revision, sharedFit: sharedFit)
+                : decodedAnalysis(revision, decoder)
         }
-    }
-
-    private func submit(key: String, operation: BlockOperation) {
-        let admitted = lock.withLock {
-            guard let pending = inFlight[key], pending.operation === operation,
-                  !pending.submitted, !operation.isCancelled else { return false }
-            pending.submitted = true
-            pending.admissionTask = nil
-            return true
-        }
-        if admitted { queue.addOperation(operation) }
     }
 
     /// Whole-image formats moved to v2 when their input became the Fit preview.
@@ -497,7 +360,7 @@ final class HistogramPipeline: @unchecked Sendable {
 
     private func decodedAnalysis(_ revision: MediaSourceRevision, _ decode: (URL) -> HistogramAnalysis?) -> HistogramAnalysis? {
         #if LOUPPE_TEST_SEAMS
-        lock.withLock { sourceDecodes += 1 }
+        sourceDecodes.withLock { $0 += 1 }
         #endif
         return revision.read { decode(revision.url) }
     }
@@ -531,77 +394,12 @@ final class HistogramPipeline: @unchecked Sendable {
 
     #if LOUPPE_TEST_SEAMS
     func waiterCountForTesting(for item: PhotoItem) -> Int {
-        let key = Self.cacheKey(for: item)
-        return lock.withLock { inFlight[key]?.waiters.count ?? 0 }
+        lane.waiterCountForTesting(key: Self.cacheKey(for: item))
     }
 
     /// Source decodes this pipeline started for its own analysis previews.
-    var sourceDecodesForTesting: Int { lock.withLock { sourceDecodes } }
+    var sourceDecodesForTesting: Int { sourceDecodes.withLock { $0 } }
     #endif
-
-    private func finish(key: String, operation: BlockOperation, result: HistogramAnalysis?) {
-        lock.lock()
-        guard let pending = inFlight[key], pending.operation === operation else {
-            lock.unlock()
-            return
-        }
-        inFlight.removeValue(forKey: key)
-        if let result, !operation.isCancelled {
-            cache[key] = result
-            touch(key)
-            while cacheOrder.count > Self.resultCacheLimit {
-                let removed = cacheOrder.removeFirst()
-                cache.removeValue(forKey: removed)
-            }
-        }
-        let waiters = pending.waiters.values.map(\.continuation)
-        lock.unlock()
-        for waiter in waiters {
-            waiter.resume(returning: result)
-        }
-    }
-
-    /// Dropping the final waiter also drops the queued analysis. A running
-    /// ImageIO decode is allowed to finish safely, but it cannot publish a
-    /// stale result because its in-flight entry has already been removed.
-    /// Cancelled background waiters settle after native worker exit so their
-    /// scheduler retains folder access; Info waiters remain immediate.
-    private func cancelWaiter(_ requestID: UUID, for key: String) {
-        lock.lock()
-        guard let pending = inFlight[key],
-              let waiter = pending.waiters.removeValue(forKey: requestID)
-        else {
-            lock.unlock()
-            return
-        }
-        if pending.waiters.isEmpty {
-            inFlight.removeValue(forKey: key)
-            pending.admissionTask?.cancel()
-            // Cancel before checking execution: a queued operation that starts
-            // concurrently must either skip its block or own the running lane.
-            pending.operation.cancel()
-            if !pending.submitted { pending.readAccess.finish() }
-        }
-        if waiter.waitsForWorkerExit, pending.operation.isExecuting {
-            retiredWaiters[pending.completionID, default: []].append(waiter.continuation)
-            lock.unlock()
-            return
-        }
-        lock.unlock()
-        waiter.continuation.resume(returning: nil)
-    }
-
-    private func completeOperation(_ completionID: UUID) {
-        lock.lock()
-        let waiters = retiredWaiters.removeValue(forKey: completionID) ?? []
-        lock.unlock()
-        for waiter in waiters { waiter.resume(returning: nil) }
-    }
-
-    private func touch(_ key: String) {
-        cacheOrder.removeAll { $0 == key }
-        cacheOrder.append(key)
-    }
 }
 
 /// Luminance measurement for a bounded, linear-response Core Image RAW
@@ -751,9 +549,7 @@ enum RawHistogramProcessor {
 /// time, duplicate requests share it, and only small content-revision-keyed
 /// histogram values survive in the LRU cache.
 final class RawHistogramPipeline: @unchecked Sendable {
-    enum RequestPurpose: Sendable {
-        case info, backgroundQuality
-    }
+    typealias RequestPurpose = HistogramRequestPurpose
 
     typealias Decoder = @Sendable (URL) -> HistogramAnalysis?
 
@@ -764,38 +560,9 @@ final class RawHistogramPipeline: @unchecked Sendable {
     /// Result-key version, also part of the persisted cue-evidence context.
     static let analysisVersion = "raw-histogram-v1-appleDefault-linear-1024"
 
-    private final class PendingAnalysis {
-        var waiters: [UUID: HistogramAnalysisWaiter]
-        let operation: BlockOperation
-        let readAccess: MediaOperationReadAccess
-        let completionID: UUID
-        var admissionTask: Task<Void, Never>?
-        var submitted = false
-
-        init(
-            waiters: [UUID: HistogramAnalysisWaiter],
-            operation: BlockOperation,
-            readAccess: MediaOperationReadAccess,
-            completionID: UUID
-        ) {
-            self.waiters = waiters
-            self.operation = operation
-            self.readAccess = readAccess
-            self.completionID = completionID
-        }
-    }
-
-    private let foregroundWork: ForegroundWorkCoordinator
-    private let queue: OperationQueue
     private let delayNanoseconds: UInt64
-    private let cacheLimit: Int
     private let decoder: Decoder
-    private let lock = NSLock()
-    private var cache: [String: HistogramAnalysis] = [:]
-    private var cacheOrder: [String] = []
-    private var inFlight: [String: PendingAnalysis] = [:]
-    /// Retired requests cannot publish/cache or be confused with a renewed key.
-    private var retiredWaiters: [UUID: [CheckedContinuation<HistogramAnalysis?, Never>]] = [:]
+    private let lane: HistogramRequestLane
 
     init(
         delayNanoseconds: UInt64 = analysisDelayNanoseconds,
@@ -805,15 +572,10 @@ final class RawHistogramPipeline: @unchecked Sendable {
             RawHistogramProcessor.analyze(url: url)
         }
     ) {
-        self.foregroundWork = foregroundWork
         self.delayNanoseconds = delayNanoseconds
-        self.cacheLimit = max(resultCacheLimit, 1)
         self.decoder = decoder
-        let queue = OperationQueue()
-        queue.name = "louppe.histogram.raw"
-        queue.maxConcurrentOperationCount = 1
-        queue.qualityOfService = .utility
-        self.queue = queue
+        lane = HistogramRequestLane(name: "louppe.histogram.raw", width: 1, cacheLimit: max(resultCacheLimit, 1),
+                                    foregroundWork: foregroundWork)
     }
 
     static func supportsAnalysis(for item: PhotoItem) -> Bool {
@@ -822,12 +584,7 @@ final class RawHistogramPipeline: @unchecked Sendable {
 
     func cachedAnalysis(for item: PhotoItem) -> HistogramAnalysis? {
         guard Self.supportsAnalysis(for: item) else { return nil }
-        let key = ImagePipeline.cacheKey(for: item) + "|" + Self.analysisVersion
-        lock.lock()
-        let result = cache[key]
-        if result != nil { touch(key) }
-        lock.unlock()
-        return result
+        return lane.cached(Self.cacheKey(for: item))
     }
 
     func analysis(for item: PhotoItem, purpose: RequestPurpose = .info, sourceAccess: MediaReadAccess? = nil) async -> HistogramAnalysis? {
@@ -848,160 +605,21 @@ final class RawHistogramPipeline: @unchecked Sendable {
         guard !Task.isCancelled else { return nil }
         if let cached = cachedAnalysis(for: item) { return cached }
 
-        let key = ImagePipeline.cacheKey(for: item) + "|" + Self.analysisVersion
         let revision = MediaSourceRevision(item)
-        let requestID = UUID()
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                lock.lock()
-                guard !Task.isCancelled else {
-                    lock.unlock()
-                    continuation.resume(returning: nil)
-                    return
-                }
-                if let cached = cache[key] {
-                    touch(key)
-                    lock.unlock()
-                    continuation.resume(returning: cached)
-                    return
-                }
-                if let pending = inFlight[key] {
-                    pending.readAccess.retainIfNeeded(sourceAccess)
-                    pending.waiters[requestID] = HistogramAnalysisWaiter(
-                        continuation: continuation,
-                        waitsForWorkerExit: purpose == .backgroundQuality
-                    )
-                    if purpose == .info {
-                        pending.operation.queuePriority = .high
-                        pending.operation.qualityOfService = .userInitiated
-                        pending.admissionTask?.cancel()
-                        pending.admissionTask = nil
-                    }
-                    let operation = pending.operation
-                    lock.unlock()
-                    if purpose == .info { submit(key: key, operation: operation) }
-                    return
-                }
-
-                let completionID = UUID()
-                let readAccess = MediaOperationReadAccess(sourceAccess)
-                let operation = BlockOperation()
-                operation.completionBlock = { [weak self] in
-                    readAccess.finish()
-                    self?.completeOperation(completionID)
-                }
-                operation.addExecutionBlock { [weak self, weak operation] in
-                    guard let self, let operation, !operation.isCancelled
-                    else { return }
-                    defer { readAccess.finish() }
-                    let result = autoreleasepool {
-                        revision.read { self.decoder(revision.url) }
-                    }
-                    self.finish(key: key, operation: operation, result: result)
-                }
-                operation.qualityOfService = purpose == .info ? .userInitiated : .utility
-                operation.queuePriority = purpose == .info ? .high : .low
-                let pending = PendingAnalysis(
-                    waiters: [requestID: HistogramAnalysisWaiter(
-                        continuation: continuation,
-                        waitsForWorkerExit: purpose == .backgroundQuality
-                    )],
-                    operation: operation,
-                    readAccess: readAccess,
-                    completionID: completionID
-                )
-                inFlight[key] = pending
-                if purpose == .backgroundQuality {
-                    pending.admissionTask = Task.detached(priority: .utility) { [weak self, weak operation, foregroundWork] in
-                        guard await foregroundWork.waitForBackgroundAdmission(), !Task.isCancelled,
-                              let self, let operation else { return }
-                        self.submit(key: key, operation: operation)
-                    }
-                }
-                lock.unlock()
-                if purpose == .info { submit(key: key, operation: operation) }
-            }
-        } onCancel: { [weak self] in
-            self?.cancelWaiter(requestID, for: key)
+        return await lane.analysis(forKey: Self.cacheKey(for: item), purpose: purpose, sourceAccess: sourceAccess) { [decoder] in
+            revision.read { decoder(revision.url) }
         }
     }
 
-    private func submit(key: String, operation: BlockOperation) {
-        let admitted = lock.withLock {
-            guard let pending = inFlight[key], pending.operation === operation,
-                  !pending.submitted, !operation.isCancelled else { return false }
-            pending.submitted = true
-            pending.admissionTask = nil
-            return true
-        }
-        if admitted { queue.addOperation(operation) }
+    private static func cacheKey(for item: PhotoItem) -> String {
+        ImagePipeline.cacheKey(for: item) + "|" + analysisVersion
     }
 
     #if LOUPPE_TEST_SEAMS
     func waiterCountForTesting(for item: PhotoItem) -> Int {
-        let key = ImagePipeline.cacheKey(for: item) + "|" + Self.analysisVersion
-        return lock.withLock { inFlight[key]?.waiters.count ?? 0 }
+        lane.waiterCountForTesting(key: Self.cacheKey(for: item))
     }
     #endif
-
-    private func finish(key: String, operation: BlockOperation, result: HistogramAnalysis?) {
-        lock.lock()
-        guard let pending = inFlight[key], pending.operation === operation else {
-            lock.unlock()
-            return
-        }
-        inFlight.removeValue(forKey: key)
-        if let result, !operation.isCancelled {
-            cache[key] = result
-            touch(key)
-            while cacheOrder.count > cacheLimit {
-                let removed = cacheOrder.removeFirst()
-                cache.removeValue(forKey: removed)
-            }
-        }
-        let waiters = pending.waiters.values.map(\.continuation)
-        lock.unlock()
-        for waiter in waiters {
-            waiter.resume(returning: result)
-        }
-    }
-
-    private func cancelWaiter(_ requestID: UUID, for key: String) {
-        lock.lock()
-        guard let pending = inFlight[key],
-              let waiter = pending.waiters.removeValue(forKey: requestID)
-        else {
-            lock.unlock()
-            return
-        }
-        if pending.waiters.isEmpty {
-            inFlight.removeValue(forKey: key)
-            pending.admissionTask?.cancel()
-            // Cancel before checking execution: a queued operation that starts
-            // concurrently must either skip its block or own the running lane.
-            pending.operation.cancel()
-            if !pending.submitted { pending.readAccess.finish() }
-        }
-        if waiter.waitsForWorkerExit, pending.operation.isExecuting {
-            retiredWaiters[pending.completionID, default: []].append(waiter.continuation)
-            lock.unlock()
-            return
-        }
-        lock.unlock()
-        waiter.continuation.resume(returning: nil)
-    }
-
-    private func completeOperation(_ completionID: UUID) {
-        lock.lock()
-        let waiters = retiredWaiters.removeValue(forKey: completionID) ?? []
-        lock.unlock()
-        for waiter in waiters { waiter.resume(returning: nil) }
-    }
-
-    private func touch(_ key: String) {
-        cacheOrder.removeAll { $0 == key }
-        cacheOrder.append(key)
-    }
 }
 
 /// Cached clipping-warning counterparts for the existing 4,096-pixel Gallery
