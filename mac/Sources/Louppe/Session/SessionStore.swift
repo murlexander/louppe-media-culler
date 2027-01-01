@@ -4693,8 +4693,8 @@ final class SessionStore: ObservableObject {
         flushPendingFilter()
         guard mapAdmitsAction() else { return }
         // One locked read per file serves the toggle, the tallies and Undo.
-        guard let before = Self.decisionBeforeImages(for: effectiveSelection.sorted(), in: items) else { return }
-        let resolved = rating.resolvingDecisionToggle(for: before.states)
+        guard let before = beforeImages(for: effectiveSelection.sorted()) else { return }
+        let resolved = rating.resolvingDecisionToggle(for: before.decisions)
         // The order before the decision can filter or re-sort the photo: advancing
         // from the order after it would skip the next item.
         let previousOrder = visibleIndices
@@ -4741,12 +4741,9 @@ final class SessionStore: ObservableObject {
         case .yes: next = .no
         case .no: next = .undecided
         }
-        if selectedIndices.count > 1, selectedIndices.contains(index) {
-            applyRating(next, to: selectedIndices.sorted())
-        } else {
-            setIndex(index)
-            setRating(next, atIndex: index)
-        }
+        let targets = targets(at: index)
+        if targets == [index] { setIndex(index) }
+        if let before = beforeImages(for: targets) { applyRating(next, before: before) }
     }
 
     /// A tile's menu or VoiceOver decision. Yes and No toggle as with F and D but
@@ -4756,34 +4753,28 @@ final class SessionStore: ObservableObject {
         guard canRate else { return }
         flushPendingFilter()
         guard items.indices.contains(index) else { return }
-        let items = self.items
-        if selectedIndices.count > 1, selectedIndices.contains(index) {
-            rate(rating, all: selectedIndices.sorted())
-        } else {
-            setIndex(index)
-            setRating(rating.resolvingDecisionToggle(for: CollectionOfOne(items[index].ratingState)),
-                      atIndex: index)
-        }
+        let targets = targets(at: index)
+        if targets == [index] { setIndex(index) }
+        rate(rating, all: targets)
     }
 
     /// A map pin's menu names its own photos.
     func rate(_ rating: Rating, all indices: [Int]) {
         guard canRate else { return }
         flushPendingFilter()
-        guard let before = Self.decisionBeforeImages(for: indices, in: items) else { return }
-        applyRating(rating.resolvingDecisionToggle(for: before.states), before: before)
+        guard let before = beforeImages(for: indices) else { return }
+        applyRating(rating.resolvingDecisionToggle(for: before.decisions), before: before)
     }
 
-    /// Applies one rating to several photos as a single undoable step.
-    private func applyRating(_ rating: Rating, to targets: [Int]) {
-        guard let before = Self.decisionBeforeImages(for: targets, in: items) else { return }
-        applyRating(rating, before: before)
+    /// An action on one tile of a multi-selection covers the selection.
+    private func targets(at index: Int) -> [Int] {
+        selectedIndices.count > 1 && selectedIndices.contains(index) ? selectedIndices.sorted() : [index]
     }
 
     /// `before` must have been read in this main-actor turn.
-    private func applyRating(_ rating: Rating, before: DecisionBeforeImages) {
+    private func applyRating(_ rating: Rating, before: BeforeImages) {
         let items = self.items
-        undoHistory.push(.metadata(.decision, before.changes, previousFileID: currentItemID))
+        undoHistory.push(.metadata(.decision, before.files, previousFileID: currentItemID))
         let now = Date()
         let marked: PhotoItemRatingState = switch rating {
         case .yes: .yes
@@ -4792,130 +4783,84 @@ final class SessionStore: ObservableObject {
         }
         // Marks live in shared storage whose reference doesn't change, so write
         // them all before publishing, or lazy rows draw the old ones.
-        for (index, previousState) in zip(before.targets, before.states) {
+        for (index, previousState) in zip(before.targets, before.decisions) {
             items[index].setRating(rating, ratedAt: now)
             tally.move(from: previousState, to: marked)
         }
         if rating != .undecided { userDidMark() }
-        publishMetadataMutation(.decision, affectedFileIDs: before.changes.map(\.fileID),
+        publishMetadataMutation(.decision, affectedFileIDs: before.files.map(\.fileID),
                                 knownDecisions: KnownDecisions(itemIndices: before.targets, state: marked),
-                                keepsDecisionFilterMembership: keepsDecisionFilterMembership(from: before.states, to: marked))
+                                keepsDecisionFilterMembership: keepsDecisionFilterMembership(from: before.decisions, to: marked))
         scheduleSave()
     }
 
     /// Undo's before-images and each target's decision from the same locked read.
-    private struct DecisionBeforeImages {
+    private struct BeforeImages {
         let targets: [Int]
-        let changes: [PhotoFileMetadataSnapshot]
-        let states: [PhotoItemRatingState]
+        let files: [PhotoFileMetadataSnapshot]
+        let decisions: [PhotoItemRatingState]
     }
 
-    private static func decisionBeforeImages(for targets: [Int], in items: [PhotoItem]) -> DecisionBeforeImages? {
+    private func beforeImages(for targets: [Int]) -> BeforeImages? {
+        let items = self.items
         let valid = targets.filter { items.indices.contains($0) }
         guard !valid.isEmpty else { return nil }
         // One slot per photo; pairs grow it. Undo charges the actual capacity.
-        var changes: [PhotoFileMetadataSnapshot] = []
-        changes.reserveCapacity(valid.count)
-        var states: [PhotoItemRatingState] = []
-        states.reserveCapacity(valid.count)
+        var files: [PhotoFileMetadataSnapshot] = []
+        files.reserveCapacity(valid.count)
+        var decisions: [PhotoItemRatingState] = []
+        decisions.reserveCapacity(valid.count)
         for index in valid {
             let primary = items[index].primaryFile.metadataSnapshot
             let paired = items[index].pairedFile?.metadataSnapshot
-            changes.append(primary)
-            if let paired { changes.append(paired) }
-            states.append(PhotoItemMetadataState(primary: primary, paired: paired).decision)
+            files.append(primary)
+            if let paired { files.append(paired) }
+            decisions.append(PhotoItemRatingState(primary: primary.rating, paired: paired?.rating))
         }
-        return DecisionBeforeImages(targets: valid, changes: changes, states: states)
+        return BeforeImages(targets: valid, files: files, decisions: decisions)
     }
 
-    private static func metadataChanges(for indices: [Int], in items: [PhotoItem]) -> [PhotoFileMetadataSnapshot] {
-        // One slot per photo; pairs grow it. Undo charges the actual capacity.
-        var changes: [PhotoFileMetadataSnapshot] = []
-        changes.reserveCapacity(indices.count)
-        for index in indices {
-            changes.append(items[index].primaryFile.metadataSnapshot)
-            if let paired = items[index].pairedFile { changes.append(paired.metadataSnapshot) }
-        }
-        return changes
-    }
-
-    private func setRating(_ rating: Rating, atIndex index: Int) {
-        guard items.indices.contains(index) else { return }
-        let changes = items[index].metadataSnapshots
-        undoHistory.push(.metadata(.decision, changes, previousFileID: currentItemID))
-        let previousState = items[index].ratingState
-        items[index].setRating(rating, ratedAt: Date())
-        if rating != .undecided { userDidMark() }
-        let newState = items[index].ratingState
-        tally.move(from: previousState, to: newState)
-        publishMetadataMutation(.decision, affectedFileIDs: items[index].individualFiles.map(\.id),
-                                keepsDecisionFilterMembership: keepsDecisionFilterMembership(
-                                    from: CollectionOfOne(previousState), to: newState))
-        scheduleSave()
-    }
-
-    /// Stars never touch the decision and never advance.
+    /// Stars and colors never touch the decision and never advance.
     func setStarRating(_ rating: StarRating?) {
-        guard canRateSelection else { return }
-        flushPendingFilter()
-        guard mapAdmitsAction() else { return }
-        applyStarRating(rating, to: effectiveSelection.sorted())
+        markSelection(.stars) { $0.setStars(rating, changedAt: $1) }
     }
 
     func setStarRating(_ rating: StarRating?, at index: Int) {
-        guard canRate, items.indices.contains(index) else { return }
-        flushPendingFilter()
-        let targets = selectedIndices.count > 1 && selectedIndices.contains(index)
-            ? selectedIndices.sorted()
-            : [index]
-        applyStarRating(rating, to: targets)
-    }
-
-    private func applyStarRating(_ rating: StarRating?, to targets: [Int]) {
-        let items = self.items
-        let valid = targets.filter { items.indices.contains($0) }
-        guard !valid.isEmpty else { return }
-        let changes = Self.metadataChanges(for: valid, in: items)
-        undoHistory.push(.metadata(.stars, changes, previousFileID: currentItemID))
-        let now = Date()
-        for index in valid {
-            let previousState = items[index].starRatingState
-            items[index].setStars(rating, changedAt: now)
-            tally.move(from: previousState, to: items[index].starRatingState)
-        }
-        publishMetadataMutation(.stars, affectedFileIDs: changes.map(\.fileID))
-        scheduleSave()
+        mark(.stars, at: index) { $0.setStars(rating, changedAt: $1) }
     }
 
     func setColorLabel(_ label: PhotoColorLabel?) {
-        guard canRateSelection else { return }
-        flushPendingFilter()
-        guard mapAdmitsAction() else { return }
-        applyColorLabel(label, to: effectiveSelection.sorted())
+        markSelection(.color) { $0.setColor(label, changedAt: $1) }
     }
 
     func setColorLabel(_ label: PhotoColorLabel?, at index: Int) {
-        guard canRate, items.indices.contains(index) else { return }
-        flushPendingFilter()
-        let targets = selectedIndices.count > 1 && selectedIndices.contains(index)
-            ? selectedIndices.sorted()
-            : [index]
-        applyColorLabel(label, to: targets)
+        mark(.color, at: index) { $0.setColor(label, changedAt: $1) }
     }
 
-    private func applyColorLabel(_ label: PhotoColorLabel?, to targets: [Int]) {
+    private func markSelection(_ dimension: MetadataDimension, _ change: (PhotoItem, Date) -> Void) {
+        guard canRateSelection else { return }
+        flushPendingFilter()
+        guard mapAdmitsAction() else { return }
+        mark(dimension, effectiveSelection.sorted(), change)
+    }
+
+    private func mark(_ dimension: MetadataDimension, at index: Int, _ change: (PhotoItem, Date) -> Void) {
+        guard canRate, items.indices.contains(index) else { return }
+        flushPendingFilter()
+        mark(dimension, targets(at: index), change)
+    }
+
+    private func mark(_ dimension: MetadataDimension, _ targets: [Int], _ change: (PhotoItem, Date) -> Void) {
+        guard let before = beforeImages(for: targets) else { return }
         let items = self.items
-        let valid = targets.filter { items.indices.contains($0) }
-        guard !valid.isEmpty else { return }
-        let changes = Self.metadataChanges(for: valid, in: items)
-        undoHistory.push(.metadata(.color, changes, previousFileID: currentItemID))
+        undoHistory.push(.metadata(dimension, before.files, previousFileID: currentItemID))
         let now = Date()
-        for index in valid {
-            let previousState = items[index].colorLabelState
-            items[index].setColor(label, changedAt: now)
-            tally.move(from: previousState, to: items[index].colorLabelState)
+        for index in before.targets {
+            let previousState = items[index].metadataState
+            change(items[index], now)
+            tally.move(from: previousState, to: items[index].metadataState)
         }
-        publishMetadataMutation(.color, affectedFileIDs: changes.map(\.fileID))
+        publishMetadataMutation(dimension, affectedFileIDs: before.files.map(\.fileID))
         scheduleSave()
     }
 
