@@ -13,15 +13,8 @@ enum FitRequestTiming {
     nonisolated static let debounceNanoseconds: UInt64 = 40_000_000
     /// A photo change this long after the previous one is not key repeat.
     nonisolated static let isolatedStepInterval: Duration = .milliseconds(150)
-    #if LOUPPE_TEST_SEAMS
-    /// Stretched by tests so a busy machine cannot blur immediate and debounced requests.
-    static var forTesting: (debounceNanoseconds: UInt64, isolatedStepInterval: Duration)?
-    #endif
     static var current: (debounceNanoseconds: UInt64, isolatedStepInterval: Duration) {
-        #if LOUPPE_TEST_SEAMS
-        if let forTesting { return forTesting }
-        #endif
-        return (debounceNanoseconds, isolatedStepInterval)
+        (debounceNanoseconds, isolatedStepInterval)
     }
 }
 
@@ -248,9 +241,6 @@ final class ImagePipeline: @unchecked Sendable {
     private var diskBytesSinceMaintenance: Int64 = 0
     private var maintenanceFailureStreak = 0
     private var maintenancePassCount = 0
-    private var maintenanceStartCount = 0
-    private var activeMaintenancePasses = 0
-    private var peakMaintenancePasses = 0
 
     private enum DecodeKind: Hashable { case thumbnail, wholeImageThumbnail, unreadVideoThumbnail, full }
     private static func thumbnailKind(for item: PhotoItem) -> DecodeKind {
@@ -326,8 +316,6 @@ final class ImagePipeline: @unchecked Sendable {
     // full-decode lane, so the current photo always has the other.
     private var prefetchLane = PrefetchLane<DecodeRequest>()
     #if LOUPPE_TEST_SEAMS
-    /// Runs before each JPEG XL header read, so a test can hold one.
-    var beforeHeaderPreviewForTesting: (@Sendable (URL) -> Void)?
     // Guarded by inFlightLock. Source files decoded after every cache missed.
     private var thumbnailSourceDecodes = 0
     private var fullSourceDecodes = 0
@@ -592,9 +580,6 @@ final class ImagePipeline: @unchecked Sendable {
             return request.isReading
         }
         guard isWanted else { return }
-        #if LOUPPE_TEST_SEAMS
-        beforeHeaderPreviewForTesting?(revision.url)
-        #endif
         let image = autoreleasepool { revision.read { JPEGXLHeaderPreview.image(url: revision.url) } }
         let waiters = inFlightLock.withLock {
             headerPreviewsInFlight[key] = nil
@@ -1153,8 +1138,6 @@ final class ImagePipeline: @unchecked Sendable {
             fullDecodeQueue.addOperation(barrier)
         }
     }
-
-    var visibleAdmissionWaitingForTesting: Int { visibleFullDecodes.waitingCountForTesting }
 
     var prefetchLaneForTesting: (held: Bool, parked: Int) {
         inFlightLock.withLock { (prefetchLane.isHeld, prefetchLane.parkedCount) }
@@ -1887,13 +1870,9 @@ final class ImagePipeline: @unchecked Sendable {
         Task.detached(priority: .utility) { [self] in
             diskWriteLock.withLock {
                 diskBytesSinceMaintenance = 0
-                maintenanceStartCount += 1
-                activeMaintenancePasses += 1
-                peakMaintenancePasses = max(peakMaintenancePasses, activeMaintenancePasses)
             }
             let result = await pruneDiskCacheWithAdmission()
             let (continues, failures) = diskWriteLock.withLock {
-                activeMaintenancePasses -= 1
                 maintenanceRunning = false
                 maintenancePassCount += 1
                 // Writes during the pass may already be in the walked total;
@@ -1959,15 +1938,6 @@ final class ImagePipeline: @unchecked Sendable {
     var diskMaintenanceForTesting: (running: Bool, passes: Int, knownBytes: Int64?, consecutiveFailures: Int) {
         diskWriteLock.withLock { (maintenanceRunning, maintenancePassCount, knownDiskBytes, maintenanceFailureStreak) }
     }
-
-    func startDiskMaintenanceForTesting() { startMaintenanceIfIdle() }
-
-    /// Claimed passes, including any not yet running their first batch.
-    var diskMaintenanceStartsForTesting: Int {
-        diskWriteLock.withLock { maintenanceStartCount + (maintenanceRunning && activeMaintenancePasses == 0 ? 1 : 0) }
-    }
-
-    var diskMaintenancePeakConcurrencyForTesting: Int { diskWriteLock.withLock { peakMaintenancePasses } }
     #endif
 
     /// Outcome of one maintenance pass. Files that could not be deleted stay
