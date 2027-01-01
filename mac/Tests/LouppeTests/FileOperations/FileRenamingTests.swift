@@ -4,7 +4,7 @@ import XCTest
 
 /// Metadata renames without Sequence number only the files whose generated
 /// names would clash, per clashing name, oldest capture first.
-final class FileRenamingConflictNumberingTests: XCTestCase {
+final class FileRenamingTests: XCTestCase {
     private var root: URL!
     private var photos: URL!
     private var journals: URL!

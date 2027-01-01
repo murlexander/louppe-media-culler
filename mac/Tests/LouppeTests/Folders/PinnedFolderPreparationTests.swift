@@ -186,7 +186,7 @@ final class PinnedFolderPreparationTests: XCTestCase {
         XCTAssertEqual(Set(scopes.urls), [access.authorityURL.absoluteString])
     }
 
-    // MARK: Review regressions (30 October)
+    // MARK: Requests that overtake each other
 
     private static func run(_ access: PinnedFolderPreparationAccess,
                             _ settings: PinnedFolderPreparationJob.Settings) async -> PinnedFolderPreparationReport {

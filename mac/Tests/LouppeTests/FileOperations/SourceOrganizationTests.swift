@@ -3,7 +3,7 @@ import XCTest
 @testable import Louppe
 
 final class SourceOrganizationTests: XCTestCase {
-    func testReproduceNoXMPOrganizationBlockedByHiddenSameStemMedia() throws {
+    func testHiddenSameNameMediaDoesNotBlockOrganizingWithoutXMP() throws {
         let fixture = try makeFixture(named: "NoXMPHiddenSibling")
         defer { try? FileManager.default.removeItem(at: fixture.root) }
         let raw = try mediaFile("IMG_1.NEF", under: fixture.photos)
@@ -26,7 +26,7 @@ final class SourceOrganizationTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: fixture.photos.appendingPathComponent("Organized/Yes/IMG_1.NEF")), Data("IMG_1.NEF".utf8))
     }
 
-    func testReproduceNoXMPOrganizationBlockedByNestedStemMedia() throws {
+    func testNestedSameNameMediaDoesNotBlockOrganizingWithoutXMP() throws {
         let fixture = try makeFixture(named: "NoXMPNestedStem")
         defer { try? FileManager.default.removeItem(at: fixture.root) }
         let raw = try mediaFile("IMG.NEF", under: fixture.photos)

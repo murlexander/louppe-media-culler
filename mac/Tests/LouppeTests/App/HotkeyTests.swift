@@ -79,7 +79,7 @@ final class HotkeyTests: XCTestCase {
         sendKeyEvent(code: 14, characters: "e", modifiers: .command, in: window)
         XCTAssertFalse(store.isExportPresented)
         sendKeyEvent(code: 17, characters: "T", modifiers: [.command, .shift], in: window)
-        // RootView presents the sheet itself (`ExportResultLifecycleTests`).
+        // RootView presents the sheet itself (`ExportResultTests`).
         XCTAssertTrue(store.isExportPresented)
     }
 #endif

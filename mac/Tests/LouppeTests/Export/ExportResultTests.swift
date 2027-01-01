@@ -9,7 +9,7 @@ import XCTest
 /// recovery, is retired with a lost session, and Quit withdraws it and
 /// releases its destinations.
 @MainActor
-final class ExportResultLifecycleTests: XCTestCase {
+final class ExportResultTests: XCTestCase {
     private func wait(_ what: String, seconds: Int = 8, _ condition: @MainActor () -> Bool) async throws {
         let deadline = ContinuousClock.now.advanced(by: .seconds(seconds))
         while !condition() {

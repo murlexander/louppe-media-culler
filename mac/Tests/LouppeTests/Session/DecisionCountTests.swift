@@ -2,10 +2,10 @@ import CryptoKit
 import XCTest
 @testable import Louppe
 
-/// Differential checks for the decision-path speedups: each optimized path is
-/// compared with the computation it replaced or with a full recount.
+/// The counts, marks and undo results that Louppe keeps up to date match a full
+/// recount, and saved ratings return to the right files.
 @MainActor
-final class DecisionPathEquivalenceTests: XCTestCase {
+final class DecisionCountTests: XCTestCase {
     // MARK: - Proof-queue order
 
     /// End to end: a replaced copy with saved history is proven before the
@@ -516,7 +516,7 @@ final class DecisionPathEquivalenceTests: XCTestCase {
     }
 
     private func makeStore(_ items: [PhotoItem], root: URL, advances: Bool = false) -> (SessionStore, () -> Void) {
-        let name = "DecisionPathEquivalence.\(UUID())"
+        let name = "DecisionCount.\(UUID())"
         let defaults = UserDefaults(suiteName: name)!
         defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isHighlightClippingEnabled)
         defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isShadowClippingEnabled)

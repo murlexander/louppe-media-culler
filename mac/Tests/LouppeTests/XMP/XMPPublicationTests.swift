@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import Louppe
 
-final class XMPPhase6Tests: XCTestCase {
+final class XMPPublicationTests: XCTestCase {
     func testCreateUpdateAndAlreadyCurrentPublication() async throws {
         let folder = try temporaryDirectory()
         let media = folder.appendingPathComponent("IMG_0001.NEF")
@@ -429,7 +429,7 @@ final class XMPPhase6Tests: XCTestCase {
 
     private func temporaryDirectory() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "louppe-xmp-phase6-\(UUID().uuidString.lowercased())",
+            "louppe-xmp-publication-\(UUID().uuidString.lowercased())",
             isDirectory: true
         )
         try FileManager.default.createDirectory(

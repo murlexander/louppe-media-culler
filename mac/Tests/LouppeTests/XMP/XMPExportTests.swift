@@ -3,7 +3,7 @@ import Foundation
 import XCTest
 @testable import Louppe
 
-final class XMPPhase7Tests: XCTestCase {
+final class XMPExportTests: XCTestCase {
     func testCancelledInspectionStopsBeforeResolvingRemainingDirectories() async throws {
         let root = try temporaryDirectory("CancelledInspection")
         let folders = try (0..<4).map { try directory("Folder-\($0)", in: root) }
@@ -1031,7 +1031,7 @@ final class XMPPhase7Tests: XCTestCase {
 
     private func temporaryDirectory(_ name: String) throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "louppe-xmp-phase7-\(name)-\(UUID().uuidString.lowercased())",
+            "louppe-xmp-export-\(name)-\(UUID().uuidString.lowercased())",
             isDirectory: true
         )
         try FileManager.default.createDirectory(

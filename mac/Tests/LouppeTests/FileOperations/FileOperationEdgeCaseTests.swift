@@ -4,7 +4,7 @@ import Foundation
 import XCTest
 @testable import Louppe
 
-final class FileSafetyAuditRegressionTests: XCTestCase {
+final class FileOperationEdgeCaseTests: XCTestCase {
     func testEquivalentNamesWithinXMPFamilyFailBeforeDestinationProbes() throws {
         let root = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }

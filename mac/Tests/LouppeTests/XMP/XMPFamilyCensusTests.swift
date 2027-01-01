@@ -48,7 +48,7 @@ final class XMPFamilyCensusTests: XCTestCase {
         return writes
     }
 
-    func testReproduceCompletedRetirementRecoveryWithRemovedSourceFolder() throws {
+    func testCompletedRetirementRecoversWhenTheSourceFolderIsGone() throws {
         let root = try folder()
         let sourceFolder = try folder(in: root)
         let source = sourceFolder.appendingPathComponent("PAIR.xmp")

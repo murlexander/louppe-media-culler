@@ -3,7 +3,7 @@ import Foundation
 import XCTest
 @testable import Louppe
 
-final class XMPPhase5Tests: XCTestCase {
+final class XMPPacketWriteTests: XCTestCase {
     private enum TestFailure: Error {
         case injectedWriteFailure
     }
@@ -755,7 +755,7 @@ final class XMPPhase5Tests: XCTestCase {
 
     private func temporaryDirectory() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "louppe-xmp-phase5-\(UUID().uuidString.lowercased())",
+            "louppe-xmp-packet-\(UUID().uuidString.lowercased())",
             isDirectory: true
         )
         try FileManager.default.createDirectory(
