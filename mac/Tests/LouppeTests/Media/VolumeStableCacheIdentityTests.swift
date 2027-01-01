@@ -125,7 +125,7 @@ final class VolumeStableCacheIdentityTests: XCTestCase {
     // MARK: Real remount (exFAT disk image)
 
     /// Detaching and re-attaching with another image holding the old device
-    /// node gives the same exFAT volume UUID a new st_dev, like Alex's USB
+    /// node gives the same exFAT volume UUID a new st_dev, like a USB
     /// drive. A third attach changes the mount path as `/Volumes/X 1` does.
     func testRealExFATRemountKeepsMetadataAndThumbnailCaches() async throws {
         let base = URL(fileURLWithPath: "/private/tmp", isDirectory: true)

@@ -326,7 +326,7 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
     }
 
     func testAClipPlaysFromTheCamera() async throws {
-        let movie = try await MapMedia.movie(root, "clip.mov", iso6709: "+55.6761+012.5683/")
+        let movie = try await MapMedia.movie(root, "clip.mov", iso6709: "+48.8584+002.2945/")
         let url = place(try folder([file("DSCF0001.MOV", data: try Data(contentsOf: movie))]), "DSCF0001.MOV")
         let asset = CameraFolder.asset(url)
         XCTAssertEqual(CameraFolder.file(of: asset), url)
@@ -334,7 +334,7 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         XCTAssertEqual(duration, own)
         let info = try await background { VideoMetadataExtractor.scanInfo(for: url) }
         XCTAssertTrue(info.isPlayable)
-        XCTAssertEqual(info.location?.latitude ?? 0, 55.6761, accuracy: 0.001)
+        XCTAssertEqual(info.location?.latitude ?? 0, 48.8584, accuracy: 0.001)
         let frame = try await AVAssetImageGenerator(asset: asset).image(at: .zero).image
         XCTAssertEqual(frame.width, 160)
     }

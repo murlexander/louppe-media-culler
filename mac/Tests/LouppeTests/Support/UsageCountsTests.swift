@@ -197,7 +197,7 @@ final class UsageCountsTests: XCTestCase {
         func holds(_ path: String) -> Bool { UsageCountsCard.holds(URL(fileURLWithPath: path)) }
         XCTAssertTrue(holds("/Volumes/CARD/DCIM/100_FUJI/A.JPG"))
         XCTAssertTrue(holds("/Volumes/card/dcim/A.JPG"))
-        XCTAssertFalse(holds("/Volumes/T9/Archive/A.JPG"))
+        XCTAssertFalse(holds("/Volumes/DRIVE/Archive/A.JPG"))
         XCTAssertFalse(holds("/Users/me/Pictures/DCIM/A.JPG"), "a copy on the Mac")
         XCTAssertFalse(holds("/Volumes/A.JPG"))
     }

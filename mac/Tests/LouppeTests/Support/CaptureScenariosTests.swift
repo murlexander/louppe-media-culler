@@ -2142,6 +2142,6 @@ private struct CapturePhotosInventory: PhotosReviewInventory {
         return PhotosReviewAsset(id: "asset-\(index)", filename: "\(isVideo ? "Video" : "Photo") \(index + 1)",
             captureDate: Date(timeIntervalSince1970: 1_792_440_000 - Double(index) * 7_200),
             mediaKind: isVideo ? .video : .photo, duration: isVideo ? 12 : nil,
-            location: index % 2 == 0 ? PhotoGPSCoordinate(latitude: 55.6761, latitudeRef: nil, longitude: 12.5683, longitudeRef: nil) : nil)
+            location: index % 2 == 0 ? PhotoGPSCoordinate(latitude: 48.8584, latitudeRef: nil, longitude: 2.2945, longitudeRef: nil) : nil)
     }
 }
