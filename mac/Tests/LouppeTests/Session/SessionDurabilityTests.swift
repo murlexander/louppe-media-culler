@@ -1946,6 +1946,36 @@ final class SessionDurabilityTests: XCTestCase {
         )
     }
 
+    func testOfflineSaveKeepsABackupThatAnotherProcessAdvanced() async throws {
+        let fixture = try makeFixture(named: "OfflineBackupAdvanced")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let folder = fixture.photos
+        var session = currentSession(folder: folder,
+            file: folder.appendingPathComponent("A.png"), rating: .yes)
+        let persistence = SessionPersistence(backupDirectory: fixture.backup)
+        let baseline = await persistence.save(session, for: folder, sequence: 1)
+        XCTAssertEqual(baseline, .savedToSidecar)
+        let other = SessionPersistence(backupDirectory: fixture.backup)
+        let read = await persistence.read(for: folder)
+        let otherRead = await other.read(for: folder)
+        let access = try XCTUnwrap(read.access)
+        let otherAccess = try XCTUnwrap(otherRead.access)
+        try FileManager.default.moveItem(at: folder,
+            to: fixture.root.appendingPathComponent("Disconnected", isDirectory: true))
+
+        session.entries[0].rating = Rating.no.rawValue
+        let advanced = await other.save(session, for: folder, sequence: 2, access: otherAccess)
+        XCTAssertEqual(advanced, .savedToBackup(sidecarFailure: .volumeUnavailable))
+        let backup = try XCTUnwrap(FileManager.default.contentsOfDirectory(
+            at: fixture.backup, includingPropertiesForKeys: nil).first)
+        let advancedBackup = try Data(contentsOf: backup)
+
+        session.entries[0].rating = Rating.undecided.rawValue
+        let result = await persistence.save(session, for: folder, sequence: 2, access: access)
+        XCTAssertEqual(result, .sidecarChanged)
+        XCTAssertEqual(try Data(contentsOf: backup), advancedBackup)
+    }
+
     func testOfflineBackupAdoptsACommittedRenameAfterTrailingError() async throws {
         let fixture = try makeFixture(named: "OfflineBackupRenameCommit")
         defer { try? FileManager.default.removeItem(at: fixture.root) }
@@ -3433,6 +3463,31 @@ final class SessionDurabilityTests: XCTestCase {
         let backup = try XCTUnwrap(FileManager.default.contentsOfDirectory(
             at: fixture.backup, includingPropertiesForKeys: nil).first)
         XCTAssertEqual(try readSession(at: backup).entries.first?.rating, Rating.yes.rawValue)
+    }
+
+    func testSidecarWhoseFolderCannotBeFlushedCountsOnlyAsABackupSave() async throws {
+        let fixture = try makeFixture(named: "UnflushableFolder")
+        let folder = fixture.photos
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+            try? FileManager.default.removeItem(at: fixture.root)
+        }
+        let persistence = SessionPersistence(
+            backupDirectory: fixture.backup,
+            afterSidecarReplaceForTesting: {
+                throw DurableFileIO.IOError.system(operation: "fsync", path: "sidecar", code: EIO)
+            },
+            beforeDirectorySyncRetryForTesting: { _ in
+                // The sidecar stays readable, but the folder can't be opened to flush it.
+                try FileManager.default.setAttributes([.posixPermissions: 0o300], ofItemAtPath: folder.path)
+            }
+        )
+        let read = await persistence.read(for: folder)
+        let access = try XCTUnwrap(read.access)
+        let session = currentSession(folder: folder,
+            file: folder.appendingPathComponent("A.png"), rating: .yes)
+        let result = await persistence.save(session, for: folder, sequence: 1, access: access)
+        XCTAssertEqual(result, .savedToBackup(sidecarFailure: .permissionDenied))
     }
 
     func testOfflineBackupRenameWithFailedFlushRemainsRetryable() async throws {
