@@ -358,7 +358,6 @@ struct RootView: View {
 }
 
 private struct FolderDropTargetOverlay: View {
-
     var body: some View {
         RoundedRectangle(cornerRadius: 8)
             .strokeBorder(Color.louppeAccent, lineWidth: 3)

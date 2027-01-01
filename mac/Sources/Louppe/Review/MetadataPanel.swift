@@ -31,17 +31,9 @@ struct MetadataPanel: View {
     @State private var filenamePlanningTask: Task<Void, Never>?
     @State private var filenamePlanningCancelFlag: CancelFlag?
     @FocusState private var filenameIsFocused: Bool
-    private struct MetadataLoadID: Hashable {
-        let contentRevision: PhotoContentRevision
-        let isMultipleSelection: Bool
-    }
 
-    private struct HistogramLoadID: Hashable {
-        let contentRevision: PhotoContentRevision
-        let isEligible: Bool
-    }
-
-    private struct AudioLevelsLoadID: Hashable {
+    /// What restarts a load: another photo, or whether the panel shows it.
+    private struct LoadID: Hashable {
         let contentRevision: PhotoContentRevision
         let isEligible: Bool
     }
@@ -89,8 +81,8 @@ struct MetadataPanel: View {
         return ext.isEmpty ? "" : ".\(ext)"
     }
 
-    private var audioLevelsLoadID: AudioLevelsLoadID {
-        AudioLevelsLoadID(
+    private var audioLevelsLoadID: LoadID {
+        LoadID(
             contentRevision: item.contentRevision,
             isEligible: showsAudioLevels
         )
@@ -149,10 +141,10 @@ struct MetadataPanel: View {
         fields.filter { !promotedLabels.contains($0.label) || ($0.label == "Filename" && store.reviewsApplePhotos && $0.value != item.displayName) }
     }
 
-    private var metadataLoadID: MetadataLoadID {
-        MetadataLoadID(
+    private var metadataLoadID: LoadID {
+        LoadID(
             contentRevision: item.contentRevision,
-            isMultipleSelection: store.selectedIndices.count > 1
+            isEligible: store.selectedIndices.count <= 1
         )
     }
 
@@ -162,8 +154,8 @@ struct MetadataPanel: View {
             && item.isSupported
     }
 
-    private var histogramLoadID: HistogramLoadID {
-        HistogramLoadID(
+    private var histogramLoadID: LoadID {
+        LoadID(
             contentRevision: item.contentRevision,
             isEligible: showsHistogram
         )
@@ -190,10 +182,10 @@ struct MetadataPanel: View {
             // After a step from rest the last photo's rows stay, hidden, for the
             // next values. Quick steps would lay them out again on every press,
             // and text selected in them must not outlive their photo.
-            if metadataLoadID.isMultipleSelection || !store.isIsolatedStep || Self.ownsSelectedText {
+            if !metadataLoadID.isEligible || !store.isIsolatedStep || Self.ownsSelectedText {
                 fields = []
             }
-            guard !metadataLoadID.isMultipleSelection else {
+            guard metadataLoadID.isEligible else {
                 // The selection summary uses scan-cached metadata only. Avoid
                 // reopening the current file for fields that are not rendered.
                 return
@@ -455,19 +447,10 @@ struct MetadataPanel: View {
                             .foregroundStyle(.secondary)
                     }
                 } else if let filenamePlanningError {
-                    Label(filenamePlanningError, systemImage: "exclamationmark.triangle")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    filenameWarning(filenamePlanningError)
                 } else if let filenamePlan,
                           !filenamePlan.collisions.isEmpty {
-                    Label(
-                        filenamePlan.collisions[0].message,
-                        systemImage: "exclamationmark.triangle"
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    filenameWarning(filenamePlan.collisions[0].message)
                 }
             } else if store.isRenamingSource {
                 HStack(spacing: 7) {
@@ -501,13 +484,17 @@ struct MetadataPanel: View {
             if let operationError = store.organizationError,
                !isEditingFilename,
                !store.isRenamingSource {
-                Label(operationError, systemImage: "exclamationmark.triangle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                filenameWarning(operationError)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func filenameWarning(_ message: String) -> some View {
+        Label(message, systemImage: "exclamationmark.triangle")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func beginFilenameEditing() {
@@ -751,36 +738,24 @@ struct MetadataPanel: View {
         let largeFont = Font.system(size: Self.heroValueSize, weight: .semibold)
         let smallFont = Font.system(size: Self.heroUnitSize, weight: .semibold)
         let value = field.value
-
+        let text: Text
         switch field.label {
         case "Aperture" where value.hasPrefix("f/"):
-            return Text("f/\(Text(String(value.dropFirst(2))).font(largeFont))")
-                .font(smallFont)
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .textSelection(.enabled)
+            text = Text("f/\(Text(String(value.dropFirst(2))).font(largeFont))").font(smallFont)
         case "Shutter" where value.hasPrefix("1/"):
             let remainder = String(value.dropFirst(2))
             let suffix = remainder.hasSuffix("s") ? "s" : ""
             let number = suffix.isEmpty ? remainder : String(remainder.dropLast())
-            return Text("1/\(Text(number).font(largeFont))\(suffix)")
-                .font(smallFont)
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .textSelection(.enabled)
+            text = Text("1/\(Text(number).font(largeFont))\(suffix)").font(smallFont)
         case "ISO":
-            return Text("ISO\u{2009}\(Text(value).font(largeFont))")
-                .font(smallFont)
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .textSelection(.enabled)
+            text = Text("ISO\u{2009}\(Text(value).font(largeFont))").font(smallFont)
         default:
-            return Text(value)
-                .font(largeFont)
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .textSelection(.enabled)
+            text = Text(value).font(largeFont)
         }
+        return text
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .textSelection(.enabled)
     }
 
     private func displayLabel(for field: MetadataField) -> String {
@@ -819,7 +794,6 @@ struct MetadataPanel: View {
             .multilineTextAlignment(.center)
             .textSelection(.enabled)
     }
-
 }
 
 private struct MediaPlaybackSpeedControl: View {
