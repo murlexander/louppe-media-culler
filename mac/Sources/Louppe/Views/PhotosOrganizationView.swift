@@ -180,7 +180,7 @@ struct PhotosOrganizationView: View {
     func result(_ report: PhotosOrganizationReport) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if let path = report.destinationPath {
-                Text(L10n.text("Requested destination: \(path)"))
+                Text(L10n.text("Album: \(path)"))
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }
@@ -287,12 +287,12 @@ struct PhotosOrganizationView: View {
         case .completed:
             guard report.requested > 0, report.verified == report.requested,
                   report.missing == 0, report.uncertain == 0, report.unprocessed == 0 else {
-                return L10n.text("Album addition incomplete")
+                return L10n.text("Some items may not be in the album")
             }
-            return L10n.text("Album addition complete")
-        case .partial: return L10n.text("Album addition incomplete")
-        case .cancelled: return L10n.text("Album addition cancelled")
-        case .failed: return L10n.text("Album addition failed")
+            return L10n.text("Added to the album")
+        case .partial: return L10n.text("Some items may not be in the album")
+        case .cancelled: return L10n.text("Stopped adding to the album")
+        case .failed: return L10n.text("Couldn’t add to the album")
         }
     }
 }

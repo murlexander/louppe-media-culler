@@ -215,7 +215,7 @@ struct CountReportNotice: Equatable, Identifiable {
         guard report.disposition == .completed, report.requested > 0, report.verified == report.requested,
               report.missing == 0, report.uncertain == 0, report.unprocessed == 0, report.message == nil,
               let album = report.destinationPath else { return nil }
-        title = L10n.text("Album addition complete")
+        title = L10n.text("Added to the album")
         detail = L10n.plural("%lld items added to %@", report.verified, arguments: [album])
     }
 

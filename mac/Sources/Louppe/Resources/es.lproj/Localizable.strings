@@ -1623,7 +1623,7 @@
 "Album update progress" = "Progreso de actualización del álbum";
 "Finishing and checking the current update…" = "Finalizando y comprobando la actualización actual…";
 "If you cancel, items already added stay in the album." = "Si cancelas, los elementos ya añadidos permanecen en el álbum.";
-"Requested destination: {0}" = "Destino solicitado: {0}";
+"Album: {0}" = "Álbum: {0}";
 "In the album" = "En el álbum";
 "Already in album (included above)" = "Ya estaban en el álbum (incluidos arriba)";
 "Not found in Photos" = "No encontrados en Fotos";
@@ -1632,10 +1632,10 @@
 "Some additions could not be verified. Check the album in Photos before trying again." = "No se pudieron verificar algunas adiciones. Comprueba el álbum en Fotos antes de volver a intentarlo.";
 "Cancelling…" = "Cancelando…";
 "{0} (ID: {1})" = "{0} (identificador: {1})";
-"Album addition incomplete" = "Adición al álbum incompleta";
-"Album addition complete" = "Adición al álbum completada";
-"Album addition cancelled" = "Adición al álbum cancelada";
-"Album addition failed" = "Error al añadir al álbum";
+"Some items may not be in the album" = "Puede que falten elementos en el álbum";
+"Added to the album" = "Añadidos al álbum";
+"Stopped adding to the album" = "Se dejó de añadir al álbum";
+"Couldn’t add to the album" = "No se pudo añadir al álbum";
 "A new album may have been created. Its location could not be verified. Check Photos before trying again." = "Es posible que se haya creado un álbum nuevo. No se pudo verificar su ubicación. Comprueba Fotos antes de volver a intentarlo.";
 "The destination album or its location could not be verified." = "No se pudo verificar el álbum de destino o su ubicación.";
 "Checking Photos items and destination…" = "Comprobando elementos de Fotos y destino…";

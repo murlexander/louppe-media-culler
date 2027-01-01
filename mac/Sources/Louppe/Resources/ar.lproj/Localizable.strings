@@ -1623,7 +1623,7 @@
 "Album update progress" = "تقدم تحديث الألبوم";
 "Finishing and checking the current update…" = "جارٍ إكمال التحديث الحالي والتحقق منه…";
 "If you cancel, items already added stay in the album." = "إذا ألغيت، فستبقى العناصر التي أُضيفت بالفعل في الألبوم.";
-"Requested destination: {0}" = "الوجهة المطلوبة: {0}";
+"Album: {0}" = "الألبوم: {0}";
 "In the album" = "في الألبوم";
 "Already in album (included above)" = "موجودة بالفعل في الألبوم (مشمولة أعلاه)";
 "Not found in Photos" = "غير موجودة في تطبيق الصور";
@@ -1632,10 +1632,10 @@
 "Some additions could not be verified. Check the album in Photos before trying again." = "تعذّر التحقق من بعض الإضافات. تحقّق من الألبوم في الصور قبل إعادة المحاولة.";
 "Cancelling…" = "جارٍ الإلغاء…";
 "{0} (ID: {1})" = "{0} (المعرّف: {1})";
-"Album addition incomplete" = "الإضافة إلى الألبوم غير مكتملة";
-"Album addition complete" = "اكتملت الإضافة إلى الألبوم";
-"Album addition cancelled" = "أُلغيت الإضافة إلى الألبوم";
-"Album addition failed" = "فشلت الإضافة إلى الألبوم";
+"Some items may not be in the album" = "قد لا تكون بعض العناصر في الألبوم";
+"Added to the album" = "تمت الإضافة إلى الألبوم";
+"Stopped adding to the album" = "توقفت الإضافة إلى الألبوم";
+"Couldn’t add to the album" = "تعذّرت الإضافة إلى الألبوم";
 "A new album may have been created. Its location could not be verified. Check Photos before trying again." = "ربما تم إنشاء ألبوم جديد. تعذّر التحقق من موقعه. تحقّق من الصور قبل إعادة المحاولة.";
 "The destination album or its location could not be verified." = "تعذّر التحقق من ألبوم الوجهة أو موقعه.";
 "Checking Photos items and destination…" = "جارٍ التحقق من عناصر الصور والوجهة…";

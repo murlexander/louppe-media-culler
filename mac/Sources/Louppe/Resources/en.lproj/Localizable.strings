@@ -1623,7 +1623,7 @@
 "Album update progress" = "Album update progress";
 "Finishing and checking the current update…" = "Finishing and checking the current update…";
 "If you cancel, items already added stay in the album." = "If you cancel, items already added stay in the album.";
-"Requested destination: {0}" = "Requested destination: {0}";
+"Album: {0}" = "Album: {0}";
 "In the album" = "In the album";
 "Already in album (included above)" = "Already in album (included above)";
 "Not found in Photos" = "Not found in Photos";
@@ -1632,10 +1632,10 @@
 "Some additions could not be verified. Check the album in Photos before trying again." = "Some additions could not be verified. Check the album in Photos before trying again.";
 "Cancelling…" = "Cancelling…";
 "{0} (ID: {1})" = "{0} (ID: {1})";
-"Album addition incomplete" = "Album addition incomplete";
-"Album addition complete" = "Album addition complete";
-"Album addition cancelled" = "Album addition cancelled";
-"Album addition failed" = "Album addition failed";
+"Some items may not be in the album" = "Some items may not be in the album";
+"Added to the album" = "Added to the album";
+"Stopped adding to the album" = "Stopped adding to the album";
+"Couldn’t add to the album" = "Couldn’t add to the album";
 "A new album may have been created. Its location could not be verified. Check Photos before trying again." = "A new album may have been created. Its location could not be verified. Check Photos before trying again.";
 "The destination album or its location could not be verified." = "The destination album or its location could not be verified.";
 "Checking Photos items and destination…" = "Checking Photos items and destination…";

@@ -1623,7 +1623,7 @@
 "Album update progress" = "ऐल्बम अपडेट की प्रगति";
 "Finishing and checking the current update…" = "वर्तमान अपडेट पूरा करके जाँच की जा रही है…";
 "If you cancel, items already added stay in the album." = "रद्द करने पर भी पहले से जोड़े गए आइटम ऐल्बम में रहते हैं।";
-"Requested destination: {0}" = "अनुरोधित गंतव्य: {0}";
+"Album: {0}" = "ऐल्बम: {0}";
 "In the album" = "ऐल्बम में";
 "Already in album (included above)" = "पहले से ऐल्बम में (ऊपर शामिल)";
 "Not found in Photos" = "Photos में नहीं मिले";
@@ -1632,10 +1632,10 @@
 "Some additions could not be verified. Check the album in Photos before trying again." = "कुछ आइटम जोड़े जाने की पुष्टि नहीं हो सकी। दोबारा कोशिश करने से पहले Photos में ऐल्बम जाँचें।";
 "Cancelling…" = "रद्द किया जा रहा है…";
 "{0} (ID: {1})" = "{0} (पहचान: {1})";
-"Album addition incomplete" = "ऐल्बम में जोड़ना अधूरा रहा";
-"Album addition complete" = "ऐल्बम में जोड़ना पूरा हुआ";
-"Album addition cancelled" = "ऐल्बम में जोड़ना रद्द हुआ";
-"Album addition failed" = "ऐल्बम में जोड़ना विफल हुआ";
+"Some items may not be in the album" = "हो सकता है कुछ आइटम ऐल्बम में न हों";
+"Added to the album" = "ऐल्बम में जोड़ दिया गया";
+"Stopped adding to the album" = "ऐल्बम में जोड़ना रोक दिया गया";
+"Couldn’t add to the album" = "ऐल्बम में जोड़ा नहीं जा सका";
 "A new album may have been created. Its location could not be verified. Check Photos before trying again." = "नया ऐल्बम बन गया हो सकता है। उसका स्थान सत्यापित नहीं हो सका। दोबारा कोशिश करने से पहले Photos जाँचें।";
 "The destination album or its location could not be verified." = "गंतव्य ऐल्बम या उसका स्थान सत्यापित नहीं हो सका।";
 "Checking Photos items and destination…" = "Photos के आइटम और गंतव्य की जाँच हो रही है…";
