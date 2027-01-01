@@ -611,32 +611,3 @@ enum CleanUpWorker {
         return result
     }
 }
-
-/// Coalesces per-file progress so fast operations don't flood the main actor.
-struct ThrottledProgress {
-    let total: Int
-    let callback: CleanUpWorker.Progress
-    private(set) var done = 0
-    private var lastReportedDone = 0
-    private var lastReport = Date.distantPast
-
-    init(total: Int, callback: @escaping CleanUpWorker.Progress) {
-        self.total = total
-        self.callback = callback
-    }
-
-    mutating func advance(by amount: Int = 1) {
-        done = min(done + amount, total)
-        let now = Date()
-        if done == total || done - lastReportedDone >= 50 || now.timeIntervalSince(lastReport) >= 0.1 {
-            callback(done, total)
-            lastReportedDone = done
-            lastReport = now
-        }
-    }
-
-    mutating func finish() {
-        done = total
-        if done != lastReportedDone { callback(done, total) }
-    }
-}
