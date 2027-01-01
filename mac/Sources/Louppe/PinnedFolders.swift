@@ -23,7 +23,8 @@ struct PinnedFolderIdentity: Codable, Equatable, Sendable {
         self == Self(source: source)
     }
 
-    /// Same equality as `==`; lets metadata-cache maintenance spare pinned folders.
+    /// Lets metadata-cache maintenance spare pinned folders. It holds the exact
+    /// creation date, so after iCloud rounds that date the cache is not spared.
     var archiveMetadataProtectionKey: String {
         ArchiveMetadataIndex.protectionKey(volumeRootPath: volumeRootPath, volumeUUIDString: volumeUUIDString,
             systemNumber: systemNumber, fileNumber: fileNumber, birthTime: birthTime)
@@ -33,7 +34,8 @@ struct PinnedFolderIdentity: Codable, Equatable, Sendable {
         let sameVolume = lhs.volumeUUIDString.map { rhs.volumeUUIDString == $0 }
             ?? (rhs.volumeUUIDString == nil && lhs.systemNumber == rhs.systemNumber
                 && lhs.volumeRootPath == rhs.volumeRootPath)
-        return sameVolume && lhs.fileNumber == rhs.fileNumber && lhs.birthTime == rhs.birthTime
+        return sameVolume && lhs.fileNumber == rhs.fileNumber
+            && lhs.birthTime.isSameFolderCreationDate(as: rhs.birthTime)
     }
 }
 
@@ -300,12 +302,16 @@ actor PinnedFoldersPersistence {
               Set(document.records.map(\.id)).count == document.records.count else {
             throw PinnedFolderError.invalidStorage
         }
+        // Earlier versions stored a second record once iCloud had rounded the
+        // folder's date, so only an exact repeat is invalid.
         for (index, record) in document.records.enumerated() {
             guard record.name.utf8.count <= 16_384, record.path.utf8.count <= 32_768,
                   (record.bookmark?.count ?? 0) <= Self.maximumBookmarkBytes,
                   !record.isPinned || (record.bookmark != nil && !record.path.isEmpty),
                   record.position?.isValid ?? true,
-                  !document.records.prefix(index).contains(where: { $0.identity == record.identity }) else {
+                  !document.records.prefix(index).contains(where: {
+                      $0.identity == record.identity && $0.identity.birthTime == record.identity.birthTime
+                  }) else {
                 throw PinnedFolderError.invalidStorage
             }
         }

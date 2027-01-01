@@ -273,7 +273,7 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
     }
 
     let cacheURL: URL
-    /// Mirrors `PinnedFolderIdentity` equality; also the snapshot filename prefix.
+    /// `PinnedFolderIdentity` equality, with the exact date; also the snapshot filename prefix.
     let protectionKey: String
     private let folder: URL
     private let folderPath: String
@@ -558,8 +558,8 @@ final class ArchiveMetadataIndex: @unchecked Sendable {
 
     // MARK: - Pinned-folder protection
 
-    /// Mirrors `PinnedFolderIdentity` equality: UUID volumes ignore mount point
-    /// and device; UUID-less volumes require both. 128 bits of SHA-256.
+    /// Mirrors `PinnedFolderIdentity` equality, with the exact date: UUID volumes ignore
+    /// mount point and device; UUID-less volumes require both. 128 bits of SHA-256.
     static func protectionKey(volumeRootPath: String, volumeUUIDString: String?, systemNumber: UInt64,
                               fileNumber: UInt64, birthTime: FileOperationJournal.FileIdentity.Timestamp) -> String {
         let volume = volumeUUIDString.map { "uuid\n\($0)" } ?? "device\n\(systemNumber)\n\(volumeRootPath)"
