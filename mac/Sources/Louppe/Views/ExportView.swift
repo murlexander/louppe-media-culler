@@ -1142,7 +1142,7 @@ struct ExportView: View {
                 .tag(CleanUpScope.filtered)
             exportScopeLabel(L10n.text("Selected"), scope: .selected)
                 .tag(CleanUpScope.selected)
-                .disabled(store.selectedIndices.isEmpty)
+                .selectionDisabled(store.selectedIndices.isEmpty)
         }
         .accessibilityLabel(L10n.text("Media to consider"))
     }
