@@ -24,14 +24,6 @@ final class Viewer {
     @ObservationIgnored private(set) var way = 1
     @ObservationIgnored private var before = ""
 
-    init(scenes: [Stack], scene: Int, shot: Int) {
-        self.scenes = scenes
-        self.scene = scene
-        self.shot = shot
-        line()
-        begin()
-    }
-
     init(scenes: [Stack], photo: String) {
         self.scenes = scenes
         let scene = scenes.firstIndex { $0.photos.contains { $0.id == photo } } ?? 0

@@ -19,7 +19,7 @@ struct Decisions: Equatable, Sendable {
     /// The files of each shot, as its card showed them last. Not saved: a card tells it anew.
     private(set) var files: [String: Set<CardFile.Kind>] = [:]
 
-    enum Act: Equatable, Sendable { case yes, no, clear, split, join }
+    enum Act: Equatable, Sendable { case yes, no, clear }
 
     struct Step: Equatable, Sendable {
         var act: Act

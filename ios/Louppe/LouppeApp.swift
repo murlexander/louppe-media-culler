@@ -89,6 +89,7 @@ struct LouppeApp: App {
     /// `POCKET_GROUP` is 1 for a start with grouping, and `keep` to find it as the last run left it.
     /// `POCKET_SEPARATE` is 0 for RAW and JPEG as one photo, 1 for two, and `keep`. Without it nothing was chosen yet.
     private static var file: DecisionFile {
+        #if DEBUG
         guard let name = ProcessInfo.processInfo.environment["POCKET_STORE"] else { return .standard }
         UserDefaults.standard.removeObject(forKey: "tile size")
         let group = ProcessInfo.processInfo.environment["POCKET_GROUP"]
@@ -96,6 +97,9 @@ struct LouppeApp: App {
         let separate = ProcessInfo.processInfo.environment["POCKET_SEPARATE"]
         if separate != "keep" { UserDefaults.standard.set(separate.map { $0 == "1" }, forKey: CardCenter.separateKey) }
         return DecisionFile(url: URL.applicationSupportDirectory.appending(path: name))
+        #else
+        return .standard
+        #endif
     }
 
     private static var cards: CardCenter {
