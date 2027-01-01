@@ -362,7 +362,6 @@ private struct MediaTimeline: View {
                 .hidden()
                 .overlay(alignment: .trailing) {
                     Text(MediaDurationFormat.display(displayedTime))
-                        .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
                 }
                 .font(.caption.monospacedDigit())
@@ -390,7 +389,6 @@ private struct MediaTimeline: View {
             }
             Text(MediaDurationFormat.display(playback.duration(of: item)))
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
                 .frame(minWidth: 42, alignment: .leading)
                 .accessibilityHidden(true)
         }

@@ -136,9 +136,9 @@ private struct MapControls: View {
                 switch state.locationCheck {
                 case .running:
                     ProgressView().controlSize(.mini).padding(.leading, 6)
-                    label(L10n.text("Checking locations…")).foregroundStyle(.secondary)
+                    label(L10n.text("Checking locations…"))
                 case .unfinished:
-                    label(L10n.text("Locations Not Checked")).foregroundStyle(.secondary)
+                    label(L10n.text("Locations Not Checked"))
                     Button { store.rescan() } label: { label(L10n.text("Rescan Folder")) }
                         .tint(Color.primary)
                         .help(L10n.text("Louppe couldn’t finish checking where these items were taken."))

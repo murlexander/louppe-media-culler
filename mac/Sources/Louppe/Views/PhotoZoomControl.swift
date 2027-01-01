@@ -69,7 +69,7 @@ struct PhotoZoomControl: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .tint(look.isFit ? Color.louppeAccent : .primary)
+            .tint(.primary)
             .fontWeight(look.isFit ? .semibold : .regular)
             .accessibilityLabel(L10n.text("Fit photo in window"))
             .accessibilityAddTraits(look.isFit ? .isSelected : [])

@@ -1054,8 +1054,9 @@ precedence over the remembered position; it keeps the opening's verified folder.
   video transport, regular material on older systems, and an opaque bordered
   surface for Reduce Transparency. Interactive glass supplies native feedback
   for these control groups; Reduce Motion disables the extra interaction effect.
-  Dark mode gives this glass a 60% window-color tint so captions and purple
-  labels stay readable over bright photos; light glass has none.
+  This glass is the system's own, without a tint (a 60% dark tint was tried
+  before 1.16 and looked black). Text on it uses primary ink, because gray and
+  purple fade over bright photos.
   On macOS 26+ the Gallery video's Picture in Picture and Full Screen buttons
   share one 80 × 36-point `FloatingControlSurface` capsule (two 36-point
   buttons, 12 points from the corner); older systems keep two bordered circles.
