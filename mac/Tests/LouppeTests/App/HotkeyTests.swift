@@ -1986,3 +1986,12 @@ final class HotkeyTests: XCTestCase {
         return condition()
     }
 }
+
+extension SessionKeyRoutingContext {
+    static let focusedSession = SessionKeyRoutingContext(sessionOwnsEvent: true, hasModalPresentation: false)
+}
+
+extension SessionView {
+    /// For synthetic events without a window; the app always passes the live context.
+    func handleKey(_ event: NSEvent) -> Bool { handleKey(event, context: .focusedSession) }
+}

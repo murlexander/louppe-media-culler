@@ -1,31 +1,14 @@
 import SwiftUI
 import AppKit
 
-/// The active culling session: hosts the Gallery and Grid views, the
-/// toolbar, the export sheet, and all single-key hotkeys.
+/// The open session: Gallery, Grid or Map, the toolbar, and every single-key shortcut
+/// (`ReviewShortcuts` has the default keys).
 ///
-/// Hotkey map (README's table must stay in sync with `handleKey`):
-///   F yes · D no · 0–5 stars · S 100% zoom · A phone-size zoom
-///   R clear all decisions
-///   Q browser · W info panel · X preview clipping overlay · P focus peaking · E export
-///   Space/K video or audio play/pause (photo: Space = next)
-///   ←/→ prev/next (Gallery video: seek −/+ 0.5 seconds) · J/L always prev/next
-///   ↑/↓ prev/next in the Gallery and Map views · same-column photo in the Grid view
-///   Tab/G switch view · M map · Z/⌘Z undo · ⌘+/⌘− grid size or map zoom
-///   ⌘←/→ slower/faster media (photo: prev/next) · ⌘A select all
-///   ⌘⇧←/→ select to first/last
-///   Esc clear selection
-///   ⌘F Filter search · ⌘K Command Palette
-///   ⌘⌫ trash selection (no confirmation — ⌘Z restores; a camera or Apple Photos asks first)
-///   (⇧-click range and ⌘-click add/remove live in the thumbnail views)
-///
-/// While a large folder opens (`store.openingSession != nil`, phase scanning)
-/// the same view renders the read-only opening state so the toolbar and panes
-/// stay put at Ready. During opening SessionView may only *read*
-/// `store.openingSession` and the view preferences (view mode, Browser,
-/// Info); toggling Browser/Info and Gallery/Grid are the only writes. Every
-/// rating, file, sort, filter and save control stays disabled until final
-/// validated publication; `store.items` stays empty meanwhile.
+/// While a large folder opens, the same view draws the read-only opening state, so
+/// the toolbar and panes stay put at Ready. Until then it only reads
+/// `store.openingSession` and writes nothing but the view mode, Browser and Info:
+/// `store.items` is empty, and ratings, files, sorting, filters and saving wait
+/// for the validated publication.
 struct SessionView: View {
     @ObservedObject var store: SessionStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -73,10 +56,8 @@ struct SessionView: View {
         return store.showBrowser && (opening.viewMode.hasBrowser || openingHasFolders)
     }
 
-    /// Enablement for toolbar controls. During opening only Folder (cancel),
-    /// the view picker, Browser and Info stay live; everything that could
-    /// rate, sort, filter, save or touch files is disabled.
-    /// While a job's progress panel locks the window, nothing is live.
+    /// While a folder opens, only Folder (cancel), the view picker, Browser and Info
+    /// work. While a job's progress panel locks the window, nothing does.
     var toolbarAvailability: SessionToolbarAvailability {
         let opening = isOpening
         let live = !store.isProgressFlowLocking
@@ -115,7 +96,7 @@ struct SessionView: View {
         // One view for the inspector's split. It replaces a view of another kind, as
         // Ready is to the opening, and then the whole toolbar is made again.
         ZStack { mainContent }
-            // Guards Ready itself; the phase change starts it after opening.
+            // Does nothing before Ready; the phase change starts it after opening.
             .onAppear { store.startQualityCueAnalysis() }
             .toolbar { toolbarContent }
             // One inspector host for Opening and Ready, outside the Gallery/Grid switch.
@@ -131,16 +112,11 @@ struct SessionView: View {
             }
             .onGeometryChange(for: CGFloat.self, of: { ($0.size.width / 10).rounded(.down) * 10 }, action: { toolbarWidth = $0 })
             .navigationTitle("")
-            // Menu commands stay unavailable until Ready, as before this
-            // view rendered the opening.
+            // Menu commands stay unavailable until Ready.
             .focusedSceneValue(\.louppeSessionStore, isOpening ? nil : store)
             .background {
                 SessionKeyEventMonitor { event, sessionWindow in
-                    let context = liveKeyRoutingContext(
-                        for: event,
-                        sessionWindow: sessionWindow
-                    )
-                    return handleKey(event, context: context)
+                    handleKey(event, context: liveKeyRoutingContext(for: event, sessionWindow: sessionWindow))
                 }
             }
             .sheet(
@@ -192,7 +168,7 @@ struct SessionView: View {
             }
             .confirmationDialog(
                 cleanUpTitle,
-                isPresented: isCleanUpConfirmPresented,
+                isPresented: .presence({ store.pendingCleanUp != nil }, onDismiss: { store.pendingCleanUp = nil }),
                 titleVisibility: .visible,
                 presenting: store.pendingCleanUp
             ) { mode in
@@ -205,7 +181,7 @@ struct SessionView: View {
                 Text(cleanUpMessage(for: mode))
             }
             .environment(\.mediaReadAccess, store.mediaReadAccess)
-            .alert("RAW + JPEG", isPresented: isPairingMetadataErrorPresented) {
+            .alert("RAW + JPEG", isPresented: .presence({ store.pairingMetadataError != nil }, onDismiss: { store.pairingMetadataError = nil })) {
                 Button(L10n.text("Rescan Folder")) {
                     store.pairingMetadataError = nil
                     store.rescan()
@@ -214,7 +190,7 @@ struct SessionView: View {
             } message: {
                 Text(store.pairingMetadataError ?? "")
             }
-            .alert(store.originalHandoffAlert?.title ?? "", isPresented: isOriginalHandoffAlertPresented,
+            .alert(store.originalHandoffAlert?.title ?? "", isPresented: .presence({ store.originalHandoffAlert != nil }, onDismiss: { store.originalHandoffAlert = nil }),
                    presenting: store.originalHandoffAlert) { _ in
                 Button(L10n.text("OK")) { store.originalHandoffAlert = nil }
             } message: { alert in
@@ -228,7 +204,7 @@ struct SessionView: View {
             } message: { pending in
                 Text(pending.message)
             }
-            .alert(L10n.text("Clean Up"), isPresented: isCleanUpErrorPresented) {
+            .alert(L10n.text("Clean Up"), isPresented: .presence({ store.cleanUpError != nil }, onDismiss: { store.dismissCleanUpError() })) {
                 if !store.cleanUpStalePhotos.isEmpty {
                     Button(L10n.text("Rescan Folder")) {
                         store.rescanAfterCleanUpStaleScan()
@@ -252,30 +228,17 @@ struct SessionView: View {
                     store.clearStarsAndLabelsConfirmationCount)
     }
 
-    private var isCleanUpConfirmPresented: Binding<Bool> {
-        Binding(
-            get: { store.pendingCleanUp != nil },
-            set: { if !$0 { store.pendingCleanUp = nil } }
-        )
-    }
-
     private var legacyMigrationConfirmationPresented: Binding<Bool> {
         Binding(
-            get: {
-                store.isLegacySessionMigrationConfirmationPresented
-            },
+            get: { store.isLegacySessionMigrationConfirmationPresented },
             // Only the two explicit alert actions may resolve this gate.
             set: { _ in }
         )
     }
 
     private var legacyMigrationTitle: String {
-        switch store.legacySessionMigrationMissingFileCount {
-        case 0:
-            return L10n.text("Use Saved Decisions?")
-        default:
-            return L10n.plural("legacy-missing-files-title", store.legacySessionMigrationMissingFileCount)
-        }
+        let count = store.legacySessionMigrationMissingFileCount
+        return count == 0 ? L10n.text("Use Saved Decisions?") : L10n.plural("legacy-missing-files-title", count)
     }
 
     private var legacyMissingFilesActionTitle: String {
@@ -297,33 +260,9 @@ struct SessionView: View {
         return message
     }
 
-    private var isPairingMetadataErrorPresented: Binding<Bool> {
-        Binding(
-            get: { store.pairingMetadataError != nil },
-            set: { if !$0 { store.pairingMetadataError = nil } }
-        )
-    }
-
-    private var isOriginalHandoffAlertPresented: Binding<Bool> {
-        Binding(
-            get: { store.originalHandoffAlert != nil },
-            set: { if !$0 { store.originalHandoffAlert = nil } }
-        )
-    }
-
     /// Internal so tests drive the same binding the alert dismisses through.
     var isOpenWithConfirmationPresented: Binding<Bool> {
-        Binding(
-            get: { store.pendingOpenWith != nil },
-            set: { if !$0 { OriginalFilesOpener.cancelPending(store: store) } }
-        )
-    }
-
-    private var isCleanUpErrorPresented: Binding<Bool> {
-        Binding(
-            get: { store.cleanUpError != nil },
-            set: { if !$0 { store.dismissCleanUpError() } }
-        )
+        .presence({ store.pendingOpenWith != nil }, onDismiss: { OriginalFilesOpener.cancelPending(store: store) })
     }
 
     private var cleanUpTitle: String {
@@ -539,22 +478,18 @@ struct SessionView: View {
 
     // MARK: - Toolbar
 
-    /// Toolbar order and Liquid Glass groups (2026-07-15):
-    /// {folder} {filter · sort · view picker} = status =
-    /// {undo · clear all} {browser or folders · info} {clean up} {export}.
     private var folderButtonTitle: String {
         if let batch = store.photosBatch { return batch.snapshot.title }
         guard let folder = store.sourceFolder?.lastPathComponent else { return L10n.text("Folder") }
         return store.fileSelection == nil ? folder : L10n.text("Selected in \(folder)")
     }
 
-    /// On macOS 26, fixed ToolbarSpacers are Apple's native separator between
-    /// neighbouring glass groups. Earlier systems keep the same control order.
+    /// {folder} {filter · sort · view picker} = status = {undo · clear all}
+    /// {browser or folders · info} {clean up} {export}. Fixed spacers part the glass groups.
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         FolderToolbarItem(status: statusWidth, room: toolbarWidth - toolbarButtonsWidth) { nameWidth in
-            // Current folder: click it to return to the start screen and pick
-            // another folder (the session is saved first).
+            // Returns to the start screen; the session is saved first.
             ToolbarButton(look: folderLook(nameWidth: nameWidth)) { look in
                 Button {
                     if isOpening { store.cancelScan() } else { store.closeSession() }
@@ -602,7 +537,6 @@ struct SessionView: View {
             .equatable()
         }
 
-        // Session status stays centered and opts out of a glass capsule.
         if #available(macOS 26.0, *) {
             ToolbarItem(placement: .principal) {
                 principalStatus
@@ -745,14 +679,8 @@ struct SessionView: View {
         return look
     }
 
-    /// Kept as a nested builder so the parent toolbar stays below Swift 5.9's
-    /// result-builder arity limit while these remain two distinct capsules.
     @ToolbarContentBuilder
     private var trailingActionToolbarContent: some ToolbarContent {
-        // Clean Up sits in its own capsule between inspection controls and
-        // Export. The menu body is shared with the File menu. Clean Up is the
-        // app's only Trash path; Export's explicit Move mode can instead move
-        // originals to a photographer-chosen destination.
         ToolbarItem {
             Menu {
                 CleanUpMenuItems(store: store)
@@ -770,14 +698,13 @@ struct SessionView: View {
             ToolbarSpacer(.fixed)
         }
 
-        // Export: its own prominent purple button. Use a bare Image (not a
-        // Label with hidden text) so the icon centers in the circle instead
-        // of being nudged aside by reserved label space.
+        // A bare Image: a Label with hidden text keeps room for it and pushes the
+        // icon off the circle's center.
         ToolbarItem {
             ToolbarButton(look: exportLook) { look in
                 Button { store.presentExport() } label: {
                     Image(systemName: look.symbol)
-                        // Nudge up a touch to visually center the share glyph.
+                        // Centers the share glyph by eye.
                         .offset(y: -1)
                 }
                 .buttonStyle(.borderedProminent)
@@ -790,15 +717,6 @@ struct SessionView: View {
 
     // MARK: - Keyboard shortcuts
 
-    /// Internal compatibility entry point for focused logic tests that use
-    /// synthetic events without an AppKit window. The installed event monitor
-    /// always calls the context-aware overload below.
-    func handleKey(_ event: NSEvent) -> Bool {
-        handleKey(event, context: .focusedSession)
-    }
-
-    /// Routes one event only after its window, presentation, and focus context
-    /// has proved that the active session owns keyboard input.
     func handleKey(
         _ event: NSEvent,
         context: SessionKeyRoutingContext,
@@ -824,30 +742,19 @@ struct SessionView: View {
         // the native key-view loop even before a control owns focus.
         if event.keyCode == 48, context.isKeyboardNavigationEnabled { return false }
 
+        // A text editor keeps every key, standard Command shortcuts included.
+        guard context.acceptsReviewShortcuts else { return false }
+
         var modifiers = normalizedShortcutModifiers(for: event)
-        // Caps Lock is harmless capitalization during ordinary culling, but
-        // it can also be VoiceOver's command modifier. When VoiceOver is
-        // running, preserve that ownership instead of interpreting the chord.
+        // Caps Lock can be VoiceOver's command modifier.
         if !context.isVoiceOverEnabled {
             modifiers.remove(.capsLock)
         }
-        let unsupportedReviewModifiers: NSEvent.ModifierFlags = [
-            .command,
-            .option,
-            .control,
-            .function,
-            .help,
-            .numericPad,
-            .capsLock,
-        ]
-        let acceptsReviewModifiers = modifiers
-            .intersection(unsupportedReviewModifiers)
-            .isEmpty
         // Shift is accepted for letter shortcuts so an uppercase F/D/G still
         // works, but Shift-Tab and Shift-arrow belong to native focus and
         // selection navigation rather than changing the photo session.
-        let acceptsNavigationModifiers =
-            acceptsReviewModifiers && !modifiers.contains(.shift)
+        let acceptsReviewModifiers = modifiers.isSubset(of: .shift)
+        let acceptsNavigationModifiers = modifiers.isEmpty
 
         let shortcut = (shortcutPreferences ?? shortcuts).match(
             for: event, context: reviewShortcutContext
@@ -862,10 +769,6 @@ struct SessionView: View {
         }
 
         if store.isFileOperationRunning {
-            // Only unmodified, explicitly safe view controls stay live. Every
-            // other key passes through to AppKit, including VoiceOver chords
-            // and unsupported Command combinations.
-            guard context.acceptsReviewShortcuts else { return false }
             guard acceptsReviewModifiers else { return false }
             guard let shortcut, shortcut.action.isSafeDuringFileOperation else { return false }
             if shortcut.requiresNavigationFocus {
@@ -875,16 +778,7 @@ struct SessionView: View {
             return performReviewShortcut(shortcut.action)
         }
 
-        // App commands remain available when a Button, Picker, or Slider has
-        // keyboard focus. A live text editor keeps every standard macOS
-        // command instead (notably Undo, Select All, and Use Selection for
-        // Find).
-        let acceptsAppCommand = context.acceptsReviewShortcuts
-
-        // Editable Command aliases share the session's ownership and operation
-        // gates. Do not leave E/K/R fallbacks active after users remove them.
-        if acceptsAppCommand,
-           modifiers == [.command] || modifiers == [.command, .shift],
+        if modifiers == [.command] || modifiers == [.command, .shift],
            let action = (commandShortcutPreferences ?? commandShortcuts).match(for: event, context: reviewShortcutContext),
            action.isEditable {
             switch action {
@@ -905,25 +799,20 @@ struct SessionView: View {
         }
 
         // ⌘+ / ⌘− resize the Grid view.
-        if acceptsAppCommand,
-           modifiers == [.command],
-           store.viewMode == .grid {
+        if modifiers == [.command], store.viewMode == .grid {
             switch event.charactersIgnoringModifiers {
             case "=", "+": store.zoomGrid(larger: true); return true
             case "-": store.zoomGrid(larger: false); return true
             default: break
             }
         }
-        if acceptsAppCommand,
-           modifiers == [.command, .shift],
-           store.viewMode == .grid,
-           event.characters == "+" {
+        if modifiers == [.command, .shift], store.viewMode == .grid, event.characters == "+" {
             store.zoomGrid(larger: true)
             return true
         }
 
         // ⌘+ / ⌘− zoom the map.
-        if acceptsAppCommand, store.viewMode == .map, let canvas = store.mapReview.canvas,
+        if store.viewMode == .map, let canvas = store.mapReview.canvas,
            modifiers == [.command] || modifiers == [.command, .shift] {
             switch event.charactersIgnoringModifiers {
             case "=", "+": canvas.zoom(larger: true); return true
@@ -934,29 +823,17 @@ struct SessionView: View {
 
         // These menu-equivalent actions stay here rather than on global menu
         // key equivalents so another window or a focused editor owns its keys.
-        if acceptsAppCommand, modifiers == [.command] {
+        if modifiers == [.command] {
             switch event.charactersIgnoringModifiers?.lowercased() {
-            case "f":
-                store.presentFilterSearch()
-                return true
-            default:
-                break
+            case "f": store.presentFilterSearch(); return true
+            case "z": store.undo(); return true
+            case "a": store.selectAllVisible(); return true
+            default: break
             }
         }
 
-        // ⌘Z — undo the last review-metadata action (or clean-up).
-        if acceptsAppCommand,
-           modifiers == [.command],
-           event.charactersIgnoringModifiers?.lowercased() == "z" {
-            store.undo()
-            return true
-        }
-
-        // ⌘⌫ — move the selected photo(s) straight to the Trash, no dialog
-        // (deliberate Finder parallel; ⌘Z brings everything back).
-        if context.acceptsReviewShortcuts,
-           modifiers == [.command],
-           event.keyCode == 51 {
+        // ⌘⌫ trashes without a dialog, like Finder; ⌘Z brings everything back.
+        if modifiers == [.command], event.keyCode == 51 {
             guard store.canCleanUp, store.hasCleanUpTargets(for: .selection) else {
                 return false
             }
@@ -975,29 +852,22 @@ struct SessionView: View {
             }
         }
 
-        // ⌘← / ⌘→ — slower/faster playback for playable media. On a photo,
-        // retain the adjacent-item shortcut. Native AVKit controls keep the
-        // same chord when they own directional focus; the playback controller
-        // observes their resulting rate so Info stays synchronized.
+        // ⌘← / ⌘→: slower or faster media; on a photo, the item beside it. Native
+        // AVKit controls keep the same keys while they have focus.
         if context.acceptsNavigationShortcuts,
            modifiers == [.command] {
             switch event.keyCode {
             case 123:
-                if !store.adjustCurrentPlayableMediaPlaybackRate(
-                    forward: false
-                ) { store.goPrevious() }
-                return true                                              // ⌘←
+                if !store.adjustCurrentPlayableMediaPlaybackRate(forward: false) { store.goPrevious() }
+                return true
             case 124:
-                if !store.adjustCurrentPlayableMediaPlaybackRate(
-                    forward: true
-                ) { store.goNext() }
-                return true                                              // ⌘→
+                if !store.adjustCurrentPlayableMediaPlaybackRate(forward: true) { store.goNext() }
+                return true
             default: break
             }
         }
 
-        // ⇧← / ⇧→ — make a larger inspection jump without stealing Shift-
-        // arrow range navigation from still media, Grid, or native controls.
+        // ⇧← / ⇧→ seek further, but only in a video: elsewhere they extend the selection.
         if context.acceptsNavigationShortcuts,
            modifiers == [.shift],
            store.canSeekCurrentVideo {
@@ -1007,16 +877,6 @@ struct SessionView: View {
             default: break
             }
         }
-
-        // ⌘A — select all photos that pass the filter.
-        if acceptsAppCommand,
-           modifiers == [.command],
-           event.charactersIgnoringModifiers?.lowercased() == "a" {
-            store.selectAllVisible()
-            return true
-        }
-
-        guard context.acceptsReviewShortcuts else { return false }
 
         if event.keyCode == 53 {                              // Esc: drop the selection
             guard context.acceptsNavigationShortcuts,
@@ -1035,9 +895,8 @@ struct SessionView: View {
             return true
         }
 
-        // All configurable aliases share one context-aware authority. Native
-        // controls retain directional/Space/Tab input; review letters still
-        // work after an ordinary control has focus.
+        // Native controls keep arrows, Space and Tab; review letters still work
+        // after a button or slider took the focus.
         guard acceptsReviewModifiers, let shortcut else { return false }
         if shortcut.requiresNavigationFocus {
             guard context.acceptsNavigationShortcuts,
@@ -1049,9 +908,7 @@ struct SessionView: View {
         return performReviewShortcut(shortcut.action)
     }
 
-    /// While a folder opens, only read-only navigation, the view switch,
-    /// Browser, Info and Esc route. Ratings, stars, Clear, Undo, Export,
-    /// Command shortcuts and ⌘⌫ pass through untouched until Ready.
+    /// Only navigation, the view switch, Browser, Info and Esc work before Ready.
     private func handleOpeningKey(
         _ event: NSEvent,
         opening: OpeningSessionState,
@@ -1060,7 +917,7 @@ struct SessionView: View {
         acceptsReviewModifiers: Bool,
         acceptsNavigationModifiers: Bool
     ) -> Bool {
-        guard context.acceptsReviewShortcuts, acceptsReviewModifiers else { return false }
+        guard acceptsReviewModifiers else { return false }
         if event.keyCode == 53 {                              // Esc: selection, then Cancel
             guard context.acceptsNavigationShortcuts,
                   acceptsNavigationModifiers else { return false }
@@ -1157,9 +1014,7 @@ struct SessionView: View {
     private func normalizedShortcutModifiers(
         for event: NSEvent
     ) -> NSEvent.ModifierFlags {
-        // Compare only documented, device-independent modifier meanings. Raw
-        // event flags can contain unrelated bits, while AppKit marks ordinary
-        // arrow-key events as both Numeric Pad and Function.
+        // AppKit marks ordinary arrow keys as both Numeric Pad and Function.
         let meaningfulMask: NSEvent.ModifierFlags = [
             .capsLock,
             .shift,
@@ -1170,9 +1025,7 @@ struct SessionView: View {
             .help,
             .function,
         ]
-        var modifiers = event.modifierFlags
-            .intersection(.deviceIndependentFlagsMask)
-            .intersection(meaningfulMask)
+        var modifiers = event.modifierFlags.intersection(meaningfulMask)
         if 123...126 ~= event.keyCode {
             modifiers.subtract([.numericPad, .function])
         }
@@ -1217,9 +1070,7 @@ struct SessionToolbarAvailability: Equatable {
     let export: Bool
 }
 
-/// Inputs that must be true before a session-wide keyboard shortcut is even
-/// interpreted. Keeping this value pure makes the dangerous boundary directly
-/// regression-testable without synthesizing system-wide accessibility events.
+/// Who owns the keyboard when a key arrives.
 struct SessionKeyRoutingContext: Equatable {
     let sessionOwnsEvent: Bool
     let hasModalPresentation: Bool
@@ -1255,21 +1106,7 @@ struct SessionKeyRoutingContext: Equatable {
         acceptsReviewShortcuts && !focusedResponderOwnsNavigation
     }
 
-    static let focusedSession = SessionKeyRoutingContext(
-        sessionOwnsEvent: true,
-        hasModalPresentation: false,
-        focusedResponderOwnsText: false,
-        focusedResponderOwnsNavigation: false,
-        isVoiceOverEnabled: false
-    )
-
-    static let blocked = SessionKeyRoutingContext(
-        sessionOwnsEvent: false,
-        hasModalPresentation: false,
-        focusedResponderOwnsText: false,
-        focusedResponderOwnsNavigation: false,
-        isVoiceOverEnabled: false
-    )
+    static let blocked = SessionKeyRoutingContext(sessionOwnsEvent: false, hasModalPresentation: false)
 
     @MainActor
     init(
@@ -1293,13 +1130,9 @@ struct SessionKeyRoutingContext: Equatable {
         let eventBelongsToSession =
             eventCarriesExactSessionWindow
                 || eventCarriesSessionWindowNumber
-        // AppKit can briefly clear NSApp.keyWindow while the same live window
-        // is becoming key again after activation or a SwiftUI presentation or
-        // rescan transition. It can also omit NSEvent.window while retaining
-        // the event's exact, nonzero window number. A local monitor receives
-        // only this active app's events, so accept either exact session
-        // identity during that nil gap. Never accept the gap while Louppe is
-        // inactive or while another window is actually key.
+        // AppKit can briefly clear NSApp.keyWindow while the same window becomes key
+        // again, and can omit NSEvent.window while keeping its number. Accept either
+        // identity in that gap, but never while Louppe is inactive or another window is key.
         let sessionIsConfirmedKeyWindow =
             keyWindow === sessionWindow
                 || (
@@ -1308,11 +1141,8 @@ struct SessionKeyRoutingContext: Equatable {
                         && eventBelongsToSession
                 )
         let firstResponder = sessionWindow.firstResponder
-        // SwiftUI makes its whole window-hosting content view first responder
-        // after activation and some presentation transitions. That root may
-        // contain selectable metadata many levels below it, but none of that
-        // text is focused. Descendant inspection is only appropriate for an
-        // actual SwiftUI focus proxy, never for the window's entire root.
+        // SwiftUI makes the window's whole content view first responder after activation.
+        // It may hold selectable text far below, but none of that text has the focus.
         let focusedResponder: NSResponder? =
             (firstResponder as? NSView) === sessionWindow.contentView
                 ? nil
@@ -1354,11 +1184,8 @@ struct SessionKeyRoutingContext: Equatable {
         return !(responder is NSWindow)
     }
 
-    /// SwiftUI selectable `Text` keeps a private hosting proxy first
-    /// responder while its public `NSTextField` selection surface is nested
-    /// below it. Inspecting public descendant types avoids depending on that
-    /// private proxy's class name while preserving native Copy/Select All,
-    /// Find-selection, Undo, and deletion commands.
+    /// SwiftUI's selectable `Text` makes a private proxy first responder, with the
+    /// public `NSTextField` nested below it.
     @MainActor
     private static func viewContainsTextOwner(_ view: NSView) -> Bool {
         if let textView = view as? NSTextView,
@@ -1374,8 +1201,6 @@ struct SessionKeyRoutingContext: Equatable {
 }
 
 #if LOUPPE_TEST_SEAMS
-/// Debug-only lifecycle accounting for the in-process event-monitor regression
-/// test. Release builds carry no counter or synchronization work.
 @MainActor
 enum SessionKeyMonitorTestProbe {
     private(set) static var activeMonitorCount = 0
@@ -1396,10 +1221,9 @@ enum SessionKeyMonitorTestProbe {
 }
 #endif
 
-/// Owns the local keyboard monitor for exactly as long as SessionView's AppKit
-/// bridge is attached to a window. Keeping the token here avoids SwiftUI
-/// appearance callbacks and `@State` being replaced independently, which can
-/// otherwise leave a visible session with an orphaned or missing monitor.
+/// Owns the keyboard monitor for exactly as long as this view is in a window.
+/// `onAppear` and `@State` can be replaced apart from each other, which leaves a
+/// visible session without a monitor, or a monitor without its session.
 private struct SessionKeyEventMonitor: NSViewRepresentable {
     let route: (NSEvent, NSWindow) -> Bool
 
@@ -1421,13 +1245,8 @@ private struct SessionKeyEventMonitor: NSViewRepresentable {
         nsView.removeMonitor()
     }
 
-    /// The two removal paths below are exhaustive, so this deliberately has no
-    /// `deinit` safety net: a monitor is only ever installed while the view is
-    /// in a window, a windowed view is retained by that window, and leaving
-    /// the window always runs `viewDidMoveToWindow` with a nil window before
-    /// the view can be released. (A nonisolated `deinit` also cannot read the
-    /// non-Sendable monitor token without an unchecked-Sendable box, which
-    /// would assert a guarantee for an unreachable case.)
+    /// No `deinit` needed: a monitor exists only while the view is in a window, and
+    /// leaving the window always runs `viewDidMoveToWindow` first.
     final class MonitorView: NSView {
         var route: (NSEvent, NSWindow) -> Bool = { _, _ in false }
         private var monitor: Any?
@@ -1631,8 +1450,7 @@ struct ReviewStatus: View {
             maxTextWidth: maxTextWidth,
             showsDisclosure: showsTips
         ) {
-            // Background-work spinner. Always present (just invisible when
-            // idle) so the status text doesn't shift when it appears.
+            // Always present, so that the text doesn't shift when it shows.
             SessionActivitySpinner(activity: store.galleryActivity,
                                    isChangingRawJPEGPairingMode: store.isChangingRawJPEGPairingMode,
                                    isAnalyzingDuplicateBursts: store.isDuplicateBurstAnalysisRunning)
@@ -1648,8 +1466,7 @@ struct ReviewStatus: View {
         if store.isFilterActive {
             text += L10n.text(" (of \(L10n.number(store.archiveScopeCount)) total)")
         }
-        // Folder-wide totals from O(1) scoped tallies. No appears only once
-        // something is marked No; Unmarked is a normal state, not a backlog.
+        // No appears only once something is marked No. Unmarked is a normal state, not a backlog.
         text += L10n.text("  ·  \(L10n.number(store.archiveYesCount)) Yes")
         if store.archiveNoCount > 0 {
             text += L10n.text("  ·  \(L10n.number(store.archiveNoCount)) No")
@@ -1717,16 +1534,12 @@ private struct SessionActivitySpinner: View {
     }
 }
 
-/// The Clean Up menu body — the trash actions plus the inline scope —
-/// shared by the toolbar menu and the File menu so the two never drift.
+/// Shared by the toolbar menu and the File menu.
 struct CleanUpMenuItems: View {
     @ObservedObject var store: SessionStore
 
     var body: some View {
-        Button(store.selectionCleanUpTitle) {
-            store.requestCleanUp(.selection)
-        }
-        .disabled(!store.canCleanUp || !store.hasCleanUpTargets(for: .selection))
+        trashButton(store.selectionCleanUpTitle, .selection)
         Divider()
         Picker(L10n.text("Scope for Actions Below"), selection: $store.cleanUpScope) {
             cleanUpScopeLabel(store.archiveAllScopeLabel, scope: .all)
@@ -1739,26 +1552,19 @@ struct CleanUpMenuItems: View {
         .pickerStyle(.inline)
         .disabled(store.isNewFileOperationBlocked)
         Divider()
-        Button(L10n.text("Trash No…")) {
-            store.requestCleanUp(.trashNo)
-        }
-        .disabled(!store.canCleanUp || !store.hasCleanUpTargets(for: .trashNo))
-        Button(L10n.text("Trash No + Unmarked…")) {
-            store.requestCleanUp(.keepOnlyYes)
-        }
-        .disabled(!store.canCleanUp || !store.hasCleanUpTargets(for: .keepOnlyYes))
+        trashButton(L10n.text("Trash No…"), .trashNo)
+        trashButton(L10n.text("Trash No + Unmarked…"), .keepOnlyYes)
         // Apple Photos keeps a RAW and its JPEG as one item.
         if store.photosBatch == nil {
             Divider()
-            Button(L10n.text("Trash Paired JPEGs…")) {
-                store.requestCleanUp(.pairedJPEGs)
-            }
-            .disabled(!store.canCleanUp || !store.hasCleanUpTargets(for: .pairedJPEGs))
-            Button(L10n.text("Trash Paired RAWs…")) {
-                store.requestCleanUp(.pairedRAWs)
-            }
-            .disabled(!store.canCleanUp || !store.hasCleanUpTargets(for: .pairedRAWs))
+            trashButton(L10n.text("Trash Paired JPEGs…"), .pairedJPEGs)
+            trashButton(L10n.text("Trash Paired RAWs…"), .pairedRAWs)
         }
+    }
+
+    private func trashButton(_ title: String, _ mode: CleanUpMode) -> some View {
+        Button(title) { store.requestCleanUp(mode) }
+            .disabled(!store.canCleanUp || !store.hasCleanUpTargets(for: mode))
     }
 
     private func cleanUpScopeLabel(_ title: String, scope: CleanUpScope) -> Text {
@@ -1766,9 +1572,7 @@ struct CleanUpMenuItems: View {
     }
 }
 
-/// Filter/Sort toolbar glyph: both are circled symbols that fill in the
-/// accent when active. Inactive icons keep the native style so `.disabled`
-/// dims them like the other toolbar buttons.
+/// An inactive icon keeps the native style, so that `.disabled` dims it like the others.
 struct ToolbarStateIcon: View {
     static let filterSymbol = "line.3.horizontal.decrease.circle"
     static let sortSymbol = "arrow.up.arrow.down.circle"

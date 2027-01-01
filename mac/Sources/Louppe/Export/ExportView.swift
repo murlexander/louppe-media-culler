@@ -145,8 +145,7 @@ struct ExportView: View {
             refreshSelectionSnapshot()
             refreshRoutingEvaluation()
         }
-        .alert(shareAlert?.title ?? "", isPresented: Binding(get: { shareAlert != nil },
-                                                             set: { if !$0 { shareAlert = nil } }),
+        .alert(shareAlert?.title ?? "", isPresented: .presence({ shareAlert != nil }, onDismiss: { shareAlert = nil }),
                presenting: shareAlert) { _ in
             Button(L10n.text("OK")) { shareAlert = nil }
         } message: { Text($0.message) }

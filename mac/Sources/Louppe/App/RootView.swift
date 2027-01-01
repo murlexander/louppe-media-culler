@@ -192,10 +192,8 @@ struct RootView: View {
             store.sourceRestoreSaveFailure?.kind == .organization
                 ? L10n.text("The previous folder layout could not be restored.")
                 : L10n.text("The previous filenames could not be restored."),
-            isPresented: Binding(
-                get: { store.sourceRestoreSaveFailure != nil },
-                set: { if !$0 { store.dismissSourceRestoreSaveFailure() } }
-            )
+            isPresented: .presence({ store.sourceRestoreSaveFailure != nil },
+                                   onDismiss: { store.dismissSourceRestoreSaveFailure() })
         ) {
             Button(L10n.text("Retry")) { store.retrySourceRestore() }
             Button(L10n.text("Cancel"), role: .cancel) { store.dismissSourceRestoreSaveFailure() }

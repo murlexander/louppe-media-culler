@@ -197,9 +197,8 @@ struct CopyStopConfirmation: View {
             .accessibilityHidden(true)
             .confirmationDialog(
                 L10n.text("Stop copying?"),
-                isPresented: Binding(
-                    get: { exporter?.isCopyStopConfirmationPresented == true },
-                    set: { if !$0 { exporter?.dismissCopyStopConfirmation() } }),
+                isPresented: .presence({ exporter?.isCopyStopConfirmationPresented == true },
+                                       onDismiss: { exporter?.dismissCopyStopConfirmation() }),
                 titleVisibility: .visible
             ) {
                 Button(L10n.text("Stop Copying")) { exporter?.confirmCopyStop() }
