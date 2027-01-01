@@ -1,46 +1,49 @@
 # App Store release for iPhone and iPad
 
-The app is called Louppe. It shares the Mac app’s App Store record (6820131477), so buyers see one Store page (Alex approved 26 December 2026). Version 1.0 for iOS is a draft there with manual release. Build 1126 is in TestFlight since 30 December, approved by Apple, with a public link. An App Store submission or release still needs his yes right before it.
+The app is called Louppe. It shares the Mac app’s App Store record (6820131477), so people see one Store page. Uploading to TestFlight, submitting and releasing each need the owner’s yes.
 
-| Part | State |
+| File | What it is |
 | --- | --- |
-| Name, subtitle, category, age rating, privacy page address, price, countries | Shared with the Mac app. A change here changes the Mac page too. |
-| Description, promotional text, keywords | `listing.py` has the text for the app as it is, in 11 languages. The draft still has the older one. Edit `listing.py`, run it, then run `fill_draft.py`. No native speaker has read the text outside English. |
-| Review notes | `review-notes.txt` is for the app as it is. The draft still has the older text. `fill_draft.py` enters both. |
-| Tips | The Mac app’s three products, approved by Apple. Nothing to add. |
-| App Privacy answers | Shared: Product Interaction for Analytics, not linked, no tracking, from the release of Mac 1.16 or of the first mobile version with counts, whichever comes first. |
-| Export question | Answered in the app: it uses no encryption of its own. |
-| Privacy policy | Live on louppe.eu in six languages, with videos and the map since 31 December 2026. |
-| Build | 1.0 (1126), commit 1d379249, is in TestFlight for both groups, as 1.0 (1104) was before. No build is chosen in the App Store draft. |
-| Screenshots | The 132 in the draft show an older app. [pictures.md](pictures.md) has what to retake. |
-| Accessibility labels | Not declared. Test on devices first. |
+| `listing.py` | Description, promotional text and keywords in 11 languages. Running it checks Apple’s limits and writes `listing.json` |
+| `review-notes.txt` | What App Review reads, at most 4,000 characters |
+| `fill_draft.py` | Puts both into the iOS draft in App Store Connect, and reads them back. It never submits |
+| [review-check.md](review-check.md) | The app against Apple’s guidelines |
 
-## Screenshots
+No native speaker has read the text outside English.
 
-The set, its sources and its scripts are in `louppe/media-library/2026-12-27-mobile-store/`; its README says how to retake and upload them. Retake them if the app looks different at release. [pictures.md](pictures.md) has what is out of date now, and the run that replaces it.
+## Shared with the Mac app
 
-Apple needs one set for iPhone (1206 × 2622 or 1320 × 2868) and one for iPad (2064 × 2752), up to ten each, without transparency. From April 2027, Apple also asks for both iPhone Duo displays (1398 × 2034 and 2007 × 2853).
+A change to one of these changes the Mac page too: name, subtitle, categories, age rating, privacy page address, price, countries and App Privacy answers. The three tips are the Mac app’s products.
 
-## Sharing
+The App Privacy answers are Product Interaction for Analytics, not linked to the person, no tracking. They must be right before the first version with counts is released, on either platform.
 
-The Store text and the privacy page say that Photos may fetch an original from iCloud for a photo or video that is shared (Alex approved 26 December 2026), and for a video after a tap on Play.
+## Pictures
 
-## Before submitting
+Apple needs one set for iPhone (1206 × 2622 or 1320 × 2868) and one for iPad (2064 × 2752), up to ten pictures each, without transparency. From April 2027, Apple also asks for both iPhone Duo displays (1398 × 2034 and 2007 × 2853).
 
-[review-check.md](review-check.md) has the reasons, by guideline. **Agent** needs nobody. **Yes** is an agent after Alex’s yes. **Alex** is Alex on a device.
+The set shows the app as it is, so retake it when a screen changes. Use only photos that are yours to publish, with no people and nothing private. Eight scenes, each under a caption in the language of the page:
 
-1. Done on 31 December 2026: the button is “Connect Camera or Card”. The privacy page still says “under Support Louppe”, and the app now says “About and Support”: change the page after Alex’s yes, before the app is released.
-2. **Agent.** Stop changing screens. Read `listing.py` and `review-notes.txt` against the app, run `listing.py`, `Tools/test.sh` and `Tools/archive.sh --check`, and commit.
-3. **Agent.** Take the pictures from that commit, as in [pictures.md](pictures.md).
-4. **Agent.** Run `Tools/archive.sh` and upload the build to TestFlight.
-5. **Alex.** With that build, leave a tip with Apple’s test account, and check that a tip left on the Mac unlocks the colors on the phone. Record the screen for half a minute: plug in a camera, mark, import.
-6. Done on 31 December 2026: the privacy page is published.
-7. **Alex.** Sign in to App Store Connect. It lasts about a day, so steps 8 and 9 follow at once.
-8. **Yes.** In App Store Connect:
-   - Run `fill_draft.py`, then the `upload.py` of the pictures.
-   - Enter the Japanese, Chinese and Arabic subtitles without stars from `listing.py` (Alex approved 31 December 2026). The Mac page changes too.
-   - Set the App Privacy answers to those in the table above, and answer the two new age rating questions with No.
-   - Check the EU trader status, the support address, the copyright line and the contact for review.
-   - Choose the build and attach the recording.
-9. **Yes, right before.** Submit, with manual release.
-10. **Yes, right before.** Release it once Apple has approved it. Then drop the line in the Mac app’s 1.16 letter that says it is coming.
+| Scene | What it shows |
+| --- | --- |
+| `01-choose` | A trip in the grid, with photos marked Yes and No |
+| `02-yes-no` | A photo in the viewer, marked Yes |
+| `03-sharp` | The same view, zoomed in |
+| `04-import` | A camera’s card with photos and a video marked Yes |
+| `05-home` | Home with the card, the trips and two albums |
+| `06-album` | The photos marked Yes on their way into an album |
+| `07-map` | The large map of trips |
+| `08-video` | A video while it plays |
+
+The app is in English only, so every page shows the English app.
+
+## The release, in order
+
+1. Stop changing screens. Read `listing.py` and `review-notes.txt` against the app. Run `listing.py`, `Tools/test.sh` on an iPhone and an iPad mini, and `Tools/archive.sh --check`. Commit.
+2. Take the pictures from that commit.
+3. Run `Tools/archive.sh` on that commit. The build number is the number of commits, and the build has the Mac app’s bundle ID, so it updates what TestFlight installed. Upload it.
+4. With that build on a device, leave a tip with Apple’s test account. Record half a minute with a real camera: plug in, mark, import.
+5. In App Store Connect: run `fill_draft.py`, upload the pictures, enter the subtitles of `listing.py`, check the App Privacy answers and the age rating, choose the build and attach the recording.
+6. Submit with manual release, after the owner’s yes.
+7. Release it once Apple has approved it, after another yes.
+
+The Store text and the privacy page both say what may come from iCloud: the originals of photos and videos that are shared, and a video after a tap on Play. Change them together.

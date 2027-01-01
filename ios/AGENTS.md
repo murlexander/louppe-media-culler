@@ -13,7 +13,7 @@ Read [README.md](README.md) for what the app does and how to run it, and the pag
 | Photos library, trips, deleting | `Louppe/Library/` |
 | Marks, filters | `Louppe/Model/` |
 | Tips and the five counts | `Louppe/Support/` |
-| Store text and release state | `Store/README.md` |
+| Store text and release steps | `Store/README.md` |
 
 `Tools/make-project.py` writes the Xcode project. Folders are synchronized, so a new file needs no change there.
 

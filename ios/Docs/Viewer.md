@@ -31,7 +31,7 @@ What keeps a mark from going wrong:
 - It goes only to the photo that was on the screen when the finger came down, or when the push began. A photo that came less than 0.18 seconds before a push does not count as seen, and the push is about the one before.
 - Yes is 64 points above the place where the finger landed and No 48 below it. Where the screen ends sooner, less is enough, and never under 22 points. A push begins only after 24 points mainly up or down, because a thumb that slides draws an arc.
 - A second finger, a turned device or a call ends a push without a mark. A hand that lay still on the screen before does not.
-- A second press within a tenth of a second marks nothing, and F and D held down mark one photo.
+- A press within a tenth of a second after the photo changed marks nothing, and F and D held down mark one photo.
 - A press that stops the wheel marks nothing.
 - A touch that closes the viewer never marks, and one that changed a photo never closes it.
 
