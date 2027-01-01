@@ -103,7 +103,7 @@ exit code, and never take the user's focus.
   only while content is scrolled under that edge, and progress steps have
   none. One accent, `Color.louppeAccent` (global `.tint`): Louppe purple
   #9853A6 unless the user picks another in Settings → General → Appearance.
-  `Sources/Louppe/Views/Design/Palette.swift` holds the purple,
+  `Sources/Louppe/Design/Palette.swift` holds the purple,
   `AccentPalette.swift` derives a custom color's dark and Increase Contrast
   variants, and `LouppeAccentStore` is its one owner. Never hard-code the
   purple or cache the accent in a `static let`; read `Color.louppeAccent`, or
