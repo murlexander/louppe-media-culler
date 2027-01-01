@@ -1,9 +1,8 @@
 import SwiftUI
 import AVKit
 
-/// Gallery video surface with persistent native controls. AVPlayerView applies
-/// an unavoidable whole-video hover scrim, so Gallery uses AVPlayerLayer.
-/// Keeping the transport visible also preserves keyboard and VoiceOver access.
+/// AVPlayerView always dims the whole video under the pointer, so Gallery uses
+/// AVPlayerLayer. Its controls stay visible, which keeps keyboard and VoiceOver access.
 struct GalleryVideoPlayerView: View {
     @Environment(\.mediaReadAccess) private var sourceAccess
     let item: PhotoItem
@@ -38,8 +37,6 @@ struct GalleryVideoPlayerView: View {
                         presentationSize: videoPresentationSize,
                         presentation: presentation
                     )
-                    // Native transport stays visible during playback, so all
-                    // controls remain reachable without moving the pointer.
                     VStack(spacing: 0) {
                         HStack(spacing: 0) {
                             Spacer()
@@ -97,10 +94,7 @@ struct GalleryVideoPlayerView: View {
     }
 }
 
-/// Picture in Picture and Full Screen above Gallery video's top trailing corner.
-/// macOS 26+: one 80 × 36-point glass capsule (the transport's surface,
-/// including its accessibility fallbacks) holding two adjacent 36-point
-/// buttons. Earlier systems: two bordered circles.
+/// One glass capsule from macOS 26, two bordered circles before.
 struct GalleryVideoCornerControls: View {
     let isPictureInPictureActive: Bool
     let pictureInPictureSupported: Bool
@@ -177,8 +171,7 @@ struct GalleryVideoCornerButton: View {
     }
 
     private var label: some View {
-        // Entering and leaving Picture in Picture swaps the glyph in place.
-        // Only the macOS 26+ capsule animates; older systems keep today's swap.
+        // Only the macOS 26 capsule animates the swapped glyph.
         Image(systemName: systemName)
             .contentTransition(style == .capsule ? .symbolEffect(.replace) : .identity)
             .animation(reduceMotion || style != .capsule ? nil : .default, value: systemName)
@@ -428,31 +421,11 @@ struct GalleryAudioPlayerView: View {
                                 )
                             }
                         case .unavailable:
-                            VStack(spacing: 8) {
-                                Image(systemName: "waveform.badge.exclamationmark")
-                                    .font(.title)
-                                    .foregroundStyle(.secondary)
-                                Text(L10n.text("Waveform unavailable"))
-                                    .font(.callout)
-                                    .foregroundStyle(.secondary)
-                            }
+                            waveformNotice(L10n.text("Waveform unavailable"), symbol: "waveform.badge.exclamationmark")
                         case .defaultTrackOnly:
-                            VStack(spacing: 8) {
-                                Image(systemName: "waveform")
-                                    .font(.title)
-                                    .foregroundStyle(.secondary)
-                                Text(L10n.text("Waveform covers the default audio track only"))
-                                    .font(.callout)
-                                    .foregroundStyle(.secondary)
-                            }
+                            waveformNotice(L10n.text("Waveform covers the default audio track only"), symbol: "waveform")
                         case .preparing:
-                            VStack(spacing: 8) {
-                                ProgressView()
-                                    .controlSize(.small)
-                                Text(L10n.text("Preparing waveform…"))
-                                    .font(.callout)
-                                    .foregroundStyle(.secondary)
-                            }
+                            waveformNotice(L10n.text("Preparing waveform…"), symbol: nil)
                         }
                     }
                     .frame(maxWidth: 760, minHeight: 150, maxHeight: 240)
@@ -501,6 +474,22 @@ struct GalleryAudioPlayerView: View {
         }
     }
 
+    private func waveformNotice(_ text: String, symbol: String?) -> some View {
+        VStack(spacing: 8) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.title)
+                    .foregroundStyle(.secondary)
+            } else {
+                ProgressView()
+                    .controlSize(.small)
+            }
+            Text(text)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     private var waveformPresentation: AudioLevelPresentation {
         let current = waveformRevision == item.contentRevision
         return .resolve(analysis: current ? waveform : nil, loadFailed: current && waveformLoadFailed,
@@ -516,10 +505,8 @@ struct GalleryAudioPlayerView: View {
     }
 }
 
-/// Direct AVFoundation surface for Gallery video. SwiftUI's photo-pane gray
-/// stays visible through its clear root layer, and the player layer is only as
-/// large as the fitted movie rectangle, so AVFoundation never contributes
-/// black letterboxing.
+/// The player layer is only as large as the fitted movie, so AVFoundation never
+/// draws black bars over the photo area's gray.
 struct GalleryVideoSurface: NSViewRepresentable {
     let player: AVPlayer
     let presentationSize: CGSize
@@ -568,9 +555,7 @@ final class GalleryVideoSurfaceView: NSView {
 
     private func prepareLayers() {
         wantsLayer = true
-        // SwiftUI's Color.appBackground remains visible around the fitted
-        // player layer; resolving NSColor directly here can lose dark-mode
-        // appearance when converted to CGColor.
+        // Clear: an NSColor turned into a CGColor here can lose dark mode.
         layer?.backgroundColor = NSColor.clear.cgColor
         layer?.masksToBounds = true
         playerLayer.videoGravity = .resizeAspectFill
