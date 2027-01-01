@@ -725,6 +725,36 @@ final class FolderScannerFilenamePolicyTests: XCTestCase {
             "\(FolderScanner.fileSystemIdentityPath(for: $0.primary))|\($0.paired.map(FolderScanner.fileSystemIdentityPath) ?? "unpaired")"
         }
     }
+
+    func testModernImageFormatsInEitherCaseAreStandalonePhotos() throws {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for format in ["jxl", "avif", "webp"] {
+            for (index, ext) in [format, format.uppercased()].enumerated() {
+                let url = folder.appendingPathComponent("image-\(index).\(ext)")
+                try FileManager.default.copyItem(at: fixture(format), to: url)
+            }
+        }
+        let items = try FolderScanner.scan(folder, progress: { _ in })
+        XCTAssertEqual(items.count, 6)
+        for item in items {
+            XCTAssertEqual(item.mediaKind, .photo)
+            XCTAssertTrue(item.isSupported)
+            XCTAssertFalse(item.isRaw)
+            XCTAssertNil(item.pairedURL)
+        }
+    }
+
+    private func fixture(_ ext: String) -> URL {
+        repositoryRoot.appendingPathComponent("Tests/Fixtures/ModernImages/square.\(ext)")
+    }
+
+    private func temporaryFolder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Louppe-ModernImages-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
 }
 
 private extension Collection {
