@@ -409,7 +409,7 @@ final class LazyPhotosFixture {
     let deletion = MockPhotosDeletion()
     let defaults: UserDefaults
     private let suite = "Louppe.LazyPhotosTests.\(UUID())"
-    init() throws {
+    init(inventory: any PhotosReviewInventory = GeneratedPhotosReviewInventory(count: 2_003)) throws {
         root = URL(fileURLWithPath: "/private/tmp/LouppeLazyPhotos-\(UUID())", isDirectory: true)
         destination = root.appendingPathComponent("Export")
         journals = root.appendingPathComponent("Journals")
@@ -417,7 +417,7 @@ final class LazyPhotosFixture {
         decisions = PhotosReviewDecisions(directory: root.appendingPathComponent("Decisions"))
         defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         ReviewPreferences(advancesAfterDecision: false).save(to: defaults)
-        library = LazyMockPhotosLibrary(root: root, provider: provider, decisions: decisions)
+        library = LazyMockPhotosLibrary(root: root, provider: provider, decisions: decisions, inventory: inventory)
     }
     func store() -> SessionStore {
         SessionStore(persistence: SessionPersistence(backupDirectory: root.appendingPathComponent("Backups")),
@@ -438,18 +438,19 @@ actor LazyMockPhotosLibrary: PhotosLibraryClient {
     let root: URL
     let provider: MockPhotosMedia
     let decisions: PhotosReviewDecisions
+    let inventory: any PhotosReviewInventory
     private var holdSelection = false
     private var selectionContinuation: CheckedContinuation<Void, Never>?
     private var clampSelection = false
     private(set) var removedFolders: [URL] = []
     private(set) var selectionRequests = 0
-    init(root: URL, provider: MockPhotosMedia, decisions: PhotosReviewDecisions) {
-        self.root = root; self.provider = provider; self.decisions = decisions
+    init(root: URL, provider: MockPhotosMedia, decisions: PhotosReviewDecisions, inventory: any PhotosReviewInventory) {
+        self.root = root; self.provider = provider; self.decisions = decisions; self.inventory = inventory
     }
     func authorize() {}
     func albums() -> [PhotosLibraryAlbum] { [] }
     nonisolated func select(_ query: PhotosLibraryQuery) -> PhotosLibrarySnapshot {
-        PhotosLibrarySnapshot(id: UUID(), count: 2_003, title: "Mock Photos", query: query)
+        PhotosLibrarySnapshot(id: UUID(), count: inventory.count, title: "Mock Photos", query: query)
     }
     func prepare(snapshot: PhotosLibrarySnapshot, page: Int, size: Int, allowNetwork: Bool,
                  recorder: PhotosBatchProgressRecorder) async throws -> PhotosReviewBatch {
@@ -480,7 +481,7 @@ actor LazyMockPhotosLibrary: PhotosLibraryClient {
         let folder = root.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let session = PhotosMediaSession(provider: provider, folder: folder, allowNetwork: allowNetwork)
-        let membership = try PhotosReviewMembership.read(inventory: GeneratedPhotosReviewInventory(count: snapshot.count),
+        let membership = try PhotosReviewMembership.read(inventory: inventory,
                                                        range: range, recorder: recorder)
         return try PhotosReviewBatch.prepared(folder: folder, snapshot: snapshot, range: range,
             assets: membership.assets, decisions: try await decisions.load(), mediaSession: session)

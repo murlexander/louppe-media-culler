@@ -878,6 +878,41 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "dialog-photos-delete-left-out", description: "The same for Trash No, with shared items and a burst shot left out.") { fixture in
             try await fixture.photosDeletion(.trashNo, locked: ["asset-4", "asset-5"], bursts: ["asset-6": ["unseen"]])
         },
+        Scenario(name: "session-photos-info", description: "Info for one photo of an Apple Photos review.") { fixture in
+            let store = try await fixture.photosReview()
+            return Surface(view: AnyView(SessionView(store: store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        },
+        Scenario(name: "session-photos-info-selection", description: "Info for several selected items of an Apple Photos review.") { fixture in
+            let store = try await fixture.photosReview()
+            store.setSelection([0, 1, 2, 3])
+            return Surface(view: AnyView(SessionView(store: store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        },
+        Scenario(name: "popover-filter-photos", description: "Filter in an Apple Photos review.") { fixture in
+            let store = try await fixture.photosReview()
+            return Surface(view: AnyView(FilterView(store: store)), size: CGSize(width: 340, height: 560))
+        },
+        Scenario(name: "popover-sort-photos", description: "Sort in an Apple Photos review.") { fixture in
+            let store = try await fixture.photosReview()
+            return Surface(view: AnyView(SortView(store: store)), size: CGSize(width: 340, height: 480))
+        },
+        Scenario(name: "sheet-export-photos", description: "Export in an Apple Photos review, which can only copy.") { fixture in
+            let store = try await fixture.photosReview()
+            return fixture.sheet(ExportView(store: store))
+        },
+        Scenario(name: "sheet-export-photos-downloads-off", description: "Export in an Apple Photos review while Download from iCloud is off.") { fixture in
+            let store = try await fixture.photosReview(downloads: false)
+            return fixture.sheet(ExportView(store: store))
+        },
+        Scenario(name: "panel-photos-copy-progress", description: "Copy from Apple Photos in the progress panel.") { fixture in
+            let store = try await fixture.photosReview()
+            store.announce = { _ in }
+            store.progressPanelMountDelay = .zero
+            let exporter = ExportManager()
+            store.presentExportForTesting(exporter: exporter)
+            _ = store.exportWillStart(mode: .copy)
+            exporter.state = .working(mode: .copy, completedBytes: 9, totalBytes: 24)
+            return Surface(view: AnyView(RootView(store: store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        },
         Scenario(name: "dialog-clear-stars-labels", description: "Clear Stars and Labels confirmation for more than 15 items (live capture shows the alert).") { fixture in
             _ = try fixture.sortedCollection(mode: .grid, direction: .leftToRight)
             fixture.store.selectAllVisible()
@@ -1321,6 +1356,22 @@ final class CaptureScenariosTests: XCTestCase {
             }
             .padding(32).background(Color(nsColor: .windowBackgroundColor))
             return Surface(view: AnyView(view), size: NSHostingView(rootView: view).fittingSize)
+        }
+
+        /// An opened review of a made-up library: 20 photos, 4 videos, some with a place.
+        func photosReview(downloads: Bool = true) async throws -> SessionStore {
+            let fixture = try LazyPhotosFixture(inventory: CapturePhotosInventory())
+            photosFixture = fixture
+            let store = fixture.store()
+            store.setPhotosDownloads(allowed: downloads)
+            await store.photosBrowser.load()
+            store.openPhotosSelection()
+            try await settle { store.items.count == 24 && !store.isFileOperationRunning }
+            for index in 0..<8 { store.rate(index % 3 == 1 ? .no : .yes, at: index) }
+            store.setIndex(0)
+            store.viewMode = .grid
+            store.showMetadataPanel = true
+            return store
         }
 
         private func settle(_ done: () -> Bool) async throws {
@@ -2085,5 +2136,17 @@ extension CaptureScenariosTests {
         scroll.reflectScrolledClipView(clip)
         scroll.layoutSubtreeIfNeeded()
         if showsKnobLabel { scroll.knobLabel?.presentForCapture() }
+    }
+}
+
+/// What Photos knows of each item before a file loads.
+private struct CapturePhotosInventory: PhotosReviewInventory {
+    let count = 24
+    func reviewAsset(at index: Int) -> PhotosReviewAsset {
+        let isVideo = index % 6 == 5
+        return PhotosReviewAsset(id: "asset-\(index)", filename: "\(isVideo ? "Video" : "Photo") \(index + 1)",
+            captureDate: Date(timeIntervalSince1970: 1_792_440_000 - Double(index) * 7_200),
+            mediaKind: isVideo ? .video : .photo, duration: isVideo ? 12 : nil,
+            location: index % 2 == 0 ? PhotoGPSCoordinate(latitude: 55.6761, latitudeRef: nil, longitude: 12.5683, longitudeRef: nil) : nil)
     }
 }
