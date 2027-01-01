@@ -289,19 +289,19 @@ struct XMPPublicationSourceChanged: LocalizedError {
 struct XMPPublicationPlanEntry: Equatable, Sendable, Identifiable {
     let id: String
     let filenames: [String]
-    let canonicalSidecar: XMPExactFileSystemPath?
-    let metadata: XMPPublicationMetadata?
-    let category: XMPPublicationCategory
-    let message: String
-    let fingerprint: XMPPreflightFingerprint?
-    let changeCounts: XMPPublicationChangeCounts
+    var canonicalSidecar: XMPExactFileSystemPath?
+    var metadata: XMPPublicationMetadata?
+    var category: XMPPublicationCategory
+    var message: String
+    var fingerprint: XMPPreflightFingerprint?
+    var changeCounts = XMPPublicationChangeCounts()
     let bestEffortFilenames: [String]
     let applicationPacketCount: Int
     let excludedACRCompanionCount: Int
-    let sameStemConflict: XMPSameStemConflictDescriptor?
-    let sourceValidation: XMPPublicationSourceValidation?
+    var sameStemConflict: XMPSameStemConflictDescriptor?
+    var sourceValidation: XMPPublicationSourceValidation?
     /// A failed *create* carries a path too, so the path can't answer this.
-    let canonicalSidecarExisted: Bool
+    var canonicalSidecarExisted: Bool
 }
 
 struct XMPPublicationPlan: Equatable, Sendable {
@@ -402,77 +402,54 @@ struct XMPPublicationInput: Sendable {
         // A sidecar describes every file with its stem, so take the whole
         // session; planning keeps the families that touch the selection.
         let context = familyContextItems ?? items
-        members = try context.flatMap { item in
-            try item.individualFiles.map { file in
-                let snapshot = file.metadataSnapshot
-                return try XMPStemFamilyMember(
-                    mediaURL: file.url,
-                    mediaKind: file.mediaKind,
-                    metadata: XMPPublicationMetadata(
-                        snapshot: snapshot,
-                        profile: profile,
-                        visibleDecisionKeywords: visibleDecisionKeywords,
-                        allowExternalLabelRemoval: allowExternalLabelReplacement
-                    ),
-                    sessionFileID: file.id,
-                    sessionMetadata: snapshot,
-                    scannedIdentity: file.scannedIdentity
-                )
-            }
+        members = try context.flatMap {
+            try $0.xmpFamilyMembers(
+                profile: profile,
+                visibleDecisionKeywords: visibleDecisionKeywords,
+                allowExternalLabelRemoval: allowExternalLabelReplacement
+            )
         }
+    }
+}
+
+/// Hands each element to one of several concurrent workers.
+private actor WorkQueue<Element: Sendable> {
+    private var remaining: ArraySlice<Element>
+
+    init(_ elements: [Element]) { remaining = elements[...] }
+
+    func next() -> Element? { remaining.popFirst() }
+}
+
+/// Throttled progress that several workers report to.
+private final class SharedProgress: @unchecked Sendable {
+    private let lock = NSLock()
+    private let total: Int
+    private let callback: XMPPublicationPlanner.Progress
+    private var done = 0
+    private var lastReport: UInt64 = 0
+
+    init(total: Int, callback: @escaping XMPPublicationPlanner.Progress) {
+        self.total = total
+        self.callback = callback
+    }
+
+    func advance() {
+        lock.lock()
+        done += 1
+        let currentDone = done
+        let now = DispatchTime.now().uptimeNanoseconds
+        let shouldReport = currentDone == total
+            || now &- lastReport >= 50_000_000
+        if shouldReport { lastReport = now }
+        lock.unlock()
+        if shouldReport { callback(currentDone, total) }
     }
 }
 
 enum XMPPublicationPlanner {
     typealias Progress = @Sendable (_ done: Int, _ total: Int) -> Void
     static let concurrencyLimit = 3
-
-    private struct Job: Sendable {
-        let order: Int
-        let family: XMPSidecarFamilyPlan
-        let sessionGeneration: UInt64
-        let selectedMediaPaths: Set<XMPExactFileSystemPath>
-        let sourceFolder: URL?
-        let sourceFolderIdentity: SessionPersistence.SourceFolderIdentity?
-    }
-
-    private actor JobQueue {
-        private let jobs: [Job]
-        private var nextIndex = 0
-
-        init(_ jobs: [Job]) { self.jobs = jobs }
-
-        func next() -> Job? {
-            guard jobs.indices.contains(nextIndex) else { return nil }
-            defer { nextIndex += 1 }
-            return jobs[nextIndex]
-        }
-    }
-
-    fileprivate final class ThrottledProgress: @unchecked Sendable {
-        private let lock = NSLock()
-        private let total: Int
-        private let callback: Progress
-        private var done = 0
-        private var lastReport: UInt64 = 0
-
-        init(total: Int, callback: @escaping Progress) {
-            self.total = total
-            self.callback = callback
-        }
-
-        func advance() {
-            lock.lock()
-            done += 1
-            let currentDone = done
-            let now = DispatchTime.now().uptimeNanoseconds
-            let shouldReport = currentDone == total
-                || now &- lastReport >= 50_000_000
-            if shouldReport { lastReport = now }
-            lock.unlock()
-            if shouldReport { callback(currentDone, total) }
-        }
-    }
 
     static func preflight(
         _ input: XMPPublicationInput,
@@ -490,39 +467,17 @@ enum XMPPublicationPlanner {
                     }
                 }
         } catch { return nil }
-        let reporter = ThrottledProgress(total: families.count, callback: progress)
-        var jobs: [Job] = []
-        for (index, family) in families.enumerated() {
-            guard !isCancelled(), !Task.isCancelled else { return nil }
-            jobs.append(Job(
-                order: index,
-                family: family,
-                sessionGeneration: input.sessionGeneration,
-                selectedMediaPaths: input.selectedMediaPaths,
-                sourceFolder: input.sourceFolder,
-                sourceFolderIdentity: input.sourceFolderIdentity
-            ))
-        }
-        let queue = JobQueue(jobs)
+        let reporter = SharedProgress(total: families.count, callback: progress)
+        let queue = WorkQueue(Array(families.enumerated()))
         var preparedEntries: [(Int, XMPPublicationPlanEntry)] = []
         await withTaskGroup(of: [(Int, XMPPublicationPlanEntry)].self) { group in
-            let workers = min(concurrencyLimit, max(jobs.count, 1))
+            let workers = min(concurrencyLimit, max(families.count, 1))
             for _ in 0..<workers {
                 group.addTask {
                     let store = XMPMetadataStore()
                     var local: [(Int, XMPPublicationPlanEntry)] = []
-                    while !isCancelled(), !Task.isCancelled, let job = await queue.next() {
-                        local.append((
-                            job.order,
-                            await preflightEntry(
-                                job.family,
-                                sessionGeneration: job.sessionGeneration,
-                                selectedMediaPaths: job.selectedMediaPaths,
-                                sourceFolder: job.sourceFolder,
-                                sourceFolderIdentity: job.sourceFolderIdentity,
-                                store: store
-                            )
-                        ))
+                    while !isCancelled(), !Task.isCancelled, let (order, family) = await queue.next() {
+                        local.append((order, await preflightEntry(family, input: input, store: store)))
                         reporter.advance()
                     }
                     return local
@@ -547,103 +502,84 @@ enum XMPPublicationPlanner {
         isCancelled: @Sendable () -> Bool,
         resolveDirectory: (@Sendable ([XMPStemFamilyMember]) throws -> [XMPSidecarFamilyPlan])?
     ) throws -> [XMPSidecarFamilyPlan] {
-        try XMPSidecarResolver.checkCancellation(isCancelled)
-        var grouped: [XMPExactFileSystemPath: [XMPStemFamilyMember]] = [:]
-        for (index, member) in members.enumerated() {
-            if index.isMultiple(of: 32) { try XMPSidecarResolver.checkCancellation(isCancelled) }
-            grouped[member.mediaPath.parent, default: []].append(member)
-        }
-        var families: [XMPSidecarFamilyPlan] = []
-        for directory in grouped.keys.sorted(by: { $0.bytes.lexicographicallyPrecedes($1.bytes) }) {
-            try XMPSidecarResolver.checkCancellation(isCancelled)
-            let directoryMembers = grouped[directory] ?? []
+        try XMPSidecarResolver.resolveFolders(of: members, isCancelled: isCancelled) { members in
             do {
-                if let resolveDirectory {
-                    families.append(contentsOf: try resolveDirectory(directoryMembers))
-                } else {
-                    families.append(contentsOf: try XMPSidecarResolver.resolve(
-                        members: directoryMembers, isCancelled: isCancelled))
-                }
+                return try resolveDirectory?(members)
+                    ?? XMPSidecarResolver.resolve(members: members, isCancelled: isCancelled)
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                for (index, member) in directoryMembers.enumerated() {
-                    if index.isMultiple(of: 32) { try XMPSidecarResolver.checkCancellation(isCancelled) }
-                    families.append(XMPSidecarFamilyPlan(
-                        members: [member],
+                return members.map {
+                    XMPSidecarFamilyPlan(
+                        members: [$0],
                         canonicalSidecar: nil,
                         extensionQualifiedSidecars: [],
                         excludedACRCompanions: [],
                         metadata: nil,
                         disposition: .filenameCollision
-                    ))
+                    )
                 }
             }
         }
-        try XMPSidecarResolver.checkCancellation(isCancelled)
-        return families
     }
 
     private static func preflightEntry(
         _ family: XMPSidecarFamilyPlan,
-        sessionGeneration: UInt64,
-        selectedMediaPaths: Set<XMPExactFileSystemPath>,
-        sourceFolder: URL?,
-        sourceFolderIdentity: SessionPersistence.SourceFolderIdentity?,
+        input: XMPPublicationInput,
         store: XMPMetadataStore
     ) async -> XMPPublicationPlanEntry {
-        let filenames = family.members.map {
-            $0.mediaPath.url.lastPathComponent
-        }.sorted()
         let id = family.members.first?.mediaPath.bytes.base64EncodedString()
             ?? UUID().uuidString
-        let bestEffort = family.members.compactMap { member in
-            bestEffortExtensions.contains(
-                member.mediaPath.url.pathExtension.lowercased()
-            ) ? member.mediaPath.url.lastPathComponent : nil
-        }.sorted()
-        let base = BaseEntry(
-            id: id,
-            filenames: filenames,
-            bestEffortFilenames: bestEffort,
-            applicationPacketCount: family.extensionQualifiedSidecars.count,
-            excludedACRCompanionCount: family.excludedACRCompanions.count
-        )
+        func entry(
+            _ category: XMPPublicationCategory,
+            _ message: String,
+            sidecar: XMPExactFileSystemPath? = nil
+        ) -> XMPPublicationPlanEntry {
+            XMPPublicationPlanEntry(
+                id: id,
+                filenames: family.members.map(\.mediaPath.url.lastPathComponent).sorted(),
+                canonicalSidecar: sidecar,
+                category: category,
+                message: message,
+                bestEffortFilenames: bestEffortFilenames(of: family.members),
+                applicationPacketCount: family.extensionQualifiedSidecars.count,
+                excludedACRCompanionCount: family.excludedACRCompanions.count,
+                canonicalSidecarExisted: sidecar?.entryExists == true
+            )
+        }
         switch family.disposition {
         case .unsupportedMedia:
-            return base.entry(
-                category: .unsupportedMedia,
-                message: L10n.text("Video and audio files do not support XMP publication.")
-            )
+            return entry(.unsupportedMedia, L10n.text("Video and audio files do not support XMP publication."))
         case .metadataConflict:
-            return base.entry(
-                sidecar: family.canonicalSidecar,
-                category: .sameStemMetadataConflict,
-                message: L10n.text("Files sharing this stem have different Louppe metadata and will be skipped."),
-                sameStemConflict: .make(
-                    id: id,
-                    sessionGeneration: sessionGeneration,
-                    family: family,
-                    selectedMediaPaths: selectedMediaPaths
-                )
+            var conflict = entry(
+                .sameStemMetadataConflict,
+                L10n.text("Files sharing this stem have different Louppe metadata and will be skipped."),
+                sidecar: family.canonicalSidecar
             )
+            conflict.sameStemConflict = .make(
+                id: id,
+                sessionGeneration: input.sessionGeneration,
+                family: family,
+                selectedMediaPaths: input.selectedMediaPaths
+            )
+            return conflict
         case .filenameCollision:
-            return base.entry(
-                category: .destinationCollision,
-                message: L10n.text("More than one filesystem name resolves to this sidecar; nothing will be overwritten.")
+            return entry(
+                .destinationCollision,
+                L10n.text("More than one filesystem name resolves to this sidecar; nothing will be overwritten.")
             )
         case .publish:
             guard let path = family.canonicalSidecar,
                   let metadata = family.metadata else {
-                return base.entry(
-                    category: .destinationCollision,
-                    message: L10n.text("Louppe could not determine one safe sidecar path.")
+                return entry(
+                    .destinationCollision,
+                    L10n.text("Louppe could not determine one safe sidecar path.")
                 )
             }
             do {
                 let validation = try XMPPublicationSourceValidation(
-                    family: family, sourceFolder: sourceFolder,
-                    sourceFolderIdentity: sourceFolderIdentity
+                    family: family, sourceFolder: input.sourceFolder,
+                    sourceFolderIdentity: input.sourceFolderIdentity
                 )
                 let prepared = try await store.prepareWrite(
                     path: path,
@@ -653,77 +589,33 @@ enum XMPPublicationPlanner {
                 if prepared.action != .alreadyCurrent {
                     try await store.requireWritable(prepared)
                 }
-                let category: XMPPublicationCategory
-                switch prepared.action {
-                case .create: category = .create
-                case .update: category = .update
-                case .alreadyCurrent: category = .alreadyCurrent
+                let message = switch prepared.action {
+                case .create: L10n.text("The sidecar is ready to create.")
+                case .update: L10n.text("The sidecar is ready to update.")
+                case .alreadyCurrent: L10n.text("The sidecar already contains the selected Louppe metadata.")
                 }
-                let changes = prepared.existingChangeSummary
-                return base.entry(
-                    sidecar: path,
-                    metadata: metadata,
-                    category: category,
-                    message: category == .alreadyCurrent
-                        ? L10n.text("The sidecar already contains the selected Louppe metadata.")
-                        : (category == .create ? L10n.text("The sidecar is ready to create.") : L10n.text("The sidecar is ready to update.")),
-                    fingerprint: prepared.preflightFingerprint,
-                    sourceValidation: validation,
-                    changeCounts: XMPPublicationChangeCounts(
-                        stars: changes.stars ? 1 : 0,
-                        colors: changes.color ? 1 : 0,
-                        flags: changes.flag ? 1 : 0,
-                        keywords: changes.keywords ? 1 : 0
-                    ),
-                    sidecarExisted: prepared.action != .create
-                )
+                var ready = entry(prepared.category, message)
+                ready.canonicalSidecar = path
+                ready.metadata = metadata
+                ready.fingerprint = prepared.preflightFingerprint
+                ready.sourceValidation = validation
+                ready.changeCounts = prepared.changeCounts
+                ready.canonicalSidecarExisted = prepared.action != .create
+                return ready
             } catch {
-                return base.entry(
-                    sidecar: path,
-                    metadata: metadata,
-                    category: category(for: error),
-                    message: error.localizedDescription
-                )
+                var failed = entry(category(for: error), error.localizedDescription, sidecar: path)
+                failed.metadata = metadata
+                return failed
             }
         }
     }
 
-    private struct BaseEntry {
-        let id: String
-        let filenames: [String]
-        let bestEffortFilenames: [String]
-        let applicationPacketCount: Int
-        let excludedACRCompanionCount: Int
-
-        func entry(
-            sidecar: XMPExactFileSystemPath? = nil,
-            metadata: XMPPublicationMetadata? = nil,
-            category: XMPPublicationCategory,
-            message: String,
-            fingerprint: XMPPreflightFingerprint? = nil,
-            sourceValidation: XMPPublicationSourceValidation? = nil,
-            changeCounts: XMPPublicationChangeCounts = .init(),
-            sameStemConflict: XMPSameStemConflictDescriptor? = nil,
-            sidecarExisted: Bool? = nil
-        ) -> XMPPublicationPlanEntry {
-            XMPPublicationPlanEntry(
-                id: id,
-                filenames: filenames,
-                canonicalSidecar: sidecar,
-                metadata: metadata,
-                category: category,
-                message: message,
-                fingerprint: fingerprint,
-                changeCounts: changeCounts,
-                bestEffortFilenames: bestEffortFilenames,
-                applicationPacketCount: applicationPacketCount,
-                excludedACRCompanionCount: excludedACRCompanionCount,
-                sameStemConflict: sameStemConflict,
-                sourceValidation: sourceValidation,
-                canonicalSidecarExisted: sidecarExisted
-                    ?? (sidecar?.entryExists == true)
-            )
-        }
+    /// Files whose embedded metadata other applications may prefer to a sidecar.
+    static func bestEffortFilenames(of members: [XMPStemFamilyMember]) -> [String] {
+        members.map(\.mediaPath.url)
+            .filter { bestEffortExtensions.contains($0.pathExtension.lowercased()) }
+            .map(\.lastPathComponent)
+            .sorted()
     }
 
     private static let bestEffortExtensions: Set<String> = [
@@ -770,19 +662,6 @@ enum XMPPublicationPlanner {
 enum XMPPublicationWorker {
     typealias Progress = XMPPublicationPlanner.Progress
 
-    private actor EntryQueue {
-        private let entries: [XMPPublicationPlanEntry]
-        private var nextIndex = 0
-
-        init(_ entries: [XMPPublicationPlanEntry]) { self.entries = entries }
-
-        func next() -> XMPPublicationPlanEntry? {
-            guard entries.indices.contains(nextIndex) else { return nil }
-            defer { nextIndex += 1 }
-            return entries[nextIndex]
-        }
-    }
-
     private struct Partial: Sendable {
         var created = 0
         var updated = 0
@@ -796,8 +675,8 @@ enum XMPPublicationWorker {
         progress: @escaping Progress
     ) async -> XMPPublicationResult {
         let publishable = plan.entries.filter(\.category.canPublish)
-        let queue = EntryQueue(publishable)
-        let reporter = XMPPublicationPlanner.ThrottledProgress(
+        let queue = WorkQueue(publishable)
+        let reporter = SharedProgress(
             total: publishable.count,
             callback: progress
         )
@@ -883,21 +762,9 @@ enum XMPPublicationWorker {
         category: XMPPublicationCategory,
         message: String
     ) -> XMPPublicationPlanEntry {
-        XMPPublicationPlanEntry(
-            id: entry.id,
-            filenames: entry.filenames,
-            canonicalSidecar: entry.canonicalSidecar,
-            metadata: entry.metadata,
-            category: category,
-            message: message,
-            fingerprint: entry.fingerprint,
-            changeCounts: entry.changeCounts,
-            bestEffortFilenames: entry.bestEffortFilenames,
-            applicationPacketCount: entry.applicationPacketCount,
-            excludedACRCompanionCount: entry.excludedACRCompanionCount,
-            sameStemConflict: entry.sameStemConflict,
-            sourceValidation: entry.sourceValidation,
-            canonicalSidecarExisted: entry.canonicalSidecarExisted
-        )
+        var failed = entry
+        failed.category = category
+        failed.message = message
+        return failed
     }
 }

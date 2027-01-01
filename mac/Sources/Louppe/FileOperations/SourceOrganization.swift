@@ -733,20 +733,11 @@ enum SourceOrganizationPlanner {
         // scope and going to one folder; otherwise the preview blocks.
         var parentGroups:
             [XMPExactFileSystemPath: [XMPStemFamilyMember]] = [:]
-        for file in familyContextItems.flatMap(\.individualFiles) {
+        for item in familyContextItems {
             if isCancelled() { throw CancellationError() }
-            let member = try XMPStemFamilyMember(
-                mediaURL: file.url,
-                mediaKind: file.mediaKind,
-                metadata: XMPPublicationMetadata(
-                    snapshot: file.metadataSnapshot,
-                    profile: .universal
-                ),
-                sessionFileID: file.id,
-                sessionMetadata: file.metadataSnapshot,
-                scannedIdentity: file.scannedIdentity
-            )
-            parentGroups[member.mediaPath.parent, default: []].append(member)
+            for member in try item.xmpFamilyMembers(profile: .universal) {
+                parentGroups[member.mediaPath.parent, default: []].append(member)
+            }
         }
 
         var mappedSidecars = Set<XMPExactFileSystemPath>()
@@ -823,11 +814,7 @@ enum SourceOrganizationPlanner {
                         targetDirectoryByMediaPath[$0.mediaPath]
                     })
                     let targetStems = Set(selectedMembers.compactMap {
-                        targetMediaPathBySourceMediaPath[$0.mediaPath].map {
-                            FileRenamingPlanner.stemBytes(
-                                of: $0.lastComponentBytes
-                            )
-                        }
+                        targetMediaPathBySourceMediaPath[$0.mediaPath].map { Filename.stem($0.lastComponentBytes) }
                     })
                     guard everyMemberSelected, targetDirectories.count == 1,
                           targetStems.count == 1,
@@ -845,9 +832,7 @@ enum SourceOrganizationPlanner {
                         let targetComponent = configuration.fileNaming
                             == .unchanged
                             ? canonical.lastComponentBytes
-                            : targetStem + FileRenamingPlanner.extensionBytes(
-                                of: canonical.lastComponentBytes
-                            )
+                            : targetStem + Filename.suffix(canonical.lastComponentBytes)
                         let target = try targetDirectory.appending(
                             componentBytes: targetComponent
                         )
@@ -910,9 +895,7 @@ enum SourceOrganizationPlanner {
                         == .unchanged
                         ? packet.lastComponentBytes
                         : targetMedia.lastComponentBytes
-                            + FileRenamingPlanner.extensionBytes(
-                                of: packet.lastComponentBytes
-                            )
+                            + Filename.suffix(packet.lastComponentBytes)
                     let target = try targetDirectory.appending(
                         componentBytes: targetComponent
                     )
@@ -1058,9 +1041,7 @@ enum SourceOrganizationPlanner {
             paths.append(itemPaths)
             for path in itemPaths {
                 let key = path.parent.bytes.base64EncodedString() + "/"
-                    + stemKey(FileRenamingPlanner.stemBytes(
-                        of: path.lastComponentBytes
-                    ))
+                    + stemKey(Filename.stem(path.lastComponentBytes))
                 if let first = firstItemByCurrentStem[key] {
                     units.union(first, index)
                 } else {
@@ -1084,9 +1065,7 @@ enum SourceOrganizationPlanner {
                 files.append(FileRenamingPlanner.ConflictNumberingFile(
                     unit: unit,
                     directory: path.parent,
-                    currentStemKey: stemKey(FileRenamingPlanner.stemBytes(
-                        of: path.lastComponentBytes
-                    )),
+                    currentStemKey: stemKey(Filename.stem(path.lastComponentBytes)),
                     generatedStemKey: stemKey(Data(base.utf8)),
                     generatedBaseName: base
                 ))
@@ -1103,18 +1082,18 @@ enum SourceOrganizationPlanner {
             stemKey: { stemKey(Data($0.utf8)) }
         ) { directory in
             directoryEntryNames(directory).flatMap { name -> [String] in
-                let stem = FileRenamingPlanner.stemBytes(of: name)
+                let stem = Filename.stem(name)
                 var keys = [stemKey(stem)]
                 // Application packets reserve their media stem as well:
                 // `name.JPG.xmp` must prevent assigning `name` to a new family.
-                if String(decoding: FileRenamingPlanner.extensionBytes(of: name), as: UTF8.self)
+                if String(decoding: Filename.suffix(name), as: UTF8.self)
                     .lowercased() == ".xmp" {
                     let mediaExtension = String(decoding:
-                        FileRenamingPlanner.extensionBytes(of: stem).dropFirst(),
+                        Filename.suffix(stem).dropFirst(),
                         as: UTF8.self
                     ).lowercased()
                     if FolderScanner.recognizedExtensions.contains(mediaExtension) {
-                        keys.append(stemKey(FileRenamingPlanner.stemBytes(of: stem)))
+                        keys.append(stemKey(Filename.stem(stem)))
                     }
                 }
                 return keys

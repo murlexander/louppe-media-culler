@@ -441,20 +441,7 @@ enum FileRenamingPlanner {
         baseName: String,
         preservingExtensionOf original: Data
     ) -> Data {
-        let suffix = extensionBytes(of: original)
-        return Data(baseName.utf8) + suffix
-    }
-
-    static func stemBytes(of filename: Data) -> Data {
-        guard let dot = filename.lastIndex(of: UInt8(ascii: ".")),
-              dot != filename.startIndex else { return filename }
-        return filename[..<dot]
-    }
-
-    static func extensionBytes(of filename: Data) -> Data {
-        guard let dot = filename.lastIndex(of: UInt8(ascii: ".")),
-              dot != filename.startIndex else { return Data() }
-        return filename[dot...]
+        Data(baseName.utf8) + Filename.suffix(original)
     }
 
     private static func renderedPart(

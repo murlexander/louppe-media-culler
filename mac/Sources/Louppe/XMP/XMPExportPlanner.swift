@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 /// The export as confirmed; rating changes after this don't alter it.
@@ -29,24 +28,12 @@ struct XMPExportPreparationInput: Sendable {
         let selectedFiles = selected.flatMap(\.individualFiles)
         selectedPhysicalFileCount = selectedFiles.count
         selectedMediaPaths = Set(selectedItemMediaPaths.flatMap { $0 })
-        members = try familyContextItems.flatMap { item in
-            try item.individualFiles.map { file in
-                let snapshot = file.metadataSnapshot
-                return try XMPStemFamilyMember(
-                    mediaURL: file.url,
-                    mediaKind: file.mediaKind,
-                    metadata: XMPPublicationMetadata(
-                        snapshot: snapshot,
-                        profile: profile,
-                        visibleDecisionKeywords: visibleDecisionKeywords,
-                        allowExternalLabelRemoval:
-                            allowExternalLabelReplacement
-                    ),
-                    sessionFileID: file.id,
-                    sessionMetadata: snapshot,
-                    scannedIdentity: file.scannedIdentity
-                )
-            }
+        members = try familyContextItems.flatMap {
+            try $0.xmpFamilyMembers(
+                profile: profile,
+                visibleDecisionKeywords: visibleDecisionKeywords,
+                allowExternalLabelRemoval: allowExternalLabelReplacement
+            )
         }
     }
 }
@@ -63,20 +50,20 @@ struct XMPExportPreparedFamily: Equatable, Sendable {
     let filenames: [String]
     let selectedMediaPaths: Set<XMPExactFileSystemPath>
     let allMediaPaths: Set<XMPExactFileSystemPath>
-    let category: XMPPublicationCategory
-    let message: String
-    let changeCounts: XMPPublicationChangeCounts
+    var category: XMPPublicationCategory
+    var message: String
+    var changeCounts = XMPPublicationChangeCounts()
     let bestEffortFilenames: [String]
     let excludedACRCompanionCount: Int
-    let canonicalSourceWasPresent: Bool
-    let recognizedApplicationPacketCount: Int
-    let canonicalSource: XMPExactFileSystemPath?
-    let canonicalSourceIdentity: FileOperationJournal.FileIdentity?
-    let canonicalSourceDigest: Data?
-    let finalPacket: Data?
-    let applicationPackets: [XMPExportApplicationPacket]
-    let sameStemConflict: XMPSameStemConflictDescriptor?
-    var membership: XMPFamilyMembership? = nil
+    var canonicalSourceWasPresent = false
+    var recognizedApplicationPacketCount = 0
+    var canonicalSource: XMPExactFileSystemPath?
+    var canonicalSourceIdentity: FileOperationJournal.FileIdentity?
+    var canonicalSourceDigest: Data?
+    var finalPacket: Data?
+    var applicationPackets: [XMPExportApplicationPacket] = []
+    var sameStemConflict: XMPSameStemConflictDescriptor?
+    var membership: XMPFamilyMembership?
 
     var allFamilyMediaSelected: Bool {
         allMediaPaths.isSubset(of: selectedMediaPaths)
@@ -168,13 +155,11 @@ enum XMPExportPlanner {
         var recognizedPacketCount = 0
         var acrCompanions = Set<XMPExactFileSystemPath>()
         var caseSensitivity = VolumeCaseSensitivity()
-        for family in try resolvedFamilies(
-            contextItems: familyContextItems,
-            profile: .universal,
-            visibleDecisionKeywords: false,
-            allowExternalLabelReplacement: false,
-            resolveDirectory: resolveDirectory
-        ) {
+        let members = try familyContextItems.enumerated().flatMap { index, item in
+            if index.isMultiple(of: 32) { try Task.checkCancellation() }
+            return try item.xmpFamilyMembers(profile: .universal, visibleDecisionKeywords: false)
+        }
+        for family in try XMPSidecarResolver.resolveFolders(of: members, resolveDirectory: resolveDirectory) {
             // The Export sheet runs this again on every change, so an abandoned
             // pass must stop.
             try Task.checkCancellation()
@@ -232,7 +217,9 @@ enum XMPExportPlanner {
         _ input: XMPExportPreparationInput
     ) async throws -> XMPExportPreparedPlan {
         let selectedPaths = input.selectedMediaPaths
-        let families = try resolvedFamilies(members: input.members).filter { family in
+        let families = try XMPSidecarResolver.resolveFolders(of: input.members) {
+            try XMPSidecarResolver.resolve(members: $0)
+        }.filter { family in
             try Task.checkCancellation()
             return family.members.contains { selectedPaths.contains($0.mediaPath) }
         }
@@ -246,160 +233,9 @@ enum XMPExportPlanner {
             let caseSensitiveNames = try familyDirectory(family).map {
                 try caseSensitivity.namesAreCaseSensitive(in: $0)
             } ?? true
-            let names = family.members.map {
-                $0.mediaPath.url.lastPathComponent
-            }.sorted()
-            let familySelectedPaths = Set(family.members.map(\.mediaPath))
-                .intersection(selectedPaths)
-            let allFamilyPaths = Set(family.members.map(\.mediaPath))
-            let selectedMembers = family.members.filter {
-                selectedPaths.contains($0.mediaPath)
-            }
-            let bestEffort = selectedMembers.compactMap { member in
-                bestEffortExtensions.contains(
-                    member.mediaPath.url.pathExtension.lowercased()
-                ) ? member.mediaPath.url.lastPathComponent : nil
-            }.sorted()
-            let canonicalExists = family.canonicalSidecar?.entryExists == true
-            let selectedApplicationSidecars = try family
-                .extensionQualifiedSidecars.filter { packet in
-                    guard let owner = try applicationPacketOwner(
-                        packet,
-                        members: family.members,
-                        caseSensitiveNames: caseSensitiveNames
-                    ) else { return false }
-                    return selectedPaths.contains(owner.mediaPath)
-                }
-            let selectedACRCompanionCount = family
-                .excludedACRCompanions.count(where: {
-                    acrCompanion(
-                        $0,
-                        belongsToAny: selectedPaths,
-                        among: family.members,
-                        caseSensitiveNames: caseSensitiveNames
-                    )
-                })
-            let supportsSidecars = family.disposition != .unsupportedMedia
-            let base = PreparedFamilyBase(
-                id: familyID(family),
-                filenames: names,
-                selectedMediaPaths: familySelectedPaths,
-                allMediaPaths: allFamilyPaths,
-                bestEffortFilenames: bestEffort,
-                excludedACRCompanionCount: selectedACRCompanionCount,
-                canonicalSourceWasPresent:
-                    supportsSidecars && canonicalExists,
-                recognizedApplicationPacketCount:
-                    supportsSidecars ? selectedApplicationSidecars.count : 0
-            )
-            let applicationPackets: [XMPExportApplicationPacket]
-            do {
-                applicationPackets = supportsSidecars
-                    ? try selectedApplicationSidecars.compactMap {
-                        packet -> XMPExportApplicationPacket? in
-                        guard let owner = try applicationPacketOwner(
-                            packet,
-                            members: family.members,
-                            caseSensitiveNames: caseSensitiveNames
-                        ) else { return nil }
-                        return XMPExportApplicationPacket(
-                            source: packet,
-                            ownerMediaPath: owner.mediaPath,
-                            identity: try FileOperationJournal.captureIdentity(
-                                at: packet.url
-                            ),
-                            sourceDigest: try FileOperationJournal.contentDigest(
-                                at: packet.url
-                            )
-                        )
-                    }
-                    : []
-            } catch {
-                preparedFamilies.append(base.family(
-                    category: XMPPublicationPlanner.category(for: error),
-                    message: error.localizedDescription
-                ))
-                continue
-            }
-            switch family.disposition {
-            case .metadataConflict:
-                preparedFamilies.append(base.family(
-                    category: .sameStemMetadataConflict,
-                    message: L10n.text("Files sharing this stem have different Louppe metadata. Their shared XMP will be skipped."),
-                    applicationPackets: applicationPackets,
-                    sameStemConflict: .make(
-                        id: base.id,
-                        sessionGeneration: input.sessionGeneration,
-                        family: family,
-                        selectedMediaPaths: selectedPaths
-                    )
-                ))
-            case .filenameCollision:
-                preparedFamilies.append(base.family(
-                    category: .destinationCollision,
-                    message: L10n.text("More than one filesystem name resolves to this sidecar. Its shared XMP will be skipped."),
-                    applicationPackets: applicationPackets
-                ))
-            case .unsupportedMedia:
-                preparedFamilies.append(base.family(
-                    category: .unsupportedMedia,
-                    message: L10n.text("Video and audio media export without XMP.")
-                ))
-            case .publish:
-                guard let canonical = family.canonicalSidecar,
-                      let metadata = family.metadata else {
-                    preparedFamilies.append(base.family(
-                        category: .destinationCollision,
-                        message: L10n.text("Louppe could not determine one safe sidecar path. Its shared XMP will be skipped."),
-                        applicationPackets: applicationPackets
-                    ))
-                    continue
-                }
-                do {
-                    let prepared = try await store.prepareWrite(
-                        path: canonical,
-                        metadata: metadata
-                    )
-                    let sourceIdentity = prepared.action != .create
-                        ? try FileOperationJournal.captureIdentity(at: canonical.url)
-                        : nil
-                    let sourceDigest = prepared.originalPacket.map {
-                        Data(SHA256.hash(data: $0))
-                    }
-                    let category: XMPPublicationCategory
-                    switch prepared.action {
-                    case .create: category = .create
-                    case .update: category = .update
-                    case .alreadyCurrent: category = .alreadyCurrent
-                    }
-                    let changes = prepared.existingChangeSummary
-                    preparedFamilies.append(base.family(
-                        category: category,
-                        message: category == .alreadyCurrent
-                            ? L10n.text("The destination packet will carry current Louppe metadata.")
-                            : (category == .create ? L10n.text("The destination packet is ready to create.") : L10n.text("The destination packet is ready to update.")),
-                        changeCounts: XMPPublicationChangeCounts(
-                            stars: changes.stars ? 1 : 0,
-                            colors: changes.color ? 1 : 0,
-                            flags: changes.flag ? 1 : 0,
-                            keywords: changes.keywords ? 1 : 0
-                        ),
-                        canonicalSource: prepared.action == .create
-                            ? nil
-                            : canonical,
-                        canonicalSourceIdentity: sourceIdentity,
-                        canonicalSourceDigest: sourceDigest,
-                        finalPacket: prepared.finalPacket,
-                        applicationPackets: applicationPackets
-                    ))
-                } catch {
-                    preparedFamilies.append(base.family(
-                        category: XMPPublicationPlanner.category(for: error),
-                        message: error.localizedDescription,
-                        applicationPackets: applicationPackets
-                    ))
-                }
-            }
+            preparedFamilies.append(try await prepareFamily(
+                family, input: input, caseSensitiveNames: caseSensitiveNames, store: store
+            ))
         }
         let familyIDBySelectedPath = Dictionary(
             preparedFamilies.flatMap { family in
@@ -435,100 +271,90 @@ enum XMPExportPlanner {
         )
     }
 
-    private struct PreparedFamilyBase {
-        let id: String
-        let filenames: [String]
-        let selectedMediaPaths: Set<XMPExactFileSystemPath>
-        let allMediaPaths: Set<XMPExactFileSystemPath>
-        let bestEffortFilenames: [String]
-        let excludedACRCompanionCount: Int
-        let canonicalSourceWasPresent: Bool
-        let recognizedApplicationPacketCount: Int
-
-        func family(
-            category: XMPPublicationCategory,
-            message: String,
-            changeCounts: XMPPublicationChangeCounts = .init(),
-            canonicalSource: XMPExactFileSystemPath? = nil,
-            canonicalSourceIdentity: FileOperationJournal.FileIdentity? = nil,
-            canonicalSourceDigest: Data? = nil,
-            finalPacket: Data? = nil,
-            applicationPackets: [XMPExportApplicationPacket] = [],
-            sameStemConflict: XMPSameStemConflictDescriptor? = nil
-        ) -> XMPExportPreparedFamily {
-            XMPExportPreparedFamily(
-                id: id,
-                filenames: filenames,
-                selectedMediaPaths: selectedMediaPaths,
-                allMediaPaths: allMediaPaths,
-                category: category,
-                message: message,
-                changeCounts: changeCounts,
-                bestEffortFilenames: bestEffortFilenames,
-                excludedACRCompanionCount: excludedACRCompanionCount,
-                canonicalSourceWasPresent: canonicalSourceWasPresent,
-                recognizedApplicationPacketCount:
-                    recognizedApplicationPacketCount,
-                canonicalSource: canonicalSource,
-                canonicalSourceIdentity: canonicalSourceIdentity,
-                canonicalSourceDigest: canonicalSourceDigest,
-                finalPacket: finalPacket,
-                applicationPackets: applicationPackets,
-                sameStemConflict: sameStemConflict
-            )
-        }
-    }
-
-    private static let bestEffortExtensions: Set<String> = [
-        "jpg", "jpeg", "tif", "tiff", "dng", "heic", "heif", "png",
-    ]
-
-    private static func resolvedFamilies(
-        contextItems: [PhotoItem],
-        profile: XMPApplicationProfile,
-        visibleDecisionKeywords: Bool,
-        allowExternalLabelReplacement: Bool,
-        resolveDirectory: ([XMPStemFamilyMember]) throws -> [XMPSidecarFamilyPlan]
-    ) throws -> [XMPSidecarFamilyPlan] {
-        try Task.checkCancellation()
-        let members = try contextItems.enumerated().flatMap { index, item in
-            if index.isMultiple(of: 32) { try Task.checkCancellation() }
-            return try item.individualFiles.map { file in
-                try XMPStemFamilyMember(
-                    mediaURL: file.url,
-                    mediaKind: file.mediaKind,
-                    metadata: XMPPublicationMetadata(
-                        snapshot: file.metadataSnapshot,
-                        profile: profile,
-                        visibleDecisionKeywords: visibleDecisionKeywords,
-                        allowExternalLabelRemoval: allowExternalLabelReplacement
-                    )
+    private static func prepareFamily(
+        _ family: XMPSidecarFamilyPlan,
+        input: XMPExportPreparationInput,
+        caseSensitiveNames: Bool,
+        store: XMPMetadataStore
+    ) async throws -> XMPExportPreparedFamily {
+        let selectedPaths = input.selectedMediaPaths
+        let selectedMembers = family.members.filter { selectedPaths.contains($0.mediaPath) }
+        let ownedPackets = try family.extensionQualifiedSidecars.compactMap { packet in
+            try applicationPacketOwner(
+                packet, members: family.members, caseSensitiveNames: caseSensitiveNames
+            ).map { (packet: packet, owner: $0.mediaPath) }
+        }.filter { selectedPaths.contains($0.owner) }
+        var result = XMPExportPreparedFamily(
+            id: familyID(family),
+            filenames: family.members.map(\.mediaPath.url.lastPathComponent).sorted(),
+            selectedMediaPaths: Set(selectedMembers.map(\.mediaPath)),
+            allMediaPaths: Set(family.members.map(\.mediaPath)),
+            category: .unsupportedMedia,
+            message: L10n.text("Video and audio media export without XMP."),
+            bestEffortFilenames: XMPPublicationPlanner.bestEffortFilenames(of: selectedMembers),
+            excludedACRCompanionCount: family.excludedACRCompanions.count(where: {
+                acrCompanion(
+                    $0,
+                    belongsToAny: selectedPaths,
+                    among: family.members,
+                    caseSensitiveNames: caseSensitiveNames
+                )
+            })
+        )
+        guard family.disposition != .unsupportedMedia else { return result }
+        result.canonicalSourceWasPresent = family.canonicalSidecar?.entryExists == true
+        result.recognizedApplicationPacketCount = ownedPackets.count
+        do {
+            result.applicationPackets = try ownedPackets.map { packet, owner in
+                XMPExportApplicationPacket(
+                    source: packet,
+                    ownerMediaPath: owner,
+                    identity: try FileOperationJournal.captureIdentity(at: packet.url),
+                    sourceDigest: try FileOperationJournal.contentDigest(at: packet.url)
                 )
             }
+            switch family.disposition {
+            case .unsupportedMedia:
+                break
+            case .metadataConflict:
+                result.category = .sameStemMetadataConflict
+                result.message = L10n.text("Files sharing this stem have different Louppe metadata. Their shared XMP will be skipped.")
+                result.sameStemConflict = .make(
+                    id: result.id,
+                    sessionGeneration: input.sessionGeneration,
+                    family: family,
+                    selectedMediaPaths: selectedPaths
+                )
+            case .filenameCollision:
+                result.category = .destinationCollision
+                result.message = L10n.text("More than one filesystem name resolves to this sidecar. Its shared XMP will be skipped.")
+            case .publish:
+                guard let canonical = family.canonicalSidecar,
+                      let metadata = family.metadata else {
+                    result.category = .destinationCollision
+                    result.message = L10n.text("Louppe could not determine one safe sidecar path. Its shared XMP will be skipped.")
+                    break
+                }
+                let prepared = try await store.prepareWrite(path: canonical, metadata: metadata)
+                if prepared.action != .create {
+                    result.canonicalSourceIdentity = try FileOperationJournal.captureIdentity(at: canonical.url)
+                    result.canonicalSource = canonical
+                }
+                result.canonicalSourceDigest = prepared.preflightFingerprint.originalDigest
+                result.finalPacket = prepared.finalPacket
+                result.changeCounts = prepared.changeCounts
+                result.category = prepared.category
+                result.message = switch prepared.action {
+                case .create: L10n.text("The destination packet is ready to create.")
+                case .update: L10n.text("The destination packet is ready to update.")
+                case .alreadyCurrent: L10n.text("The destination packet will carry current Louppe metadata.")
+                }
+            }
+        } catch {
+            result.category = XMPPublicationPlanner.category(for: error)
+            result.message = error.localizedDescription
         }
-        return try resolvedFamilies(members: members, resolveDirectory: resolveDirectory)
-    }
-
-    private static func resolvedFamilies(
-        members: [XMPStemFamilyMember],
-        resolveDirectory: ([XMPStemFamilyMember]) throws -> [XMPSidecarFamilyPlan] = {
-            try XMPSidecarResolver.resolve(members: $0)
-        }
-    ) throws -> [XMPSidecarFamilyPlan] {
-        try Task.checkCancellation()
-        var grouped: [XMPExactFileSystemPath: [XMPStemFamilyMember]] = [:]
-        for (index, member) in members.enumerated() {
-            if index.isMultiple(of: 32) { try Task.checkCancellation() }
-            grouped[member.mediaPath.parent, default: []].append(member)
-        }
-        let directories = grouped.keys.sorted { $0.bytes.lexicographicallyPrecedes($1.bytes) }
-        var families: [XMPSidecarFamilyPlan] = []
-        for directory in directories {
-            try Task.checkCancellation()
-            families.append(contentsOf: try resolveDirectory(grouped[directory] ?? []))
-        }
-        try Task.checkCancellation()
-        return families
+        return result
     }
 
     private static func familyID(_ family: XMPSidecarFamilyPlan) -> String {
@@ -600,35 +426,20 @@ enum XMPExportPlanner {
                 ownerBytes,
                 caseSensitive: caseSensitiveNames
             ) || namesEqual(
-                deletingFinalExtension(member.mediaPath.lastComponentBytes),
+                Filename.stem(member.mediaPath.lastComponentBytes),
                 ownerBytes,
                 caseSensitive: caseSensitiveNames
             )
         }
     }
 
-    private static func namesEqual(
-        _ lhs: Data,
-        _ rhs: Data,
-        caseSensitive: Bool
-    ) -> Bool {
+    private static func namesEqual(_ lhs: Data, _ rhs: Data, caseSensitive: Bool) -> Bool {
         guard let left = String(data: lhs, encoding: .utf8),
               let right = String(data: rhs, encoding: .utf8) else {
             return lhs == rhs
         }
-        let normalizedLeft = left.precomposedStringWithCanonicalMapping
-        let normalizedRight = right.precomposedStringWithCanonicalMapping
-        return caseSensitive
-            ? normalizedLeft == normalizedRight
-            : normalizedLeft.lowercased() == normalizedRight.lowercased()
+        return Filename.key(left, caseSensitive: caseSensitive) == Filename.key(right, caseSensitive: caseSensitive)
     }
-
-    private static func deletingFinalExtension(_ filename: Data) -> Data {
-        guard let dot = filename.lastIndex(of: UInt8(ascii: ".")),
-              dot != filename.startIndex else { return filename }
-        return filename[..<dot]
-    }
-
 }
 
 private extension XMPExportPreparedFamily {
@@ -636,25 +447,16 @@ private extension XMPExportPreparedFamily {
     /// name, which can't both go into one destination. Keep the facts for the
     /// confirmation and drop every packet, so that only the media are exported.
     func skippingCrossFolderPair() -> XMPExportPreparedFamily {
-        XMPExportPreparedFamily(
-            id: id,
-            filenames: filenames,
-            selectedMediaPaths: selectedMediaPaths,
-            allMediaPaths: allMediaPaths,
-            category: .crossFolderPair,
-            message: L10n.text("This pair spans source folders. Both sidecars stay at the source because they cannot safely share one destination name."),
-            changeCounts: .init(),
-            bestEffortFilenames: bestEffortFilenames,
-            excludedACRCompanionCount: excludedACRCompanionCount,
-            canonicalSourceWasPresent: canonicalSourceWasPresent,
-            recognizedApplicationPacketCount:
-                recognizedApplicationPacketCount,
-            canonicalSource: nil,
-            canonicalSourceIdentity: nil,
-            canonicalSourceDigest: nil,
-            finalPacket: nil,
-            applicationPackets: [],
-            sameStemConflict: nil
-        )
+        var skipped = self
+        skipped.category = .crossFolderPair
+        skipped.message = L10n.text("This pair spans source folders. Both sidecars stay at the source because they cannot safely share one destination name.")
+        skipped.changeCounts = .init()
+        skipped.canonicalSource = nil
+        skipped.canonicalSourceIdentity = nil
+        skipped.canonicalSourceDigest = nil
+        skipped.finalPacket = nil
+        skipped.applicationPackets = []
+        skipped.sameStemConflict = nil
+        return skipped
     }
 }

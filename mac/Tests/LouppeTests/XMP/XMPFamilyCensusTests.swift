@@ -560,10 +560,10 @@ final class XMPFamilyCensusTests: XCTestCase {
         let binding = try DurableFileIO.DirectoryBinding(url: odd)
         for sensitive in [true, false] {
             for name in names {
-                let key = XMPFamilyMembership.key(XMPFamilyMembership.stem(name), sensitive)
+                let key = Filename.key(Filename.stem(name), caseSensitive: sensitive)
                 func matches(_ name: String) -> Bool {
-                    XMPFamilyMembership.key(XMPFamilyMembership.stem(name), sensitive) == key
-                        || XMPFamilyMembership.key(name, sensitive) == key
+                    Filename.key(Filename.stem(name), caseSensitive: sensitive) == key
+                        || Filename.key(name, caseSensitive: sensitive) == key
                 }
                 let found = try XMPFamilyMembership.census(directory: XMPExactFileSystemPath(url: odd),
                                                            binding: binding, keys: [key], matches: matches)

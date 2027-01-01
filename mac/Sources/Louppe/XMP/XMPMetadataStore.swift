@@ -60,12 +60,21 @@ struct XMPPreparedWrite: Sendable {
         )
     }
 
-    var existingChangeSummary: XMPFieldMapping.ExistingChangeSummary {
-        guard action == .update, let originalPacket else { return .none }
+    var category: XMPPublicationCategory {
+        switch action {
+        case .create: return .create
+        case .update: return .update
+        case .alreadyCurrent: return .alreadyCurrent
+        }
+    }
+
+    /// What an update would change in the existing packet.
+    var changeCounts: XMPPublicationChangeCounts {
+        guard action == .update, let originalPacket else { return .init() }
         return (try? XMPFieldMapping.inspectExistingChanges(
             packet: originalPacket,
             metadata: metadata
-        )) ?? .none
+        )) ?? .init()
     }
 }
 

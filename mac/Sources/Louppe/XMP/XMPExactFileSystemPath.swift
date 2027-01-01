@@ -115,3 +115,30 @@ struct XMPExactFileSystemPath: Hashable, Sendable {
         }
     }
 }
+
+/// A filename split at its last dot, unless the dot starts the name.
+enum Filename {
+    static func stem(_ name: Data) -> Data {
+        name[..<(extensionStart(in: name) ?? name.endIndex)]
+    }
+
+    static func stem(_ name: String) -> String {
+        guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return name }
+        return String(name[..<dot])
+    }
+
+    /// The extension with its dot, or nothing.
+    static func suffix(_ name: Data) -> Data {
+        name[(extensionStart(in: name) ?? name.endIndex)...]
+    }
+
+    private static func extensionStart(in name: Data) -> Data.Index? {
+        name.lastIndex(of: UInt8(ascii: ".")).flatMap { $0 == name.startIndex ? nil : $0 }
+    }
+
+    /// Equal for names that the volume treats as one.
+    static func key(_ name: String, caseSensitive: Bool) -> String {
+        let normalized = name.precomposedStringWithCanonicalMapping
+        return caseSensitive ? normalized : normalized.lowercased()
+    }
+}

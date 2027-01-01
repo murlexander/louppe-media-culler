@@ -26,6 +26,31 @@ struct XMPStemFamilyMember: Equatable, Sendable {
     }
 }
 
+extension PhotoItem {
+    func xmpFamilyMembers(
+        profile: XMPApplicationProfile,
+        visibleDecisionKeywords: Bool? = nil,
+        allowExternalLabelRemoval: Bool = false
+    ) throws -> [XMPStemFamilyMember] {
+        try individualFiles.map { file in
+            let snapshot = file.metadataSnapshot
+            return try XMPStemFamilyMember(
+                mediaURL: file.url,
+                mediaKind: file.mediaKind,
+                metadata: XMPPublicationMetadata(
+                    snapshot: snapshot,
+                    profile: profile,
+                    visibleDecisionKeywords: visibleDecisionKeywords,
+                    allowExternalLabelRemoval: allowExternalLabelRemoval
+                ),
+                sessionFileID: file.id,
+                sessionMetadata: snapshot,
+                scannedIdentity: file.scannedIdentity
+            )
+        }
+    }
+}
+
 struct XMPSidecarFamilyPlan: Equatable, Sendable {
     enum Disposition: Equatable, Sendable {
         case publish
@@ -64,6 +89,26 @@ enum XMPSidecarResolver {
                 return L10n.text("A filename is not valid UTF-8 and cannot be matched safely.")
             }
         }
+    }
+
+    /// Resolves members from any number of folders, one folder at a time.
+    static func resolveFolders(
+        of members: [XMPStemFamilyMember],
+        isCancelled: () -> Bool = { false },
+        resolveDirectory: ([XMPStemFamilyMember]) throws -> [XMPSidecarFamilyPlan]
+    ) throws -> [XMPSidecarFamilyPlan] {
+        var grouped: [XMPExactFileSystemPath: [XMPStemFamilyMember]] = [:]
+        for (index, member) in members.enumerated() {
+            if index.isMultiple(of: 32) { try checkCancellation(isCancelled) }
+            grouped[member.mediaPath.parent, default: []].append(member)
+        }
+        var families: [XMPSidecarFamilyPlan] = []
+        for directory in grouped.keys.sorted(by: { $0.bytes.lexicographicallyPrecedes($1.bytes) }) {
+            try checkCancellation(isCancelled)
+            families.append(contentsOf: try resolveDirectory(grouped[directory] ?? []))
+        }
+        try checkCancellation(isCancelled)
+        return families
     }
 
     /// `transferTargets` maps every selected media file. A shared packet may move
@@ -140,17 +185,17 @@ enum XMPSidecarResolver {
         let parsed = try members.enumerated().map { index, member in
             if index.isMultiple(of: 32) { try checkCancellation(isCancelled) }
             let filename = try decodedName(member.mediaPath)
-            let stem = deletingFinalExtension(filename)
+            let stem = Filename.stem(filename)
             return ParsedMember(
                 member: member,
                 filename: filename,
                 stem: stem,
-                stemBytes: deletingFinalExtension(
+                stemBytes: Filename.stem(
                     member.mediaPath.lastComponentBytes
                 ),
-                familyKey: comparisonKey(
+                familyKey: Filename.key(
                     stem,
-                    caseSensitiveNames: caseSensitiveNames
+                    caseSensitive: caseSensitiveNames
                 )
             )
         }
@@ -165,17 +210,17 @@ enum XMPSidecarResolver {
         for (index, path) in directoryEntries.enumerated() {
             if index.isMultiple(of: 32) { try checkCancellation(isCancelled) }
             let entryName = try decodedName(path)
-            let isXMP = recognizedXMPExtension(entryName, caseSensitiveNames)
+            let isXMP = hasExtension("xmp", entryName, caseSensitiveNames)
             let isACR = !isXMP
-                && recognizedACRExtension(entryName, caseSensitiveNames)
+                && hasExtension("acr", entryName, caseSensitiveNames)
             if FolderScanner.isRecognizedExtension(path.url.pathExtension) {
-                mediaByFilename[comparisonKey(entryName, caseSensitiveNames: caseSensitiveNames), default: []].insert(path)
-                mediaByStem[comparisonKey(deletingFinalExtension(entryName), caseSensitiveNames: caseSensitiveNames), default: []].insert(path)
+                mediaByFilename[Filename.key(entryName, caseSensitive: caseSensitiveNames), default: []].insert(path)
+                mediaByStem[Filename.key(Filename.stem(entryName), caseSensitive: caseSensitiveNames), default: []].insert(path)
             }
             guard isXMP || isACR else { continue }
-            let key = comparisonKey(
+            let key = Filename.key(
                 entryName,
-                caseSensitiveNames: caseSensitiveNames
+                caseSensitive: caseSensitiveNames
             )
             if isXMP {
                 xmpEntriesByKey[key, default: []].insert(path)
@@ -191,9 +236,9 @@ enum XMPSidecarResolver {
         ) -> [XMPExactFileSystemPath] {
             var matches: Set<XMPExactFileSystemPath> = []
             for candidate in candidateNames {
-                let key = comparisonKey(
+                let key = Filename.key(
                     candidate,
-                    caseSensitiveNames: caseSensitiveNames
+                    caseSensitive: caseSensitiveNames
                 )
                 if let entries = index[key] { matches.formUnion(entries) }
             }
@@ -205,8 +250,8 @@ enum XMPSidecarResolver {
         let reviewedPaths = Set(members.map(\.mediaPath))
         func sharedPacketCanTransfer(_ packet: XMPExactFileSystemPath) throws -> Bool {
             guard purpose == .transferExisting else { return false }
-            let key = comparisonKey(deletingFinalExtension(try decodedName(packet)),
-                                    caseSensitiveNames: caseSensitiveNames)
+            let key = Filename.key(Filename.stem(try decodedName(packet)),
+                                    caseSensitive: caseSensitiveNames)
             let owners = (mediaByStem[key] ?? []).union(mediaByFilename[key] ?? [])
             guard !owners.isEmpty, owners.isSubset(of: reviewedPaths) else { return false }
             var targetParents = Set<XMPExactFileSystemPath>()
@@ -267,7 +312,7 @@ enum XMPSidecarResolver {
             if let existing = uniqueCanonical.first {
                 canonical = existing
             } else {
-                let stemBytes = deletingFinalExtension(
+                let stemBytes = Filename.stem(
                     group[0].member.mediaPath.lastComponentBytes
                 )
                 canonical = try directory.appending(
@@ -291,8 +336,8 @@ enum XMPSidecarResolver {
             // IMG.NEF.xmp is also canonical for IMG.NEF.jpg, including when
             // that possible owner was skipped by the scanner.
             let qualifiedCollision = try purpose == .transferExisting && qualifiedMatches.contains { packet in
-                let packetStem = deletingFinalExtension(try decodedName(packet))
-                let owners = mediaByStem[comparisonKey(packetStem, caseSensitiveNames: caseSensitiveNames)]
+                let packetStem = Filename.stem(try decodedName(packet))
+                let owners = mediaByStem[Filename.key(packetStem, caseSensitive: caseSensitiveNames)]
                 return try owners?.isEmpty == false && !sharedPacketCanTransfer(packet)
             }
             let metadataValues = Set(media.map(\.metadata))
@@ -339,44 +384,11 @@ enum XMPSidecarResolver {
         return name
     }
 
-    private static func comparisonKey(
-        _ name: String,
-        caseSensitiveNames: Bool
-    ) -> String {
-        let normalized = name.precomposedStringWithCanonicalMapping
-        return caseSensitiveNames ? normalized : normalized.lowercased()
-    }
-
-    private static func deletingFinalExtension(_ filename: String) -> String {
-        guard let dot = filename.lastIndex(of: "."),
-              dot != filename.startIndex else { return filename }
-        return String(filename[..<dot])
-    }
-
-    private static func deletingFinalExtension(_ filename: Data) -> Data {
-        guard let dot = filename.lastIndex(of: UInt8(ascii: ".")),
-              dot != filename.startIndex else { return filename }
-        return filename[..<dot]
-    }
-
-    private static func recognizedXMPExtension(
-        _ filename: String,
-        _ caseSensitiveNames: Bool
-    ) -> Bool {
-        if caseSensitiveNames {
-            return filename.hasSuffix(".xmp") || filename.hasSuffix(".XMP")
-        }
-        return filename.lowercased().hasSuffix(".xmp")
-    }
-
-    private static func recognizedACRExtension(
-        _ filename: String,
-        _ caseSensitiveNames: Bool
-    ) -> Bool {
-        if caseSensitiveNames {
-            return filename.hasSuffix(".acr") || filename.hasSuffix(".ACR")
-        }
-        return filename.lowercased().hasSuffix(".acr")
+    /// On a case-sensitive volume only the two usual spellings count.
+    private static func hasExtension(_ suffix: String, _ filename: String, _ caseSensitiveNames: Bool) -> Bool {
+        caseSensitiveNames
+            ? filename.hasSuffix(".\(suffix)") || filename.hasSuffix(".\(suffix.uppercased())")
+            : filename.lowercased().hasSuffix(".\(suffix)")
     }
 }
 
@@ -411,15 +423,15 @@ struct XMPFamilyMembership: Equatable, Sendable {
         try parent.requireCurrentPath()
         let directory = try XMPExactFileSystemPath(url: parent.url)
         let sensitive = try Self.caseSensitivity(in: directory)
-        let stems = try Set(paths.map { Self.key(Self.stem(try Self.name($0)), sensitive) })
-        let applicationStems = try Set(applicationOwnerPaths.map { Self.key(try Self.name($0), sensitive) })
+        let stems = try Set(paths.map { Filename.key(Filename.stem(try Self.name($0)), caseSensitive: sensitive) })
+        let applicationStems = try Set(applicationOwnerPaths.map { Filename.key(try Self.name($0), caseSensitive: sensitive) })
         // Media with a nested stem matter only for a shared application packet.
         let actual = try Self.census(directory: directory, binding: parent,
                                       keys: stems.union(applicationStems),
                                       isCancelled: isCancelled) { name in
-            stems.contains(Self.key(Self.stem(name), sensitive))
-                || applicationStems.contains(Self.key(Self.stem(name), sensitive))
-                || stems.contains(Self.key(name, sensitive))
+            stems.contains(Filename.key(Filename.stem(name), caseSensitive: sensitive))
+                || applicationStems.contains(Filename.key(Filename.stem(name), caseSensitive: sensitive))
+                || stems.contains(Filename.key(name, caseSensitive: sensitive))
         }
         guard actual == paths.subtracting(moved) else { throw Changed() }
         for (index, path) in actual.enumerated() {
@@ -442,9 +454,9 @@ struct XMPFamilyMembership: Equatable, Sendable {
         }
         try binding.requireCurrentPath()
         let sensitive = try caseSensitivity(in: packet.parent)
-        let packetStem = key(stem(try name(packet)), sensitive)
+        let packetStem = Filename.key(Filename.stem(try name(packet)), caseSensitive: sensitive)
         let found = try census(directory: packet.parent, binding: binding, keys: [packetStem]) { name in
-            key(stem(name), sensitive) == packetStem || key(name, sensitive) == packetStem
+            Filename.key(Filename.stem(name), caseSensitive: sensitive) == packetStem || Filename.key(name, caseSensitive: sensitive) == packetStem
         }
         try binding.requireCurrentPath()
         return !found.isEmpty
@@ -569,14 +581,6 @@ struct XMPFamilyMembership: Equatable, Sendable {
     static func name(_ path: XMPExactFileSystemPath) throws -> String {
         guard let result = String(data: path.lastComponentBytes, encoding: .utf8) else { throw Changed() }
         return result
-    }
-    static func stem(_ name: String) -> String {
-        guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return name }
-        return String(name[..<dot])
-    }
-    static func key(_ name: String, _ sensitive: Bool) -> String {
-        let normalized = name.precomposedStringWithCanonicalMapping
-        return sensitive ? normalized : normalized.lowercased()
     }
 }
 
