@@ -9,7 +9,6 @@ import XCTest
 final class FileSelectionTests: XCTestCase {
     private var root: URL!
     private var defaults: UserDefaults!
-    private var suite = ""
     /// Outside `root`, whose JSON files would open as text.
     private var support: URL!
 
@@ -21,14 +20,12 @@ final class FileSelectionTests: XCTestCase {
             try Data(name.utf8).write(to: root.appendingPathComponent(name))
         }
         support = root.deletingLastPathComponent().appendingPathComponent(root.lastPathComponent + "-support")
-        suite = "LouppeFileSelection-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = temporaryDefaults()
     }
 
     override func tearDown() async throws {
         try? FileManager.default.removeItem(at: root)
         try? FileManager.default.removeItem(at: support)
-        defaults.removePersistentDomain(forName: suite)
     }
 
     func testOnlySelectedFilesOpenAndOtherDecisionsSurvive() async throws {

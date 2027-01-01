@@ -1296,7 +1296,7 @@ final class CaptureScenariosTests: XCTestCase {
             media = root.appendingPathComponent("Disposable photos", isDirectory: true)
             try FileManager.default.createDirectory(at: media, withIntermediateDirectories: true)
             // Registration is volatile. Captures do not edit preference bindings.
-            defaults = try XCTUnwrap(UserDefaults(suiteName: "Louppe.Capture.\(UUID())"))
+            defaults = temporaryDefaults()
             defaults.register(defaults: ["louppe.showQuickStart": false, CameraQualityWarningPreferences.Keys.isEnabled: false,
                 ReviewPreferences.Keys.advancesAfterDecision: false])
             store = SessionStore(

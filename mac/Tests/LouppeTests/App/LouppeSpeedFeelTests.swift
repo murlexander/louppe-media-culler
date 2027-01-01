@@ -287,7 +287,6 @@ private final class FeelRun {
     /// Names each measured stretch in Instruments, so a trace can be read row by row.
     private let signposter = OSSignposter(subsystem: "com.alexandermarkin.louppe", category: "Feel")
     private let scratch: URL
-    private let suite = "LouppeFeel-\(UUID().uuidString)"
     private let defaults: UserDefaults
     private let startedAt = Date()
     private var store: SessionStore!
@@ -306,7 +305,7 @@ private final class FeelRun {
         self.checkImages = checkImages
         scratch = FileManager.default.temporaryDirectory.appendingPathComponent("feel-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
-        defaults = UserDefaults(suiteName: suite)!
+        defaults = temporaryDefaults()
         defaults.set(true, forKey: CameraQualityWarningPreferences.Keys.isEnabled)
         defaults.set(true, forKey: CameraQualityWarningPreferences.Keys.isHighlightClippingEnabled)
         defaults.set(true, forKey: CameraQualityWarningPreferences.Keys.isShadowClippingEnabled)
@@ -320,7 +319,6 @@ private final class FeelRun {
         clock.stop()
         TileEvidence.mountsMarkers = true
         TileEvidence.rendered = nil
-        defaults.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: scratch)
         if let caches = RebuildableCacheLocation.root { try? FileManager.default.removeItem(at: caches) }
     }

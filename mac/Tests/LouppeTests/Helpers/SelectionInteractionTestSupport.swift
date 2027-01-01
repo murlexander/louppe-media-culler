@@ -7,17 +7,15 @@ import XCTest
 final class SelectionInteractionFixture {
     let root: URL
     let defaults: UserDefaults
-    private let suite = "SelectionInteraction.\(UUID())"
 
     init() throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("SelectionInteraction-\(UUID())")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults = temporaryDefaults()
         defaults.set(false, forKey: ReviewPreferences.Keys.advancesAfterDecision)
     }
 
     func remove() {
-        defaults.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: root)
     }
 

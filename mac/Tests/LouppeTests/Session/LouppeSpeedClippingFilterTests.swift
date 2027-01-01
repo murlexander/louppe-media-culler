@@ -13,9 +13,7 @@ final class LouppeSpeedClippingFilterTests: XCTestCase {
         let highlights = histogram(highlights: 30)
         let shadows = histogram(shadows: 20)
         for count in SpeedBenchmark.sizes {
-            let suite = "LouppeSpeedClippingFilter.\(UUID())"
-            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-            defer { defaults.removePersistentDomain(forName: suite) }
+            let defaults = temporaryDefaults()
             clippingPreferences().save(to: defaults)
             let calls = ClippingFilterCallCounter()
             let store = SessionStore(reviewDefaults: defaults, qualityCueMeasurement: { item in
@@ -101,9 +99,7 @@ final class LouppeSpeedClippingFilterTests: XCTestCase {
         let report = SpeedReport(suite: "clipping-filter-arrivals")
         let analysis = histogram(highlights: 30)
         for count in SpeedBenchmark.sizes {
-            let suite = "LouppeSpeedClippingArrivals.\(UUID())"
-            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-            defer { defaults.removePersistentDomain(forName: suite) }
+            let defaults = temporaryDefaults()
             clippingPreferences().save(to: defaults)
             let gate = ClippingFilterMeasurementGate(analysis: analysis)
             let items = fixture(count: count)
@@ -240,9 +236,7 @@ final class LouppeSpeedClippingFilterTests: XCTestCase {
         try SpeedBenchmark.requireEnabled()
         let report = SpeedReport(suite: "cue-filter")
         for count in SpeedBenchmark.sizes {
-            let domain = "CueFilterSpeed.\(UUID())"
-            let defaults = UserDefaults(suiteName: domain)!
-            defer { defaults.removePersistentDomain(forName: domain) }
+            let defaults = temporaryDefaults()
             CameraQualityWarningPreferences(isClippingEnabled: false).save(to: defaults)
             let store = SessionStore(reviewDefaults: defaults)
             let items = (0..<count).map { i in

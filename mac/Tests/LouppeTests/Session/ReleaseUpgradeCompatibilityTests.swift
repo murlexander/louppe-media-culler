@@ -85,9 +85,8 @@ final class ReleaseUpgradeCompatibilityTests: XCTestCase {
     }
 
     func test114PreferenceKeysKeepReviewChoicesAndAskAgainAfterOneOfTwoPhotosSwitches() throws {
-        let domain = "LouppeUpgrade-\(UUID())"
+        let domain = temporaryDefaultsName()
         let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
-        defer { defaults.removePersistentDomain(forName: domain) }
         let prior: [String: Any] = [
             "review.advancesAfterDecision": false, "review.defaultSortKey": "name",
             "review.defaultSortAscending": false, "review.defaultGroupingEnabled": false,

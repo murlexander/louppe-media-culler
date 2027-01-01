@@ -444,14 +444,13 @@ final class LazyPhotosFixture {
     let provider = MockPhotosMedia()
     let deletion = MockPhotosDeletion()
     let defaults: UserDefaults
-    private let suite = "Louppe.LazyPhotosTests.\(UUID())"
     init(inventory: any PhotosReviewInventory = GeneratedPhotosReviewInventory(count: 2_003)) throws {
         root = URL(fileURLWithPath: "/private/tmp/LouppeLazyPhotos-\(UUID())", isDirectory: true)
         destination = root.appendingPathComponent("Export")
         journals = root.appendingPathComponent("Journals")
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
         decisions = PhotosReviewDecisions(directory: root.appendingPathComponent("Decisions"))
-        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults = temporaryDefaults()
         ReviewPreferences(advancesAfterDecision: false).save(to: defaults)
         library = LazyMockPhotosLibrary(root: root, provider: provider, decisions: decisions, inventory: inventory)
     }
@@ -467,7 +466,7 @@ final class LazyPhotosFixture {
         try await library.prepareSelection(snapshot: library.select(PhotosLibraryQuery()),
             allowNetwork: false, recorder: PhotosBatchProgressRecorder())
     }
-    func remove() { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+    func remove() { try? FileManager.default.removeItem(at: root) }
 }
 
 actor LazyMockPhotosLibrary: PhotosLibraryClient {

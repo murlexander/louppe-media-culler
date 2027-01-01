@@ -326,7 +326,6 @@ final class PhotosLibraryTests: XCTestCase {
         let decisions: PhotosReviewDecisions
         let library: FakePhotosLibrary
         let defaults: UserDefaults
-        private let suite: String
         init(total: Int) throws {
             root = URL(fileURLWithPath: "/private/tmp/LouppePhotos-\(UUID().uuidString)")
             ordinaryFolder = root.appendingPathComponent("Ordinary")
@@ -335,8 +334,7 @@ final class PhotosLibraryTests: XCTestCase {
             let image = repositoryRoot
                 .appendingPathComponent("Tests/Fixtures/ModernImages/square.webp")
             library = FakePhotosLibrary(root: root, image: image, total: total, decisions: decisions)
-            suite = "LouppePhotosTests-\(UUID().uuidString)"
-            defaults = UserDefaults(suiteName: suite)!
+            defaults = temporaryDefaults()
             try FileManager.default.createDirectory(at: ordinaryFolder, withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: image, to: ordinaryFolder.appendingPathComponent("Photo.webp"))
         }
@@ -347,7 +345,6 @@ final class PhotosLibraryTests: XCTestCase {
                 operationJournalDirectory: root.appendingPathComponent("Operations"), reviewDefaults: defaults)
         }
         func remove() {
-            defaults.removePersistentDomain(forName: suite)
             try? FileManager.default.removeItem(at: root)
         }
     }

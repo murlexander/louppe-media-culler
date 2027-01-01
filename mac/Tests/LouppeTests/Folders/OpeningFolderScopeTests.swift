@@ -307,7 +307,6 @@ final class OpeningFolderScopeTests: XCTestCase {
     @MainActor
     private final class Fixture {
         let metadata: ArchiveMetadataFixture
-        let defaultsName = "Louppe-OpeningScope-\(UUID())"
         let defaults: UserDefaults
         var root: URL { metadata.root }
         var source: URL { metadata.source }
@@ -316,7 +315,7 @@ final class OpeningFolderScopeTests: XCTestCase {
 
         init(names: [String] = OpeningFolderScopeTests.names) throws {
             metadata = try ArchiveMetadataFixture(names: names)
-            defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
+            defaults = temporaryDefaults()
             defaults.set(ViewMode.grid.rawValue, forKey: ReviewPreferences.Keys.defaultView)
         }
 
@@ -363,7 +362,6 @@ final class OpeningFolderScopeTests: XCTestCase {
         }
 
         func remove() {
-            defaults.removePersistentDomain(forName: defaultsName)
             metadata.remove()
         }
     }

@@ -149,7 +149,7 @@ struct PhotosVideoFixture {
         try Data("louppe-photos-review-v1".utf8).write(to: folder.appendingPathComponent(".louppe-photos-batch"))
         provider = FixturePhotosVideoProvider(source: repositoryRoot.appendingPathComponent("Tests/Fixtures/PhotosPortrait/\(name).mov"))
         session = PhotosMediaSession(provider: provider, folder: folder, scanVideo: scanVideo)
-        defaults = try XCTUnwrap(UserDefaults(suiteName: "PhotosVideo.\(UUID())"))
+        defaults = temporaryDefaults()
     }
     func batch() throws -> PhotosReviewBatch {
         let date = Date(timeIntervalSince1970: 100)

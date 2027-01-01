@@ -26,15 +26,22 @@ extension XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         return folder
     }
+}
 
-    /// Settings of their own that are deleted after the test, file included.
-    func temporaryDefaults() -> UserDefaults {
-        let name = "LouppeTests.\(UUID().uuidString)"
-        addTeardownBlock {
-            UserDefaults.standard.removePersistentDomain(forName: name)
-            CFPreferencesAppSynchronize(name as CFString)
-            try? FileManager.default.removeItem(at: URL.libraryDirectory.appending(path: "Preferences/\(name).plist"))
-        }
-        return UserDefaults(suiteName: name)!
-    }
+/// Settings of their own.
+func temporaryDefaults() -> UserDefaults { UserDefaults(suiteName: temporaryDefaultsName())! }
+
+/// A name that is a path in the temporary folder. macOS writes a file for every other name into
+/// Library/Preferences, and writes it again after the tests have exited if they delete it.
+func temporaryDefaultsName() -> String { TemporaryDefaults.folder.appending(path: UUID().uuidString).path }
+
+private final class TemporaryDefaults: NSObject, XCTestObservation {
+    static let folder: URL = {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "LouppeTests-Settings-\(UUID().uuidString)")
+        try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        XCTestObservationCenter.shared.addTestObserver(TemporaryDefaults())
+        return folder
+    }()
+
+    func testBundleDidFinish(_ testBundle: Bundle) { try? FileManager.default.removeItem(at: Self.folder) }
 }

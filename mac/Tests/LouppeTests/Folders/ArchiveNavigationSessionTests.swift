@@ -329,11 +329,10 @@ final class ArchiveNavigationSessionTests: XCTestCase {
     @MainActor
     private final class Fixture {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("Louppe-FolderNavigation-\(UUID())")
-        let defaultsName = "Louppe-FolderNavigation-\(UUID())"
         let defaults: UserDefaults
         var media: URL { root.appendingPathComponent("media") }
         init() throws {
-            defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
+            defaults = temporaryDefaults()
             for dir in ["A/Nested", "B", "Empty"] {
                 try FileManager.default.createDirectory(at: media.appendingPathComponent(dir), withIntermediateDirectories: true)
             }
@@ -347,7 +346,6 @@ final class ArchiveNavigationSessionTests: XCTestCase {
                 archiveNavigationPersistence: ArchiveNavigationPersistence(fileURL: root.appendingPathComponent("navigation.json")))
         }
         func remove() {
-            defaults.removePersistentDomain(forName: defaultsName)
             try? FileManager.default.removeItem(at: root)
         }
     }

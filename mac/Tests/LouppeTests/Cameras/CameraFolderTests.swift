@@ -76,18 +76,16 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
 @MainActor final class CameraFolderTests: XCTestCase {
     private var root: URL!
     private var defaults: UserDefaults!
-    private let suite = "CameraFolder.\(UUID())"
     private var open: [CameraFolder] = []
 
     override func setUp() async throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("CameraFolder-\(UUID())").standardizedFileURL
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults = temporaryDefaults()
     }
 
     override func tearDown() async throws {
         open.forEach { $0.close() }
-        UserDefaults.standard.removePersistentDomain(forName: suite)
         try FileManager.default.removeItem(at: root)
     }
 

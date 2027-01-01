@@ -257,7 +257,6 @@ private final class PreparationFixture {
     let navigationFile: URL
     let identity: PinnedFolderIdentity
     let defaults: UserDefaults
-    private let defaultsName = "Louppe-Preparation-\(UUID().uuidString)"
 
     init(files: Int, secondFolder makesSecond: Bool = false) throws {
         root = URL(fileURLWithPath: "/private/tmp", isDirectory: true)
@@ -282,11 +281,10 @@ private final class PreparationFixture {
             try Data("second".utf8).write(to: secondFolder.appendingPathComponent("S.JPG"))
         }
         identity = PinnedFolderIdentity(source: try .capture(at: folder))
-        defaults = UserDefaults(suiteName: defaultsName)!
+        defaults = temporaryDefaults()
     }
 
     func remove() {
-        defaults.removePersistentDomain(forName: defaultsName)
         try? FileManager.default.removeItem(at: root)
     }
 

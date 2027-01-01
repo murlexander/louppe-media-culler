@@ -28,9 +28,7 @@ final class LouppeSpeedOpeningSessionViewTests: XCTestCase {
         guard NSScreen.main != nil else { throw XCTSkip("A WindowServer screen is required") }
         _ = NSApplication.shared
         let report = SpeedReport(suite: "opening-session-view")
-        let defaultsName = "LouppeSpeedOpeningSessionView.\(UUID())"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
-        defer { defaults.removePersistentDomain(forName: defaultsName) }
+        let defaults = temporaryDefaults()
         // Never created: every media read fails fast and leaves no files.
         let root = URL(fileURLWithPath: "/private/tmp/louppe-opening-view-absent-\(UUID())", isDirectory: true)
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.path))
