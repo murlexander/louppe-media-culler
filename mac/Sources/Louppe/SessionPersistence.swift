@@ -748,6 +748,8 @@ actor SessionPersistence: SessionPersistenceClient {
         do {
             // The first lock excludes a process that opened the folder before
             // iCloud rounded its date; the second, versions that take only it.
+            // Such a version shares no lock with this session if the date was
+            // rounded between their two openings.
             return try DurableFileIO.withExclusiveFileLock(
                 at: lockURL(key: access.folderIdentity.undatedStorageKey),
                 beforeLock: { [beforeSaveLockForTesting] in
@@ -820,6 +822,7 @@ actor SessionPersistence: SessionPersistenceClient {
         case .unavailable:
             return saveToBackupWhileSourceUnavailable(
                 data,
+                backup: backup,
                 sourceFolder: sourceFolder,
                 sequence: sequence,
                 folderKey: folderKey,
@@ -904,7 +907,7 @@ actor SessionPersistence: SessionPersistenceClient {
             )
             let finalBackupRevision = writeBackupBestEffort(
                 data,
-                for: access.folderIdentity,
+                to: backup,
                 expectedRevision: expectedBackupRevision
             )
             recordSuccessfulSave(
@@ -922,6 +925,7 @@ actor SessionPersistence: SessionPersistenceClient {
         } catch SaveGuardError.sourceFolderUnavailable {
             return saveToBackupWhileSourceUnavailable(
                 data,
+                backup: backup,
                 sourceFolder: sourceFolder,
                 sequence: sequence,
                 folderKey: folderKey,
@@ -948,6 +952,7 @@ actor SessionPersistence: SessionPersistenceClient {
                 // the identity-owned backup instead.
                 return saveToBackupWhileSourceUnavailable(
                     data,
+                    backup: backup,
                     sourceFolder: sourceFolder,
                     sequence: sequence,
                     folderKey: folderKey,
@@ -994,7 +999,7 @@ actor SessionPersistence: SessionPersistenceClient {
                     }
                     let finalBackupRevision = writeBackupBestEffort(
                         data,
-                        for: access.folderIdentity,
+                        to: backup,
                         expectedRevision: expectedBackupRevision
                     )
                     recordSuccessfulSave(
@@ -1009,6 +1014,7 @@ actor SessionPersistence: SessionPersistenceClient {
                 } catch SaveGuardError.sourceFolderUnavailable {
                     return saveToBackupWhileSourceUnavailable(
                         data,
+                        backup: backup,
                         sourceFolder: sourceFolder,
                         sequence: sequence,
                         folderKey: folderKey,
@@ -1031,6 +1037,7 @@ actor SessionPersistence: SessionPersistenceClient {
                     case .unavailable:
                         return saveToBackupWhileSourceUnavailable(
                             data,
+                            backup: backup,
                             sourceFolder: sourceFolder,
                             sequence: sequence,
                             folderKey: folderKey,
@@ -1061,7 +1068,7 @@ actor SessionPersistence: SessionPersistenceClient {
             do {
                 try writeBackup(
                     data,
-                    for: access.folderIdentity,
+                    to: backup,
                     expectedRevision: expectedBackupRevision,
                     validateBeforeReplace: {
                         switch Self.sourceFolderState(
@@ -1099,6 +1106,7 @@ actor SessionPersistence: SessionPersistenceClient {
                 do {
                     if try recordCommittedBackupIfObserved(
                         desiredRevision: desiredRevision,
+                        backup: backup,
                         folderIdentity: access.folderIdentity,
                         sourceFolder: sourceFolder,
                         accessID: access.id,
@@ -1133,6 +1141,7 @@ actor SessionPersistence: SessionPersistenceClient {
     /// this back into a source-folder conflict instead of inheriting ratings.
     private func saveToBackupWhileSourceUnavailable(
         _ data: Data,
+        backup: URL,
         sourceFolder: URL,
         sequence: UInt64,
         folderKey: String,
@@ -1162,7 +1171,7 @@ actor SessionPersistence: SessionPersistenceClient {
         do {
             try writeBackup(
                 data,
-                for: access.folderIdentity,
+                to: backup,
                 expectedRevision: expectedBackupRevision,
                 validateBeforeReplace: {
                     switch Self.sourceFolderState(
@@ -1222,6 +1231,7 @@ actor SessionPersistence: SessionPersistenceClient {
             do {
                 if try recordCommittedBackupIfObserved(
                     desiredRevision: desiredRevision,
+                    backup: backup,
                     folderIdentity: access.folderIdentity,
                     sourceFolder: sourceFolder,
                     accessID: access.id,
@@ -1961,6 +1971,7 @@ actor SessionPersistence: SessionPersistenceClient {
     /// before recording durable success.
     private func recordCommittedBackupIfObserved(
         desiredRevision: SidecarRevision,
+        backup: URL,
         folderIdentity: SourceFolderIdentity,
         sourceFolder: URL,
         accessID: UUID,
@@ -1970,7 +1981,6 @@ actor SessionPersistence: SessionPersistenceClient {
         sequence: UInt64,
         possibleSidecarRevision: SidecarRevision? = nil
     ) throws -> Bool {
-        let backup = backupSessionURL(for: folderIdentity)
         guard self.sidecarRevision(at: backup) == desiredRevision else {
             return false
         }
@@ -2014,18 +2024,17 @@ actor SessionPersistence: SessionPersistenceClient {
     /// trailing directory-sync failure after its rename already committed.
     private func writeBackupBestEffort(
         _ data: Data,
-        for folderIdentity: SourceFolderIdentity,
+        to backup: URL,
         expectedRevision: SidecarRevision
     ) -> SidecarRevision {
         // An unreadable fallback cannot participate in exact CAS. Preserve it
         // byte-for-byte; the authoritative sidecar may still save safely.
         guard expectedRevision != .unavailable else { return .unavailable }
-        let backup = backupSessionURL(for: folderIdentity)
         let desiredRevision = SidecarRevision.content(Self.digest(data))
         do {
             try writeBackup(
                 data,
-                for: folderIdentity,
+                to: backup,
                 expectedRevision: expectedRevision
             )
             return desiredRevision
@@ -2042,7 +2051,7 @@ actor SessionPersistence: SessionPersistenceClient {
 
     private func writeBackup(
         _ data: Data,
-        for folderIdentity: SourceFolderIdentity,
+        to backup: URL,
         expectedRevision: SidecarRevision,
         validateBeforeReplace: () throws -> Void = {}
     ) throws {
@@ -2050,7 +2059,6 @@ actor SessionPersistence: SessionPersistenceClient {
             at: backupDirectory,
             withIntermediateDirectories: true
         )
-        let backup = backupSessionURL(for: folderIdentity)
         let beforeValidationForTesting = beforeBackupValidationForTesting
         let afterReplaceForTesting = afterBackupReplaceForTesting
         try DurableFileIO.atomicWrite(
@@ -2115,8 +2123,10 @@ actor SessionPersistence: SessionPersistenceClient {
     /// The folder's backup, or where its first one goes. A backup saved before
     /// iCloud rounded the folder's date keeps its name and stays in use. If
     /// there is one under the current date too, a version without this lookup
-    /// started it after the rounding, so it holds the later decisions and wins.
-    /// Call it again in each transaction: another process can add the file.
+    /// started it after the rounding, and it wins. Known limit: if that version
+    /// only opened a read-only folder, its file is undecided and hides earlier
+    /// decisions. Backups are not merged; the earlier file stays on disk.
+    /// Look it up once in each transaction: another process can add the file.
     private func backupSessionURL(
         for folderIdentity: SourceFolderIdentity
     ) -> URL {
