@@ -187,7 +187,7 @@ struct PhotosOrganizationView: View {
             // VoiceOver lands on the problem, or else on the counts; the
             // heading reads the title.
             VStack(spacing: 6) {
-                SheetCountRow(L10n.text("Items"), report.requested)
+                if report.verified != report.requested { SheetCountRow(L10n.text("Items"), report.requested) }
                 SheetCountRow(L10n.text("In the album"), report.verified)
                 if report.alreadyPresent > 0 { SheetCountRow(L10n.text("Already in album (included above)"), report.alreadyPresent) }
                 if report.missing > 0 { SheetCountRow(L10n.text("Not found in Photos"), report.missing) }

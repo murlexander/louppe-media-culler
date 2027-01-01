@@ -1538,7 +1538,7 @@
 /* Progressive Photos review */
 "Photos in Apple Photos can only be copied, to one folder and without XMP files." = "Photos in Apple Photos can only be copied, to one folder and without XMP files.";
 "This item is in iCloud. Turn on Download from iCloud in Settings → Permissions, then try again." = "This item is in iCloud. Turn on Download from iCloud in Settings → Permissions, then try again.";
-"Original staging exceeds the 5 GB limit. Close original detail or choose a smaller item, then retry." = "Original staging exceeds the 5 GB limit. Close original detail or choose a smaller item, then retry.";
+"This file is too large. Louppe can copy files of up to 5 GB from Apple Photos." = "This file is too large. Louppe can copy files of up to 5 GB from Apple Photos.";
 "Not possible with photos in Apple Photos. Copy your picks to a folder first." = "Not possible with photos in Apple Photos. Copy your picks to a folder first.";
 "Download from iCloud" = "Download from iCloud";
 "Photos and videos that aren’t on this Mac download when you view, play or copy them." = "Photos and videos that aren’t on this Mac download when you view, play or copy them.";

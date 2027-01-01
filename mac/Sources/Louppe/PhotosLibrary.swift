@@ -140,7 +140,7 @@ enum PhotosLibraryError: LocalizedError {
         case .iCloudDownloadRequired:
             return L10n.text("This item is in iCloud. Turn on Download from iCloud in Settings → Permissions, then try again.")
         case .batchTooLarge:
-            return L10n.text("Original staging exceeds the 5 GB limit. Close original detail or choose a smaller item, then retry.")
+            return L10n.text("This file is too large. Louppe can copy files of up to 5 GB from Apple Photos.")
         }
     }
 }

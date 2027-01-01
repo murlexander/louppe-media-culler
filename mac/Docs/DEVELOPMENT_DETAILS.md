@@ -142,11 +142,12 @@ and `photosVideoFile` is the loaded file that the player, seek and speed command
 use. Loading shows in the toolbar's spinner; a download that takes longer than
 0.6 s adds its progress above the zoom control or around Play.
 
-`PhotosLoadProblem` turns a failure into one line with one button: **Download
-from iCloud** when the permission is missing, otherwise **Try Again**. The line
-sits above the zoom control and keeps the picture. Grid and Browser tiles have
-a symbol with no button. They retry while on screen, every 15 seconds, and at
-once when the permission is given.
+`PhotosLoadProblem` turns a failure into one line with **Try Again**, or into just a
+**Download from iCloud** button when the permission is missing. It sits above the
+zoom control and keeps the picture. A small local stand-in always shows one of
+them, so it can't pass for a blurry photo. Grid and Browser tiles have
+a symbol with no button. They retry while on screen, every 15 seconds while iCloud
+can't be reached, and at once when the permission is given.
 
 One iCloud permission, `PhotosDownloadPermission`, covers pictures and originals. It
 persists through injected UserDefaults as allowed, off or never asked, and never asked
@@ -157,7 +158,8 @@ serialize captured actor/value/revision snapshots; adoption applies latest conse
 before publication. Giving the permission loads what had failed for lack of it
 in the open Gallery item and the visible tiles, and nothing else.
 Queued requests read current consent when provider work starts, after lane and
-filename waits; changing consent does not change requests already underway.
+filename waits. Taking the permission back stops what Gallery and the tiles are
+downloading; a file that Export is already copying finishes.
 The chooser’s **Open** stores its switch, on for a person who was never asked; Cancel
 stores nothing. Every review starts there: Rescan continues an open one.
 `allowPhotosDownloads()` gives the same yes from a review. PhotoKit may itself
@@ -1208,10 +1210,11 @@ precedence over the remembered position; it keeps the opening's verified folder.
   and later. Native search focus rings use the
   system keyboard-focus indicator color. AppKit exposes it read-only and offers
   ring type/mask controls, not a per-field color setter; preserve the native ring.
-  Both pages share a 620 × 600-point content area and each owns one
+  All three pages share a 620 × 600-point content area and each owns one
   grouped scrolling form. General contains Review, new-folder defaults, RAW
-  display, Accessibility, Appearance, iCloud Access, Quality Cues, Capture bursts, Updates, Louppe Help, and Louppe info in
-  that order. Keyboard shortcuts contains the virtual keyboard and shortcut editor.
+  display, Accessibility, Appearance, Quality Cues, Capture bursts, Updates, Louppe Help, and Louppe info in
+  that order. Permissions contains Apple Photos, folders and cameras, Apple's map and
+  anonymous stats. Keyboard shortcuts contains the virtual keyboard and shortcut editor.
   RAW display and decoder preferences appear only in Settings; the Gallery zoom
   bar contains Fit, magnification and its loading indicator. All sections share
   margins and regular native control sizing. Never embed separate forms or scroll

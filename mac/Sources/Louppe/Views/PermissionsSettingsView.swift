@@ -59,8 +59,9 @@ private struct PhotosPermissionSection: View {
 
 /// What “Download from iCloud” does, the same in the chooser and in Settings.
 struct PhotosDownloadsDescription: View {
+    static var text: String { L10n.text("Photos and videos that aren’t on this Mac download when you view, play or copy them.") }
     var body: some View {
-        Text(L10n.text("Photos and videos that aren’t on this Mac download when you view, play or copy them."))
+        Text(Self.text)
             .fixedSize(horizontal: false, vertical: true)
     }
 }

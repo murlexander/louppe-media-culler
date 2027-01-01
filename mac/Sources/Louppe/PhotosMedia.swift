@@ -281,7 +281,8 @@ actor PhotosMediaSession {
             }
             let url = directory.appendingPathComponent(filename)
             let bytes = try await provider.original(assetID: assetID, destination: url,
-                maximumBytes: PhotosLibraryService.maximumBatchBytes - originalBytes,
+                // Room for the file open in Gallery and the one being copied.
+                maximumBytes: min(PhotosLibraryService.maximumBatchBytes, 2 * PhotosLibraryService.maximumBatchBytes - originalBytes),
                 network: network, progress: progress)
             try Task.checkCancellation()
             guard !stopped else { throw PhotosRepresentationError.retired }

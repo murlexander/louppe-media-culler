@@ -27,6 +27,8 @@ struct PhotosThumbnailView: View {
                     Image(systemName: failure.symbol)
                         .font(.title3)
                         .foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color(nsColor: .quaternarySystemFill))
                         .help(failure.text(isVideo: false))
                         .accessibilityLabel(failure.text(isVideo: false))
                 } else { ProgressView().controlSize(.small).accessibilityLabel(L10n.text("Loading photo preview")) }
@@ -39,6 +41,7 @@ struct PhotosThumbnailView: View {
 
     /// A tile has no button. It tries again by itself while it is on screen,
     /// soon when Photos was busy and now and then when iCloud can't be reached.
+    /// Nothing else gets better by asking again.
     private func load(pixels: Int) async {
         while !Task.isCancelled {
             do {
@@ -55,7 +58,7 @@ struct PhotosThumbnailView: View {
                 let problem = PhotosLoadProblem(error, downloadsAllowed: allowed)
                 failure = problem
                 // The permission changes `access`, which starts this again.
-                guard problem != .inICloud, problem.canRetry else { return }
+                guard problem == .offline else { return }
                 try? await Task.sleep(for: .seconds(15))
             }
         }
@@ -91,7 +94,13 @@ enum PhotosLoadProblem: Equatable {
         }
     }
 
-    var canRetry: Bool { if case .other(_, let canRetry) = self { canRetry } else { true } }
+    var canRetry: Bool {
+        switch self {
+        case .inICloud, .offline, .failed: true
+        case .tooLarge: false
+        case .other(_, let canRetry): canRetry
+        }
+    }
     var symbol: String { self == .inICloud || self == .offline ? "icloud" : "exclamationmark.triangle" }
 
     func text(isVideo: Bool) -> String {
@@ -144,7 +153,8 @@ struct PhotosGalleryView: View {
     private struct FileLoadID: Hashable {
         let revision: PhotoContentRevision
         let isWanted: Bool
-        let retry: UInt64
+        /// Taking the permission back stops a download that runs.
+        let retry, access: UInt64
     }
 
     private func current<Value>(_ held: Held<Value>?) -> Value? {
@@ -170,17 +180,14 @@ struct PhotosGalleryView: View {
                 .overlay(alignment: .bottom) { notices }
                 .task(id: PictureLoadID(revision: item.contentRevision, pixels: pixels, retry: pictureRetry,
                                         access: store.photosReviewGeneration)) { await loadPicture(pixels: pixels) }
-                .task(id: FileLoadID(revision: item.contentRevision, isWanted: wantsFile, retry: fileRetry)) { await loadFile() }
+                .task(id: FileLoadID(revision: item.contentRevision, isWanted: wantsFile, retry: fileRetry,
+                                     access: store.photosReviewGeneration)) { await loadFile() }
         }
         .onChange(of: item.contentRevision) { _, _ in releaseFile() }
         .onChange(of: store.photosReviewGeneration) { _, _ in
             guard current(heldFileProblem) == .inICloud, store.photosDownloadsFromICloud else { return }
-            heldFileProblem = nil
-            if !item.isVideo {
-                fileRetry &+= 1
-            } else if playsOnceAllowed {
-                store.photosVideoToPlay = item.contentRevision
-            }
+            heldFileProblem = nil // A zoomed photo's file now loads by itself.
+            if playsOnceAllowed { store.photosVideoToPlay = item.contentRevision }
             playsOnceAllowed = false
         }
         .onDisappear { releaseFile() }
@@ -273,7 +280,11 @@ struct PhotosGalleryView: View {
     private var notices: some View {
         Group {
             if let problem {
-                if picture != nil {
+                if picture == nil {
+                    EmptyView() // `missingPicture` says it.
+                } else if problem == .inICloud {
+                    PhotosDownloadButton(isVideo: item.isVideo) { solve(problem) }
+                } else {
                     PhotosNotice(problem: problem, isVideo: item.isVideo) { remedy(problem) }
                 }
             } else if !item.isVideo, let progress = current(progress) {
@@ -285,21 +296,23 @@ struct PhotosGalleryView: View {
     }
 
     private func remedy(_ problem: PhotosLoadProblem) -> some View {
+        Button(problem == .inICloud ? L10n.text("Download from iCloud") : L10n.text("Try Again")) { solve(problem) }
+    }
+
+    private func solve(_ problem: PhotosLoadProblem) {
         let isForFile = current(heldFileProblem) == problem && (item.isVideo || wantsFile)
-        return Button(problem == .inICloud ? L10n.text("Download from iCloud") : L10n.text("Try Again")) {
-            if problem == .inICloud {
-                // What failed loads again once the open review has the permission.
-                playsOnceAllowed = item.isVideo && isForFile
-                store.allowPhotosDownloads()
-            } else if !isForFile {
-                pictureRetry &+= 1
-            } else if item.isVideo {
-                store.photosVideoToPlay = item.contentRevision
-            } else {
-                heldFile = nil // It may be a file that can't be read.
-                heldFileProblem = nil
-                fileRetry &+= 1
-            }
+        if problem == .inICloud {
+            // What failed loads again once the open review has the permission.
+            playsOnceAllowed = item.isVideo && isForFile
+            store.allowPhotosDownloads()
+        } else if !isForFile {
+            pictureRetry &+= 1
+        } else if item.isVideo {
+            store.photosVideoToPlay = item.contentRevision
+        } else {
+            heldFile = nil // It may be a file that can't be read.
+            heldFileProblem = nil
+            fileRetry &+= 1
         }
     }
 
@@ -325,8 +338,9 @@ struct PhotosGalleryView: View {
                 let image = try await reportingProgress { try await session.image(assetID: assetID, pixels: pixels, progress: $0) }
                 try Task.checkCancellation()
                 heldPicture = Held(revision: revision, value: Picture(image: image, requested: pixels))
-                heldPictureProblem = image.isFallback && !store.photosDownloadsFromICloud
-                    ? Held(revision: revision, value: .inICloud) : nil
+                // A soft stand-in must not pass for a blurry photo.
+                heldPictureProblem = image.isFallback
+                    ? Held(revision: revision, value: store.photosDownloadsFromICloud ? .offline : .inICloud) : nil
                 return
             } catch PhotosRepresentationError.busy {
                 try? await Task.sleep(for: .milliseconds(500))
@@ -375,6 +389,7 @@ struct PhotosGalleryView: View {
         if store.photosVideoFile != nil { store.photosVideoFile = nil }
         if store.photosVideoToPlay != nil { store.photosVideoToPlay = nil }
         heldFile = nil
+        heldFileProblem = nil
         playsOnceAllowed = false
     }
 
@@ -433,6 +448,29 @@ private struct PhotosPlayButton: View {
         .help(title)
         .accessibilityLabel(title)
         .accessibilityValue(progress.map { "\(Int($0 * 100))%" } ?? "")
+    }
+}
+
+/// All a photo or video in iCloud needs while downloads are off.
+private struct PhotosDownloadButton: View {
+    let isVideo: Bool
+    let action: () -> Void
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let explanation = PhotosLoadProblem.inICloud.text(isVideo: isVideo) + " " + PhotosDownloadsDescription.text
+        Button(action: action) {
+            Label(L10n.text("Download from iCloud"), systemImage: "icloud.and.arrow.down")
+                .font(.callout)
+                .padding(.horizontal, 12)
+                .frame(height: PhotoZoomControl.height)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .modifier(FloatingControlSurface(shape: Capsule(), reduceTransparency: reduceTransparency, contrast: contrast))
+        .help(explanation)
+        .accessibilityHint(explanation)
     }
 }
 
