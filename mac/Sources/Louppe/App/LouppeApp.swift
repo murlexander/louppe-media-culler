@@ -57,9 +57,6 @@ struct LouppeApp: App {
     }
 
     var body: some Scene {
-        #if LOUPPE_TEST_SEAMS
-        let _ = AppSceneDriver.noteSceneUpdate()
-        #endif
         // Configure from the scene lifecycle, before a document-open launch
         // can suppress the default window and prevent RootView.onAppear.
         let _ = appDelegate.configure(
@@ -397,9 +394,6 @@ private struct FocusedLouppeSessionCommands: Commands {
     }
 
     var body: some Commands {
-        #if LOUPPE_TEST_SEAMS
-        let _ = AppSceneDriver.noteMenuUpdate()
-        #endif
         CommandGroup(after: .newItem) {
             Button(L10n.text("Command Palette…")) {
                 actionableStore?.presentActionPalette()
