@@ -89,7 +89,7 @@ The shared UI thread completed the official update after the Photos freeze:
 - Full native gate run: 97 tests, 95 passed, two existing Settings AX-host skips,
   zero failures. Complete Hotkey/Browser/Grid/PersistentVerticalScroller suites
   were included, along with changed UI interaction checks.
-- Mandatory performance: 75/75; standalone video checks passed, including the
+- Standalone video checks passed, including the
   video-only Photos model seam. 32 changed-element English/Arabic light/dark
   captures passed independent review, in addition to the 16 Photos captures.
 - `./build_app.sh` produced direct Louppe 1.13.0 (15); loose and archived release

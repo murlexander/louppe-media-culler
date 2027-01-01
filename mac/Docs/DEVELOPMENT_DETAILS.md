@@ -315,7 +315,8 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
   is off (reserving shortened names and extension-qualified XMP too), remaining
   collisions and `.acr` companions block the plan, and ⌘Z
   restores the prior names during the open session. No other code path may
-  move originals; nothing ever hard-deletes.
+  move originals. Nothing hard-deletes, except Clean Up on a camera, which puts a
+  copy in the Mac's Trash first (`CameraCleanUp`).
 - Export preflight and worker preparation read exclusive-rename capability from
   the bound parent descriptor. Valid unsupported capability refuses Copy/Export
   Move before media or journals exist; unknown capability keeps the checked
@@ -771,7 +772,7 @@ are independent; XCTest defaults use disposable storage.
   steps are never dropped for memory; they follow only the 500-step limit.
 - Reset/recompute `visibleIndices` in the same turn as replacing/emptying
   `items` (see `openFolder`). Stale indices previously crashed rescan; retain
-  `visibleItems` bounds checks.
+  the bounds check in `visibleItem(at:)`.
 - Sort-only changes retain ID, physical-file and recovery maps; finite metadata
   sorts reuse a validated chronological permutation. Item replacement invalidates
   that permutation before another sort can run. Quality coverage counts update
@@ -811,8 +812,8 @@ are independent; XCTest defaults use disposable storage.
   `SelectionState.itemIDs` owns stable selection; `selectedIndices` projects the
   current generation. Structural changes clear both with `setSelectionIndices`
   or snapshot/remap IDs as same-folder rescan does. `applyFilter` removes hidden
-  IDs from both. Grid rubber-band hit testing uses `PreferenceKey` frames and
-  catches only rendered tiles; keep the grid lazy.
+  IDs from both. `ReviewCollection` owns Grid's rubber band and catches only
+  visible tiles; keep the grid lazy.
 - Review defaults belong to app `UserDefaults`, not sidecars. Apply layout
   defaults only on a new folder or closed session. Same-folder rescan preserves
   view, sort, and dividers. Fixed Yes/No intents (keys, palette, tile menu,
@@ -893,7 +894,7 @@ precedence over the remembered position; it keeps the opening's verified folder.
   dwell (JPEG XL only once 100% has been used in this process). Executing workers retain their lanes; unpromoted neighbour work holds
   at most one lane per pipeline.
   Matching-revision thumbnail pixels survive shared-cache eviction while retained
-  by a cell. Optional disk writes coalesce keys and retain at most 8 MiB/32 entries,
+  by a cell. Optional disk writes coalesce keys and retain at most 24 MiB/96 entries,
   including the active write; saturation drops optional writes without delaying pixels.
 - Fitted photo representation distinguishes a thumbnail stand-in from a ready
   full preview. The revision-bound loading state shows a small progress indicator
@@ -949,7 +950,8 @@ precedence over the remembered position; it keeps the opening's verified folder.
   speaks either overlay's new state.
 - Keep `GalleryView`'s `FullImageView` persistent; do not add `.id(item.id)`.
   Its AppKit viewport preserves normalized inspection position across photos.
-  `FullImageView.loadedItemID` prevents stale preview display.
+  `FullImageView` shows a picture only for the photo's current `contentRevision`,
+  display mode and decoder, so a stale preview never appears.
 - `RawImageRendering` supplies bounded Fit/Phone renders and lazy tiles.
   `RawDisplayMode` changes presentation keys, leaving thumbnails and linear RAW
   analysis unchanged. Labels follow completed visible pixels; fallback requires
@@ -1606,7 +1608,7 @@ precedence over the remembered position; it keeps the opening's verified folder.
   immediately and opens only on the second click; exclusive SwiftUI single/double
   gestures delay selection.
 - Share… (`OriginalFilesSharing.swift`) uses the same targets and off-main
-  existence check as Open With, minus the RAW of a pair (`forSharing`), then `NSSharingServicePicker`. File and palette
+  existence check as Open With, then `NSSharingServicePicker`. For a RAW+JPEG pair the person chooses whether the RAW goes along (`withoutPairedRAWs`). File and palette
   anchor below the toolbar's trailing end, context menus at the pointer. Export's
   button passes its snapshot's indices to `originalFileTargets(forItems:)`, which
   ignores the current view. `SharePresentation` holds read access until the
