@@ -3,7 +3,7 @@
 - [User guide](USER_GUIDE.md): getting started, Apple Photos, review, file
   handling, media inspection, keyboard shortcuts, and languages.
 - [Development and release](DEVELOPMENT.md): build/test commands,
-  packaging, engineering guides, and historical records.
+  packaging, and engineering guides.
 - [Version history](../CHANGELOG.md)
 
 In the app, open **Help → Louppe Help** for a quick reference, a link to the

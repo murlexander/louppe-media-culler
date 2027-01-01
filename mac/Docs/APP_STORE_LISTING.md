@@ -35,13 +35,13 @@ Add this to the review notes, after the usage-counts paragraph of
 > Map in the toolbar, or press M. Nothing loads until the person chooses Show Map.
 > Louppe does not use Location Services and never asks for the Mac’s location.
 
-Current Store state: **1.15.0 (20) is live**, released automatically on 8 December after review; its What's New covers all 11 locales, and the metadata and screenshots are inherited. See the [1.15.0 release record](Archive/2026-12-08/RELEASE_1.15.0_PREPARATION_2026-12-08.md).
+Current Store state: **1.15.0 (20) is live**, released automatically on 8 December after review; its What's New covers all 11 locales, and the metadata and screenshots are inherited.
 
-Earlier (18 November): 1.14.1 (19) was released automatically on 18 November after review (submitted 17 November); its What's New covers 1.14.0 and 1.14.1 in all 11 locales, other metadata and screenshots are inherited, and export compliance is unchanged (`usesNonExemptEncryption=false`). See [1.14.1 release record](Archive/2026-11-17/RELEASE_1.14.1_PREPARATION_2026-11-17.md).
+Earlier (18 November): 1.14.1 (19) was released automatically on 18 November after review (submitted 17 November); its What's New covers 1.14.0 and 1.14.1 in all 11 locales, other metadata and screenshots are inherited, and export compliance is unchanged (`usesNonExemptEncryption=false`).
 
 Previous state (8 November): 1.13.1 (16) was Ready for Distribution and security update 1.13.2 (17) was Waiting for Review. Apple accepted the delivered build as VALID / VALID_BINARY; export compliance is confirmed as Apple-system cryptography only (`usesNonExemptEncryption=false`).
 
-All 11 localized security notes and exact existing promotional text are saved; descriptions, keywords, 88 screenshots and existing ratings are preserved. Review notes identify the parser maintenance update. The attached `sample-media.zip` is a 33,273,155-byte subset of the unchanged existing review files, below the browser transfer limit. Alex completed the Transporter Deliver click; build selection, compliance and final submission were then completed and verified in App Store Connect. See [1.13.2 release record](Archive/2026-11-08/RELEASE_1.13.2_PREPARATION_2026-11-08.md).
+All 11 localized security notes and exact existing promotional text are saved; descriptions, keywords, 88 screenshots and existing ratings are preserved. Review notes identify the parser maintenance update. The attached `sample-media.zip` is a 33,273,155-byte subset of the unchanged existing review files, below the browser transfer limit. Alex completed the Transporter Deliver click; build selection, compliance and final submission were then completed and verified in App Store Connect.
 
 Previous submission state (5 November): live version was 1.12.0 (Ready for Sale). macOS **1.13.1 (16)** was submitted on 5 November 2026 and was **Waiting for Review**, releasing automatically after approval. Later on 5 November it was removed from review once more to replace
 all 88 screenshots with active-window recaptures from 1.13.1 (the first set
@@ -154,11 +154,11 @@ apart from paid and AI culling apps. It affects conversion, not search.
 
 Entered in the 1.13.0 draft on 4 November (name and subtitle on App
 Information; keywords, description, promotional text, What's New and
-screenshots on the version). Source of truth: `app-store-1.13/metadata.json`.
+screenshots on the version).
 
 ### Final metadata for 1.13
 
-[metadata.json](app-store-1.13/metadata.json) contains the final six fields for
+`git show 6eb18985:mac/Docs/app-store-1.13/metadata.json` prints the final six fields for
 all 11 locales: name, subtitle, keywords, promotional text, full description,
 and What’s New. Names/subtitles below are final; keyword counts are UTF-8 bytes.
 The five new locales are en-GB, de-DE, fr-FR, ja, and es-MX.

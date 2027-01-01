@@ -53,10 +53,6 @@ RAW-corpus, and release acceptance checks document their separate requirements.
 | [Homebrew](HOMEBREW.md) | Cask maintenance |
 | [XMPCore integration](XMP_TOOLKIT_INTEGRATION.md) | Parser pins, boundaries, and tests |
 
-[1.12 release preparation](Archive/2026-10-21/RELEASE_1.12_PREPARATION_2026-10-21.md) records
-the review, verification, acceptance limits, and handoff for that release.
-The [1.11 record](Archive/2026-10-15/RELEASE_1.11_PREPARATION_2026-10-15.md) retains its Store submission history.
-
 ## Local review build
 
 Only when the owner asks for an isolated review copy, run
@@ -85,8 +81,6 @@ Speed runners and comparisons are described in the speed-test guide above.
 
 ## Historical records
 
-[Archive](Archive/) holds dated implementation/release records, audits
-and benchmark reports by date. Completed outcomes remain in
-those records and version history; the backlog contains open work and later ideas.
-Scratch paths in them describe the original runs. The raw logs, JSON and images
-some reports name are in git history only: `git show c380b1d7:<path>`.
+Old reports are in git history: `git ls-tree -r --name-only 6eb18985 Docs/Archive`
+lists them from `mac/`, and `git show 6eb18985:mac/Docs/Archive/<path>` prints one.
+The raw logs, JSON and images some of them name are in `c380b1d7`.

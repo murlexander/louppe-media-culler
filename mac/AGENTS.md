@@ -251,7 +251,6 @@ session state and is passed to every view. Slow I/O stays off the main actor.
 
 ## Docs and folders
 
-- Dated reports live under `Docs/Archive/`.
 - Avoid “currently installed/published” sentences; tags, `CHANGELOG.md` and the
   BACKLOG header carry release status.
 

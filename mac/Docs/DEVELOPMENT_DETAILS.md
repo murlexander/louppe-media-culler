@@ -1325,10 +1325,8 @@ precedence over the remembered position; it keeps the opening's verified folder.
 - `Scripts/localize_services.sh` derives Finder service labels from the same
   catalogs during packaging. It changes only staged display labels, preserving
   the service selector, folder types, port, and keyboard routing.
-- Native fixture coverage and remaining linguistic/layout gaps are recorded in
-  [the localization audit](Archive/2026-10-14/LOCALIZATION_AUDIT_2026-10-14.md). Alex
-  accepted manual release review on 15 October; no separate native-speaker
-  certification is recorded. See the current release-preparation record.
+- No native speaker has reviewed the translations. Errors and operation names
+  from macOS can stay in the system's language inside a translated message.
 
 - `RootView` shows Alex's support letter (`SupportLetterHosting`) only
   on a quiet Welcome and never beside a result;
