@@ -1191,26 +1191,6 @@ final class ImagePipeline: @unchecked Sendable {
             return promoted
         }
 
-        // v6/v5 bind the cache to scan-time physical identity. Identity-less
-        // v4/v3 thumbnails are only candidates for synthetic/legacy items
-        // that have no scanned identity of their own. Once identity is known,
-        // no timestamp comparison can prove which inode produced old cache
-        // bytes on every supported filesystem, so production scans take the
-        // one-time cold migration and fail closed.
-        for legacyKey in Self.compatibilityThumbnailCacheKeys(for: item) {
-            let legacyURL = diskCacheRoot.appendingPathComponent(
-                Self.diskFileName(for: legacyKey)
-            )
-            guard Self.compatibilityThumbnailIsSafe(
-                at: legacyURL,
-                for: item
-            ), let cgImage = Self.storedThumbnail(at: legacyURL) else { continue }
-
-            // Re-encode validated compatibility pixels only if the operation
-            // still owns live waiters when it finishes.
-            return DecodedImage(cgImage, diskURL: diskURL)
-        }
-
         #if LOUPPE_TEST_SEAMS
         inFlightLock.withLock { thumbnailSourceDecodes += 1 }
         #endif
@@ -1774,53 +1754,6 @@ final class ImagePipeline: @unchecked Sendable {
     /// Exact v5 key for the current identity: a promotion source only.
     static func v5ThumbnailCacheKey(for item: PhotoItem) -> String {
         "\(item.contentRevision.v5CacheIdentity)|v5"
-    }
-
-    /// Immediately previous key. It is only a compatibility candidate after
-    /// its cache-file creation date proves it cannot predate the scanned file.
-    static func previousThumbnailCacheKey(for item: PhotoItem) -> String {
-        let mtime = item.primaryModificationDate?.timeIntervalSince1970 ?? 0
-        let absoluteIdentity = FolderScanner.fileSystemIdentityPath(
-            for: item.primaryURL
-        )
-        return "\(absoluteIdentity)|\(mtime)|\(item.mediaKind.rawValue)|v4"
-    }
-
-    /// Previous thumbnail key, used only as a one-way compatibility read for
-    /// ASCII filesystem paths where decoded and byte identity cannot diverge.
-    static func legacyThumbnailCacheKey(for item: PhotoItem) -> String? {
-        let path = item.primaryURL.path
-        guard path.unicodeScalars.allSatisfy(\.isASCII) else { return nil }
-        let mtime = item.primaryModificationDate?.timeIntervalSince1970 ?? 0
-        return "\(path)|\(mtime)|\(item.mediaKind.rawValue)|v3"
-    }
-
-    private static func compatibilityThumbnailCacheKeys(
-        for item: PhotoItem
-    ) -> [String] {
-        var keys = [previousThumbnailCacheKey(for: item)]
-        if let v3 = legacyThumbnailCacheKey(for: item) {
-            keys.append(v3)
-        }
-        return keys
-    }
-
-    static func compatibilityThumbnailIsSafe(
-        at cacheURL: URL,
-        for item: PhotoItem
-    ) -> Bool {
-        let revision = item.contentRevision
-        guard revision.stableFileIdentity == nil,
-              let sourceFloor = revision.compatibilityCacheFloorDate,
-              let values = try? cacheURL.resourceValues(
-                forKeys: [.isRegularFileKey, .contentModificationDateKey]
-              ),
-              values.isRegularFile == true,
-              let cacheDate = values.contentModificationDate
-        else {
-            return false
-        }
-        return cacheDate >= sourceFloor
     }
 
     static func diskFileName(for key: String) -> String {

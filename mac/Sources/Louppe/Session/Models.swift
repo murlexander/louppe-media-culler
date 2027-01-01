@@ -663,14 +663,6 @@ struct PhotoContentRevision: Hashable, Sendable {
             nanoseconds = value.nanoseconds
         }
 
-        fileprivate var date: Date {
-            Date(
-                timeIntervalSince1970:
-                    TimeInterval(seconds)
-                    + TimeInterval(nanoseconds) / 1_000_000_000
-            )
-        }
-
         fileprivate var cacheIdentity: String {
             "\(seconds):\(nanoseconds)"
         }
@@ -695,12 +687,6 @@ struct PhotoContentRevision: Hashable, Sendable {
             modificationTime = value.modificationTime.map(Timestamp.init)
             statusChangeTime = value.statusChangeTime.map(Timestamp.init)
             birthTime = value.birthTime.map(Timestamp.init)
-        }
-
-        fileprivate var latestSourceTimestamp: Date? {
-            [modificationTime, statusChangeTime, birthTime]
-                .compactMap { $0?.date }
-                .max()
         }
 
         /// v6 disk/memory identity. macOS can assign a remounted volume a new
@@ -760,17 +746,6 @@ struct PhotoContentRevision: Hashable, Sendable {
         self.fileSize = fileSize
         self.mediaKind = mediaKind
         self.stableFileIdentity = scannedIdentity.map(StableFileIdentity.init)
-    }
-
-    /// Earliest trustworthy creation time for a compatibility thumbnail. A
-    /// cache file older than this scan identity could belong to a replaced file.
-    var compatibilityCacheFloorDate: Date? {
-        if let identityDate = stableFileIdentity?.latestSourceTimestamp {
-            return identityDate
-        }
-        return modificationTimeBits.map {
-            Date(timeIntervalSince1970: TimeInterval(bitPattern: $0))
-        }
     }
 
     /// Stable, unambiguous text form used inside the hashed disk-cache key.
