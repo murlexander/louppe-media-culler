@@ -33,40 +33,35 @@ enum HomeCount {
     }
 }
 
-/// The page fades out under the clock, by the effect iOS has for the edge of a list.
+/// The page fades out under the clock. iOS 26 leaves that out unless a bar holds something, and on the way back from a
+/// grid iOS 27 makes it as tall as the bar that leaves, over the first heading. One blank point settles both.
 struct TopFade: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(iOS 27, *) {
-            content.scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            // iOS 26 leaves the effect out unless a bar holds something, and one blank point is enough.
-            content.safeAreaBar(edge: .top, spacing: 0) { Text(" ").font(.system(size: 1)).accessibilityHidden(true) }
-                .scrollEdgeEffectStyle(.soft, for: .top)
-        }
+        content.safeAreaBar(edge: .top, spacing: 0) { Text(" ").font(.system(size: 1)).accessibilityHidden(true) }
     }
 }
 
-/// The last days, counted from today, and the way to all others.
+/// The last days, counted from today, and the way to any others.
 struct DatesRow: View {
     @Environment(LouppeModel.self) private var model
     @Environment(\.scenePhase) private var phase
     /// So many days, counted back from this moment.
     let open: (Int, Date) -> Void
-    let show: (Source) -> Void
-    /// Opens the calendar.
+    /// Asks for other days in a sheet, where the line has no room for them.
     let choose: () -> Void
+    let show: (Source) -> Void
     @State private var now = Date.now
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { lastDays(padding: 14); DaysInLine(open: show); calendar(14) }
+            HStack(spacing: 8) { lastDays(padding: 14); DaysInLine(open: show) }
             // The next three are for iPhones 440, 402 and 375 points wide.
             HStack(spacing: 8) { buttons(padding: 14) }
             HStack(spacing: 6) { buttons(padding: 12) }
             HStack(spacing: 6) { buttons(padding: 8) }
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) { day("Today", 1, 14); day("Last 3 Days", 3, 14) }
-                HStack(spacing: 8) { day("Last 5 Days", 5, 14); calendar(14) }
+                HStack(spacing: 8) { day("Last 5 Days", 5, 14); custom(14) }
             }
             VStack(alignment: .leading, spacing: 8) { buttons(padding: 16) }
         }
@@ -84,7 +79,7 @@ struct DatesRow: View {
 
     @ViewBuilder private func buttons(padding: CGFloat) -> some View {
         lastDays(padding: padding)
-        calendar(padding)
+        custom(padding)
     }
 
     private func day(_ title: String, _ days: Int, _ padding: CGFloat) -> some View {
@@ -93,8 +88,8 @@ struct DatesRow: View {
             .buttonStyle(HomeButton(padding: padding)).disabled(!hasPhotos).reached(isOn: hasPhotos, open: show)
     }
 
-    private func calendar(_ padding: CGFloat) -> some View {
-        Button("Calendar", systemImage: "calendar", action: choose).labelStyle(.iconOnly).buttonStyle(HomeButton(padding: padding)).reached(open: choose)
+    private func custom(_ padding: CGFloat) -> some View {
+        Button("Custom", action: choose).buttonStyle(HomeButton(padding: padding)).reached(open: choose)
     }
 }
 

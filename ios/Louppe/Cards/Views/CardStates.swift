@@ -68,7 +68,6 @@ struct CardBanner: View {
                 if session.isConnected, session.isCutShort { Button("Try Again") { session.open() }.buttonStyle(.glass).controlSize(.large) }
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
-            .background(.regularMaterial)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("card banner")
         }

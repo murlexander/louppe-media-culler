@@ -41,6 +41,7 @@ struct AlbumSheet: View {
                 if isWorking { ToolbarItem(placement: .confirmationAction) { ProgressView() } }
             }
         }
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .buttonBorderShape(.capsule)
         // Glass at half height, and room for all albums above that.
         .presentationDetents(result == nil ? [.medium, .large] : [.medium])

@@ -67,11 +67,12 @@ extension XCUIApplication {
         staticTexts.matching(NSPredicate(format: "identifier == 'notice' OR label BEGINSWITH 'Deleted ' OR label BEGINSWITH 'Nothing was ' OR label BEGINSWITH 'Undid ' OR label BEGINSWITH 'Put back '")).firstMatch
     }
 
-    /// Opens or closes the panel with the filter button, unless it is so already.
+    /// Opens the panel with the filter button, or closes it with a tap beside it, unless it is so already.
     func panel(isOpen: Bool, line: UInt = #line) {
         let group = control("group")
-        // Alone at the foot of the panel the button counts as the whole row, and only its sign takes the tap.
-        if group.exists != isOpen { control("filter type").coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 24, dy: 0)).tap() }
+        if group.exists != isOpen {
+            if isOpen { control("filter type").tap() } else { coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.2)).tap() }
+        }
         XCTAssertTrue(isOpen ? group.waitForExistence(timeout: 5) : group.waitForNonExistence(timeout: 5), line: line)
         sleep(1)
     }

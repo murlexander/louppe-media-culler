@@ -24,6 +24,7 @@ struct HomeScreen: View {
     @State private var isBack = false
     /// The small map grows into the large one.
     @Namespace private var room
+    @State private var asksForDates = false
     /// Several days are being chosen on the calendar.
     @State private var choosesDays = false
     @State private var picksMore = false
@@ -90,9 +91,13 @@ struct HomeScreen: View {
                     }
                 }
         }
+        // For every page. A sheet doesn't take it over and has its own. iOS 27 would end the fade at a straight line.
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        // A second tap while the sheet leaves opens nothing more.
+        .sheet(isPresented: $asksForDates) { DatesSheet { if path.isEmpty { path.append(.source($0)) } } }
         .sheet(isPresented: $picksMore) { LimitedPicker().ignoresSafeArea() }
         // No letter over a Home that is still last time's.
-        .modifier(SupportHosting(sheet: $support, isHome: isHome && model.isLoaded, isElsewhere: !path.isEmpty || picksMore || choosesFolder))
+        .modifier(SupportHosting(sheet: $support, isHome: isHome && model.isLoaded, isElsewhere: !path.isEmpty || asksForDates || picksMore || choosesFolder))
         .task(id: [model.isLoaded, model.isWhole]) { await goBack() }
         .task(id: path.isEmpty) {
             if path.isEmpty { isCovered = false } else if (try? await Task.sleep(for: .milliseconds(600))) != nil { isCovered = true }
@@ -204,7 +209,7 @@ struct HomeScreen: View {
                         ContentUnavailableView("No Photos", systemImage: "photo.on.rectangle")
                     } else {
                         Group {
-                            section(Text("Dates").font(.title2.bold())) { DatesRow(open: open, show: { path.append(.source($0)) }) { if path.isEmpty, !isBusy { path.append(.calendar) } } }
+                            section(heading("Dates", .calendar)) { DatesRow(open: open, choose: { if path.isEmpty, !isBusy { asksForDates = true } }) { path.append(.source($0)) } }
                             // With selected photos nothing says how many there will be, so they come together.
                             if model.access == .full || model.isWhole && model.shelves != nil {
                                 trips(in: width)
@@ -309,7 +314,7 @@ struct HomeScreen: View {
         path.append(model.isLoaded ? .source(model.source(ofLast: days, now: now)) : .waiting(.days(days, now)))
     }
 
-    private var isBusy: Bool { picksMore || choosesFolder || support != nil }
+    private var isBusy: Bool { asksForDates || picksMore || choosesFolder || support != nil }
     private var isReady: Bool { isHome && (model.access == .full || model.access == .limited) }
 
     private func back(from page: Page) { if path.last == page { path.removeLast() } }
@@ -461,33 +466,41 @@ private struct ImportWatch: View {
     var body: some View { Color.clear.onChange(of: model.cards.importer.progress != nil, initial: true) { isUnderway = $1 } }
 }
 
-/// Any other days, in the line of the buttons for the last days: one glass from the first day to the last, and the
-/// way to what they hold. At first the week up to the newest photo. Only a wide window has the room.
-struct DaysInLine: View {
+/// Days he chooses: at first the week up to the newest photo.
+@MainActor private struct ChosenDays: @MainActor DynamicProperty {
     @Environment(LouppeModel.self) private var model
-    let open: (Source) -> Void
-    @State private var start = Date()
-    @State private var end = Date()
+    @State var start = Date()
+    @State var end = Date()
     /// He chose a day himself, so the days are no longer set for him.
     @State private var hasChosen = false
 
-    private var source: Source { model.source(from: start, to: end) }
+    var source: Source { model.source(from: start, to: end) }
+    /// Nil while older photos may still be on their way.
+    var count: Int? { model.knows(since: min(start, end)) ? source.photos.count : nil }
+    var newest: Date? { model.photos.last?.date }
 
-    private func follow(_ newest: Date?) {
+    func follow() {
         guard let newest, !hasChosen else { return }
         end = newest
         start = Calendar.current.date(byAdding: .day, value: -6, to: newest) ?? newest
     }
 
-    private func chosen(_ day: Binding<Date>) -> Binding<Date> { Binding { day.wrappedValue } set: { day.wrappedValue = $0; hasChosen = true } }
+    func chosen(_ day: Binding<Date>) -> Binding<Date> { Binding { day.wrappedValue } set: { day.wrappedValue = $0; hasChosen = true } }
+}
+
+/// Any other days, in the line of the buttons for the last days: one glass from the first day to the last, and the
+/// way to what they hold. Only a wide window has the room.
+struct DaysInLine: View {
+    let open: (Source) -> Void
+    private var days = ChosenDays()
+    init(open: @escaping (Source) -> Void) { self.open = open }
 
     var body: some View {
-        // Nil while older photos may still be on their way.
-        let count = model.knows(since: min(start, end)) ? source.photos.count : nil, hasPhotos = (count ?? 0) > 0, show = { open(source) }
+        let count = days.count, hasPhotos = (count ?? 0) > 0, show = { open(days.source) }
         HStack(spacing: 0) {
-            DayButton(name: "From", day: chosen($start), style: RangePart(leading: 14, trailing: 8))
+            DayButton(name: "From", day: days.chosen(days.$start), style: RangePart(leading: 14, trailing: 8))
             Text("–").font(.subheadline).foregroundStyle(Color.quiet).accessibilityHidden(true)
-            DayButton(name: "To", day: chosen($end), style: RangePart(leading: 8, trailing: 12))
+            DayButton(name: "To", day: days.chosen(days.$end), style: RangePart(leading: 8, trailing: 12))
             Divider().frame(height: 20)
             Button(action: show) {
                 HStack(spacing: 5) {
@@ -500,7 +513,36 @@ struct DaysInLine: View {
             .accessibilityLabel(count.map { "Open " + CardWords.count($0) } ?? "Open")
         }
         .glassEffect(.regular.interactive(), in: .capsule)
-        .onChange(of: model.photos.last?.date, initial: true) { follow($1) }
+        .onChange(of: days.newest, initial: true) { days.follow() }
+    }
+}
+
+/// The same choice in a sheet, where the line has no room for it.
+private struct DatesSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let open: (Source) -> Void
+    private var days = ChosenDays()
+    init(open: @escaping (Source) -> Void) { self.open = open }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                DayRow(name: "From", day: days.chosen(days.$start))
+                DayRow(name: "To", day: days.chosen(days.$end))
+                LabeledContent("Items") { Text(days.count.map { $0.formatted() } ?? "…").monospacedDigit().foregroundStyle(Color.quietOnGlass) }
+            }
+            .navigationTitle("Dates").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.keyboardShortcut(.cancelAction) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Open") { let chosen = days.source; dismiss(); open(chosen) }.disabled((days.count ?? 0) == 0).keyboardShortcut(.defaultAction)
+                }
+            }
+        }
+        // Glass at half height, and room for the largest text above that.
+        .presentationDetents([.medium, .large])
+        // Also when the photos are read after the sheet has opened.
+        .onChange(of: days.newest, initial: true) { days.follow() }
     }
 }
 
@@ -534,10 +576,43 @@ private struct DayButton: View {
         let open = { isOpen = true }
         Button(action: open) { ZStack { Text(DayWords.write(Self.long)).hidden(); Text(DayWords.write(day)) } }
             .monospacedDigit().buttonStyle(style).reached(open: open)
+            .modifier(DayPicking(name: name, day: $day, isOpen: $isOpen))
+    }
+}
+
+/// The same in the sheet. The whole line takes the tap. Not iOS's own field for a day, which leaves the Date Format
+/// in Settings aside and writes the name of the month.
+private struct DayRow: View {
+    let name: String
+    @Binding var day: Date
+    @State private var isOpen = false
+
+    var body: some View {
+        Button { isOpen = true } label: {
+            LabeledContent {
+                Text(DayWords.write(day)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5).foregroundStyle(Color.primary)
+                    .padding(.horizontal, 12).padding(.vertical, 6).background(.fill.tertiary, in: .capsule)
+            } label: { Text(name).foregroundStyle(Color.primary) }
+        }
+        // From the line and not from the day, or the calendar stands beside that, where a phone is too narrow for it.
+        .modifier(DayPicking(name: name, day: $day, isOpen: $isOpen))
+    }
+}
+
+/// The calendar of a button for a day. A day chosen in it closes it.
+private struct DayPicking: ViewModifier {
+    let name: String
+    @Binding var day: Date
+    @Binding var isOpen: Bool
+
+    func body(content: Content) -> some View {
+        content
             .accessibilityLabel(name).accessibilityValue(day.formatted(date: .complete, time: .omitted))
             .popover(isPresented: $isOpen) {
                 DatePicker(name, selection: $day, displayedComponents: .date)
                     .datePickerStyle(.graphical).labelsHidden().frame(width: 320).padding(8)
+                    // On a phone it would be a sheet over the sheet.
+                    .presentationCompactAdaptation(.popover)
             }
             .onChange(of: day) { isOpen = false }
     }

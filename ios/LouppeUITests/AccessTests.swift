@@ -52,9 +52,9 @@ import XCTest
             XCTAssertTrue(app.buttons["album"].firstMatch.waitForExistence(timeout: 5))
             XCTAssertFalse(app.staticTexts["From My Mac"].exists, "his own albums stay his own")
             sleep(1); shot("25-limited-albums")
-            for _ in 0..<4 where !app.buttons["Calendar"].isHittable { app.swipeDown(); sleep(1) }
+            for _ in 0..<4 where !app.buttons["all Dates"].isHittable { app.swipeDown(); sleep(1) }
         }
-        app.buttons["Calendar"].tap()
+        app.buttons["all Dates"].tap()
         let day = app.cells["day"].firstMatch
         XCTAssertTrue(day.waitForExistence(timeout: 10))
         day.tap()

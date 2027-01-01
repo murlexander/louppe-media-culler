@@ -77,8 +77,13 @@ private final class PanelMark: UIViewController {
         super.viewWillDisappear(animated)
         beside.view?.removeGestureRecognizer(beside)
         guard let panel, panel.isBeingDismissed else { return }
-        way?.leaves(panel)
-        leaves()
+        let goes = { [weak self] in
+            self?.way?.leaves(panel)
+            self?.leaves()
+        }
+        // The system's own pull can still be let go too early, and then the panel stays.
+        guard let pull = transitionCoordinator, pull.isInteractive else { return goes() }
+        pull.notifyWhenInteractionChanges { if !$0.isCancelled { goes() } }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -429,12 +434,9 @@ struct GridScreen: View {
     }
 
     private var bar: some ToolbarContent {
-        let actions = actions, rows = cleanup, isOpen = Binding { showsPanel } set: { $0 ? openPanel() : closePanel() }
-        return GridBar(counts: scan.counts, filter: scan.filter, actions: actions, hidesActions: showsPanel && isNarrow, isOpen: isOpen, show: show) { panel(rows, actions) }
+        let rows = cleanup, isOpen = Binding { showsPanel } set: { $0 ? openPanel() : closePanel() }
+        return GridBar(counts: scan.counts, filter: scan.filter, actions: actions, isOpen: isOpen, show: show) { panel(rows) }
     }
-
-    /// Whether the panel is about as wide as the bar.
-    private var isNarrow: Bool { width < 500 }
 
     private var actions: GridActions {
         let post = post, yes = scan.filter.mark == .yes ? shared(post).count : 0
@@ -444,22 +446,21 @@ struct GridScreen: View {
                            onShare: share, onAlbum: { leavePanel { showsAlbums = true } }, onImport: { leavePanel { showsImport = true } }, onDelete: deleteNo)
     }
 
-    /// It stays open while he tries one choice after the other. A tap beside it closes it.
-    private func panel(_ cleanup: [FilterPanel.Cleanup], _ actions: GridActions) -> some View {
-        let content = FilterPanel(counts: scan.counts, filter: Bindable(scan).filter, isGrouped: $isGrouped, pairs: pairs, isOnCard: isOnCard, isListing: isListing, cleanup: cleanup)
-            .padding(.top, 12)
+    /// It stays open while he tries one choice after the other. A tap beside it closes it. It is as high as what it
+    /// holds, and scrolls only where the screen has no room for that, from the bottom, where the thumb is.
+    private func panel(_ cleanup: [FilterPanel.Cleanup]) -> some View {
         let pull = DragGesture(minimumDistance: 24).onEnded { if $0.translation.height > max(40, 2 * abs($0.translation.width)) { showsPanel = false } }
-        return VStack(alignment: .leading, spacing: 0) {
-            ViewThatFits(in: .vertical) {
-                content.contentShape(.rect).simultaneousGesture(pull)
-                ScrollView { content }.defaultScrollAnchor(.bottom)
-            }
-            BarInPanel(counts: scan.counts, filter: scan.filter, actions: actions, hasActions: isNarrow, close: { showsPanel = false }, show: show)
+        return ScrollView {
+            FilterPanel(counts: scan.counts, filter: Bindable(scan).filter, isGrouped: $isGrouped, pairs: pairs, isOnCard: isOnCard, isListing: isListing, cleanup: cleanup,
+                        hasMarks: scan.filter.mark != nil || !model.decisions.marked(in: scan.ids).isEmpty, show: show)
+                .padding(.vertical, 16)
                 .contentShape(.rect).simultaneousGesture(pull)
         }
-            .background(PanelMarkView(way: proxy.panel, leaves: closePanel))
-            .frame(idealWidth: 372)
-            .presentationCompactAdaptation(.popover)
+        .defaultScrollAnchor(.bottom)
+        .scrollBounceBehavior(.basedOnSize)
+        .background(PanelMarkView(way: proxy.panel, leaves: closePanel))
+        .frame(idealWidth: 372)
+        .presentationCompactAdaptation(.popover)
     }
 
     private func openPanel() {

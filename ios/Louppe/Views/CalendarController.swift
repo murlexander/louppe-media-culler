@@ -21,7 +21,7 @@ final class CalendarController: UICollectionViewController, UICollectionViewData
 
     private let layout = CalendarLayout()
     /// What is under the title as the page comes in. Home has no bar, and iOS blurs the days there only at the end.
-    private var curtain: UIView?
+    private var curtain: Curtain?
 
     init() { super.init(collectionViewLayout: layout) }
     required init?(coder: NSCoder) { fatalError() }
@@ -35,10 +35,8 @@ final class CalendarController: UICollectionViewController, UICollectionViewData
         collectionView.alwaysBounceVertical = true
         collectionView.allowsFocus = true
         collectionView.accessibilityIdentifier = "calendar"
-        // The title must stay readable over the numbers, as in the grid.
-        collectionView.topEdgeEffect.style = .hard
-        let curtain = UIView()
-        curtain.backgroundColor = .systemBackground
+        fadeTop()
+        let curtain = Curtain()
         view.addSubview(curtain)
         self.curtain = curtain
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self, UITraitLegibilityWeight.self]) { (self: Self, _) in self.arrange() }
@@ -52,7 +50,7 @@ final class CalendarController: UICollectionViewController, UICollectionViewData
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        curtain?.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: view.safeAreaInsets.top)
+        curtain?.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: view.safeAreaInsets.top + Self.fade)
         let now = Space(size: collectionView.bounds.size, insets: collectionView.adjustedContentInset)
         guard now != space, now.size.width > 0 else { return }
         space = now
@@ -371,5 +369,17 @@ private final class MonthView: UICollectionReusableView {
         for day in 1...month.length where !filled.contains(day) {
             write(day.formatted(), in: shape.frame(of: day, in: month), font, chosen?.contains(day) == true ? .white : .quiet)
         }
+    }
+}
+
+/// The colour of the page, which fades out at the bottom as the effect of iOS does.
+private final class Curtain: UIView {
+    override class var layerClass: AnyClass { CAGradientLayer.self }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let gradient = layer as! CAGradientLayer, color = UIColor.systemBackground.resolvedColor(with: traitCollection)
+        gradient.colors = [color, color, color.withAlphaComponent(0)].map(\.cgColor)
+        gradient.locations = [0, 0.6, 1]
     }
 }

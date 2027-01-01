@@ -2,7 +2,7 @@ Louppe helps people choose which of their photos and videos to keep, and which t
 
 NO CAMERA NEEDED
 1. Tap Continue and allow access to all photos.
-2. Home lists dates, trips and albums. Trips come from the dates and places of the photos, worked out on the device. If the test library has no trip, tap the calendar under Dates or open an album.
+2. Home lists dates, trips and albums. Trips come from the dates and places of the photos, worked out on the device. If the test library has no trip, tap the heading Dates to open a day in the calendar, or open an album.
 3. In the grid, tap a photo. Slide sideways to go through the photos, then up for Yes or down for No in the same touch, or press Yes and No. Undo takes a mark back. A video has a Play button and plays in place.
 4. In the grid, tap the check mark with a number in the bar at the bottom to see the photos marked Yes, then Add to Album. Share opens the iOS share sheet.
 5. To try the import: put some photos in a folder in the Files app, tap Choose Folder on Home and choose it. It behaves like a card. Mark photos, then tap Import.
