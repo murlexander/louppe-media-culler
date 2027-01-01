@@ -50,7 +50,8 @@ struct FileSelection: Equatable, Sendable {
     func validate(_ restoration: SessionOpeningRestoration, saved: SessionPersistence.ReadResult) throws {
         let open = Set(restoration.items.flatMap(\.individualFiles).map(\.id))
         let unmatched = Set(restoration.retainedMissingSessionEntries.map(\.filename))
-        for entry in saved.session?.entries ?? [] {
+        let session = saved.session?.respellingNames(toMatch: restoration.items) ?? saved.session
+        for entry in session?.entries ?? [] {
             let isUnmatched = unmatched.contains(entry.filename)
             // Matched under another name: a rename, unless another file has the old name.
             guard open.contains(entry.filename) ? isUnmatched : !isUnmatched && namesAnotherFile(entry) else { continue }

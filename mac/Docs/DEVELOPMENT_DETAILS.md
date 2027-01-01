@@ -507,6 +507,17 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
   them, HFS+ and FAT store them as literal `%XX` text, and names another system
   wrote (a Windows unpaired surrogate on FAT/exFAT) list as non-UTF-8 bytes
   that `lstat`/`opendir` refuse.
+- One file can get two IDs that differ only in Unicode form (`é` as one character,
+  or as `e` and an accent): a link, other capitalization or `/private/tmp` in the
+  opened path decomposes them, and so can copying to another volume. Never change
+  how IDs are spelled; it would orphan saved ones. An opening respells the saved
+  names and recovery records as scanned (`SessionFile.respellingNames`), only when
+  some name isn't found and the folder and the session each hold one form. Two
+  files, one per form, stay separate. If 1.15 or earlier saved both forms
+  for one file, the older marks come back only once the file is listed in the older
+  entry's spelling. That entry then becomes history, as a replaced file's does, but
+  an equal date never restores its Yes or No: it may belong to another file. Nested
+  sessions match either form on the same physical file.
 - A folder, photo, video or audio file with such a name is left out and the rest of
   the opened folder is scanned (`FolderScanner.Inventory.leftOut`). Only the name
   bytes decide: a folder with a valid name that can't be read still fails the scan,

@@ -260,6 +260,7 @@ enum NestedSessionMerge {
         private let lock = NSLock()
         private var files: [PhotoFile] = []
         private var fileIndexByID: [String: Int]?
+        private var fileIndexByFileNumber: [UInt64: Int]?
         private var pending: [Int: Pending] = [:]
         private var failure: Error?
 
@@ -297,26 +298,49 @@ enum NestedSessionMerge {
                 guard ratedAt != nil || starsAt != nil || colorAt != nil,
                       let expected = entry.fileIdentity,
                       let rating = Rating(rawValue: entry.rating) else { continue }
-                let fileID: String
+                var found: Int?
                 switch rebase {
                 case .descendant(let prefix):
-                    fileID = prefix + entry.filename
+                    let fileID = prefix + entry.filename
+                    found = index(of: fileID) ?? indexInAnotherUnicodeForm(of: fileID, prefix: "", identity: expected)
                 case .ancestor(let prefix):
                     // Percent-encoded IDs are ASCII: byte and character counts agree.
-                    guard entry.filename.utf8.count > prefix.utf8.count,
-                          entry.filename.utf8.starts(with: prefix.utf8) else { continue }
-                    fileID = String(entry.filename.dropFirst(prefix.count))
+                    if entry.filename.utf8.count > prefix.utf8.count, entry.filename.utf8.starts(with: prefix.utf8) {
+                        found = index(of: String(entry.filename.dropFirst(prefix.count)))
+                    }
+                    found = found ?? indexInAnotherUnicodeForm(of: entry.filename, prefix: prefix, identity: expected)
                 }
-                if fileIndexByID == nil { buildIndex() }
-                guard let index = fileIndexByID?[fileID], let actual = files[index].scannedIdentity,
+                guard let index = found, let actual = files[index].scannedIdentity,
                       SessionRatingIndex.persistedIdentityMatches(expected: expected, actual: actual)
-                        || (rewrittenFileIDs.contains(fileID)
+                        || (rewrittenFileIDs.contains(files[index].id)
                             && SessionRecoveryPolicy.isSamePhotoRewritten(from: expected, to: actual))
                 else { continue }
                 pending[index, default: Pending(file: index)].take(
                     rating: rating, ratedAt: ratedAt, stars: entry.stars, starsAt: starsAt,
                     color: entry.colorLabel, colorAt: colorAt, closeness: closeness, source: source)
             }
+        }
+
+        private func index(of fileID: String) -> Int? {
+            if fileIndexByID == nil { buildIndex() }
+            return fileIndexByID?[fileID]
+        }
+
+        /// The same physical file, when the other folder's session spells its
+        /// name in another Unicode form. `prefix` leads to the opened folder.
+        private func indexInAnotherUnicodeForm(
+            of savedID: String, prefix: String, identity: FileOperationJournal.FileIdentity
+        ) -> Int? {
+            guard SessionRatingIndex.ExactName.hasNonASCIIEscape(savedID) else { return nil }
+            if fileIndexByFileNumber == nil {
+                if fileIndexByID == nil { buildIndex() }
+                fileIndexByFileNumber = Dictionary(files.indices.lazy.compactMap { index in
+                    self.files[index].scannedIdentity.map { ($0.fileNumber, index) }
+                }, uniquingKeysWith: { first, _ in first })
+            }
+            guard let index = fileIndexByFileNumber?[identity.fileNumber],
+                  SessionRatingIndex.ExactName(savedID).isSameText(as: .init(prefix + files[index].id)) else { return nil }
+            return index
         }
 
         private func buildIndex() {
