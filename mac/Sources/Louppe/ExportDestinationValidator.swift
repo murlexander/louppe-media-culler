@@ -178,11 +178,7 @@ enum ExportDestinationValidator {
         }
         defer { Darwin.close(descriptor) }
         var status = Darwin.stat()
-        guard Darwin.fstat(descriptor, &status) == 0,
-              status.st_dev == binding.device,
-              status.st_ino == binding.inode,
-              status.st_birthtimespec.tv_sec == binding.birthSeconds,
-              status.st_birthtimespec.tv_nsec == binding.birthNanoseconds else {
+        guard Darwin.fstat(descriptor, &status) == 0, binding.matches(status) else {
             throw DurableFileIO.DestinationChanged()
         }
         var attributes = attrlist()

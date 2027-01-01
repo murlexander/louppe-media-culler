@@ -178,8 +178,7 @@ enum SourceOrganizationWorker {
         guard plan.sourceFolderIdentity == currentRoot,
               UInt64(binding.device) == currentRoot.systemNumber,
               UInt64(binding.inode) == currentRoot.fileNumber,
-              Int64(binding.birthSeconds) == currentRoot.birthTime.seconds,
-              Int64(binding.birthNanoseconds) == currentRoot.birthTime.nanoseconds,
+              binding.birthTime.isSameFolderCreationDate(as: currentRoot.birthTime),
               plan.sourceFolderIdentity.matches(folder: root.url) else {
             throw WorkerError.sourceFolderChanged
         }
