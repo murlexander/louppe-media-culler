@@ -1636,96 +1636,35 @@ struct PhotoSort: Hashable, Sendable {
     var key: Key = .captureDate
     var ascending = true
 
-    /// Photos without a capture date sort to the end in either direction.
     func areInOrder(_ a: PhotoItem, _ b: PhotoItem) -> Bool {
+        keyOrder(a, b) ?? dateThenNameInOrder(a, b)
+    }
+
+    /// Nil when both photos have the same value.
+    private func keyOrder(_ a: PhotoItem, _ b: PhotoItem) -> Bool? {
         switch key {
-        case .captureDate:
-            return optionalValuesInOrder(a.captureDate, b.captureDate, ascending: ascending) {
-                namesInOrder(a, b, ascending: true)
-            }
-        case .name:
-            return namesInOrder(a, b, ascending: ascending)
-        case .subfolder:
-            return optionalStringsInOrder(a.subfolder, b.subfolder, ascending: ascending) {
-                dateThenNameInOrder(a, b)
-            }
+        case .captureDate: return valueOrder(a.captureDate, b.captureDate, ascending: ascending)
+        case .name: return namesInOrder(a, b, ascending: ascending)
+        case .subfolder: return textOrder(a.subfolder, b.subfolder)
         case .folderHierarchy:
             let aFolder = FolderPath(identity: FolderPath.identity(for: a))
             let bFolder = FolderPath(identity: FolderPath.identity(for: b))
-            if aFolder.identity != bFolder.identity {
-                return aFolder.isOrdered(before: bFolder, ascending: ascending)
-            }
-            return dateThenNameInOrder(a, b)
-        case .fileType:
-            return stringsInOrder(a.fileTypeLabel, b.fileTypeLabel, ascending: ascending) {
-                dateThenNameInOrder(a, b)
-            }
-        case .mediaKind:
-            let aValue = a.mediaKind.sortOrder
-            let bValue = b.mediaKind.sortOrder
-            if aValue != bValue { return ascending ? aValue < bValue : aValue > bValue }
-            return dateThenNameInOrder(a, b)
-        case .camera:
-            return optionalStringsInOrder(a.cameraModel, b.cameraModel, ascending: ascending) {
-                dateThenNameInOrder(a, b)
-            }
-        case .lens:
-            return optionalStringsInOrder(a.lensModel, b.lensModel, ascending: ascending) {
-                dateThenNameInOrder(a, b)
-            }
-        case .aperture:
-            return optionalValuesInOrder(a.aperture, b.aperture, ascending: ascending) {
-                dateThenNameInOrder(a, b)
-            }
-        case .shutterSpeed:
-            return optionalValuesInOrder(a.shutterSpeed, b.shutterSpeed, ascending: ascending) {
-                dateThenNameInOrder(a, b)
-            }
-        case .iso:
-            return optionalValuesInOrder(a.iso, b.iso, ascending: ascending) {
-                dateThenNameInOrder(a, b)
-            }
-        case .duration:
-            return optionalValuesInOrder(a.duration, b.duration, ascending: ascending) {
-                dateThenNameInOrder(a, b)
-            }
-        case .videoResolution:
-            return optionalValuesInOrder(
-                a.videoResolution,
-                b.videoResolution,
-                ascending: ascending
-            ) {
-                dateThenNameInOrder(a, b)
-            }
-        case .videoFrameRate:
-            return optionalValuesInOrder(
-                a.videoFrameRate,
-                b.videoFrameRate,
-                ascending: ascending
-            ) {
-                dateThenNameInOrder(a, b)
-            }
-        case .videoCodec:
-            return optionalStringsInOrder(a.videoCodec, b.videoCodec, ascending: ascending) {
-                dateThenNameInOrder(a, b)
-            }
-        case .decision:
-            let aRank = decisionRank(a.ratingState)
-            let bRank = decisionRank(b.ratingState)
-            if aRank != bRank { return ascending ? aRank < bRank : aRank > bRank }
-            return dateThenNameInOrder(a, b)
-        case .starRating:
-            return metadataValuesInOrder(
-                starSortValue(a.starRatingState),
-                starSortValue(b.starRatingState),
-                ascending: ascending
-            ) { dateThenNameInOrder(a, b) }
-        case .colorLabel:
-            return metadataValuesInOrder(
-                colorSortValue(a.colorLabelState),
-                colorSortValue(b.colorLabelState),
-                ascending: ascending
-            ) { dateThenNameInOrder(a, b) }
+            guard aFolder.identity != bFolder.identity else { return nil }
+            return aFolder.isOrdered(before: bFolder, ascending: ascending)
+        case .fileType: return textOrder(a.fileTypeLabel, b.fileTypeLabel)
+        case .mediaKind: return valueOrder(a.mediaKind.sortOrder, b.mediaKind.sortOrder, ascending: ascending)
+        case .camera: return textOrder(a.cameraModel, b.cameraModel)
+        case .lens: return textOrder(a.lensModel, b.lensModel)
+        case .aperture: return valueOrder(a.aperture, b.aperture, ascending: ascending)
+        case .shutterSpeed: return valueOrder(a.shutterSpeed, b.shutterSpeed, ascending: ascending)
+        case .iso: return valueOrder(a.iso, b.iso, ascending: ascending)
+        case .duration: return valueOrder(a.duration, b.duration, ascending: ascending)
+        case .videoResolution: return valueOrder(a.videoResolution, b.videoResolution, ascending: ascending)
+        case .videoFrameRate: return valueOrder(a.videoFrameRate, b.videoFrameRate, ascending: ascending)
+        case .videoCodec: return textOrder(a.videoCodec, b.videoCodec)
+        case .decision: return valueOrder(decisionRank(a.ratingState), decisionRank(b.ratingState), ascending: ascending)
+        case .starRating: return markOrder(starSortValue(a.starRatingState), starSortValue(b.starRatingState))
+        case .colorLabel: return markOrder(colorSortValue(a.colorLabelState), colorSortValue(b.colorLabelState))
         }
     }
 
@@ -1756,19 +1695,9 @@ struct PhotoSort: Hashable, Sendable {
         }
     }
 
-    private func metadataValuesInOrder(
-        _ a: (bucket: Int, rank: Int),
-        _ b: (bucket: Int, rank: Int),
-        ascending: Bool,
-        tie: () -> Bool
-    ) -> Bool {
-        if a.bucket != b.bucket { return a.bucket < b.bucket }
-        if a.rank != b.rank {
-            return a.bucket == 0
-                ? (ascending ? a.rank < b.rank : a.rank > b.rank)
-                : a.rank < b.rank
-        }
-        return tie()
+    private func markOrder(_ a: (bucket: Int, rank: Int), _ b: (bucket: Int, rank: Int)) -> Bool? {
+        guard a.bucket == b.bucket else { return a.bucket < b.bucket }
+        return valueOrder(a.rank, b.rank, ascending: ascending || a.bucket != 0)
     }
 
     /// Finder-style: IMG_9 comes before IMG_10. Ties break on the stable id.
@@ -1783,58 +1712,22 @@ struct PhotoSort: Hashable, Sendable {
     /// The tie-break is independent of the primary direction, so repeated sorts
     /// are stable.
     private func dateThenNameInOrder(_ a: PhotoItem, _ b: PhotoItem) -> Bool {
-        optionalValuesInOrder(a.captureDate, b.captureDate, ascending: true) {
-            namesInOrder(a, b, ascending: true)
-        }
+        valueOrder(a.captureDate, b.captureDate, ascending: true) ?? namesInOrder(a, b, ascending: true)
     }
 
-    private func optionalValuesInOrder<Value: Comparable>(
-        _ a: Value?,
-        _ b: Value?,
-        ascending: Bool,
-        tie: () -> Bool
-    ) -> Bool {
-        switch (a, b) {
-        case let (a?, b?) where a != b:
-            return ascending ? a < b : a > b
-        case (.some, .some), (nil, nil):
-            return tie()
-        case (.some, nil):
-            return true
-        case (nil, .some):
-            return false
-        }
+    /// Missing values go last in either direction.
+    private func valueOrder<Value: Comparable>(_ a: Value?, _ b: Value?, ascending: Bool) -> Bool? {
+        guard let a, let b else { return (a == nil) == (b == nil) ? nil : b == nil }
+        guard a != b else { return nil }
+        return ascending ? a < b : a > b
     }
 
-    private func stringsInOrder(
-        _ a: String,
-        _ b: String,
-        ascending: Bool,
-        tie: () -> Bool
-    ) -> Bool {
+    private func textOrder(_ a: String?, _ b: String?) -> Bool? {
+        guard let a, let b else { return (a == nil) == (b == nil) ? nil : b == nil }
         let comparison = a.localizedStandardCompare(b)
-        guard comparison != .orderedSame else { return tie() }
-        return ascending ? comparison == .orderedAscending : comparison == .orderedDescending
+        guard comparison != .orderedSame else { return nil }
+        return comparison == (ascending ? .orderedAscending : .orderedDescending)
     }
-
-    private func optionalStringsInOrder(
-        _ a: String?,
-        _ b: String?,
-        ascending: Bool,
-        tie: () -> Bool
-    ) -> Bool {
-        switch (a, b) {
-        case let (a?, b?):
-            return stringsInOrder(a, b, ascending: ascending, tie: tie)
-        case (nil, nil):
-            return tie()
-        case (.some, nil):
-            return true
-        case (nil, .some):
-            return false
-        }
-    }
-
 }
 
 /// One run of visible photos with the same value of the active sort key.
