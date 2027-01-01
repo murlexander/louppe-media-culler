@@ -165,9 +165,7 @@ final class FolderScannerIntegrityTests: XCTestCase {
         try replacement.write(to: fixture.jpeg, options: .atomic)
 
         store.setRawJPEGPairingMode(.separate)
-        for _ in 0..<200 where store.isChangingRawJPEGPairingMode {
-            try await Task.sleep(nanoseconds: 5_000_000)
-        }
+        try await waitUntil(timeout: .seconds(1)) { !store.isChangingRawJPEGPairingMode }
         XCTAssertFalse(store.isChangingRawJPEGPairingMode)
         XCTAssertFalse(store.isSessionTransitioning)
         XCTAssertEqual(store.rawJPEGPairingMode, .together)

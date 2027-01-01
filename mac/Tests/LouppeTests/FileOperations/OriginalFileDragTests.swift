@@ -220,10 +220,7 @@ final class OriginalFileDragTests: XCTestCase {
         }
 
         let first = try gesture("a", number: 1)
-        let deadline = ContinuousClock.now + .seconds(5)
-        while entered.count < OriginalFileTargets.checkConcurrency, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        try await waitUntil { entered.count >= OriginalFileTargets.checkConcurrency }
         XCTAssertEqual(entered.count, OriginalFileTargets.checkConcurrency, "Every lane is blocked")
         // Cancel and re-arm twice while the first sweep's reads are stuck.
         first.mouseUp()

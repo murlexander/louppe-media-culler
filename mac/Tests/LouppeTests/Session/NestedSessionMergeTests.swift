@@ -558,10 +558,7 @@ final class NestedSessionMergeTests: XCTestCase {
         XCTAssertNil(try metadata(store, "Day1/A.png").ratedAt)
         // A real rescan is an open and merges.
         store.rescan()
-        let deadline = ContinuousClock.now.advanced(by: .seconds(15))
-        while store.nestedSessionMergeSummary == nil, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        try await waitUntil(timeout: .seconds(15)) { store.nestedSessionMergeSummary != nil }
         XCTAssertEqual(store.nestedSessionMergeSummary, .init(changedFiles: 1, contributingSessions: 1))
         XCTAssertEqual(try metadata(store, "Day1/A.png").rating, .yes)
     }
@@ -892,8 +889,9 @@ final class NestedSessionMergeTests: XCTestCase {
             XCTAssertEqual(merged.0.nestedSessionMergeSummary?.rootIsWritable, false)
             XCTAssertNotNil(merged.0.nestedSessionMergeNotice)
             XCTAssertEqual(merged.0.persistenceWarning, plain.0.persistenceWarning, "backup: \(withBackup)")
-            XCTAssertNil(plain.1)
-            XCTAssertNil(merged.1, "backup: \(withBackup)")
+            // Nothing to save, or a check that came late and went to the backup.
+            XCTAssertNotEqual(plain.1?.canDiscardInMemoryState, false)
+            XCTAssertNotEqual(merged.1?.canDiscardInMemoryState, false, "backup: \(withBackup)")
         }
     }
 

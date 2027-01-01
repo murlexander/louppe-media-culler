@@ -104,10 +104,7 @@ final class DuplicateBurstAnalysisTests: XCTestCase {
 
     @MainActor
     private func waitForAnalysis(_ store: SessionStore) async throws {
-        let deadline = Date().addingTimeInterval(5)
-        while store.isDuplicateBurstAnalysisRunning, Date() < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        try await waitUntil { !store.isDuplicateBurstAnalysisRunning }
         XCTAssertEqual(store.duplicateBurstAnalysisState, .ready)
     }
 

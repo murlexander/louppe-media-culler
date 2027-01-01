@@ -185,10 +185,7 @@ final class SupportAsksTests: XCTestCase {
         store.supportLetter = .release116
         XCTAssertNil(opening.open([folder]))
         XCTAssertNil(store.supportLetter)
-        let deadline = ContinuousClock.now + .seconds(10)
-        while store.sourceFolder == nil, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        try await waitUntil(timeout: .seconds(10)) { store.sourceFolder != nil }
         XCTAssertEqual(store.sourceFolder?.standardizedFileURL.path, folder.standardizedFileURL.path)
         XCTAssertNil(opening.error)
         store.cancelScan()
@@ -204,10 +201,7 @@ final class SupportAsksTests: XCTestCase {
         window.contentView = NSHostingView(rootView: RootView(store: store))
         window.orderBack(nil)
         defer { window.close() }
-        let deadline = ContinuousClock.now + .seconds(10)
-        while store.supportAsks.history.lastLetter == nil, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(50))
-        }
+        try await waitUntil(timeout: .seconds(10)) { store.supportAsks.history.lastLetter != nil }
         XCTAssertEqual(store.supportLetter, .release116)
         XCTAssertNotNil(window.attachedSheet)
         XCTAssertNotNil(store.supportAsks.history.lastLetter)

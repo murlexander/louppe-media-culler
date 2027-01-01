@@ -166,10 +166,7 @@ final class ReviewPreferencesTests: XCTestCase {
             operationJournalDirectory: root.appendingPathComponent("Operations"), reviewDefaults: defaults)
         defer { store.beginTerminationPreparation() }
         store.openFolder(media)
-        let deadline = ContinuousClock.now + .seconds(15)
-        while store.isSessionTransitioning || store.items.count != 2, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        try await waitUntil(timeout: .seconds(15)) { !store.isSessionTransitioning && store.items.count == 2 }
         guard case .ready = store.phase else { return XCTFail("Opening failed: \(store.scanError ?? "timeout")") }
         let a = try XCTUnwrap(store.items.firstIndex { $0.id == "A.png" })
         let b = try XCTUnwrap(store.items.firstIndex { $0.id == "B.png" })

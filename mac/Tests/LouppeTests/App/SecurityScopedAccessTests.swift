@@ -584,7 +584,7 @@ final class ExportScopeOwnershipTests: XCTestCase {
         let route = MultiDestinationExportRoute(predicate: .decision(.yes), destination: destination)
         manager.retainRoutingDestinationAccess(destination, for: route.id)
         prepare(manager, routes: [route])
-        for _ in 0..<100 where await gate.count == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        try await waitUntil(timeout: .seconds(1)) { await gate.count > 0 }
         let waiterCount = await gate.count
         XCTAssertEqual(waiterCount, 1)
         XCTAssertEqual(recorder.active, 2)
@@ -618,7 +618,7 @@ final class ExportScopeOwnershipTests: XCTestCase {
         let workerLease = uiLease.makeIndependentAccess()
         let gate = PreparationGate()
         let task = Task.detached { await gate.wait() }
-        for _ in 0..<100 where await gate.count == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        try await waitUntil(timeout: .seconds(1)) { await gate.count > 0 }
         XCTAssertEqual(recorder.active, 2)
         uiLease.stop()
         task.cancel()
@@ -653,7 +653,7 @@ final class ExportScopeOwnershipTests: XCTestCase {
         let route = MultiDestinationExportRoute(predicate: .decision(.yes), destination: granted)
         manager.retainRoutingDestinationAccess(granted, for: route.id)
         prepare(manager, routes: [route])
-        for _ in 0..<100 where await gate.count == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        try await waitUntil(timeout: .seconds(1)) { await gate.count > 0 }
         let count = await gate.count
         XCTAssertEqual(count, 1)
         XCTAssertEqual(recorder.active, 2)
@@ -677,7 +677,7 @@ final class ExportScopeOwnershipTests: XCTestCase {
         let route = MultiDestinationExportRoute(predicate: .decision(.yes), destination: destination)
         manager.retainRoutingDestinationAccess(destination, for: route.id)
         prepare(manager, routes: [route]); prepare(manager, routes: [route])
-        for _ in 0..<100 where await gate.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        try await waitUntil(timeout: .seconds(1)) { await gate.count >= 2 }
         let waiterCount = await gate.count
         XCTAssertEqual(waiterCount, 2)
         XCTAssertEqual(recorder.active, 3)

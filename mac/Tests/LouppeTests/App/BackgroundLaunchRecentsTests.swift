@@ -115,10 +115,7 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
 
         func answer(expecting count: Int) async throws {
             gate.open()
-            let deadline = ContinuousClock.now + .seconds(10)
-            while store.recentFolders.count != count || store.pendingRecentCount > 0, .now < deadline {
-                try await Task.sleep(for: .milliseconds(10))
-            }
+            try await waitUntil(timeout: .seconds(10)) { store.recentFolders.count == count && store.pendingRecentCount == 0 }
         }
     }
 
@@ -231,8 +228,7 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
     func testADriveThatArrivesDuringAFailingLookupIsLookedForAgain() async throws {
         let launch = try launch(["/user/a", "/user/card"], slow: true, slowPath: "/user/card", missing: ["/user/card"])
         XCTAssertEqual(launch.store.recentFolders.map(\.path), ["/user/a"])
-        let deadline = ContinuousClock.now + .seconds(10)
-        while launch.gate.heldCount == 0, .now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        try await waitUntil(timeout: .seconds(10)) { launch.gate.heldCount > 0 }
         launch.gate.missing = []
         launch.store.pinnedFolders.noteVolumeEventForTesting(.mounted(volumeURL: nil))
         try await launch.answer(expecting: 2)

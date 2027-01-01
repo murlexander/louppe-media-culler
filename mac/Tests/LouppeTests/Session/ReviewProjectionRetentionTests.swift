@@ -384,9 +384,6 @@ final class ReviewProjectionRetentionTests: XCTestCase {
     }
 
     private func waitAsync(_ condition: () async -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(20))
-        while await !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
-        let satisfied = await condition()
-        XCTAssertTrue(satisfied, file: file, line: line)
+        try await waitUntil(timeout: .seconds(20), file: file, line: line) { await condition() }
     }
 }

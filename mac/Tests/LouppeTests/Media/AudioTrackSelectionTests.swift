@@ -120,7 +120,7 @@ final class AudibleSelectionPlaybackTests: XCTestCase {
         XCTAssertNil(playback.duration(of: unread))
         playback.prepare(unread)
         try await waitFor(.defaultOption, in: playback, "ready", or: .otherOption)
-        for _ in 0..<200 where playback.duration(of: unread) == nil { try await Task.sleep(for: .milliseconds(20)) }
+        try await waitUntil(timeout: .seconds(4)) { playback.duration(of: unread) != nil }
         XCTAssertEqual(try XCTUnwrap(playback.duration(of: unread)), 1, accuracy: 0.1)
         XCTAssertTrue(playback.seek(unread, to: 0.5))
         XCTAssertEqual(playback.normalizedPlaybackPosition(in: unread), 0.5, accuracy: 0.05)

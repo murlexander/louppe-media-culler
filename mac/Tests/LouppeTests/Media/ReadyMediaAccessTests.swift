@@ -206,9 +206,7 @@ final class ReadyMediaAccessTests: XCTestCase {
     }
 
     private func boundary(_ condition: () -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-        while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(1)) }
-        guard condition() else { XCTFail("worker/access boundary timed out"); throw ReadyAccessError.timeout }
+        try await waitUntil { condition() }
     }
 
     func testCancelledWaiterDoesNotReleaseExecutingDecodeScope() async throws {
@@ -248,7 +246,6 @@ final class ReadyMediaAccessTests: XCTestCase {
     }
 }
 
-private enum ReadyAccessError: Error { case timeout }
 
 private final class ReadyAccessHarness: @unchecked Sendable {
     enum Kind: CaseIterable { case thumbnail, full, source, rendered, raw }

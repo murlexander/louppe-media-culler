@@ -77,16 +77,12 @@ final class FolderOpeningTests: XCTestCase {
         store.rate(.yes)
         XCTAssertNil(opening.open([secondFolder]))
         await opening.validationTask?.value
-        for _ in 0..<500 where store.sourceFolder != secondFolder || store.isFileOperationRunning {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        try await waitUntil { store.sourceFolder == secondFolder && !store.isFileOperationRunning }
         try await waitUntilReady(store)
         XCTAssertEqual(store.sourceFolder, secondFolder)
         XCTAssertNil(opening.open([firstFolder]))
         await opening.validationTask?.value
-        for _ in 0..<500 where store.sourceFolder != firstFolder || store.isFileOperationRunning {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        try await waitUntil { store.sourceFolder == firstFolder && !store.isFileOperationRunning }
         try await waitUntilReady(store)
         XCTAssertEqual(store.sourceFolder, firstFolder)
         XCTAssertEqual(store.items.first?.rating, .yes)
@@ -148,9 +144,7 @@ final class FolderOpeningTests: XCTestCase {
         await fulfillment(of: [entered], timeout: 5)
         let provider = NSItemProvider(item: second as NSURL, typeIdentifier: UTType.fileURL.identifier)
         XCTAssertTrue(opening.openDroppedFolder([provider]))
-        for _ in 0..<500 where store.sourceFolder != second {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        try await waitUntil { store.sourceFolder == second }
         await opening.validationTask?.value
         XCTAssertEqual(store.sourceFolder, second)
         release.signal()
