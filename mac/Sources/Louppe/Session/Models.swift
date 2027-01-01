@@ -96,13 +96,12 @@ enum RawJPEGPairingMode: String, Hashable, Sendable {
 }
 
 /// Which marks a change touched, and so what undo puts back.
-enum MetadataDimension {
-    case decision
-    case stars
-    case color
-    /// Clear Stars and Labels: both fields, decisions untouched.
-    case starsAndColor
-    case all
+struct MetadataDimension: OptionSet {
+    let rawValue: UInt8
+    static let decision = MetadataDimension(rawValue: 1)
+    static let stars = MetadataDimension(rawValue: 2)
+    static let color = MetadataDimension(rawValue: 4)
+    static let all: MetadataDimension = [.decision, .stars, .color]
 }
 
 struct PhotoFileMetadataSnapshot: Equatable, Sendable {
@@ -413,15 +412,10 @@ struct PhotoFile: Identifiable, Equatable, Sendable {
 
     /// `snapshot` must be of this file.
     func restoreMetadata(_ snapshot: PhotoFileMetadataSnapshot, _ dimension: MetadataDimension = .all) {
-        switch dimension {
-        case .decision: setRating(snapshot.rating, ratedAt: snapshot.ratedAt)
-        case .stars: setStars(snapshot.starRating, changedAt: snapshot.starsChangedAt)
-        case .color: setColor(snapshot.colorLabel, changedAt: snapshot.colorChangedAt)
-        case .starsAndColor:
-            setStars(snapshot.starRating, changedAt: snapshot.starsChangedAt)
-            setColor(snapshot.colorLabel, changedAt: snapshot.colorChangedAt)
-        case .all: metadataStorage.update { $0 = snapshot }
-        }
+        if dimension == .all { return metadataStorage.update { $0 = snapshot } }
+        if dimension.contains(.decision) { setRating(snapshot.rating, ratedAt: snapshot.ratedAt) }
+        if dimension.contains(.stars) { setStars(snapshot.starRating, changedAt: snapshot.starsChangedAt) }
+        if dimension.contains(.color) { setColor(snapshot.colorLabel, changedAt: snapshot.colorChangedAt) }
     }
 
     /// Call after a verified rename or rollback by Louppe. A failed stat keeps

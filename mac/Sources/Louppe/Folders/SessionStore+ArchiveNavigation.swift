@@ -91,18 +91,8 @@ extension SessionStore {
         return progress
     }
 
-    func updateArchiveFolderProgress(itemIndices: Set<Int>) {
-        updateArchiveFolderProgress(itemIndices: itemIndices) { item, _ in Self.isReviewed(self.items[item]) }
-    }
-
-    /// Items whose decisions are already known: `isReviewedAt` receives each
-    /// item's position in `itemIndices`.
+    /// `isReviewedAt` receives each item's position in `itemIndices`.
     func updateArchiveFolderProgress(itemIndices: [Int], isReviewedAt: (Int) -> Bool) {
-        updateArchiveFolderProgress(itemIndices: itemIndices) { _, position in isReviewedAt(position) }
-    }
-
-    private func updateArchiveFolderProgress(itemIndices: some Sequence<Int>,
-                                             isReviewed: (_ item: Int, _ position: Int) -> Bool) {
         guard let index = archiveFolderIndex, let progress = archiveFolderProgressStorage,
               progress.generation == index.generation, progress.itemCount == items.count else {
             archiveFolderProgressStorage = nil
@@ -111,7 +101,7 @@ extension SessionStore {
         }
         var changed = false
         for (position, item) in itemIndices.enumerated() where items.indices.contains(item) {
-            if progress.set(item: item, reviewed: isReviewed(item, position), index: index) { changed = true }
+            if progress.set(item: item, reviewed: isReviewedAt(position), index: index) { changed = true }
         }
         if changed { archiveFolderProgressRevision &+= 1 }
     }
@@ -182,10 +172,8 @@ extension SessionStore {
         archiveScopeStarsOrLabelCount += new ? 1 : -1
     }
 
-    /// `state`, when known, is the item's current decision; otherwise it is read.
-    func updateArchiveReviewCount(at index: Int, state: PhotoItemRatingState? = nil) {
+    func updateArchiveReviewCount(at index: Int, state new: PhotoItemRatingState) {
         guard archiveScopeReviewStates.indices.contains(index) else { return }
-        let new = state ?? items[index].ratingState
         let old = archiveScopeReviewStates[index]
         archiveScopeReviewStates[index] = new
         guard old != new else { return }

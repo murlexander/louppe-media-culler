@@ -2881,8 +2881,7 @@ final class SessionStore: ObservableObject {
         if let regrouped { beginDuplicateBurstGrouping(refreshed, mode: regrouped) }
     }
 
-    /// Items whose new decision is already known, so the counters need no second
-    /// ID mapping or re-read.
+    /// The current decision of each marked item, so that no counter reads it again.
     private struct KnownDecisions {
         let itemIndices: [Int]
         private let uniformState: PhotoItemRatingState?
@@ -2907,6 +2906,18 @@ final class SessionStore: ObservableObject {
         }
     }
 
+    private func itemIndices(ofFiles fileIDs: [String]) -> [Int] {
+        Set(fileIDs.compactMap { itemIndexByFileID[$0] }).filter { items.indices.contains($0) }
+    }
+
+    private func readDecisions(ofFiles fileIDs: [String]) -> KnownDecisions {
+#if LOUPPE_TEST_SEAMS
+        generalDecisionPublicationsForTesting += 1
+#endif
+        let indices = itemIndices(ofFiles: fileIDs)
+        return KnownDecisions(itemIndices: indices, states: indices.map { items[$0].ratingState })
+    }
+
     /// Marks are lock-backed and don't replace the `PhotoItem`, so refresh only a
     /// sort or filter that depends on the changed dimension.
     private func publishMetadataMutation(
@@ -2918,72 +2929,38 @@ final class SessionStore: ObservableObject {
     ) {
         cachedSelectionMarks = nil
         sessionContentPendingFileIDs.formUnion(affectedFileIDs)
-        // A stale physical-file map needs the general path.
-        let known = itemStructureNeedsRebuild ? nil : knownDecisions
-        if dimension == .decision || dimension == .all {
-            mapReview.noteMarked(known?.itemIndices ?? affectedFileIDs.compactMap { itemIndexByFileID[$0] })
-        }
-        if dimension == .decision || dimension == .all {
-            if let known {
-                updateCleanUpAvailability(known)
-            } else {
-#if LOUPPE_TEST_SEAMS
-                generalDecisionPublicationsForTesting += 1
-#endif
-                updateCleanUpAvailability(affectedFileIDs: affectedFileIDs)
-            }
-        }
-        if dimension == .decision || dimension == .all, archiveScopeIndices != nil {
-            if let known {
-                for (position, index) in known.itemIndices.enumerated() where archiveScopeReviewStates[index] != nil {
-                    updateArchiveReviewCount(at: index, state: known.state(at: position))
-                }
-            } else {
-                for index in Set(affectedFileIDs.compactMap { itemIndexByFileID[$0] })
-                    where archiveScopeReviewStates[index] != nil {
-                    updateArchiveReviewCount(at: index)
+        if dimension.contains(.decision) {
+            // A stale physical-file map makes the caller's item indices stale too.
+            let known = (itemStructureNeedsRebuild ? nil : knownDecisions) ?? readDecisions(ofFiles: affectedFileIDs)
+            mapReview.noteMarked(known.itemIndices)
+            let selection = effectiveSelection
+            for (position, index) in known.itemIndices.enumerated() {
+                let state = known.state(at: position)
+                cleanUpAvailability.setDecision(
+                    state, at: index, isFiltered: preparedIndex.location(forItemIndex: index) != nil,
+                    isSelected: selection.contains(index))
+                if archiveScopeIndices != nil, archiveScopeReviewStates[index] != nil {
+                    updateArchiveReviewCount(at: index, state: state)
                 }
             }
-        }
-        if dimension == .decision || dimension == .all, archiveFolderProgressStorage != nil {
-            if let known {
-                updateArchiveFolderProgress(itemIndices: known.itemIndices) {
-                    Self.isReviewed(known.state(at: $0))
-                }
-            } else {
-                updateArchiveFolderProgress(itemIndices: Set(affectedFileIDs.compactMap { itemIndexByFileID[$0] }))
+            if archiveFolderProgressStorage != nil {
+                updateArchiveFolderProgress(itemIndices: known.itemIndices) { Self.isReviewed(known.state(at: $0)) }
             }
         }
         if dimension != .decision, archiveScopeIndices != nil {
-            for index in Set(affectedFileIDs.compactMap { itemIndexByFileID[$0] })
-                where archiveScopeReviewStates[index] != nil {
+            for index in itemIndices(ofFiles: affectedFileIDs) where archiveScopeReviewStates[index] != nil {
                 updateArchiveStarsOrLabel(at: index, in: items)
             }
         }
-        let changesSort: Bool
-        let changesFilter: Bool
-        switch dimension {
-        case .decision:
-            changesSort = sort.key == .decision
-            changesFilter = !filter.excludedDecisionStates.isEmpty
-        case .stars:
-            changesSort = sort.key == .starRating
-            changesFilter = !filter.excludedStarStates.isEmpty
-        case .color:
-            changesSort = sort.key == .colorLabel
-            changesFilter = !filter.excludedColorStates.isEmpty
-        case .starsAndColor:
-            changesSort = sort.key == .starRating || sort.key == .colorLabel
-            changesFilter = !filter.excludedStarStates.isEmpty
-                || !filter.excludedColorStates.isEmpty
-        case .all:
-            changesSort = sort.key == .decision
-                || sort.key == .starRating
-                || sort.key == .colorLabel
-            changesFilter = !filter.excludedDecisionStates.isEmpty
-                || !filter.excludedStarStates.isEmpty
-                || !filter.excludedColorStates.isEmpty
+        let changesSort = switch sort.key {
+        case .decision: dimension.contains(.decision)
+        case .starRating: dimension.contains(.stars)
+        case .colorLabel: dimension.contains(.color)
+        default: false
         }
+        let changesFilter = dimension.contains(.decision) && !filter.excludedDecisionStates.isEmpty
+            || dimension.contains(.stars) && !filter.excludedStarStates.isEmpty
+            || dimension.contains(.color) && !filter.excludedColorStates.isEmpty
         if isApplyingContentResults, changesSort || changesFilter {
             // The recovery batch projects once after its last file.
             contentResultsNeedProjection = true
@@ -4951,7 +4928,7 @@ final class SessionStore: ObservableObject {
             }
         }
         guard !changes.isEmpty else { return }
-        undoHistory.push(.metadata(.starsAndColor, changes, previousFileID: currentItemID))
+        undoHistory.push(.metadata([.stars, .color], changes, previousFileID: currentItemID))
         let now = Date()
         for index in affected {
             let previousState = items[index].metadataState
@@ -4962,7 +4939,7 @@ final class SessionStore: ObservableObject {
             }
             tally.move(from: previousState, to: items[index].metadataState)
         }
-        publishMetadataMutation(.starsAndColor, affectedFileIDs: changes.map(\.fileID))
+        publishMetadataMutation([.stars, .color], affectedFileIDs: changes.map(\.fileID))
         scheduleSave()
     }
 
@@ -5003,9 +4980,7 @@ final class SessionStore: ObservableObject {
             }
             // Each item's decision as just read back; the counts below reuse it.
             var restoredDecisions: [PhotoItemRatingState] = []
-            if dimension == .decision || dimension == .all {
-                restoredDecisions.reserveCapacity(affected.count)
-            }
+            if dimension.contains(.decision) { restoredDecisions.reserveCapacity(affected.count) }
             for (index, previous) in affected {
                 if dimension == .decision {
                     let restored = items[index].ratingState
@@ -5114,26 +5089,6 @@ final class SessionStore: ObservableObject {
             jpegIndices: pairs.compactMap { itemIndexByFileID[$0.jpeg.id] },
             rawIndices: pairs.compactMap { itemIndexByFileID[$0.raw.id] },
             folderScope: archiveScopeIndices, filtered: visibleIndices, selected: effectiveSelection)
-    }
-
-    private func updateCleanUpAvailability(affectedFileIDs: [String]) {
-        let selection = effectiveSelection
-        for index in Set(affectedFileIDs.compactMap { itemIndexByFileID[$0] }) where items.indices.contains(index) {
-            setCleanUpDecision(items[index].ratingState, at: index, selection: selection)
-        }
-    }
-
-    private func updateCleanUpAvailability(_ known: KnownDecisions) {
-        let selection = effectiveSelection
-        for (position, index) in known.itemIndices.enumerated() {
-            setCleanUpDecision(known.state(at: position), at: index, selection: selection)
-        }
-    }
-
-    private func setCleanUpDecision(_ state: PhotoItemRatingState, at index: Int, selection: Set<Int>) {
-        cleanUpAvailability.setDecision(
-            state, at: index, isFiltered: preparedIndex.location(forItemIndex: index) != nil,
-            isSelected: selection.contains(index))
     }
 
     func cleanUpScopeCount(for scope: CleanUpScope) -> Int {
