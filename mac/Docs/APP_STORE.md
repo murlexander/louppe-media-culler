@@ -16,7 +16,9 @@ The app requests read/write file access only to selected folders. Recent folders
 use security-scoped bookmarks. Export destinations retain access while a
 recovery journal needs it; completing or retiring that record releases access.
 Opening Apple Photos requests Photos library permission. The Photos entitlement
-and usage description are required; review never issues library change requests.
+and usage description are required. Reviewing changes nothing in the library.
+Only two commands do, each after the person confirms: Add to Album, and Clean Up,
+which asks PhotoKit to move the items to Recently Deleted.
 The outgoing-network entitlement (`com.apple.security.network.client`) exists
 for the anonymous usage counts below and for Apple's map in the map view, which
 MapKit loads inside the app's sandbox. MapKit needs no entitlement of its own on

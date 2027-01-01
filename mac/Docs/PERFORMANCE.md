@@ -169,7 +169,7 @@ persistence reads and final identity checks.
 - The menus follow `SessionMenus`, not the store. It publishes once per turn, and
   only when `SessionMenuState` changed; when the menu bar opens, it publishes once
   for anything since. A new menu item adds what it shows to the state; only its
-  action reads the store. A picker or toggle calls `noteClick()`.
+  action reads the store.
   Building them on every step took 6 % of a held step's instructions.
 - `HistogramPipeline` runs two 1,024-pixel photo decodes, coalesces requests,
   and retains 256 numeric results. Background operations use utility/low priority;
