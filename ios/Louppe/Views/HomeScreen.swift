@@ -2,7 +2,7 @@ import PhotosUI
 import SwiftUI
 
 /// What can stand over Home.
-enum Page: Hashable { case source(Source), trips, map, albums, folder(String), waiting(Wanted) }
+enum Page: Hashable { case source(Source), calendar, trips, map, albums, folder(String), waiting(Wanted) }
 
 /// What he tapped on Home before Photos had been read: a trip as it stood there last time, or the last days.
 /// Its page waits for the photos and becomes their grid.
@@ -24,7 +24,8 @@ struct HomeScreen: View {
     @State private var isBack = false
     /// The small map grows into the large one.
     @Namespace private var room
-    @State private var asksForDates = false
+    /// Several days are being chosen on the calendar.
+    @State private var choosesDays = false
     @State private var picksMore = false
     /// By the keyboard or the menu bar. The button has a picker of its own.
     @State private var choosesFolder = false
@@ -72,6 +73,7 @@ struct HomeScreen: View {
                             GridScreen(source: source, decisions: model.decisions, start: start, back: { if !path.isEmpty { path.removeLast() } }, show: { path = [.source($0.source)] }).id(source.id)
                         // Not read yet is not none.
                         case .trips: if model.isLoaded { TripsScreen(room: room, open: { open($0, from: .trips) }) { if path == [.trips] { path.append(.map) } } } else { Pause(title: "Trips") }
+                        case .calendar: if model.isLoaded { CalendarScreen(isChoosing: $choosesDays) { open($0, from: .calendar) } } else { Pause(title: "Calendar") }
                         case .map: TripsMapScreen { open($0, from: .map) }.navigationTransition(.zoom(sourceID: Page.map, in: room))
                         case .albums: AlbumsScreen(folder: nil, open: open) { enter($0, from: .albums) }
                         case .folder(let id): AlbumsScreen(folder: id, open: open) { enter($0, from: .folder(id)) }
@@ -83,15 +85,14 @@ struct HomeScreen: View {
                     .background {
                         if case .source = page {} else {
                             KeyCommands(isEnabled: path.last == page, takesKeys: false, keys: [Key("Back", "[", .command, repeats: false) { back(from: page) }])
-                            Button("Back") { back(from: page) }.keyboardShortcut(.cancelAction).disabled(path.last != page).opacity(0).accessibilityHidden(true)
+                            Button("Back") { if choosesDays { choosesDays = false } else { back(from: page) } }.keyboardShortcut(.cancelAction).disabled(path.last != page).opacity(0).accessibilityHidden(true)
                         }
                     }
                 }
         }
-        .sheet(isPresented: $asksForDates) { DatesSheet { path.append(.source($0)) } }
         .sheet(isPresented: $picksMore) { LimitedPicker().ignoresSafeArea() }
         // No letter over a Home that is still last time's.
-        .modifier(SupportHosting(sheet: $support, isHome: isHome && model.isLoaded, isElsewhere: !path.isEmpty || asksForDates || picksMore || choosesFolder))
+        .modifier(SupportHosting(sheet: $support, isHome: isHome && model.isLoaded, isElsewhere: !path.isEmpty || picksMore || choosesFolder))
         .task(id: [model.isLoaded, model.isWhole]) { await goBack() }
         .task(id: path.isEmpty) {
             if path.isEmpty { isCovered = false } else if (try? await Task.sleep(for: .milliseconds(600))) != nil { isCovered = true }
@@ -203,7 +204,7 @@ struct HomeScreen: View {
                         ContentUnavailableView("No Photos", systemImage: "photo.on.rectangle")
                     } else {
                         Group {
-                            section(Text("Dates").font(.title2.bold())) { DatesRow(open: open, choose: { asksForDates = true }) { path.append(.source($0)) } }
+                            section(Text("Dates").font(.title2.bold())) { DatesRow(open: open, show: { path.append(.source($0)) }) { if path.isEmpty, !isBusy { path.append(.calendar) } } }
                             // With selected photos nothing says how many there will be, so they come together.
                             if model.access == .full || model.isWhole && model.shelves != nil {
                                 trips(in: width)
@@ -308,7 +309,7 @@ struct HomeScreen: View {
         path.append(model.isLoaded ? .source(model.source(ofLast: days, now: now)) : .waiting(.days(days, now)))
     }
 
-    private var isBusy: Bool { asksForDates || picksMore || choosesFolder || support != nil }
+    private var isBusy: Bool { picksMore || choosesFolder || support != nil }
     private var isReady: Bool { isHome && (model.access == .full || model.access == .limited) }
 
     private func back(from page: Page) { if path.last == page { path.removeLast() } }
@@ -460,45 +461,33 @@ private struct ImportWatch: View {
     var body: some View { Color.clear.onChange(of: model.cards.importer.progress != nil, initial: true) { isUnderway = $1 } }
 }
 
-/// Days he chooses: at first the week up to the newest photo.
-@MainActor private struct ChosenDays: @MainActor DynamicProperty {
+/// Any other days, in the line of the buttons for the last days: one glass from the first day to the last, and the
+/// way to what they hold. At first the week up to the newest photo. Only a wide window has the room.
+struct DaysInLine: View {
     @Environment(LouppeModel.self) private var model
-    @State var start = Date()
-    @State var end = Date()
+    let open: (Source) -> Void
+    @State private var start = Date()
+    @State private var end = Date()
     /// He chose a day himself, so the days are no longer set for him.
     @State private var hasChosen = false
 
-    var source: Source { model.source(from: start, to: end) }
-    /// Nil while older photos may still be on their way.
-    var count: Int? { model.knows(since: min(start, end)) ? source.photos.count : nil }
-    var newest: Date? { model.photos.last?.date }
+    private var source: Source { model.source(from: start, to: end) }
 
-    func follow() {
+    private func follow(_ newest: Date?) {
         guard let newest, !hasChosen else { return }
         end = newest
         start = Calendar.current.date(byAdding: .day, value: -6, to: newest) ?? newest
     }
 
-    func picker(_ name: String, _ day: Binding<Date>) -> some View {
-        DatePicker(name, selection: chosen(day), displayedComponents: .date)
-    }
-
-    func chosen(_ day: Binding<Date>) -> Binding<Date> { Binding { day.wrappedValue } set: { day.wrappedValue = $0; hasChosen = true } }
-}
-
-/// Any other days, in the line of the buttons for the last days: one glass from the first day to the last, and the
-/// way to what they hold. Only a wide window has the room.
-struct DaysInLine: View {
-    let open: (Source) -> Void
-    private var days = ChosenDays()
-    init(open: @escaping (Source) -> Void) { self.open = open }
+    private func chosen(_ day: Binding<Date>) -> Binding<Date> { Binding { day.wrappedValue } set: { day.wrappedValue = $0; hasChosen = true } }
 
     var body: some View {
-        let count = days.count, hasPhotos = (count ?? 0) > 0, show = { open(days.source) }
+        // Nil while older photos may still be on their way.
+        let count = model.knows(since: min(start, end)) ? source.photos.count : nil, hasPhotos = (count ?? 0) > 0, show = { open(source) }
         HStack(spacing: 0) {
-            DayButton(name: "From", day: days.chosen(days.$start), style: RangePart(leading: 14, trailing: 8))
+            DayButton(name: "From", day: chosen($start), style: RangePart(leading: 14, trailing: 8))
             Text("–").font(.subheadline).foregroundStyle(Color.quiet).accessibilityHidden(true)
-            DayButton(name: "To", day: days.chosen(days.$end), style: RangePart(leading: 8, trailing: 12))
+            DayButton(name: "To", day: chosen($end), style: RangePart(leading: 8, trailing: 12))
             Divider().frame(height: 20)
             Button(action: show) {
                 HStack(spacing: 5) {
@@ -511,7 +500,7 @@ struct DaysInLine: View {
             .accessibilityLabel(count.map { "Open " + CardWords.count($0) } ?? "Open")
         }
         .glassEffect(.regular.interactive(), in: .capsule)
-        .onChange(of: days.newest, initial: true) { days.follow() }
+        .onChange(of: model.photos.last?.date, initial: true) { follow($1) }
     }
 }
 
@@ -551,33 +540,6 @@ private struct DayButton: View {
                     .datePickerStyle(.graphical).labelsHidden().frame(width: 320).padding(8)
             }
             .onChange(of: day) { isOpen = false }
-    }
-}
-
-private struct DatesSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let open: (Source) -> Void
-    private var days = ChosenDays()
-    init(open: @escaping (Source) -> Void) { self.open = open }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                days.picker("From", days.$start)
-                days.picker("To", days.$end)
-                LabeledContent("Items", value: days.count.map(String.init) ?? "…")
-            }
-            .navigationTitle("Dates").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { dismiss() }.keyboardShortcut(.cancelAction) }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Open") { let chosen = days.source; dismiss(); open(chosen) }.disabled((days.count ?? 0) == 0).keyboardShortcut(.defaultAction)
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-        // Also when the photos are read after the sheet has opened.
-        .onChange(of: days.newest, initial: true) { days.follow() }
     }
 }
 

@@ -46,27 +46,27 @@ struct TopFade: ViewModifier {
     }
 }
 
-/// The last days, counted from today, and the way to any others.
+/// The last days, counted from today, and the way to all others.
 struct DatesRow: View {
     @Environment(LouppeModel.self) private var model
     @Environment(\.scenePhase) private var phase
     /// So many days, counted back from this moment.
     let open: (Int, Date) -> Void
-    /// Asks for other days in a sheet, where the line has no room for them.
-    let choose: () -> Void
     let show: (Source) -> Void
+    /// Opens the calendar.
+    let choose: () -> Void
     @State private var now = Date.now
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { lastDays(padding: 14); DaysInLine(open: show) }
+            HStack(spacing: 8) { lastDays(padding: 14); DaysInLine(open: show); calendar(14) }
             // The next three are for iPhones 440, 402 and 375 points wide.
             HStack(spacing: 8) { buttons(padding: 14) }
             HStack(spacing: 6) { buttons(padding: 12) }
             HStack(spacing: 6) { buttons(padding: 8) }
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) { day("Today", 1, 14); day("Last 3 Days", 3, 14) }
-                HStack(spacing: 8) { day("Last 5 Days", 5, 14); custom(14) }
+                HStack(spacing: 8) { day("Last 5 Days", 5, 14); calendar(14) }
             }
             VStack(alignment: .leading, spacing: 8) { buttons(padding: 16) }
         }
@@ -84,7 +84,7 @@ struct DatesRow: View {
 
     @ViewBuilder private func buttons(padding: CGFloat) -> some View {
         lastDays(padding: padding)
-        custom(padding)
+        calendar(padding)
     }
 
     private func day(_ title: String, _ days: Int, _ padding: CGFloat) -> some View {
@@ -93,8 +93,8 @@ struct DatesRow: View {
             .buttonStyle(HomeButton(padding: padding)).disabled(!hasPhotos).reached(isOn: hasPhotos, open: show)
     }
 
-    private func custom(_ padding: CGFloat) -> some View {
-        Button("Custom", action: choose).buttonStyle(HomeButton(padding: padding)).reached(open: choose)
+    private func calendar(_ padding: CGFloat) -> some View {
+        Button("Calendar", systemImage: "calendar", action: choose).labelStyle(.iconOnly).buttonStyle(HomeButton(padding: padding)).reached(open: choose)
     }
 }
 
