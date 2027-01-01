@@ -31,8 +31,7 @@ Control-click and choose **Open With → Louppe** or **Services → Open in
 Louppe**, or drop them on Louppe. They must be in one folder. The toolbar says
 **Selected in** and the folder's name, and Clean Up and Export see only those
 files. Decisions are saved in that folder, so they are there when you open all of
-it later, and the other files' decisions stay as they were. If another app
-replaced a file you had marked, open the whole folder to check its old decision.
+it later, and the other files' decisions stay as they were.
 Rescan keeps the selection. Opening more files replaces it instead of adding to it. Rename,
 Organize and Pin need the whole folder: choose **File → Open Whole Folder**. Text files open by
 dropping them in the Louppe window or through Open With → Other. The App Store version may ask for
@@ -139,7 +138,7 @@ ancestor. Originals, decisions and the archive's single save location stay intac
 Opening a folder also includes decisions saved by earlier sessions of its
 subfolders, and of a parent folder you pinned or opened recently; for each
 file the most recent decision, stars and color win. Only the opened folder's
-session file is written; one line reports what was included.
+session file is written.
 If saved browsing positions cannot be read, **Reset Folder Navigation** starts
 fresh browsing memory and preserves the old memory files beside it. Decisions
 and originals are unaffected.
