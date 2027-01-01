@@ -81,8 +81,8 @@ final class MediaAccessibilityTests: XCTestCase {
     }
 
     private func fixtureCopy() throws -> PhotoItem {
-        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Fixtures/AccessibilityMedia/captioned-described.mov")
+        let source = repositoryRoot
+            .appendingPathComponent("Tests/Fixtures/AccessibilityMedia/captioned-described.mov")
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("LouppeMediaAccessibility-\(UUID())")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         addTeardownBlock { try FileManager.default.removeItem(at: folder) }

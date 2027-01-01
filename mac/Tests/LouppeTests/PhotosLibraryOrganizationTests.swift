@@ -340,8 +340,7 @@ final class PhotosLibraryOrganizationTests: XCTestCase, @unchecked Sendable {
     }
 
     func testMetadataOnlyNativeBoundaryCannotAcquireMediaOrRemoveMembership() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Sources/Louppe/PhotosLibraryOrganization.swift"), encoding: .utf8)
+        let source = try appSource("PhotosLibraryOrganization.swift")
         for forbidden in ["PHImageManager", "PHAssetResource", "PHAssetChangeRequest", "FileManager", "performChangesAndWait",
                           "removeAssets(", "deleteAssetCollections(", "deleteCollectionLists(", "requestImage"] {
             XCTAssertFalse(source.contains(forbidden), "Organization must not introduce \(forbidden)")

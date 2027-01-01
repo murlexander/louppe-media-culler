@@ -262,8 +262,8 @@ final class VolumeStableCacheIdentityTests: XCTestCase {
     private static func copyFixture(to destination: URL) throws {
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(),
                                                 withIntermediateDirectories: true)
-        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Packaging/AppIcon/AppIcon.iconset/icon_128x128.png")
+        let fixture = repositoryRoot
+            .appendingPathComponent("Packaging/AppIcon/AppIcon.iconset/icon_128x128.png")
         try FileManager.default.copyItem(at: fixture, to: destination)
     }
 }

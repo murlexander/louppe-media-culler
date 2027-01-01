@@ -126,8 +126,7 @@ final class ReleaseUpgradeCompatibilityTests: XCTestCase {
         XCTAssertEqual(tags.withUnsafeBytes {
             setxattr(fixture.media.path, "com.apple.metadata:_kMDItemUserTags", $0.baseAddress, $0.count, 0, 0)
         }, 0)
-        let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let packet = try Data(contentsOf: repository.appendingPathComponent("Tests/Fixtures/XMP/universal-unknown.xmp"))
+        let packet = try Data(contentsOf: repositoryRoot.appendingPathComponent("Tests/Fixtures/XMP/universal-unknown.xmp"))
         let sidecar = raw.deletingPathExtension().appendingPathExtension("xmp")
         try packet.write(to: sidecar)
         let copiedCard = fixture.root.appendingPathComponent("CopiedCard")

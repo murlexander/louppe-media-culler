@@ -4,20 +4,15 @@ import XCTest
 @testable import Louppe
 
 final class UpdaterConfigurationTests: XCTestCase {
-    private var root: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-    }
-
     func testPublishedFeedVerifiesWithPackagedPublicKey() throws {
-        let script = try String(contentsOf: root.appendingPathComponent("build_app.sh"), encoding: .utf8)
+        let script = try String(contentsOf: repositoryRoot.appendingPathComponent("build_app.sh"), encoding: .utf8)
         let start = try XCTUnwrap(script.range(of: "    <key>SUFeedURL</key>"))
         let end = try XCTUnwrap(script.range(of: "\nPLIST", range: start.lowerBound..<script.endIndex))
         let xml = "<plist version=\"1.0\"><dict>" + script[start.lowerBound..<end.lowerBound] + "</dict></plist>"
         let settings = try XCTUnwrap(PropertyListSerialization.propertyList(
             from: Data(xml.utf8), format: nil) as? [String: Any])
         let publicKey = try XCTUnwrap(settings["SUPublicEDKey"] as? String)
-        let docs = try String(contentsOf: root.appendingPathComponent("Docs/UPDATES.md"), encoding: .utf8)
+        let docs = try String(contentsOf: repositoryRoot.appendingPathComponent("Docs/UPDATES.md"), encoding: .utf8)
         XCTAssertTrue(docs.contains("```text\n\(publicKey)\n```"), "Release instructions must preserve the packaged trust key")
         XCTAssertEqual(settings["SUFeedURL"] as? String,
                        "https://raw.githubusercontent.com/murlexander/louppe-media-culler/main/appcast.xml")
@@ -28,7 +23,7 @@ final class UpdaterConfigurationTests: XCTestCase {
 
         // Verify using only the public key; release-owner Keychain access is
         // unnecessary for a read-only check of the committed signed feed.
-        let feed = try Data(contentsOf: root.deletingLastPathComponent().appendingPathComponent("appcast.xml"))
+        let feed = try Data(contentsOf: repositoryRoot.deletingLastPathComponent().appendingPathComponent("appcast.xml"))
         let text = try XCTUnwrap(String(data: feed, encoding: .utf8))
         let expression = try NSRegularExpression(pattern: #"<!-- sparkle-signatures:\nedSignature: (\S+)\nlength: ([0-9]+)\n-->"#)
         let match = try XCTUnwrap(expression.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)))

@@ -147,8 +147,7 @@ struct PhotosVideoFixture {
         folder = root.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data("louppe-photos-review-v1".utf8).write(to: folder.appendingPathComponent(".louppe-photos-batch"))
-        let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        provider = FixturePhotosVideoProvider(source: repository.appendingPathComponent("Tests/Fixtures/PhotosPortrait/\(name).mov"))
+        provider = FixturePhotosVideoProvider(source: repositoryRoot.appendingPathComponent("Tests/Fixtures/PhotosPortrait/\(name).mov"))
         session = PhotosMediaSession(provider: provider, folder: folder, scanVideo: scanVideo)
         defaults = try XCTUnwrap(UserDefaults(suiteName: "PhotosVideo.\(UUID())"))
     }

@@ -1171,7 +1171,7 @@ final class CaptureScenariosTests: XCTestCase {
     }
 
     private func repositoryMetadata() throws -> String {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let root = repositoryRoot
         func git(_ arguments: [String]) throws -> String {
             let task = Process()
             task.executableURL = URL(fileURLWithPath: "/usr/bin/git")
@@ -1318,8 +1318,7 @@ final class CaptureScenariosTests: XCTestCase {
                     rating: index % 3 == 0 ? .yes : index % 3 == 1 ? .no : .undecided,
                     starRating: index % 3 == 0 ? .four : nil, colorLabel: index == 0 ? .purple : nil))
             }
-            let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            let video = repository.appendingPathComponent("Tests/Fixtures/AccessibilityMedia/captioned-described.mov")
+            let video = repositoryRoot.appendingPathComponent("Tests/Fixtures/AccessibilityMedia/captioned-described.mov")
             let videoURL = media.appendingPathComponent("VIDEO_001.mov")
             try FileManager.default.copyItem(at: video, to: videoURL)
             items.append(PhotoItem(id: "VIDEO_001.mov", primaryURL: videoURL, pairedURL: nil,
@@ -1474,9 +1473,7 @@ final class CaptureScenariosTests: XCTestCase {
         }
 
         func audioAlternatives(fallback: Bool = false) async throws -> Surface {
-            let repository = URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            let source = repository.appendingPathComponent("Tests/Fixtures/AudioTrackSelection/alternate-levels.mov")
+            let source = repositoryRoot.appendingPathComponent("Tests/Fixtures/AudioTrackSelection/alternate-levels.mov")
             let url = media.appendingPathComponent("ALTERNATE_AUDIO.mov")
             try FileManager.default.copyItem(at: source, to: url)
             if fallback { try await addDefaultAudioFallback(to: url) }
@@ -1763,8 +1760,8 @@ final class CaptureScenariosTests: XCTestCase {
             var video = items[items.count - 1]
             if cues {
                 let url = media.appendingPathComponent("PORTRAIT_VIDEO.mov")
-                try FileManager.default.copyItem(at: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-                    .deletingLastPathComponent().appendingPathComponent("Fixtures/PhotosPortrait/portrait.mov"), to: url)
+                try FileManager.default.copyItem(at: repositoryRoot
+                    .appendingPathComponent("Tests/Fixtures/PhotosPortrait/portrait.mov"), to: url)
                 video = PhotoItem(id: url.lastPathComponent, primaryURL: url, pairedURL: nil, captureDate: nil,
                                   cameraModel: nil, lensModel: nil, fileSize: 1)
             } else if whiteVideo {
@@ -1778,11 +1775,9 @@ final class CaptureScenariosTests: XCTestCase {
                 mediaKind: .video, duration: cues ? 3_600 : 8,
                 videoDimensions: cues ? CGSize(width: 180, height: 320) : CGSize(width: 640, height: 360),
                 videoIsPlayable: true, fileSize: 1, rating: .yes, starRating: .three, colorLabel: cues ? .red : nil))
-            let repository = URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             let audio = media.appendingPathComponent("AUDIO_001.mov")
             try FileManager.default.copyItem(
-                at: repository.appendingPathComponent("Tests/Fixtures/AudioTrackSelection/alternate-levels.mov"), to: audio)
+                at: repositoryRoot.appendingPathComponent("Tests/Fixtures/AudioTrackSelection/alternate-levels.mov"), to: audio)
             result.append(PhotoItem(id: audio.lastPathComponent, primaryURL: audio, pairedURL: nil,
                 captureDate: Date(timeIntervalSince1970: 1_792_430_900),
                 cameraModel: nil, lensModel: nil, mediaKind: .audio, duration: 1, audioIsPlayable: true,
