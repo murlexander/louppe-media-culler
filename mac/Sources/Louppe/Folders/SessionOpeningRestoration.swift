@@ -105,17 +105,15 @@ struct SessionOpeningRestoration: Sendable {
                            place != persistedName, let displaced = savedEntries[place] {
                             pendingConflictEntries.append((displaced, nil, file))
                         }
-                        loaded[i].restoreMetadata(
-                            PhotoFileMetadataSnapshot(
-                                fileID: file.id,
-                                rating: match.value.rating,
-                                ratedAt: match.value.ratedAt,
-                                starRating: match.value.starRating,
-                                starsChangedAt: match.value.starsChangedAt,
-                                colorLabel: match.value.colorLabel,
-                                colorChangedAt: match.value.colorChangedAt
-                            )
-                        )
+                        file.restoreMetadata(PhotoFileMetadataSnapshot(
+                            fileID: file.id,
+                            rating: match.value.rating,
+                            ratedAt: match.value.ratedAt,
+                            starRating: match.value.starRating,
+                            starsChangedAt: match.value.starsChangedAt,
+                            colorLabel: match.value.colorLabel,
+                            colorChangedAt: match.value.colorChangedAt
+                        ))
                         if let origin = match.value
                             .organizationOriginFolderPathBytes {
                             restoredOrganizationOrigins[file.id] = origin
@@ -150,12 +148,12 @@ struct SessionOpeningRestoration: Sendable {
                 where !consumedPersistedFileIDs.contains(SessionRatingIndex.ExactName(old.filename)) {
                 if isCancelled() { throw CancellationError() }
                 consumedPersistedFileIDs.insert(SessionRatingIndex.ExactName(old.filename))
-                if let index, SessionRecoveryPolicy.isSamePhotoRewritten(
+                if index != nil, SessionRecoveryPolicy.isSamePhotoRewritten(
                     from: old.fileIdentity, to: file.scannedIdentity),
                    let date = SessionRecoveryPolicy.SharedDate(filename: file.id, identity: file.scannedIdentity),
                    namesByDate[date]?.count == 1 {
                     rewrittenFileIDs.insert(file.id)
-                    loaded[index].restoreMetadata(PhotoFileMetadataSnapshot(
+                    file.restoreMetadata(PhotoFileMetadataSnapshot(
                         fileID: file.id, rating: Rating(rawValue: old.rating) ?? .undecided,
                         ratedAt: old.ratedAt, starRating: old.stars,
                         starsChangedAt: old.starsChangedAt, colorLabel: old.colorLabel,

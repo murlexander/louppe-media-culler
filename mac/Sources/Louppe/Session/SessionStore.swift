@@ -1245,14 +1245,6 @@ final class SessionStore: ObservableObject {
 
     /// One undo step can hold several photo changes (e.g. "clear all"),
     /// so a single ⌘Z restores the whole batch.
-    private enum MetadataDimension {
-        case decision
-        case stars
-        case color
-        /// Clear Stars and Labels: both fields, decisions untouched.
-        case starsAndColor
-        case all
-    }
     private struct MetadataChange {
         /// A full before-image; the step's `MetadataDimension` says what undo restores.
         let previous: PhotoFileMetadataSnapshot
@@ -5688,15 +5680,7 @@ final class SessionStore: ObservableObject {
                 affected.append((index, state.decision, state.stars, state.color))
             }
             for (index, change) in indexedChanges {
-                switch dimension {
-                case .decision: items[index].restoreRating(change.previous)
-                case .stars: items[index].restoreStars(change.previous)
-                case .color: items[index].restoreColor(change.previous)
-                case .starsAndColor:
-                    items[index].restoreStars(change.previous)
-                    items[index].restoreColor(change.previous)
-                case .all: items[index].restoreMetadata(change.previous)
-                }
+                items[index].restoreMetadata(change.previous, dimension)
             }
             // Each item's decision as just read back; the counts below reuse it.
             var restoredDecisions: [PhotoItemRatingState] = []

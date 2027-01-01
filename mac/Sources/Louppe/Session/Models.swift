@@ -95,14 +95,24 @@ enum RawJPEGPairingMode: String, Hashable, Sendable {
     static let togetherControlTitle = L10n.text("Treat matching RAW + JPEG as one photo")
 }
 
+/// Which marks a change touched, and so what undo puts back.
+enum MetadataDimension {
+    case decision
+    case stars
+    case color
+    /// Clear Stars and Labels: both fields, decisions untouched.
+    case starsAndColor
+    case all
+}
+
 struct PhotoFileMetadataSnapshot: Equatable, Sendable {
     let fileID: String
-    let rating: Rating
-    let ratedAt: Date?
-    let starRating: StarRating?
-    let starsChangedAt: Date?
-    let colorLabel: PhotoColorLabel?
-    let colorChangedAt: Date?
+    var rating: Rating
+    var ratedAt: Date?
+    var starRating: StarRating?
+    var starsChangedAt: Date?
+    var colorLabel: PhotoColorLabel?
+    var colorChangedAt: Date?
 
     init(
         fileID: String,
@@ -129,102 +139,16 @@ struct PhotoFileMetadataSnapshot: Equatable, Sendable {
 private final class PhotoFileMetadataStorage: Equatable, @unchecked Sendable {
     static func == (lhs: PhotoFileMetadataStorage, rhs: PhotoFileMetadataStorage) -> Bool { lhs === rhs }
 
-    private struct Value {
-        var rating: Rating
-        var ratedAt: Date?
-        var starRating: StarRating?
-        var starsChangedAt: Date?
-        var colorLabel: PhotoColorLabel?
-        var colorChangedAt: Date?
-    }
-
     private let lock = NSLock()
-    private var value: Value
+    private var value: PhotoFileMetadataSnapshot
 
-    init(
-        rating: Rating,
-        ratedAt: Date?,
-        starRating: StarRating?,
-        starsChangedAt: Date?,
-        colorLabel: PhotoColorLabel?,
-        colorChangedAt: Date?
-    ) {
-        value = Value(
-            rating: rating,
-            ratedAt: ratedAt,
-            starRating: starRating,
-            starsChangedAt: starsChangedAt,
-            colorLabel: colorLabel,
-            colorChangedAt: colorChangedAt
-        )
-    }
+    init(_ value: PhotoFileMetadataSnapshot) { self.value = value }
 
-    func snapshot(fileID: String) -> PhotoFileMetadataSnapshot {
-        lock.lock()
-        defer { lock.unlock() }
-        return PhotoFileMetadataSnapshot(
-            fileID: fileID,
-            rating: value.rating,
-            ratedAt: value.ratedAt,
-            starRating: value.starRating,
-            starsChangedAt: value.starsChangedAt,
-            colorLabel: value.colorLabel,
-            colorChangedAt: value.colorChangedAt
-        )
-    }
-
+    var snapshot: PhotoFileMetadataSnapshot { lock.withLock { value } }
     /// The decision alone: one lock, no snapshot.
-    var rating: Rating {
-        lock.lock()
-        defer { lock.unlock() }
-        return value.rating
-    }
+    var rating: Rating { lock.withLock { value.rating } }
 
-    func set(rating: Rating, ratedAt: Date?) {
-        lock.lock()
-        value.rating = rating
-        value.ratedAt = ratedAt
-        lock.unlock()
-    }
-
-    func restore(_ snapshot: PhotoFileMetadataSnapshot) {
-        lock.lock()
-        value = Value(
-            rating: snapshot.rating,
-            ratedAt: snapshot.ratedAt,
-            starRating: snapshot.starRating,
-            starsChangedAt: snapshot.starsChangedAt,
-            colorLabel: snapshot.colorLabel,
-            colorChangedAt: snapshot.colorChangedAt
-        )
-        lock.unlock()
-    }
-
-    func setRating(_ rating: Rating) {
-        lock.lock()
-        value.rating = rating
-        lock.unlock()
-    }
-
-    func setRatedAt(_ ratedAt: Date?) {
-        lock.lock()
-        value.ratedAt = ratedAt
-        lock.unlock()
-    }
-
-    func setStars(_ starRating: StarRating?, changedAt: Date?) {
-        lock.lock()
-        value.starRating = starRating
-        value.starsChangedAt = changedAt
-        lock.unlock()
-    }
-
-    func setColor(_ colorLabel: PhotoColorLabel?, changedAt: Date?) {
-        lock.lock()
-        value.colorLabel = colorLabel
-        value.colorChangedAt = changedAt
-        lock.unlock()
-    }
+    func update(_ change: (inout PhotoFileMetadataSnapshot) -> Void) { lock.withLock { change(&value) } }
 }
 
 /// A file operation may rename an original and put it back, which changes its
@@ -240,17 +164,9 @@ private final class PhotoFileIdentityStorage: Equatable, @unchecked Sendable {
         self.value = value
     }
 
-    func snapshot() -> FileOperationJournal.FileIdentity? {
-        lock.lock()
-        defer { lock.unlock() }
-        return value
-    }
+    func snapshot() -> FileOperationJournal.FileIdentity? { lock.withLock { value } }
 
-    func set(_ value: FileOperationJournal.FileIdentity) {
-        lock.lock()
-        self.value = value
-        lock.unlock()
-    }
+    func set(_ value: FileOperationJournal.FileIdentity) { lock.withLock { self.value = value } }
 }
 
 /// A file creation date helps ordering but never proves when a photo was taken.
@@ -377,12 +293,12 @@ struct PhotoFile: Identifiable, Equatable, Sendable {
 
     var rating: Rating {
         get { metadataStorage.rating }
-        nonmutating set { metadataStorage.setRating(newValue) }
+        nonmutating set { metadataStorage.update { $0.rating = newValue } }
     }
 
     var ratedAt: Date? {
         get { metadataSnapshot.ratedAt }
-        nonmutating set { metadataStorage.setRatedAt(newValue) }
+        nonmutating set { metadataStorage.update { $0.ratedAt = newValue } }
     }
 
     var starRating: StarRating? { metadataSnapshot.starRating }
@@ -390,9 +306,7 @@ struct PhotoFile: Identifiable, Equatable, Sendable {
     var colorLabel: PhotoColorLabel? { metadataSnapshot.colorLabel }
     var colorChangedAt: Date? { metadataSnapshot.colorChangedAt }
 
-    var metadataSnapshot: PhotoFileMetadataSnapshot {
-        metadataStorage.snapshot(fileID: id)
-    }
+    var metadataSnapshot: PhotoFileMetadataSnapshot { metadataStorage.snapshot }
 
     init(
         id: String,
@@ -466,14 +380,15 @@ struct PhotoFile: Identifiable, Equatable, Sendable {
         self.identityStorage = PhotoFileIdentityStorage(scannedIdentity)
         self.metadataIsLoaded = metadataIsLoaded
         self.photosMedia = photosMedia
-        self.metadataStorage = PhotoFileMetadataStorage(
+        self.metadataStorage = PhotoFileMetadataStorage(PhotoFileMetadataSnapshot(
+            fileID: id,
             rating: rating,
             ratedAt: ratedAt,
             starRating: starRating,
             starsChangedAt: starsChangedAt,
             colorLabel: colorLabel,
             colorChangedAt: colorChangedAt
-        )
+        ))
 
         var parts = [displayName, fileTypeLabel, mediaKind.label]
         if let subfolder { parts.append(subfolder) }
@@ -485,19 +400,28 @@ struct PhotoFile: Identifiable, Equatable, Sendable {
     }
 
     func setRating(_ rating: Rating, ratedAt: Date?) {
-        metadataStorage.set(rating: rating, ratedAt: ratedAt)
+        metadataStorage.update { $0.rating = rating; $0.ratedAt = ratedAt }
     }
 
     func setStars(_ starRating: StarRating?, changedAt: Date?) {
-        metadataStorage.setStars(starRating, changedAt: changedAt)
+        metadataStorage.update { $0.starRating = starRating; $0.starsChangedAt = changedAt }
     }
 
     func setColor(_ colorLabel: PhotoColorLabel?, changedAt: Date?) {
-        metadataStorage.setColor(colorLabel, changedAt: changedAt)
+        metadataStorage.update { $0.colorLabel = colorLabel; $0.colorChangedAt = changedAt }
     }
 
-    func restoreMetadata(_ snapshot: PhotoFileMetadataSnapshot) {
-        metadataStorage.restore(snapshot)
+    /// `snapshot` must be of this file.
+    func restoreMetadata(_ snapshot: PhotoFileMetadataSnapshot, _ dimension: MetadataDimension = .all) {
+        switch dimension {
+        case .decision: setRating(snapshot.rating, ratedAt: snapshot.ratedAt)
+        case .stars: setStars(snapshot.starRating, changedAt: snapshot.starsChangedAt)
+        case .color: setColor(snapshot.colorLabel, changedAt: snapshot.colorChangedAt)
+        case .starsAndColor:
+            setStars(snapshot.starRating, changedAt: snapshot.starsChangedAt)
+            setColor(snapshot.colorLabel, changedAt: snapshot.colorChangedAt)
+        case .all: metadataStorage.update { $0 = snapshot }
+        }
     }
 
     /// Call after a verified rename or rollback by Louppe. A failed stat keeps
@@ -1065,41 +989,11 @@ struct PhotoItem: Identifiable, Equatable, Sendable {
         return overflowed ? Int64.max : total
     }
 
-    func restoreRating(_ snapshot: PhotoFileMetadataSnapshot) {
+    func restoreMetadata(_ snapshot: PhotoFileMetadataSnapshot, _ dimension: MetadataDimension) {
         if primaryFile.id == snapshot.fileID {
-            primaryFile.setRating(
-                snapshot.rating,
-                ratedAt: snapshot.ratedAt
-            )
+            primaryFile.restoreMetadata(snapshot, dimension)
         } else if pairedFile?.id == snapshot.fileID {
-            pairedFile?.setRating(
-                snapshot.rating,
-                ratedAt: snapshot.ratedAt
-            )
-        }
-    }
-
-    func restoreStars(_ snapshot: PhotoFileMetadataSnapshot) {
-        if primaryFile.id == snapshot.fileID {
-            primaryFile.setStars(snapshot.starRating, changedAt: snapshot.starsChangedAt)
-        } else if pairedFile?.id == snapshot.fileID {
-            pairedFile?.setStars(snapshot.starRating, changedAt: snapshot.starsChangedAt)
-        }
-    }
-
-    func restoreColor(_ snapshot: PhotoFileMetadataSnapshot) {
-        if primaryFile.id == snapshot.fileID {
-            primaryFile.setColor(snapshot.colorLabel, changedAt: snapshot.colorChangedAt)
-        } else if pairedFile?.id == snapshot.fileID {
-            pairedFile?.setColor(snapshot.colorLabel, changedAt: snapshot.colorChangedAt)
-        }
-    }
-
-    func restoreMetadata(_ snapshot: PhotoFileMetadataSnapshot) {
-        if primaryFile.id == snapshot.fileID {
-            primaryFile.restoreMetadata(snapshot)
-        } else if pairedFile?.id == snapshot.fileID {
-            pairedFile?.restoreMetadata(snapshot)
+            pairedFile?.restoreMetadata(snapshot, dimension)
         }
     }
 
