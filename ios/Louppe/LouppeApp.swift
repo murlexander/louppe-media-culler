@@ -30,6 +30,7 @@ struct LouppeApp: App {
                 await model.opening?.value
                 tips.begin()
                 counts.sendNext()
+                await CameraCopies.removeOld()
             }
         }
         _model = State(initialValue: model)

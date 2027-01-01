@@ -334,7 +334,7 @@ import Synchronization
             return VideoClip.Opened(player: AVPlayer(url: address)) { if isScoped { address.stopAccessingSecurityScopedResource() } }
         }
         guard Importer.freeSpace > file.size + Importer.reserve else { throw CocoaError(.fileWriteOutOfSpace) }
-        let place = URL.temporaryDirectory.appending(path: "video-\(UUID().uuidString).\(file.type)")
+        let place = CameraCopies.place("video").appendingPathExtension(file.type)
         progress(0)
         do {
             try await origin.queue.run("video " + id, .inView) {
