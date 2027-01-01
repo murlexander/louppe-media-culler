@@ -152,7 +152,7 @@ final class SessionStore: ObservableObject {
             cancelNeighbourPrefetch()
             cachedSelectionSummary = nil
             cachedSelectionMarks = nil
-            resetCleanUpAvailability()
+            cleanUpAvailability = CleanUpAvailability()
             preparedIndex.invalidateItemOrder()
             itemStructureNeedsRebuild = true
             invalidateQualityCueAnalysis()
@@ -201,7 +201,7 @@ final class SessionStore: ObservableObject {
     }
 
     private func currentIndexDidChange() {
-        if selectedIndices.isEmpty { rebuildSelectedCleanUpAvailability() }
+        if selectedIndices.isEmpty { cleanUpAvailability.setSelected(effectiveSelection) }
         // A dormant surface's opening anchor must never override
         // navigation performed after the authoritative session mounts.
         if case .ready = phase { openingViewportReceipts.removeAll() }
@@ -269,7 +269,7 @@ final class SessionStore: ObservableObject {
     var archiveFolderProgressRevision = 0
     @Announced var archiveNavigationWarning: String?
     var archiveScopeIndices: [Int]? {
-        didSet { rebuildArchiveCleanUpAvailability() }
+        didSet { cleanUpAvailability.setFolderScope(archiveScopeIndices, itemCount: items.count) }
     }
     /// By item index: nil outside the scope, empty without one.
     var archiveScopeReviewStates: [PhotoItemRatingState?] = []
@@ -653,7 +653,7 @@ final class SessionStore: ObservableObject {
     private func selectedIndicesDidChange(from oldValue: Set<Int>) {
         cachedSelectionSummary = nil
         cachedSelectionMarks = nil
-        rebuildSelectedCleanUpAvailability()
+        cleanUpAvailability.setSelected(effectiveSelection)
         if selectedIndices != oldValue {
             qualityCueSelectionOrder = nil
             qualityCueSelectionCursor = 0
@@ -1697,25 +1697,8 @@ final class SessionStore: ObservableObject {
             != (tally.yes, tally.no, tally.undecided, tally.mixed) {
             mismatches.append("rating tally")
         }
-        if cleanUpFacts.count == items.count {
-            var facts = items.map { CleanUpFact.decision($0.ratingState) }
-            for pair in pairMemberCleanUpPairs {
-                if let index = itemIndexByFileID[pair.jpeg.id] { facts[index] |= CleanUpFact.jpeg }
-                if let index = itemIndexByFileID[pair.raw.id] { facts[index] |= CleanUpFact.raw }
-            }
-            if facts != cleanUpFacts { mismatches.append("Clean Up facts") }
-            func availability(_ indices: some Sequence<Int>) -> CleanUpAvailability {
-                var result = CleanUpAvailability()
-                for index in indices where facts.indices.contains(index) { result.add(facts[index]) }
-                return result
-            }
-            if availability(archiveScopeIndices ?? Array(items.indices)) != archiveCleanUpAvailability {
-                mismatches.append("Clean Up All")
-            }
-            if availability(visibleIndices) != filteredCleanUpAvailability { mismatches.append("Clean Up Filtered") }
-            if availability(effectiveSelection) != selectedCleanUpAvailability { mismatches.append("Clean Up Selected") }
-        } else if !cleanUpFacts.isEmpty {
-            mismatches.append("Clean Up facts size")
+        if !cleanUpAvailability.isEmpty, cleanUpAvailability != makeCleanUpAvailability() {
+            mismatches.append("Clean Up availability")
         }
         if let scope = archiveScopeIndices {
             var states = [PhotoItemRatingState?](repeating: nil, count: items.count)
@@ -3189,8 +3172,8 @@ final class SessionStore: ObservableObject {
         gridGroups = preparedIndex.visibleGridGroups
         visibleGroupTitles = preparedIndex.visibleGroupTitles
         redrawWindowFrameIfNeeded()
-        rebuildFilteredCleanUpAvailability()
-        rebuildSelectedCleanUpAvailability()
+        cleanUpAvailability.setFiltered(visibleIndices)
+        cleanUpAvailability.setSelected(effectiveSelection)
     }
 
     /// Everything derived from the items, in one pass. Marks update incrementally.
@@ -3260,7 +3243,7 @@ final class SessionStore: ObservableObject {
         } else {
             rawJPEGPairs = []
         }
-        rebuildCleanUpAvailability()
+        cleanUpAvailability = makeCleanUpAvailability()
     }
 
     /// A full-width range is the neutral filter. Untouched ranges grow to the new
@@ -3451,7 +3434,7 @@ final class SessionStore: ObservableObject {
     }
 
     private func resetDerivedData() {
-        resetCleanUpAvailability()
+        cleanUpAvailability = CleanUpAvailability()
         preparedIndex.reset()
         publishPreparedVisibility()
         tally = ReviewTally()
@@ -5414,137 +5397,35 @@ final class SessionStore: ObservableObject {
         )
     }
 
-    /// Menu-only facts, one byte per displayed item. Pair bits belong to the
-    /// member's own index; Mixed has neither decision bit. Never build an operation
-    /// or confirmation from them.
-    private enum CleanUpFact {
-        static let no: UInt8 = 1
-        static let notYes: UInt8 = 2
-        static let jpeg: UInt8 = 4
-        static let raw: UInt8 = 8
+    private var cleanUpAvailability = CleanUpAvailability()
 
-        static func decision(_ state: PhotoItemRatingState) -> UInt8 {
-            switch state {
-            case .no: return no | notYes
-            case .undecided: return notYes
-            case .yes, .mixed: return 0
-            }
-        }
+    private func makeCleanUpAvailability() -> CleanUpAvailability {
+        let pairs = pairMemberCleanUpPairs
+        return CleanUpAvailability(
+            items: items,
+            jpegIndices: pairs.compactMap { itemIndexByFileID[$0.jpeg.id] },
+            rawIndices: pairs.compactMap { itemIndexByFileID[$0.raw.id] },
+            folderScope: archiveScopeIndices, filtered: visibleIndices, selected: effectiveSelection)
     }
 
-    private struct CleanUpAvailability: Equatable {
-        var no = 0
-        var notYes = 0
-        var jpeg = 0
-        var raw = 0
-
-        mutating func add(_ facts: UInt8, by delta: Int = 1) {
-            if facts & CleanUpFact.no != 0 { no += delta }
-            if facts & CleanUpFact.notYes != 0 { notYes += delta }
-            if facts & CleanUpFact.jpeg != 0 { jpeg += delta }
-            if facts & CleanUpFact.raw != 0 { raw += delta }
-        }
-
-        func contains(_ mode: CleanUpMode) -> Bool {
-            switch mode {
-            case .trashNo: return no > 0
-            case .keepOnlyYes: return notYes > 0
-            case .pairedJPEGs: return jpeg > 0
-            case .pairedRAWs: return raw > 0
-            case .selection: return false // Independent of the action scope.
-            }
-        }
-    }
-
-    private var cleanUpFacts: [UInt8] = []
-    private var archiveCleanUpAvailability = CleanUpAvailability()
-    private var filteredCleanUpAvailability = CleanUpAvailability()
-    private var selectedCleanUpAvailability = CleanUpAvailability()
-    private var cleanUpArchiveMembership: [Bool]?
-
-    private func resetCleanUpAvailability() {
-        cleanUpFacts = []
-        archiveCleanUpAvailability = CleanUpAvailability()
-        filteredCleanUpAvailability = CleanUpAvailability()
-        selectedCleanUpAvailability = CleanUpAvailability()
-        cleanUpArchiveMembership = nil
-    }
-
-    private func rebuildCleanUpAvailability() {
-        cleanUpFacts = items.map { CleanUpFact.decision($0.ratingState) }
-        for pair in pairMemberCleanUpPairs {
-            if let index = itemIndexByFileID[pair.jpeg.id] { cleanUpFacts[index] |= CleanUpFact.jpeg }
-            if let index = itemIndexByFileID[pair.raw.id] { cleanUpFacts[index] |= CleanUpFact.raw }
-        }
-        rebuildArchiveCleanUpAvailability()
-        rebuildFilteredCleanUpAvailability()
-        rebuildSelectedCleanUpAvailability()
-    }
-
-    private func rebuildArchiveCleanUpAvailability() {
-        cleanUpArchiveMembership = archiveScopeIndices.map { scope in
-            var isMember = [Bool](repeating: false, count: items.count)
-            for index in scope where isMember.indices.contains(index) { isMember[index] = true }
-            return isMember
-        }
-        archiveCleanUpAvailability = CleanUpAvailability()
-        if let scope = archiveScopeIndices {
-            for index in scope where cleanUpFacts.indices.contains(index) {
-                archiveCleanUpAvailability.add(cleanUpFacts[index])
-            }
-        } else {
-            for facts in cleanUpFacts { archiveCleanUpAvailability.add(facts) }
-        }
-    }
-
-    private func rebuildFilteredCleanUpAvailability() {
-        filteredCleanUpAvailability = CleanUpAvailability()
-        for index in visibleIndices where cleanUpFacts.indices.contains(index) {
-            filteredCleanUpAvailability.add(cleanUpFacts[index])
-        }
-    }
-
-    private func rebuildSelectedCleanUpAvailability() {
-        selectedCleanUpAvailability = CleanUpAvailability()
-        for index in effectiveSelection where cleanUpFacts.indices.contains(index) {
-            selectedCleanUpAvailability.add(cleanUpFacts[index])
-        }
-    }
-
-    /// Marks change no item, so each one updates only its own indices and the
-    /// scopes that contain them.
     private func updateCleanUpAvailability(affectedFileIDs: [String]) {
         let selection = effectiveSelection
-        for index in Set(affectedFileIDs.compactMap { itemIndexByFileID[$0] })
-            where cleanUpFacts.indices.contains(index) {
-            setCleanUpDecision(CleanUpFact.decision(items[index].ratingState), at: index, selection: selection)
+        for index in Set(affectedFileIDs.compactMap { itemIndexByFileID[$0] }) where items.indices.contains(index) {
+            setCleanUpDecision(items[index].ratingState, at: index, selection: selection)
         }
     }
 
     private func updateCleanUpAvailability(_ known: KnownDecisions) {
         let selection = effectiveSelection
-        for (position, index) in known.itemIndices.enumerated() where cleanUpFacts.indices.contains(index) {
-            setCleanUpDecision(CleanUpFact.decision(known.state(at: position)), at: index, selection: selection)
+        for (position, index) in known.itemIndices.enumerated() {
+            setCleanUpDecision(known.state(at: position), at: index, selection: selection)
         }
     }
 
-    private func setCleanUpDecision(_ decision: UInt8, at index: Int, selection: Set<Int>) {
-        let old = cleanUpFacts[index]
-        let new = (old & (CleanUpFact.jpeg | CleanUpFact.raw)) | decision
-        guard old != new else { return }
-        cleanUpFacts[index] = new
-        if cleanUpArchiveMembership?[index] ?? true {
-            archiveCleanUpAvailability.add(old, by: -1)
-            archiveCleanUpAvailability.add(new)
-        }
-        if preparedIndex.location(forItemIndex: index) != nil {
-            filteredCleanUpAvailability.add(old, by: -1)
-            filteredCleanUpAvailability.add(new)
-        }
-        if selection.contains(index) {
-            selectedCleanUpAvailability.add(old, by: -1)
-            selectedCleanUpAvailability.add(new)
-        }
+    private func setCleanUpDecision(_ state: PhotoItemRatingState, at index: Int, selection: Set<Int>) {
+        cleanUpAvailability.setDecision(
+            state, at: index, isFiltered: preparedIndex.location(forItemIndex: index) != nil,
+            isSelected: selection.contains(index))
     }
 
     func cleanUpScopeCount(for scope: CleanUpScope) -> Int {
@@ -5615,11 +5496,8 @@ final class SessionStore: ObservableObject {
         _ = reviewStateRevision
         if viewMode == .map, takesSelection(mode), !mapHasTarget { return false }
         if mode == .selection { return !effectiveSelection.isEmpty }
-        switch cleanUpScope {
-        case .all: return archiveCleanUpAvailability.contains(mode)
-        case .filtered: return filteredCleanUpAvailability.contains(mode)
-        case .selected: return !effectiveSelection.isEmpty && selectedCleanUpAvailability.contains(mode)
-        }
+        return cleanUpAvailability.contains(mode, in: cleanUpScope)
+            && (cleanUpScope != .selected || !effectiveSelection.isEmpty)
     }
 
     private func takesSelection(_ mode: CleanUpMode) -> Bool { mode == .selection || cleanUpScope == .selected }
