@@ -1,18 +1,12 @@
 import Foundation
 
-/// Single source of truth for how dates and times are displayed anywhere in
-/// the app: the info panel, selection summaries, filter day lists, and group
-/// headers.
+/// How every date and time in the app is shown; no call site builds its own
+/// display DateFormatter.
 ///
-/// Formatting follows the Mac's settings (System Settings > General >
-/// Language & Region / Date & Time), including the user's custom "Date
-/// format" picker. That picker stores a per-style override
-/// (`AppleICUDateFormatStrings`) which only style-based formatters honor —
-/// `setLocalizedDateFormatFromTemplate` silently ignores it and falls back
-/// to the region default — so the formatters below must be configured via
-/// `dateStyle`/`timeStyle`, never via templates or explicit patterns. If an
-/// in-app date format setting ever lands, only this file needs to change:
-/// no call site should ever build its own display DateFormatter.
+/// It follows the Mac's settings, including the custom "Date format" picker in
+/// Language & Region. Only style-based formatters honor that one:
+/// `setLocalizedDateFormatFromTemplate` ignores it, so the formatters below are
+/// set through `dateStyle`/`timeStyle`, never with templates or patterns.
 enum AppDateFormat {
     /// e.g. "2026.07.11"
     static func day(_ date: Date) -> String {
@@ -30,10 +24,8 @@ enum AppDateFormat {
         "\(day(start)) – \(day(end))"
     }
 
-    /// Folder date labels for Source Organization. The full-date value uses
-    /// `day(_:)` directly. These shorter granularities derive their order,
-    /// field widths, and separator from that style formatter's effective
-    /// pattern instead of imposing an app-specific yyyy-MM convention.
+    /// Organize's shorter folder labels. They take their order, widths and
+    /// separator from the day style instead of imposing yyyy-MM.
     static func yearAndMonth(_ date: Date) -> String {
         yearAndMonthFormatter.string(from: date)
     }
@@ -59,11 +51,8 @@ enum AppDateFormat {
         return formatter.string(from: date)
     }
 
-    /// Built once per launch; a mid-session change to the Mac's region
-    /// settings needs a relaunch. Deliberately NOT the POSIX locale used for
-    /// EXIF parsing: display formatting should follow the user's system,
-    /// fixed-format parsing must not. The short styles are what the System
-    /// Settings pickers customize.
+    /// Built once per launch. The user's locale, not the POSIX one that EXIF
+    /// parsing needs.
     private static func makeFormatter(
         dateStyle: DateFormatter.Style,
         timeStyle: DateFormatter.Style
@@ -129,9 +118,7 @@ enum AppDateFormat {
         return false
     }
 
-    /// Only style-based DateFormatters honor macOS's custom Date format
-    /// picker. Read that resolved pattern, then keep its year/month spelling
-    /// and punctuation for the shorter folder label.
+    /// Keeps the day pattern's year and month spelling and punctuation.
     private static func yearAndMonthPattern(from pattern: String) -> String {
         let fields = dateFields(in: pattern)
         guard let year = fields.first(where: { "yYuUr".contains($0.symbol) }),

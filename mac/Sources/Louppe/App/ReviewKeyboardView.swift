@@ -207,9 +207,8 @@ struct ReviewKeyboardView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            // Compact ANSI Mac proportions: every row spans 14½ key pitches.
-            // Fixed hardware keys complete the silhouette without becoming
-            // editable controls or additional accessibility stops.
+            // Compact ANSI Mac proportions: every row spans 14½ key pitches. The fixed
+            // keys only complete the keyboard; they are no controls.
             let unit = max(0, (geometry.size.width - 13.5 * 3) / 14.5)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 3) {

@@ -1,11 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// The Grid view: click a photo to make it current, use its rating control to
-/// cycle the decision, double-click to open it in the Gallery view, and
-/// click-and-drag to rubber-band-select several photos at once. Days are
-/// separated by a horizontal line and each day starts on a fresh row.
-/// ⌘+/⌘− resize the tiles; W toggles photo info.
 struct GridView: View {
     @ObservedObject var store: SessionStore
     @Environment(\.locale) private var locale
@@ -209,11 +204,8 @@ struct TilePlayButton: View {
     }
 }
 
-/// A native pointer surface that commits a single click on mouse-up without
-/// waiting for AppKit's double-click interval. The former exclusive pair of
-/// SwiftUI TapGestures deliberately delayed selection until the double-click
-/// recognizer failed. Here the first click selects immediately; a second click
-/// arrives with `clickCount == 2` and opens the already-selected item.
+/// Commits a click on the first mouse-up, without waiting for AppKit's
+/// double-click interval; the second one opens the item selected by then.
 class TileClickView: NSView {
     var onSingleClick: (NSEvent.ModifierFlags) -> Void
     var onDoubleClick: (() -> Void)?
@@ -318,9 +310,7 @@ class TileClickView: NSView {
     }
 }
 
-/// The actions shared by the Grid's pointer and accessibility entry points.
-/// Keeping them separate from the view makes the hit-target behavior directly
-/// regression-testable without duplicating SessionStore mutations in tests.
+/// The actions behind the Grid's clicks and VoiceOver's.
 @MainActor
 struct GridCellActions {
     let store: SessionStore
@@ -342,9 +332,8 @@ struct GridCellActions {
         store.viewMode = .gallery
     }
 
-    /// One native Button activation always advances the rating exactly once.
-    /// AppKit's click count is deliberately irrelevant: photographers often
-    /// cycle rapidly, and a second/third click is still an intentional input.
+    /// Every press counts, whatever AppKit's click count says: photographers
+    /// cycle quickly, and a second or third click is still meant.
     func cycleRating() {
         guard store.canRate,
               store.items.indices.contains(index)
@@ -372,13 +361,9 @@ enum GridPointerOrigin: Equatable {
     case control
 }
 
-/// Classifies the starting point of a Grid drag from the tile geometry already
-/// needed for selection. Control locations are deterministic within each
-/// fitted photo rectangle, so this avoids one GeometryReader and preference value
-/// per rendered control while keeping native Button drags out of rubber-band
-/// selection.
+/// Classifies where a Grid drag starts from the tile geometry selection
+/// already has, without a GeometryReader for every control.
 enum GridRubberBandHitTest {
-    /// Include the decision target and its shared corner inset.
     private static let ratingControlRegionSize = TileBadgeLayout.decisionTargetSize + TileBadgeLayout.inset
     /// Conservatively covers the native large circular Play button without
     /// making the surrounding photo difficult to use as a drag origin.
@@ -408,12 +393,10 @@ enum GridRubberBandHitTest {
         guard let (index, tileFrame) = tileFrames.first(where: {
             $0.value.contains(point)
         }) else {
-            // Gaps and padding are intentional selection-canvas origins.
             return .canvas
         }
 
-        // A tile's media area is a square at the top of the cell; the
-        // filename beneath it remains an ordinary selection-canvas target.
+        // The square above the filename.
         let slotFrame = CGRect(
             x: tileFrame.minX,
             y: tileFrame.minY,
@@ -445,7 +428,6 @@ enum GridRubberBandHitTest {
             if playbackFrame.contains(point) { return .control }
         }
 
-        // Fitted media drags its originals; letterbox stays selection canvas.
         if draggableIndices.contains(index), mediaFrame.contains(point) { return .media(index) }
         return .canvas
     }

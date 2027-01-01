@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// File → Open With, tile context menus and the Gallery photo's context menu.
 /// Building or browsing it opens nothing; only choosing a row does.
 struct OpenWithMenu: View {
     @ObservedObject var store: SessionStore

@@ -51,9 +51,8 @@ struct ReviewCollectionRubberBand {
 }
 
 /// A native vertical document with a bounded population of tiles: an AppKit
-/// `MediaTileView` for every item, and hosted SwiftUI group headers.
-/// The projection/layout is independent of its state owner, so early read-only
-/// opening can supply the same bridge without constructing another SessionStore.
+/// `MediaTileView` for every item, and hosted SwiftUI group headers. It needs
+/// no SessionStore, so an opening folder uses it too.
 struct ReviewCollection: NSViewRepresentable {
     let projection: ReviewCollectionProjection
     let style: ReviewCollectionStyle
@@ -132,12 +131,10 @@ final class ReviewCollectionScrollView: NSScrollView {
 /// pool. Offscreen hosts have EmptyView roots, releasing media interests and
 /// observed-object subscriptions before they enter the pool.
 final class ReviewCollectionDocument: NSView {
-    // AppKit's responsive-scrolling worker may advance beyond visibleRect
-    // before main-thread bounds observation runs. This document constructs and
-    // rebinds SwiftUI hosts synchronously on the main actor and does not promise
-    // prepareContent(in:) coverage for that worker's overdraw rectangle. Opt out
-    // through the documented NSView contract; native wheel/momentum/scrollers
-    // still perform all scrolling, on the same thread as viewport realization.
+    // AppKit's responsive-scrolling worker may scroll past visibleRect before
+    // the main thread sees the new bounds, and the hosts there are made on the
+    // main actor. Opting out keeps scrolling on that thread; wheel, momentum
+    // and scrollers stay native.
     override class var isCompatibleWithResponsiveScrolling: Bool { false }
     override var isFlipped: Bool { true }
     private(set) var projection: ReviewCollectionProjection?
@@ -215,7 +212,6 @@ final class ReviewCollectionDocument: NSView {
     private var realizedViewport: CGRect?
     private var realizedElements: [ReviewCollectionGeometry.Element] = []
 
-    // Small deterministic receipts for mounted regression tests and profiling.
     private(set) var geometryGeneration = 0
     private(set) var projectionGeneration = 0
     private(set) var createdHostCount = 0

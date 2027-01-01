@@ -210,7 +210,6 @@ final class MapCanvas: NSObject, MKMapViewDelegate, PhotoPinActions {
         WorldRect(x: rect.x, y: max(min(rect.y, 0.998 - rect.height), 0.002), width: rect.width, height: rect.height)
     }
 
-    /// ⌘+ and ⌘−, around the middle of the map.
     func zoom(larger: Bool) {
         let visible = restingRect
         let scale = larger ? 0.5 : 2

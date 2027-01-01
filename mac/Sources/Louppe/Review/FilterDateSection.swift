@@ -69,7 +69,6 @@ struct FilterDateSection: View {
         }
     }
 
-    /// Select all / Clear, then each value oldest first, then undated items.
     private func checklist<Value: Hashable>(
         values: [Value],
         label: @escaping (Value) -> String,

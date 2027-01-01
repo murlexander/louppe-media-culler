@@ -22,7 +22,6 @@ final class OriginalFileDragSource: NSObject, NSDraggingSource {
         super.init()
     }
 
-    /// The whole contract: Copy, inside or outside Louppe.
     nonisolated static func operationMask(for context: NSDraggingContext) -> NSDragOperation { .copy }
 
     func draggingSession(_ session: NSDraggingSession,
@@ -40,7 +39,6 @@ final class OriginalFileDragSource: NSObject, NSDraggingSource {
 
     fileprivate func activate() { Self.active = self }
 
-    /// Releases the read scope; called by AppKit at the end of the session.
     func finish() {
         if Self.active === self { Self.active = nil }
         readToken = nil
@@ -248,7 +246,6 @@ final class OriginalFileDragArm {
         }
     }
 
-    /// Returns true when this drag event started a session.
     @discardableResult
     func dragged(_ event: NSEvent, to point: CGPoint, in view: NSView) -> Bool {
         guard isArmed, !didStart else { return false }
@@ -320,7 +317,7 @@ final class DragSweep: @unchecked Sendable {
         }
     }
 
-    /// The work, once; nil after cancellation.
+    /// Once; nil after cancellation.
     func take() -> Work? {
         lock.withLock {
             defer { work = nil }

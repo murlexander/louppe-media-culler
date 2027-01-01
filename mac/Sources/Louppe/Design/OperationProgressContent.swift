@@ -1,13 +1,10 @@
 import SwiftUI
 
-/// The one progress layout, for every job on the glass progress panel
-/// (`ProgressPanel`): centered headline, the bar with its stop ✕ beside it
-/// when the step can be stopped, the count, then any notes. Place it in a
-/// `FloatingStatusPanel`, which supplies the width, spacing and padding.
+/// Place it in a `FloatingStatusPanel`, which supplies the width, spacing and
+/// padding.
 struct OperationProgressContent<Notes: View>: View {
     let headline: String
     let progress: OperationProgress
-    /// The bar's spoken name.
     let accessibilityLabel: String
     var stop: OperationProgressStop?
     /// The progress panel's keyboard focus on the ✕ (Tab moves it there).
@@ -17,7 +14,6 @@ struct OperationProgressContent<Notes: View>: View {
     @AccessibilityFocusState private var isStopFocused: Bool
 
     var body: some View {
-        // The step's heading for VoiceOver.
         FloatingStatusPanelTitle(text: headline)
         HStack(spacing: FloatingStatusPanelMetrics.spacing) {
             bar
@@ -67,8 +63,6 @@ struct OperationProgressContent<Notes: View>: View {
     }
 }
 
-/// A note under a running operation's progress (keep Louppe open, what Stop
-/// keeps): one centered type style for every progress step.
 struct OperationProgressNote: View {
     let text: String
 
@@ -83,8 +77,7 @@ struct OperationProgressNote: View {
     }
 }
 
-/// What the step is doing now, such as finishing after Cancel: primary and a
-/// size above the notes, so it doesn't read as help text.
+/// Primary and a size above the notes, so it doesn't read as help text.
 struct OperationProgressStatus: View {
     let text: String
 

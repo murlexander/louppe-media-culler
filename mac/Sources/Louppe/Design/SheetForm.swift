@@ -9,10 +9,7 @@ enum SheetFormLayout: Equatable {
     case fitted
 }
 
-/// Keeps lengthy setup and review text scrollable without moving the actions.
-/// Shared header, margins, and native control sizing for operation sheets.
-/// A hairline separates the body from the header or the actions only while
-/// content is scrolled under that edge (`SheetScrolledEdges`).
+/// Header, scrolling body and fixed actions of every operation sheet.
 struct SheetForm<Content: View, Actions: View>: View {
     let title: String
     let subtitle: String?
@@ -129,7 +126,6 @@ struct SheetForm<Content: View, Actions: View>: View {
     }
 }
 
-/// Which edges of a sheet's scrolling body have content scrolled past them.
 struct SheetScrolledEdges: Equatable {
     var top = false
     var bottom = false
@@ -145,7 +141,7 @@ struct SheetScrolledEdges: Equatable {
     }
 }
 
-/// Reports the scrolled edges of the scroll view it is applied to (macOS 15+).
+/// macOS 15+.
 private struct SheetScrolledEdgesReader: ViewModifier {
     @Binding var edges: SheetScrolledEdges
 

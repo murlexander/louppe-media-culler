@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Info's matching cues and their values.
 struct QualityCueDetailsView: View {
     @ObservedObject var store: SessionStore
     @ObservedObject private var cuePublication: QualityCuePublication
@@ -61,7 +60,6 @@ struct QualityCueIconRow: View {
     }
 }
 
-/// Equal badge-sized icons in leading-aligned rows that fit the proposed width.
 private struct CueIconFlowLayout: Layout {
     private func columns(_ width: CGFloat?, count: Int) -> Int {
         let step = TileBadgeLayout.height + TileBadgeLayout.spacing
@@ -90,7 +88,6 @@ private struct CueIconFlowLayout: Layout {
     }
 }
 
-/// Filter's progress line for the background cue walk.
 struct QualityCueCoverageText: View {
     @ObservedObject var store: SessionStore
     @ObservedObject private var cuePublication: QualityCuePublication
@@ -122,8 +119,6 @@ struct QualityCueDivider: View {
     }
 }
 
-/// Four compact, independently optional cues; values are written only when
-/// their text field commits a valid edit.
 struct CameraQualityWarningsSettingsView: View {
     @AppStorage(CameraQualityWarningPreferences.Keys.isEnabled)
     private var isEnabled = true

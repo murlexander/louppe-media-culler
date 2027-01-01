@@ -75,10 +75,8 @@ struct LouppeApp: App {
                     if !LouppeLaunchEnvironment.isBackgroundLaunch() {
                         NSApp.activate(ignoringOtherApps: true)
                     }
-                    // Optional launch argument for testing:
-                    //   open Louppe.app --args -openFolder /path/to/photos
-                    // Keep test launches explicit. Dock/Finder document-open
-                    // requests use the application delegate's folder path.
+                    // For testing: open Louppe.app --args -openFolder /path/to/photos
+                    // Dock and Finder opening use the application delegate instead.
                     #if !APP_STORE
                     if let path = UserDefaults.standard.string(forKey: "openFolder"),
                        FileManager.default.fileExists(atPath: path) {
@@ -87,14 +85,9 @@ struct LouppeApp: App {
                     #endif
                 }
         }
-        // Keep the system-owned macOS window chrome. This adopts the current
-        // platform appearance (including macOS 26 window geometry) instead of
-        // freezing a custom or plain style in the app.
         .windowStyle(.automatic)
         .defaultSize(width: 456, height: 220)
         .commands {
-            // Standard About panel reads its version from the release bundle
-            // and adds credits plus a link to the complete release history.
             CommandGroup(replacing: .appInfo) {
                 Button(L10n.text("About Louppe")) {
                     NSApp.orderFrontStandardAboutPanel(options: [.credits: Self.aboutCredits])
@@ -154,7 +147,6 @@ struct LouppeApp: App {
         .windowToolbarStyle(.expanded)
     }
 
-    /// Credits block for the About panel. Links are clickable.
     private static var aboutCredits: NSAttributedString {
         let center = NSMutableParagraphStyle()
         center.alignment = .center
@@ -319,7 +311,6 @@ final class SessionMenus: ObservableObject {
     }
 }
 
-/// The app's own menu items that depend on the store, whichever window is focused.
 private struct AppStateCommands: Commands {
     let store: SessionStore
     @ObservedObject var menus: SessionMenus
@@ -475,8 +466,7 @@ private struct FocusedLouppeSessionCommands: Commands {
 
             Divider()
 
-            // Clean Up asks for confirmation in the session window
-            // (SessionView presents the dialog when pendingCleanUp is set).
+            // SessionView asks for confirmation once pendingCleanUp is set.
             Menu(L10n.text("Clean Up")) {
                 CleanUpMenuItems(store: store)
             }
@@ -712,8 +702,8 @@ final class LouppeApplicationDelegate: NSObject, NSApplicationDelegate {
     func openPendingFolderIfNeeded() {
         guard hasFinishedLaunching, folderOpening != nil,
               pendingFolderURLs != nil else { return }
-        // Opening a SwiftUI window is valid once the scene has mounted. The
-        // main-queue hop also handles Finder events delivered during startup.
+        // The hop also handles Finder events delivered during startup,
+        // before the scene has mounted.
         DispatchQueue.main.async { [weak self] in
             guard let self, let urls = self.pendingFolderURLs,
                   let folderOpening = self.folderOpening else { return }
@@ -725,7 +715,6 @@ final class LouppeApplicationDelegate: NSObject, NSApplicationDelegate {
 
     private func presentMainWindow() {
         showMainWindow?()
-        // Background test launches must leave the user's focus alone.
         if !LouppeLaunchEnvironment.isBackgroundLaunch() {
             NSApp.activate(ignoringOtherApps: true)
         }

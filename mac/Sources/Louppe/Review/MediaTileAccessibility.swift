@@ -8,11 +8,7 @@ extension SessionStore {
     }
 }
 
-/// One consistent VoiceOver description for Browser and Grid media tiles.
-///
-/// The visual tile communicates several states with borders, badge shapes,
-/// and color. VoiceOver needs the same information as text, plus direct
-/// alternatives to the click, double-click, and modifier-click gestures.
+/// What the tile shows with borders, badges and color, as text for VoiceOver.
 enum MediaTileAccessibility {
     enum RatingAction: String, CaseIterable, Equatable {
         case yes = "Mark Yes"

@@ -24,8 +24,6 @@ extension PhotoColorLabel {
     }
 }
 
-/// Independent decision, star, and color controls shared by single-photo and
-/// batch editing in the Info panel.
 struct MetadataEditingControls: View {
     @ObservedObject var store: SessionStore
     var showsDecision = true
@@ -148,7 +146,6 @@ struct MetadataEditingControls: View {
 
 }
 
-/// The one decision control used in both the filename row and batch editor.
 struct MetadataDecisionButton: View {
     @ObservedObject var store: SessionStore
     let size: CGFloat

@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// The one-photo-at-a-time Gallery view: Browser column and large photo pane.
-/// SessionView owns the shared trailing Info panel so switching modes does not
+/// SessionView owns the Info panel beside it, so switching modes does not
 /// restart its metadata and histogram work.
 struct GalleryView: View {
     @ObservedObject var store: SessionStore

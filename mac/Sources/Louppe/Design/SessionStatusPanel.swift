@@ -1,12 +1,8 @@
 import SwiftUI
 
-/// A finished operation's status over the session, in the same
-/// `FloatingStatusPanel` as `ProgressPanel`: one panel surface,
-/// width, padding, heading and position. Title, detail, optional
-/// extra lines and a refreshing line, one action and the Close ✕. Export's
-/// panel closes itself after `closesAfter` unless the pointer rests on it, a
-/// button has keyboard focus or VoiceOver runs; Rename and Organize pass nil
-/// and stay until closed.
+/// A finished operation's status over the session. Export's closes itself
+/// after `closesAfter` unless the pointer rests on it, a button has keyboard
+/// focus or VoiceOver runs; Rename and Organize pass nil and stay.
 struct SessionStatusPanel: View {
     struct Action {
         let title: String
@@ -25,7 +21,6 @@ struct SessionStatusPanel: View {
     /// A spinner line, such as "Refreshing the session…".
     var activity: String? = nil
     var action: Action? = nil
-    /// Nil: the panel stays until closed.
     var closesAfter: Duration? = nil
     let dismiss: () -> Void
 

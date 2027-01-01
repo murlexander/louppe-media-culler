@@ -1,9 +1,6 @@
 import SwiftUI
 
-/// Position-following loudness meters for the media currently playing. The
-/// bounded PCM analysis supplies short RMS slices; playback time chooses the
-/// slice, so this section behaves as a live meter instead of a whole-file
-/// waveform.
+/// Live loudness meters: playback time picks the slice of the analysis.
 struct AudioLevelsSection: View {
     let item: PhotoItem
     let analysis: AudioLevelAnalysis?
@@ -111,8 +108,8 @@ private struct AudioLoudnessChannelRow: View {
     }
 }
 
-/// A conventional -60...0 dBFS meter. The quiet, caution, and clipping-risk
-/// regions stay visible while paused; the brighter fill follows playback.
+/// -60...0 dBFS. The quiet, caution and clipping regions stay visible while
+/// paused.
 private struct AudioLoudnessMeter: View {
     let decibels: Double?
 
@@ -193,8 +190,6 @@ private struct AudioLoudnessMeter: View {
     }
 }
 
-/// Whole-file waveform used in the main audio review surface. Channels remain
-/// separate and the playhead follows the shared AVPlayer position.
 struct AudioWaveformView: View {
     let analysis: AudioLevelAnalysis
     let progress: Double

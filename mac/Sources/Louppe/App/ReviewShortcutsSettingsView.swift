@@ -244,7 +244,6 @@ struct ReviewShortcutsSettingsView: View {
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
-            // Bordered circle, matching RoundAccessoryButton beside it.
             .roundAccessoryBezel()
             .accessibilityLabel(L10n.text("Add shortcut for \(action.title)"))
         } else {
@@ -387,8 +386,8 @@ struct ReviewShortcutsSettingsView: View {
         .disabled(distinctScopes(for: action, current: selection.wrappedValue).count == 1)
     }
 
-    /// Different scope names can mean the same thing for a limited action.
-    /// Compare the model's effective contexts and keep the saved label selected.
+    /// Different scope names can mean the same for a limited action: one of each
+    /// is listed, by the name that is saved.
     private func distinctScopes(for action: ReviewShortcutAction, current: ReviewShortcutScope) -> [ReviewShortcutScope] {
         var scopes: [ReviewShortcutScope] = []
         var contexts: [Set<ReviewShortcutContext>] = []
@@ -743,9 +742,8 @@ struct ShortcutAddMenuItems: View {
     }
 }
 
-/// A window-owned observer previews modifier layers without consuming input.
-/// Recording controls retain their own keys; another app or Settings window
-/// never changes this view's preview.
+/// Previews modifier layers without consuming the keys, and only for its own
+/// window.
 struct ShortcutModifierObserver: NSViewRepresentable {
     var onChange: (ReviewKeyboardLayer) -> Void
 

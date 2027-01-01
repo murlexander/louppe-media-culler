@@ -31,8 +31,6 @@ enum NumericFilterRangeDraft {
     }
 }
 
-/// The toolbar filter popover. Metadata is cached during scanning, so every
-/// control below only filters in-memory `PhotoItem` values.
 struct FilterView: View {
     @ObservedObject var store: SessionStore
 
@@ -228,10 +226,8 @@ struct FilterView: View {
 
     // MARK: - Review metadata
 
-    /// These four shortcuts change only the Decision facet. A narrower date,
-    /// search, or other choice stays in place until the full filter is reset.
-    /// A native segmented control shows the active choice without relying on
-    /// color; custom Decision details leave no segment selected.
+    /// These change only the Decision facet; other filters stay. Custom Decision
+    /// details leave no segment selected.
     private var quickDecisionFilter: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(L10n.text("Decision"))
@@ -687,9 +683,8 @@ struct FilterView: View {
         }
     }
 
-    /// Numeric text can be valid on every keystroke ("3", "32", "320"),
-    /// but each assignment walks the full photo list. Coalesce continuous
-    /// typing just like metadata search while preserving responsive results.
+    /// Each assignment walks the whole photo list, and "3", "32" and "320" are
+    /// all valid on the way.
     private func scheduleSettingCommit() {
         guard !editedSettingFields.isEmpty else { return }
         settingCommitTask?.cancel()
@@ -712,8 +707,7 @@ struct FilterView: View {
             editedSettingFields.subtract([range.from, range.to])
         }
         if updated != store.filter {
-            // One assignment means one pass across the photo list even if
-            // several camera-setting fields changed before the debounce fired.
+            // One assignment, so one pass across the photo list.
             store.filter = updated
         }
     }
@@ -730,7 +724,6 @@ struct FilterView: View {
     }
 }
 
-/// A facet label with its trailing item count.
 struct FilterCountLabel: View {
     let label: String
     let count: Int
@@ -772,7 +765,6 @@ struct FilterDisclosureSection<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let title: String
     @Binding var isExpanded: Bool
-    /// Shows that this section currently narrows the results.
     var isActive = false
     private let content: Content
 

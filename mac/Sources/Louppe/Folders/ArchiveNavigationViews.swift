@@ -62,8 +62,8 @@ struct ArchivePaneResizeOverlay: View {
     }
 }
 
-/// Drag to fit long or deeply nested folder names, like a Finder sidebar;
-/// double-click restores the standard width. VoiceOver adjusts it as a splitter.
+/// Dragged, or adjusted by VoiceOver as a splitter; a double-click restores the
+/// standard width.
 struct ArchivePaneSplitter: NSViewRepresentable {
     @ObservedObject var store: SessionStore
     @Environment(\.layoutDirection) private var layoutDirection
@@ -219,8 +219,8 @@ struct ArchivePanePicker: View, Equatable {
     }
 }
 
-/// Obsidian-style single toggle: Collapse All while any folder is open,
-/// otherwise Expand All. The current folder's path always stays visible.
+/// Collapse All while any folder is open, otherwise Expand All. The current
+/// folder's path always stays visible.
 struct ArchiveExpandAllButton: View {
     @ObservedObject var store: SessionStore
 
@@ -271,8 +271,6 @@ struct CollapseAllGlyph: View {
     }
 }
 
-/// Both pane headers share native control space so their divider is continuous.
-/// The minimum leaves room for regular controls without forcing an older bezel size.
 struct ArchiveNavigationHeader<Content: View>: View {
     @ViewBuilder var content: Content
 

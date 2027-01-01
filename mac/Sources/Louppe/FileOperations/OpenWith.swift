@@ -59,7 +59,7 @@ protocol OpenWithWorkspace: Sendable {
     func displayName(ofApplicationAt url: URL) -> String
     func version(ofApplicationAt url: URL) -> String?
     func defaultApplicationURL(toOpen fileURL: URL) -> URL?
-    /// The app's Finder icon. Called only off-main, by the catalog refresh.
+    /// Called only off-main, by the catalog refresh.
     func icon(ofApplicationAt url: URL) -> NSImage
     func open(_ urls: [URL], withApplicationAt applicationURL: URL,
               completion: @escaping @Sendable ((any Error)?) -> Void)
@@ -105,9 +105,8 @@ struct LiveOpenWithWorkspace: OpenWithWorkspace {
     }
 }
 
-/// A short-lived snapshot of installed editors and their icons. Lookups run
-/// off-main and are never repeated per tile or per redraw; menus read the
-/// published list and never ask the workspace for an icon.
+/// The installed editors and their icons, looked up off-main and never for a
+/// tile or a redraw.
 @MainActor
 final class PhotoEditorCatalog: ObservableObject {
     static let shared = PhotoEditorCatalog(workspace: LiveOpenWithWorkspace())
@@ -141,7 +140,6 @@ final class PhotoEditorCatalog: ObservableObject {
         if refreshTask != nil { staleDuringRefresh = true }
     }
 
-    /// Called by every Open With menu and the palette when they are built.
     func refreshIfStale() {
         guard refreshTask == nil else { return }
         if let refreshedAt, ContinuousClock.now - refreshedAt < Self.refreshInterval { return }
@@ -177,7 +175,6 @@ final class PhotoEditorCatalog: ObservableObject {
         return Snapshot(editors: editors, icons: icons)
     }
 
-    /// Icons and rows change together, so a row never shows another copy's icon.
     private func publish(_ snapshot: Snapshot) {
         icons = snapshot.icons
         if editors != snapshot.editors { editors = snapshot.editors }
@@ -249,7 +246,7 @@ struct OpenWithPlan: Equatable, Sendable {
     /// More originals than this in one action ask first; this many open directly.
     static let confirmationLimit = 50
 
-    /// Physical files that will be sent: a RAW+JPEG pair counts as two.
+    /// A RAW+JPEG pair counts as two.
     var openingFileCount: Int { requests.reduce(0) { $0 + $1.urls.count } }
     var requiresConfirmation: Bool { openingFileCount > Self.confirmationLimit }
 
@@ -380,13 +377,9 @@ enum OriginalFilesOpener {
         }
     }
 
-    /// The confirmation's Open button. The alert may clear its binding before
-    /// running the action, so the presented value is passed in rather than
-    /// read back from the store; one confirmation opens at most once. The
-    /// files the question named are checked again off-main, and Open never
-    /// asks twice, even if the count changed; files that dropped out are
-    /// reported as missing. A file that became available or gained a default
-    /// app while the question was open is not added.
+    /// The alert may clear its binding before it runs this, so the presented value
+    /// is passed in. The files it named are checked again; those that dropped out
+    /// are reported as missing, none are added, and Open never asks twice.
     static func confirm(_ pending: PendingOpenWith, store: SessionStore) {
         guard store.confirmedOpenWithID != pending.id else { return }
         store.confirmedOpenWithID = pending.id
@@ -409,8 +402,6 @@ enum OriginalFilesOpener {
         }
     }
 
-    /// Cancel, Esc, or the alert dismissing itself: drops the held plan and
-    /// its read access; nothing opens.
     static func cancelPending(store: SessionStore) {
         store.pendingOpenWith = nil
     }

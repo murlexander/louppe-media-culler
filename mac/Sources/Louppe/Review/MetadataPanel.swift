@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// The info panel: filename and review metadata, photo histogram, camera/lens,
-/// shooting settings, then the remaining EXIF fields.
 struct MetadataPanel: View {
     /// EXIF detail and histogram analysis are secondary to the visible photo.
     /// A short dwell prevents key repeat from opening every transient file.
@@ -38,7 +36,6 @@ struct MetadataPanel: View {
         let isEligible: Bool
     }
 
-    // Large camera-display values; focal length leads the labeled row below.
     private let shootingLabels = ["Aperture", "Shutter", "ISO"]
     private let secondaryShootingLabels = ["Focal length", "Exposure comp.", "White balance"]
     private let promotedLabels = [
@@ -389,7 +386,6 @@ struct MetadataPanel: View {
     /// A sibling of the GPS readout, outside its combined accessibility
     /// element. Nothing is looked up or sent until it is clicked.
     private func openInMapsButton(_ coordinate: PhotoGPSCoordinate, of revision: PhotoContentRevision?) -> some View {
-        // The same native push button as Info's Rename Files….
         Button(L10n.text("Open in Maps")) {
             // Keyboard focus can still reach a hidden row.
             guard store.currentItem?.contentRevision == revision else { return }
@@ -685,7 +681,6 @@ struct MetadataPanel: View {
         emphasized: Bool = false
     ) -> some View {
         if !rowFields.isEmpty {
-            // All values on one line when they fit; otherwise two rows.
             ViewThatFits(in: .horizontal) {
                 metadataFieldsLine(rowFields, showLabels: showLabels, emphasized: emphasized)
                 VStack(spacing: 10) {
@@ -730,7 +725,6 @@ struct MetadataPanel: View {
         }
     }
 
-    /// Camera-display sizes for the hero row's numbers and their units.
     private static let heroValueSize: CGFloat = 18
     private static let heroUnitSize: CGFloat = 12
 
@@ -766,8 +760,6 @@ struct MetadataPanel: View {
         }
     }
 
-    /// Camera and lens on one line when they fit; otherwise each on its own
-    /// line, wrapping long lens names instead of clipping them.
     private func cameraLensLine(_ text: String) -> some View {
         ViewThatFits(in: .horizontal) {
             Text(text)

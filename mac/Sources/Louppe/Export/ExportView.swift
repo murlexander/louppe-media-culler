@@ -11,7 +11,6 @@ private struct XMPConflictResolverPresentation: Identifiable {
     let origin: XMPConflictResolutionOrigin
 }
 
-/// One orange caption for everything the photographer should notice first.
 private func warningText(_ text: String, alignment: TextAlignment = .leading) -> some View {
     Text(text)
         .font(.caption)
@@ -25,8 +24,7 @@ struct ExportView: View {
     /// outlive this sheet.
     @StateObject private var flow: ExportFlowOwner
     @State private var mode: ExportMode
-    /// Routing is intentionally a Copy-only subflow. Keeping it out of the
-    /// toolbar and separate from Move makes the non-destructive default clear.
+    /// Copy only: Move never routes.
     @State private var isRoutingCopies: Bool
     @State private var routingRoutes = [MultiDestinationExportRoute(predicate: .decision(.yes))]
     @State private var routingIncludesXMP = false
@@ -91,9 +89,8 @@ struct ExportView: View {
                 xmpContent
             } else {
                 switch exporter.state {
-                // Checks before any file changes show inline in the setup;
-                // a running Copy or Move is on the panel, so the setup only
-                // shows here while the sheet closes.
+                // Checks show inline in the setup, which also shows while the sheet
+                // closes for the panel.
                 case .summary, .validatingDestination, .preparingXMP, .preparingMultiDestination, .working:
                     summaryView
                 case .awaitingXMPConfirmation(let confirmation):
@@ -177,7 +174,6 @@ struct ExportView: View {
         }
     }
 
-    /// Result steps shrink the sheet to their content.
     private var fitsContent: Bool {
         guard mode != .metadataXMP else {
             switch store.xmpPublicationState {
@@ -199,8 +195,7 @@ struct ExportView: View {
         }
     }
 
-    /// A check before any file changes, shown inline in the setup: a
-    /// spinner, what it checks and a count, and its Cancel or Stop.
+    /// A check before any file changes, shown inline in the setup.
     private struct InlineCheck {
         let status: String
         var count: String?
@@ -1112,8 +1107,7 @@ struct ExportView: View {
     @ViewBuilder
     private var xmpContent: some View {
         switch store.xmpPublicationState {
-        // Checking shows inline in the setup; writing is on the panel, so
-        // the setup only shows here while the sheet closes.
+        // The setup only shows here while the sheet closes.
         case .idle, .preflighting, .publishing, .cancelling:
             summaryView
         case .awaitingConfirmation(let plan):
@@ -1450,9 +1444,8 @@ struct ExportView: View {
     }
 }
 
-/// Exact routing Copy preview. Every file and unmatched item is its own lazy
-/// row, so a 10k-file route realizes only rows near the visible area while
-/// retaining each exact source/destination path, role, and unmatched name.
+/// Every file and unmatched item is its own lazy row, so a route of 10,000
+/// files realizes only the visible ones.
 struct MultiDestinationPlanPreviewList: View {
     let plan: MultiDestinationExportPlan
 

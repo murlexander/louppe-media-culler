@@ -248,7 +248,7 @@ struct ReviewCollectionGeometry {
     }
 }
 
-/// Share the exact caption/header shapes between native measurement and pixels.
+/// One view for measuring and for drawing.
 struct ReviewGridCaption: View {
     let title: String
     var body: some View {
@@ -285,7 +285,6 @@ enum TileMediaAlignment: Sendable {
     case bottom
 }
 
-/// The photo and every tile adornment share this aspect-fit rectangle.
 /// Unknown or nonvisual media fills the whole slot.
 enum TileMediaGeometry {
     static func fittedRect(in slot: CGRect, imageSize: CGSize?,

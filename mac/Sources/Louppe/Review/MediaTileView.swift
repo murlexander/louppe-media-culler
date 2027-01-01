@@ -279,7 +279,6 @@ final class MediaTileView: TileClickView {
         arrangeParts(state, look, playsVideo: playsVideo)
     }
 
-    /// The drawing that stands for media without a picture.
     private func drawing(for item: PhotoItem, size: CGSize) -> MediaTilePictures.Badge? {
         if item.primaryFile.photosMedia != nil { return nil }
         if item.isText { return .text(item.fileTypeLabel, size) }
@@ -338,7 +337,6 @@ final class MediaTileView: TileClickView {
         return part
     }
 
-    /// Stars and color label, each in its full and its compact form.
     private func metadata(_ state: MediaTileState) -> [[MediaTilePictures.Badge]] {
         (state.marks.stars == .unrated ? [] : [[.stars(state.marks.stars, vertical: false), .stars(state.marks.stars, vertical: true)]])
             + (state.marks.color == .none ? [] : [[.label(state.marks.color, compact: false), .label(state.marks.color, compact: true)]])
@@ -639,7 +637,6 @@ final class MediaTileView: TileClickView {
     }
 }
 
-/// The filename under a Grid tile.
 private final class MediaTileCaption: StillLayer {
     /// The tile's width. The layer itself covers whole pixels, or Grid's
     /// uneven widths would blur the name.

@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// One width, spacing, padding and corner radius for every status panel.
 enum FloatingStatusPanelMetrics {
     static let width: CGFloat = 280
     static let spacing: CGFloat = 8
@@ -8,11 +7,8 @@ enum FloatingStatusPanelMetrics {
     static let cornerRadius: CGFloat = 12
 }
 
-/// The shared container of status panels floating over the session: every
-/// job's progress (`ProgressPanel`) and the finished-operation notices
-/// (`SessionStatusPanel`).
-/// One width, spacing, padding and corner radius, on the panel surface
-/// (Liquid Glass on macOS 26+, otherwise the opaque bordered card).
+/// The container of every job's progress (`ProgressPanel`) and of the
+/// finished-operation notices (`SessionStatusPanel`).
 struct FloatingStatusPanel<Content: View>: View {
     typealias Metrics = FloatingStatusPanelMetrics
 
@@ -31,7 +27,6 @@ struct FloatingStatusPanel<Content: View>: View {
     }
 }
 
-/// A status panel's title: headline type and the VoiceOver heading.
 struct FloatingStatusPanelTitle: View {
     let text: String
 

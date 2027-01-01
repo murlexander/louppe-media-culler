@@ -3,7 +3,6 @@ import AppKit
 
 private let thumbnailCornerRadius = ReviewTileMetrics.mediaCornerRadius
 
-/// Shared visible geometry for badges in Browser and Grid tiles.
 enum TileBadgeLayout {
     static let height: CGFloat = 20
     static let inset: CGFloat = 6
@@ -121,7 +120,6 @@ enum TileBadgeLayout {
                     if row == ends.count { ends.append(start) }
                     let x = ends[row] == start ? start : ends[row] + spacing
                     var rect = CGRect(origin: CGPoint(x: x, y: rowY(row)), size: badge.ideal)
-                    // Step past the cue icons, duration or a badge already placed.
                     func stepPastObstacles() {
                         while let obstacle = (obstacles + rects).first(where: { rect.insetBy(dx: 0.25, dy: 0.25).intersects($0) }) {
                             rect.origin.x = obstacle.maxX + spacing
@@ -194,7 +192,7 @@ enum TileBadgeLayout {
 
     /// What Grid draws over a tile besides stars and label; each is kept clear.
     struct GridControls: Equatable {
-        /// Quality cues may occupy the bottom leading corner (their 36-point hover area).
+        /// The cue icons' 36-point hover area, at the bottom leading corner.
         var reservesCueRow = false
         /// Play sits at the media's center.
         var showsPlayback = false
@@ -380,9 +378,8 @@ struct TextThumbnail: View {
     }
 }
 
-/// A lightweight, non-decoding tile for a playable audio file. Audio has no
-/// visual preview, so keeping it out of ImagePipeline preserves the thumbnail
-/// queue for photos and video first frames.
+/// A playable audio file, which has no picture. It stays out of ImagePipeline,
+/// whose thumbnail queue is for photos and video first frames.
 struct AudioThumbnail: View {
     let type: String
     let duration: TimeInterval?
@@ -496,7 +493,6 @@ private struct AudioUnderPlaybackLayout: Layout {
     }
 }
 
-/// Grey placeholder tile shown for recognised-but-unpreviewable files.
 struct UnsupportedThumbnail: View {
     let type: String
 

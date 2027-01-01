@@ -126,8 +126,7 @@ final class ReviewCollectionKnobLabel {
 
     @objc private func didLiveScroll(_ notification: Notification) {
         guard let start = trackingStartY, let scroll else { return }
-        // Show on the first real vertical movement, then follow the knob even
-        // if it returns to the starting offset.
+        // Once shown, it stays even at the starting offset.
         if overlay.isHidden, scroll.contentView.bounds.minY == start { return }
         present()
     }
@@ -146,7 +145,7 @@ final class ReviewCollectionKnobLabel {
     }
 
     #if LOUPPE_TEST_SEAMS
-    /// Presents at the current offset without a drag, for static captures.
+    /// Without a drag, for static captures.
     func presentForCapture() {
         guard let scroll else { return }
         begin(scroll)

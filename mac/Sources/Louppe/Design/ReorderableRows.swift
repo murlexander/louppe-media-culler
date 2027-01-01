@@ -4,7 +4,6 @@ import UniformTypeIdentifiers
 /// Pure insertion arithmetic for drag-to-reorder lists. A gap is an insertion
 /// point: 0 is before the first row and `count` is after the last row.
 enum ReorderInsertion {
-    /// The upper half of a row inserts before it; the lower half after it.
     static func gap(hoveredRow row: Int, pointerY: CGFloat, rowHeight: CGFloat) -> Int {
         pointerY < rowHeight / 2 ? row : row + 1
     }
@@ -18,7 +17,6 @@ enum ReorderInsertion {
     }
 }
 
-/// Drag state for one reorderable list, owned by the list's view.
 struct ReorderDragState<ID: Hashable>: Equatable {
     /// Scopes payloads to this list so drags from another window cannot reorder it.
     let token = UUID().uuidString
@@ -112,7 +110,6 @@ where ID.RawValue == String {
     }
 }
 
-/// A 3-point accent line that covers the hairline separator at an insertion gap.
 struct ReorderInsertionLine: View {
     var body: some View {
         Capsule()
@@ -183,7 +180,6 @@ where ID.RawValue == String {
               let source = ids.firstIndex(of: dragged) else { return }
         let gap = ReorderInsertion.gap(
             hoveredRow: index, pointerY: info.location.y, rowHeight: rowHeight)
-        // No line where dropping would leave the order unchanged.
         let next = ReorderInsertion.moveOffset(from: source, toGap: gap, count: ids.count) == nil
             ? nil : gap
         if state.gap != next { state.gap = next }

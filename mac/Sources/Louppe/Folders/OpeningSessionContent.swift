@@ -160,7 +160,6 @@ struct OpeningSessionStatus: View {
     }
 }
 
-/// Shared layout for the toolbar's opening and Ready status.
 struct SessionPrincipalStatus<Activity: View>: View {
     let title: Text
     var shortTitle: Text? = nil
@@ -209,7 +208,6 @@ struct SessionPrincipalStatus<Activity: View>: View {
     }
 }
 
-/// The same fixed toolbar spinner used by photo loading and review work.
 struct SessionActivityIndicator: View {
     let isActive: Bool
     let label: String

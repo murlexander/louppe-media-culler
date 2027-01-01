@@ -292,7 +292,7 @@ final class PhotoPinView: MKAnnotationView {
         noLayer.isHidden = state.no == 0
     }
 
-    /// The colors and shapes of `RatingBadge`.
+    /// As `RatingBadge`.
     private static func ratingImage(_ rating: Rating, size: CGFloat) -> NSImage? {
         let yes = rating == .yes
         let configuration = NSImage.SymbolConfiguration(pointSize: size - 2, weight: .bold)

@@ -1,10 +1,7 @@
 import SwiftUI
 
-/// The Browser: an optional vertical column of thumbnails along the left edge
-/// of the Gallery view, with a small gray group label above each sort group
-/// (shooting day, camera, subfolder… depending on the active sort key).
+/// The column of thumbnails beside Gallery, with a label above each sort group.
 struct BrowserView: View {
-    /// The padded thumbnail column plus a native non-overlay scrollbar gutter.
     static let width = ReviewCollectionMetrics.browserWidth
 
     @ObservedObject var store: SessionStore

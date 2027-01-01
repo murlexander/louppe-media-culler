@@ -27,7 +27,6 @@ enum ExportRecoveryDisposition: Equatable, Sendable {
 }
 
 extension ExportManager.Outcome {
-    /// The same result, once recovery has finished.
     func resolvingRecovery(_ disposition: ExportRecoveryDisposition?) -> Self {
         guard recoveryRequired, let disposition else { return self }
         var outcome = self
@@ -35,7 +34,6 @@ extension ExportManager.Outcome {
         return outcome
     }
 
-    /// The result's headline, shared by the Export sheet and the completion panel.
     var resultTitle: String {
         // The result sheet opens on a recovered result only once recovery
         // has finished (`SessionStore.presentPendingExportResult`).
@@ -50,7 +48,6 @@ extension ExportManager.Outcome {
     /// The result sheet's spoken summary below its heading.
     var sheetSummary: String { SpokenSummary.belowHeading(resultMessage) }
 
-    /// The result's detail: counts, destination and any problem.
     var resultMessage: String {
         if recoveryRequired {
             let cause = failureMessage.map {
@@ -123,11 +120,9 @@ extension ExportManager.Outcome {
     }
 }
 
-/// A clean Copy or Move result, shown as a floating status panel over the
-/// session after the Export sheet closes. It carries its own text and folder
-/// because the sheet's ExportManager is gone by then. Problem results
-/// (stopped, failed, recovery, XMP) stay in the sheet, which has room to read
-/// them; so does an XMP export, whose sidecar counts don't fit a compact panel.
+/// A clean Copy or Move result, shown on the status panel after the Export
+/// sheet closes. Problems, and an XMP export with its sidecar counts, stay
+/// in the sheet, which has room for them.
 struct ExportCompletionNotice: Equatable, Identifiable {
     let id = UUID()
     let title: String

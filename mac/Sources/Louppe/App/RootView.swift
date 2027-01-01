@@ -100,16 +100,14 @@ struct RootView: View {
             if isCleared { store.appStoreReviewPrompt.jobDidSettle(store: store) }
         }
         #endif
-        // Rename and Organize are presented here, not by SessionView: the
-        // refresh after a move swaps SessionView for the scanning view, and a
-        // result with problems must stay up through it.
+        // Not presented by SessionView either, which the refresh after a move
+        // swaps for the scanning view: a result with problems stays up through it.
         .sheet(isPresented: $store.isOrganizePresented) {
             OrganizeSourceView(store: store)
         }
         .sheet(isPresented: $store.isRenamePresented) {
             RenameFilesView(store: store)
         }
-        // A result with problems, after the panel, recovery and its alert.
         .sheet(item: sourceOperationProblem) { problem in
             SourceOperationProblemSheet(store: store, problem: problem)
         }
@@ -153,7 +151,6 @@ struct RootView: View {
         .modifier(SupportLetterHosting(store: store, asks: store.supportAsks,
                                        isWindowQuiet: windowSheet.isSheetFree && folderOpening.error == nil))
         .accessibilityHidden(store.isRecoveringInterruptedOperations)
-        // Give native selection and active controls the app accent.
         .tint(Color.louppeAccent)
         .toggleStyle(LouppeToggleStyle())
         // Info's container takes the whole window whatever is reserved above
@@ -262,7 +259,6 @@ struct RootView: View {
             }
         }
         .accessibilityHidden(store.isRecoveringInterruptedOperations || isProgressPanelShowing)
-        // The banners' Retry and Restore are part of the locked window.
         .disabled(store.isProgressFlowLocking)
         .background {
             GeometryReader { geometry in
@@ -281,8 +277,7 @@ struct RootView: View {
     }
 
     private var welcomeLayoutWidth: CGFloat {
-        // Use the display for source-column layout on both launch and Back.
-        // The previous review frame must not set Welcome's opening size.
+        // The display, not the previous review frame, sets Welcome's opening size.
         return availableContentSize?.width ?? NSScreen.main?.visibleFrame.width ?? 1280
     }
 
@@ -421,8 +416,6 @@ private struct RecoveryWarningBanner: View {
     }
 }
 
-/// Visible but non-modal: review can continue while a read-only folder uses
-/// the backup, and an unsafe save can be retried without dismissing an alert.
 private struct PersistenceWarningBanner: View {
     let message: String
     let showsRetry: Bool
@@ -510,8 +503,7 @@ enum MainWindowLayout: Equatable {
     }
 }
 
-/// Keeps the persistent app window's size and content layout in sync with the
-/// current SwiftUI phase. Window corner geometry remains entirely system-owned.
+/// Keeps the one app window's size and content layout in step with the phase.
 struct WindowContentLayout: NSViewRepresentable {
     let layout: MainWindowLayout
     /// Required usable area, excluding the native titlebar and toolbar.
@@ -557,8 +549,7 @@ struct WindowContentLayout: NSViewRepresentable {
                 window.autorecalculatesKeyViewLoop = true
                 notifications.addObserver(self, selector: #selector(screenChanged),
                                           name: NSWindow.didChangeScreenNotification, object: window)
-                // Resolution, scaling, and display arrangement can change
-                // while this window remains on the same NSScreen instance.
+                // The same NSScreen can change its resolution or arrangement.
                 notifications.addObserver(self, selector: #selector(screenChanged),
                                           name: NSApplication.didChangeScreenParametersNotification, object: nil)
                 notifications.addObserver(self, selector: #selector(liveResizeStarted),

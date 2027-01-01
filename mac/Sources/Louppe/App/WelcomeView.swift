@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// The start screen: pick a folder (or a recent one) to begin a session.
 struct WelcomeView: View {
     @ObservedObject var store: SessionStore
     private let availableScreenWidth: CGFloat
@@ -402,8 +401,8 @@ private struct SourceDivider: View {
     var body: some View { if opening.notice == nil { Divider() } }
 }
 
-/// Compact source shortcuts, shown only while cameras or physical drives are connected. The native
-/// chooser gives the photographer control of the folder to review; a camera opens at once.
+/// Cameras and physical drives, while any is connected. A drive opens the
+/// native chooser; a camera opens at once.
 struct ConnectedDrivesView: View {
     private enum Source: Identifiable {
         case camera(ConnectedCamera)
@@ -494,7 +493,6 @@ struct ConnectedDrivesView: View {
     }
 }
 
-/// Folder and drive shortcuts share one compact, keyboard-accessible row.
 private struct WelcomeSourceRow: View {
     let name: String
     let detail: String
@@ -543,7 +541,6 @@ private struct WelcomeSourceRow: View {
     }
 }
 
-/// Shown while a folder scan is in progress.
 struct ScanningView: View {
     @ObservedObject var store: SessionStore
     let found: Int
@@ -604,9 +601,8 @@ struct ScanningView: View {
     }
 }
 
-/// Welcome and Scanning deliberately use a real unified toolbar rather than a
-/// custom rounded window. On macOS 26 this gives the launch window Apple's
-/// larger native toolbar-window corners while preserving the centered title.
+/// A real unified toolbar, which gives the launch window Apple's larger
+/// toolbar-window corners on macOS 26 and a centered title.
 private struct LaunchToolbarTitle: ToolbarContent {
     @ToolbarContentBuilder
     var body: some ToolbarContent {

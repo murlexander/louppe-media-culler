@@ -1,9 +1,7 @@
 import SwiftUI
 
-/// The dark backdrop behind white badges drawn over media: duration, stars,
-/// color labels and quality cues use `.glyph`; color names use `.text`.
-/// The undecided ring uses a quieter backdrop.
-/// Each badge keeps its own shape.
+/// The dark backdrop behind white badges over media. Color names use `.text`;
+/// duration, stars, color labels and quality cues use `.glyph`.
 enum MediaBadgeBackdropRole {
     case glyph
     case text

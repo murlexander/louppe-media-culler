@@ -3,7 +3,7 @@ import SwiftUI
 /// Which empty presentation a review pane shows, in priority order. Gallery and
 /// Grid resolve through this one rule so their states and remedies match.
 enum ReviewEmptyState: Equatable {
-    /// No media left in the session (Clean Up, Move export, failed restore).
+    /// Nothing left after Clean Up, a Move or a failed restore.
     case session
     /// Grouped review (bursts or similar groups) has nothing to show.
     case groupedReview
