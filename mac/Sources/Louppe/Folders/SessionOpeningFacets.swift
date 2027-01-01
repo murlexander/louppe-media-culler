@@ -64,16 +64,11 @@ struct SessionOpeningFacets: Sendable {
         var dates: [Date: Int] = [:]
         var years: [CaptureYear: Int] = [:]
         var unknownDates = 0
-        var minimumAperture: Double?
-        var maximumAperture: Double?
-        var minimumShutter: Double?
-        var maximumShutter: Double?
-        var minimumISO: Double?
-        var maximumISO: Double?
-        var minimumDuration: Double?
-        var maximumDuration: Double?
-        var minimumVideoFrameRate: Double?
-        var maximumVideoFrameRate: Double?
+        var apertures = RunningRange()
+        var shutters = RunningRange()
+        var isos = RunningRange()
+        var durations = RunningRange()
+        var frameRates = RunningRange()
         for item in items {
             if isCancelled() { break }
             let metadata = item.metadataState
@@ -116,38 +111,17 @@ struct SessionOpeningFacets: Sendable {
             } else {
                 unknownDates += 1
             }
-            if let aperture = item.aperture {
-                minimumAperture = minimumAperture.map { min($0, aperture) } ?? aperture
-                maximumAperture = maximumAperture.map { max($0, aperture) } ?? aperture
-            }
-            if let shutter = item.shutterSpeed {
-                minimumShutter = minimumShutter.map { min($0, shutter) } ?? shutter
-                maximumShutter = maximumShutter.map { max($0, shutter) } ?? shutter
-            }
-            if let iso = item.iso {
-                minimumISO = minimumISO.map { min($0, iso) } ?? iso
-                maximumISO = maximumISO.map { max($0, iso) } ?? iso
-            }
-            if let duration = item.duration, duration.isFinite, duration >= 0 {
-                minimumDuration = minimumDuration.map { min($0, duration) } ?? duration
-                maximumDuration = maximumDuration.map { max($0, duration) } ?? duration
-            }
+            apertures.add(item.aperture)
+            shutters.add(item.shutterSpeed)
+            isos.add(item.iso)
+            if let duration = item.duration, duration.isFinite, duration >= 0 { durations.add(duration) }
             if item.isVideo {
                 videoResolutions[
                     item.videoResolutionLabel ?? "Unknown resolution",
                     default: 0
                 ] += 1
                 videoCodecs[item.videoCodec ?? "Unknown video codec", default: 0] += 1
-                if let frameRate = item.videoFrameRate,
-                   frameRate.isFinite,
-                   frameRate > 0 {
-                    minimumVideoFrameRate = minimumVideoFrameRate.map {
-                        min($0, frameRate)
-                    } ?? frameRate
-                    maximumVideoFrameRate = maximumVideoFrameRate.map {
-                        max($0, frameRate)
-                    } ?? frameRate
-                }
+                if let frameRate = item.videoFrameRate, frameRate.isFinite, frameRate > 0 { frameRates.add(frameRate) }
             }
         }
         ratingTally = tally
@@ -193,14 +167,20 @@ struct SessionOpeningFacets: Sendable {
         captureDateRange = sortedDates.first.flatMap { first in
             sortedDates.last.map { first...$0 }
         }
-        apertureRange = Self.closedRange(minimum: minimumAperture, maximum: maximumAperture)
-        shutterRange = Self.closedRange(minimum: minimumShutter, maximum: maximumShutter)
-        isoRange = Self.closedRange(minimum: minimumISO, maximum: maximumISO)
-        durationRange = Self.closedRange(minimum: minimumDuration, maximum: maximumDuration)
-        videoFrameRateRange = Self.closedRange(
-            minimum: minimumVideoFrameRate,
-            maximum: maximumVideoFrameRate
-        )
+        apertureRange = apertures.range
+        shutterRange = shutters.range
+        isoRange = isos.range
+        durationRange = durations.range
+        videoFrameRateRange = frameRates.range
+    }
+
+    private struct RunningRange {
+        private(set) var range: ClosedRange<Double>?
+
+        mutating func add(_ value: Double?) {
+            guard let value else { return }
+            range = range.map { min($0.lowerBound, value)...max($0.upperBound, value) } ?? value...value
+        }
     }
 
     private struct SubfolderTally {
@@ -213,10 +193,5 @@ struct SessionOpeningFacets: Sendable {
             count += 1
             return id
         }
-    }
-
-    private static func closedRange(minimum: Double?, maximum: Double?) -> ClosedRange<Double>? {
-        guard let minimum, let maximum else { return nil }
-        return minimum...maximum
     }
 }

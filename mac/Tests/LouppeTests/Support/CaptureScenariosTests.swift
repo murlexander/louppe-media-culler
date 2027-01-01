@@ -414,7 +414,7 @@ final class CaptureScenariosTests: XCTestCase {
                     cameraModel: "Synthetic camera", lensModel: "23 mm fixture lens",
                     fileSize: item.fileSize, scannedIdentity: item.primaryFile.scannedIdentity))
             }
-            XCTAssertEqual(opening.applyMetadata(ready.map { OpeningMetadataUpdate(item: $0) }), 4)
+            XCTAssertEqual(opening.applyMetadata(ready), 4)
             fixture.store.presentOpeningSessionForTesting(opening, folder: fixture.media,
                 progress: .init(stage: .metadata, completed: 4, total: inventory.count))
             return Surface(view: AnyView(SessionView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)

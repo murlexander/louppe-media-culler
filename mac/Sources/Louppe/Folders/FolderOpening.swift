@@ -218,18 +218,16 @@ final class FolderOpening: ObservableObject {
         let canDeferForLaunchRecovery = store.isRecoveringInterruptedOperations
             && store.sourceFolder == nil
         let application = NSApplication.shared
-        let message: String?
         // A job's progress panel (`progressFlow`) counts as the operation.
         if (store.isFileOperationRunning || store.isProgressFlowLocking) && !canDeferForLaunchRecovery {
-            message = L10n.text("Wait for Louppe to finish its current operation, then try again.")
-        } else if !canDeferForLaunchRecovery && (store.isSessionCommandPresentationActive
+            return L10n.text("Wait for Louppe to finish its current operation, then try again.")
+        }
+        if !canDeferForLaunchRecovery && (store.isSessionCommandPresentationActive
             || application.modalWindow != nil
             || application.mainWindow?.attachedSheet != nil) {
-            message = L10n.text("Close the current dialog or popover, then open the folder.")
-        } else {
-            message = nil
+            return L10n.text("Close the current dialog or popover, then open the folder.")
         }
-        return message
+        return nil
     }
 
     func openDroppedFolder(_ providers: [NSItemProvider]) -> Bool {

@@ -163,7 +163,7 @@ enum SessionOpeningWorker {
         photosBatch: PhotosReviewBatch? = nil,
         selection: FileSelection? = nil,
         preview: (@Sendable (OpeningSessionSnapshot) async -> Void)? = nil,
-        metadataReady: (@Sendable (OpeningMetadataUpdate) -> Void)? = nil,
+        metadataReady: (@Sendable (PhotoItem) -> Void)? = nil,
         metadataInterest: OpeningMetadataInterest? = nil,
         nestedSessions: NestedSessionMerge.Environment? = NestedSessionMerge.Environment(),
         /// The caller reads more first and then runs `finalBarrier` itself.
@@ -236,12 +236,12 @@ enum SessionOpeningWorker {
             /// One complete identity pass: every physical file, every folder
             /// (empty ones included) and a fresh check of the opened folder.
             /// Each pass looks volumes up afresh, once per device number.
-            func identityBarrier(_ items: [PhotoItem]) throws {
-                let isCancelled: @Sendable () -> Bool = { cancelFlag.isSet }
+            let identityBarrier: @Sendable ([PhotoItem], @Sendable () -> Bool) throws -> Void = {
+                [resolver = hooks.volumeResolver] items, isCancelled in
                 try FolderScanner.validateScannedIdentities(items, isCancelled: isCancelled,
-                    volumes: .init(resolver: hooks.volumeResolver))
+                    volumes: .init(resolver: resolver))
                 try FolderScanner.validateDirectories(in: inventory, isCancelled: isCancelled,
-                    volumes: .init(resolver: hooks.volumeResolver))
+                    volumes: .init(resolver: resolver))
                 guard identity.matches(folder: folder) else {
                     throw FolderScanner.ScanError.filesChangedDuringScan
                 }
@@ -293,7 +293,7 @@ enum SessionOpeningWorker {
                     // Read-only badges, folders and pixels must match the disk.
                     try checkpoint(.previewIdentityValidation)
                     try recorder.measure(.previewIdentityValidation) {
-                        try identityBarrier(pendingRestoration.items)
+                        try identityBarrier(pendingRestoration.items, { cancelFlag.isSet })
                     }
                     try checkpoint(.previewPublication)
                     let started = ProcessInfo.processInfo.systemUptime
@@ -356,7 +356,9 @@ enum SessionOpeningWorker {
             // Nothing slow follows it.
             try checkpoint(.finalIdentityValidation)
             if !leavesFinalBarrier {
-                try recorder.measure(.finalIdentityValidation) { try identityBarrier(restoration.items) }
+                try recorder.measure(.finalIdentityValidation) {
+                    try identityBarrier(restoration.items, { cancelFlag.isSet })
+                }
             }
             if cancelFlag.isSet { throw CancellationError() }
             try Task.checkCancellation()
@@ -372,15 +374,8 @@ enum SessionOpeningWorker {
                                                          foregroundWork: hooks.foregroundWork) : nil,
                                                      willCommitForTesting: hooks.willCommitMetadataIndex)
                                              },
-                                             finalBarrier: { [inventory, identity, items = restoration.items,
-                                                                    resolver = hooks.volumeResolver] isCancelled in
-                                                 try FolderScanner.validateScannedIdentities(items, isCancelled: isCancelled,
-                                                     volumes: .init(resolver: resolver))
-                                                 try FolderScanner.validateDirectories(in: inventory, isCancelled: isCancelled,
-                                                     volumes: .init(resolver: resolver))
-                                                 guard identity.matches(folder: folder) else {
-                                                     throw FolderScanner.ScanError.filesChangedDuringScan
-                                                 }
+                                             finalBarrier: { [items = restoration.items] isCancelled in
+                                                 try identityBarrier(items, isCancelled)
                                              },
                                              leftOut: inventory.leftOut)
         } onCancel: {

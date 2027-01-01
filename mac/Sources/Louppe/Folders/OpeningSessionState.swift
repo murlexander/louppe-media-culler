@@ -172,10 +172,9 @@ final class OpeningSessionState: ObservableObject {
     /// The inventory stays as it is, which keeps geometry and selection stable;
     /// only this overlay changes.
     @discardableResult
-    func applyMetadata(_ updates: [OpeningMetadataUpdate]) -> Int {
+    func applyMetadata(_ updates: [PhotoItem]) -> Int {
         var accepted = 0
-        for update in updates {
-            let ready = update.item
+        for ready in updates {
             guard ready.primaryFile.metadataIsLoaded,
                   readyItems[ready.id] == nil, let index = indexByID[ready.id],
                   !items[index].primaryFile.metadataIsLoaded else { continue }

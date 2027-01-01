@@ -785,7 +785,7 @@ enum FolderScanner {
         metadataIndex: ArchiveMetadataIndex? = nil,
         commitsMetadataIndex: Bool = true,
         validatesIdentities: Bool = true,
-        metadataReady: (@Sendable (OpeningMetadataUpdate) -> Void)? = nil,
+        metadataReady: (@Sendable (PhotoItem) -> Void)? = nil,
         metadataInterest: OpeningMetadataInterest? = nil,
         metadataWorkers: Int? = nil,
         admissionFloor: Int = 0,
@@ -1200,7 +1200,7 @@ enum FolderScanner {
         recorder: SessionOpeningRecorder?,
         metadataReaderForTesting: (@Sendable (URL) throws -> MetadataExtractor.ScanInfo)?,
         metadataIndex: ArchiveMetadataIndex?,
-        metadataReady: (@Sendable (OpeningMetadataUpdate) -> Void)?,
+        metadataReady: (@Sendable (PhotoItem) -> Void)?,
         metadataInterest: OpeningMetadataInterest?,
         workers: Int = maxMetadataConcurrency,
         admissionFloor: Int = 0,
@@ -1251,7 +1251,7 @@ enum FolderScanner {
                     let item = PhotoItem(primaryFile: file, pairedFile: partnerWithKnownLocation(
                         source.pairedFile, of: file, in: metadataIndex))
                     let completed = results.store(item, at: slot)
-                    metadataReady?(OpeningMetadataUpdate(item: item))
+                    metadataReady?(item)
                     if completed % 25 == 0 || completed == inventoryItems.count {
                         recorder?.progress(.metadata, completed: completed, total: inventoryItems.count)
                     }
