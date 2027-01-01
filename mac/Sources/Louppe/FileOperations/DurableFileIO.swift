@@ -253,7 +253,6 @@ enum DurableFileIO {
     }
 
     /// Writes, without a flush, a disposable file that proves how the volume
-    /// Writes, without a flush, a disposable file that proves how the volume
     /// renames before any photo is touched.
     static func writeCapabilityProbeFile(
         _ data: Data,
