@@ -217,13 +217,21 @@ final class ArchiveNavigationSessionTests: XCTestCase {
         store.selectAllVisible()
         let ids = Set(store.selectedIndices.map { store.items[$0].id })
         let current = store.currentItem?.id
+        let currentIndex = store.currentIndex
         let generation = store.archiveFolderIndex?.generation
+        // It sorts first, so every photo's position changes. Going by position
+        // would put the next Clean Up on other photos.
+        let earliest = fixture.media.appendingPathComponent("A/earliest.txt")
+        try Data("earliest".utf8).write(to: earliest)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 50)],
+                                              ofItemAtPath: earliest.path)
         store.rescan()
         try await until { store.archiveFolderIndex?.generation != generation && !store.isFileOperationRunning }
         try await ready(store)
         XCTAssertEqual(store.archiveSelectedFolderID, "A")
         XCTAssertEqual(Set(store.selectedIndices.map { store.items[$0].id }), ids)
         XCTAssertEqual(store.currentItem?.id, current)
+        XCTAssertNotEqual(store.currentIndex, currentIndex)
         await finish(store)
     }
 

@@ -13,7 +13,7 @@ final class VolumeStableCacheIdentityTests: XCTestCase {
 
     // MARK: Thumbnail keys
 
-    func testThumbnailKeyStillRejectsReplacementsAndOtherVolumes() {
+    func testThumbnailKeyStillRejectsReplacementsAndOtherVolumes() throws {
         let url = URL(fileURLWithPath: "/Volumes/WORK_FAST_A/2026/DSCF0001.RAF")
         let key = ImagePipeline.cacheKey(for: Self.item(url, Self.identity()))
         let variants: [(String, Identity)] = [
@@ -31,6 +31,14 @@ final class VolumeStableCacheIdentityTests: XCTestCase {
         XCTAssertNotEqual(ImagePipeline.cacheKey(for: Self.item(
             URL(fileURLWithPath: "/Volumes/WORK_FAST_A/2026/Other.RAF"), Self.identity())), key,
             "the byte-exact path component is unchanged")
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Louppe-ThumbnailKey-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let scanned = try Self.invalidSourceItem(in: folder, name: "SCANNED.JPG")
+        let scannedKey = ImagePipeline.cacheKey(for: scanned)
+        try FileManager.default.removeItem(at: scanned.primaryURL)
+        XCTAssertEqual(ImagePipeline.cacheKey(for: scanned), scannedKey, "the key never reads the drive after the scan")
     }
 
     // MARK: v5 → v6 promotion
