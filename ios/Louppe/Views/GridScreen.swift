@@ -402,11 +402,17 @@ struct GridScreen: View {
             // Gone a moment ago, while its tile still stood in a grid that a finger holds.
             guard scan.stacks.contains(where: { $0.photos.contains { $0.id == shown } }) else { return }
             leavePanel { open(stack, shown) }
-        case .yes: model.change { $0.mark([shown], .yes) }
-        case .no: model.change { $0.mark([shown], .no) }
-        case .clear: model.change { $0.mark([shown], nil) }
+        case .yes: mark(shown, .yes)
+        case .no: mark(shown, .no)
+        case .clear: mark(shown, nil)
         case .delete: leavePanel { delete(stack.cover(model.decisions)) }
         }
+    }
+
+    /// The grid hears of it here and not only after the screen was drawn with the mark, or each mark would draw it twice.
+    private func mark(_ shown: String, _ decision: Decision?) {
+        model.change { $0.mark([shown], decision) }
+        scan.take(model.decisions)
     }
 
     private func open(_ stack: Stack, _ shown: String) {
