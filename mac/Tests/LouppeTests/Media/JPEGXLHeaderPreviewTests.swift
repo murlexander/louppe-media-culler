@@ -143,7 +143,7 @@ final class JPEGXLHeaderPreviewTests: XCTestCase {
 
     /// Fit is white and waits for the gate; a thumbnail is blue and may wait too.
     private func pipeline(_ gate: Gate, holdsThumbnails: Bool = false) -> ImagePipeline {
-        ImagePipeline(testingDiskCacheRoot: root.appendingPathComponent("cache")) { _, bound in
+        ImagePipeline(diskCacheRoot: root.appendingPathComponent("cache")) { _, bound in
             let isThumbnail = bound != ImagePipeline.fullPixelSize
             if !isThumbnail || holdsThumbnails { gate.wait() }
             if isThumbnail { return Synthetic.solid(.blue, width: 320, height: 213) }

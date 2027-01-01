@@ -18,7 +18,7 @@ final class DecodeBudgetTests: XCTestCase {
         let root = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let photo = try jpegItem(in: root, name: "visited.jxl")
-        let pipeline = ImagePipeline(testingDiskCacheRoot: root.appendingPathComponent("cache"))
+        let pipeline = ImagePipeline(diskCacheRoot: root.appendingPathComponent("cache"))
         let histograms = HistogramPipeline(imagePipeline: pipeline)
         // The mounted view dwells on the shared recipe pipeline.
         let recipes = HighResolutionImagePipeline.shared
@@ -91,7 +91,7 @@ final class DecodeBudgetTests: XCTestCase {
     }
 
     private func gatedPipeline(root: URL, gate: FitDecodeGate) -> ImagePipeline {
-        ImagePipeline(testingDiskCacheRoot: root, fullConcurrency: 2) { url, bound in
+        ImagePipeline(diskCacheRoot: root, fullConcurrency: 2) { url, bound in
             bound == ImagePipeline.fullPixelSize ? gate.decode(url) : decodeBudgetImage()
         }
     }

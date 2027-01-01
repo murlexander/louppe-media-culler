@@ -84,7 +84,7 @@ final class LouppeSpeedRAWTests: XCTestCase {
             }
             XCTAssertEqual(started.value, 1)
             let cacheRoot = root.appendingPathComponent("jpeg-cache-\(UUID())", isDirectory: true)
-            let images = ImagePipeline(testingDiskCacheRoot: cacheRoot)
+            let images = ImagePipeline(diskCacheRoot: cacheRoot)
             let jpegStart = ContinuousClock.now
             let foreground = await images.fullImage(for: jpeg)
             let elapsed = jpegStart.duration(to: .now).components

@@ -31,7 +31,7 @@ final class MediaMaintenanceTests: XCTestCase {
         }
         // Survivors serve disk hits after memory eviction; evicted ones regenerate.
         let decoder = DecodeCounter()
-        let pipeline = ImagePipeline(testingDiskCacheRoot: live.cache, foregroundWork: Self.idle,
+        let pipeline = ImagePipeline(diskCacheRoot: live.cache, foregroundWork: Self.idle,
                                      decoder: { _, _ in decoder.record(); return Self.noise(seed: 999) })
         for item in live.items.suffix(5) { let image = await pipeline.thumbnail(for: item); XCTAssertNotNil(image) }
         XCTAssertEqual(decoder.count, 0, "newest entries survive eviction")
@@ -45,7 +45,7 @@ final class MediaMaintenanceTests: XCTestCase {
         let limit: Int64 = 400 * 1024, interval: Int64 = 100 * 1024
         _ = try Self.seed(root, count: 10, bytes: 50 * 1024)
         let remover = FaultyRemover()
-        let pipeline = ImagePipeline(testingDiskCacheRoot: root, foregroundWork: Self.idle,
+        let pipeline = ImagePipeline(diskCacheRoot: root, foregroundWork: Self.idle,
                                      diskCacheByteLimit: limit, liveMaintenanceWriteInterval: interval,
                                      decoder: { url, _ in Self.noise(seed: url.lastPathComponent.hashValue) },
                                      diskCacheRemover: { try remover.remove($0) })
@@ -166,7 +166,7 @@ final class MediaMaintenanceTests: XCTestCase {
     private func sustainedWrites(count: Int, limit: Int64, interval: Int64?) async throws -> WriteRun {
         let root = try Self.temporaryRoot()
         let cache = root.appendingPathComponent("cache", isDirectory: true)
-        let pipeline = ImagePipeline(testingDiskCacheRoot: cache, foregroundWork: Self.idle,
+        let pipeline = ImagePipeline(diskCacheRoot: cache, foregroundWork: Self.idle,
                                      diskCacheByteLimit: limit, liveMaintenanceWriteInterval: interval,
                                      decoder: { url, _ in Self.noise(seed: url.lastPathComponent.hashValue) })
         var peak: Int64 = 0, largest: Int64 = 0

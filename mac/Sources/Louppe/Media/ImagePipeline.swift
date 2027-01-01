@@ -149,15 +149,15 @@ final class ImagePipeline: @unchecked Sendable {
         // Test hosts get a disposable per-process root and no daily pruning,
         // so hidden test decodes cannot fill or evict a person's thumbnails.
         self.init(
-            testingDiskCacheRoot: ThumbnailDiskCache.sharedRoot,
+            diskCacheRoot: ThumbnailDiskCache.sharedRoot,
             schedulesMaintenance: !RebuildableCacheLocation.isTestHost
         )
     }
 
-    /// Production code always uses `shared`. Tests call this directly and so
-    /// skip UserDefaults and pruning.
+    /// The app uses only `shared`. Tests make their own, which skip UserDefaults
+    /// and pruning unless they ask for maintenance.
     init(
-        testingDiskCacheRoot diskCacheRoot: URL,
+        diskCacheRoot: URL,
         schedulesMaintenance: Bool = false,
         thumbnailConcurrency: Int? = nil,
         fullConcurrency: Int? = nil,

@@ -18,7 +18,7 @@ final class OpeningMediaAccessTests: XCTestCase {
         let entered = expectation(description: "native decoder entered")
         let release = DispatchSemaphore(value: 0)
         defer { release.signal() }
-        let pipeline = ImagePipeline(testingDiskCacheRoot: root.appendingPathComponent("cache"), fullConcurrency: 1,
+        let pipeline = ImagePipeline(diskCacheRoot: root.appendingPathComponent("cache"), fullConcurrency: 1,
                                      decoder: { _, _ in
             entered.fulfill()
             _ = release.wait(timeout: .now() + 10)

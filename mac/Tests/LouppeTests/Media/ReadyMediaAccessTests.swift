@@ -224,7 +224,7 @@ private final class ReadyAccessHarness: @unchecked Sendable {
 
     init(kind: Kind, root: URL, worker: ReadyAccessWorker, coordinator: ForegroundWorkCoordinator = ForegroundWorkCoordinator()) {
         self.kind = kind
-        image = ImagePipeline(testingDiskCacheRoot: root.appendingPathComponent("cache"), thumbnailConcurrency: 1,
+        image = ImagePipeline(diskCacheRoot: root.appendingPathComponent("cache"), thumbnailConcurrency: 1,
                               fullConcurrency: 1, foregroundWork: coordinator) { url, _ in
             readyPixels(width: worker.read(tryURL: url))
         }

@@ -16,7 +16,7 @@ final class MediaRevisionTests: XCTestCase {
         try FileManager.default.removeItem(at: url)
         try FileManager.default.moveItem(at: replacement, to: url)
         XCTAssertFalse(MediaSourceRevision(original).matchesCurrentFile())
-        let pipeline = ImagePipeline(testingDiskCacheRoot: folder.appendingPathComponent("cache"))
+        let pipeline = ImagePipeline(diskCacheRoot: folder.appendingPathComponent("cache"))
         let oldThumbnail = await pipeline.thumbnail(for: original)
         let oldFull = await pipeline.fullImage(for: original)
         let oldHistogram = await HistogramPipeline.shared.analysis(for: original)

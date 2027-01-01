@@ -50,7 +50,7 @@ final class ImagePipelineCacheTests: XCTestCase {
         let folder = try makeTemporaryDirectory(named: "unread-video")
         defer { try? FileManager.default.removeItem(at: folder) }
         let hang = DispatchSemaphore(value: 0)
-        let pipeline = ImagePipeline(testingDiskCacheRoot: folder.appendingPathComponent("cache"), decoder: { url, _ in
+        let pipeline = ImagePipeline(diskCacheRoot: folder.appendingPathComponent("cache"), decoder: { url, _ in
             guard url.pathExtension == "mov" else {
                 return CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
                                  space: CGColorSpaceCreateDeviceRGB(),
@@ -123,7 +123,7 @@ final class ImagePipelineCacheTests: XCTestCase {
         let sRGB = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
         let decoded = try makeImage([UInt8](repeating: 255, count: 8 * 8 * 4), width: 8, height: 8, bits: 8,
                                     space: sRGB, alpha: .noneSkipLast)
-        let pipeline = ImagePipeline(testingDiskCacheRoot: folder.appendingPathComponent("cache"),
+        let pipeline = ImagePipeline(diskCacheRoot: folder.appendingPathComponent("cache"),
                                      decoder: { _, _ in decoded })
         let url = folder.appendingPathComponent("photo.jpg")
         try Data("photo".utf8).write(to: url)
@@ -305,7 +305,7 @@ final class ImagePipelineCacheTests: XCTestCase {
             fileSize: Int64(values.fileSize ?? 0)
         )
         let cacheRoot = folder.appendingPathComponent("cache", isDirectory: true)
-        let pipeline = ImagePipeline(testingDiskCacheRoot: cacheRoot)
+        let pipeline = ImagePipeline(diskCacheRoot: cacheRoot)
         let currentURL = currentCacheURL(for: item, root: cacheRoot)
         try FileManager.default.createDirectory(
             at: cacheRoot,

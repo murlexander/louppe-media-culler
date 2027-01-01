@@ -678,7 +678,7 @@ private final class FeelRun {
                 try? FileManager.default.copyItem(at: root, to: kept)
             }
         }
-        let writer = ImagePipeline(testingDiskCacheRoot: ThumbnailDiskCache.sharedRoot)
+        let writer = ImagePipeline(diskCacheRoot: ThumbnailDiskCache.sharedRoot)
         try drain("disk thumbnails", timeout: 180_000) {
             // The disk writer drops what it cannot queue, so feed it in small batches.
             for start in stride(from: 0, to: items.count, by: 16) {
@@ -912,7 +912,7 @@ private final class FeelRun {
     private func jumpWithoutBrowser(_ type: String, _ positions: Range<Int>) throws {
         let targets = (0..<(quick ? 3 : 6)).map { store.visibleIndices[positions.upperBound - 3 - $0 * 5] }
         let photos = targets.map { store.items[$0] }
-        let writer = ImagePipeline(testingDiskCacheRoot: ThumbnailDiskCache.sharedRoot)
+        let writer = ImagePipeline(diskCacheRoot: ThumbnailDiskCache.sharedRoot)
         try drain("stand-in thumbnails") {
             await Self.load(photos[...], from: writer)
             await writer.diskCache.waitForPendingWrites()

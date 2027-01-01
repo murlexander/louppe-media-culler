@@ -14,7 +14,7 @@ final class MediaPerformanceTests: XCTestCase {
             defer { try? FileManager.default.removeItem(at: root) }
             let gate = MediaDecodeGate()
             defer { gate.release.signal() }
-            let pipeline = ImagePipeline(testingDiskCacheRoot: root, thumbnailConcurrency: 1, fullConcurrency: 1) { _, _ in
+            let pipeline = ImagePipeline(diskCacheRoot: root, thumbnailConcurrency: 1, fullConcurrency: 1) { _, _ in
                 let call = gate.begin()
                 defer { gate.end() }
                 gate.started.signal()
@@ -46,7 +46,7 @@ final class MediaPerformanceTests: XCTestCase {
             defer { try? FileManager.default.removeItem(at: root) }
             let gate = MediaDecodeGate()
             defer { gate.release.signal() }
-            let pipeline = ImagePipeline(testingDiskCacheRoot: root, thumbnailConcurrency: 1, fullConcurrency: 1) { _, _ in
+            let pipeline = ImagePipeline(diskCacheRoot: root, thumbnailConcurrency: 1, fullConcurrency: 1) { _, _ in
                 let call = gate.begin()
                 defer { gate.end() }
                 if call == 1 {

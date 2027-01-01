@@ -22,7 +22,7 @@ final class RawDisplayTests: XCTestCase {
         CGImageDestinationAddImage(destination, image, nil)
         XCTAssertTrue(CGImageDestinationFinalize(destination))
         let item = PhotoItem(id: url.lastPathComponent, primaryURL: url, pairedURL: nil, captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1)
-        let pipeline = ImagePipeline(testingDiskCacheRoot: folder.appendingPathComponent("cache"))
+        let pipeline = ImagePipeline(diskCacheRoot: folder.appendingPathComponent("cache"))
         let fast = await pipeline.fullImage(for: item)
         XCTAssertNotNil(fast)
         XCTAssertNil(pipeline.cachedFullImage(for: item, mode: .raw))
