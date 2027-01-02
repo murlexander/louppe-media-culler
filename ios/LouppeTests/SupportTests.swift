@@ -120,6 +120,7 @@ import XCTest
 
     // MARK: Tips, with Apple's test shop
 
+    /// On the first start of a new simulator Apple's test shop is not ready, and every purchase fails. The next run is right.
     private func session() throws -> SKTestSession {
         guard #available(iOS 27, *) else { throw XCTSkip("The iOS 26.4 simulator answers notEntitled to every test shop") }
         let session = try SKTestSession(configurationFileNamed: "Tips")
