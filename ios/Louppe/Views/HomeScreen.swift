@@ -45,7 +45,7 @@ struct HomeScreen: View {
     /// the usual number. Each part keeps that room until Photos has said what it holds and he can't see it change,
     /// so that nothing moves under his eyes while the library is read. Nil until the page stands.
     @State private var held: [HomePart: Int]?
-    /// The parts that begin below the window.
+    /// The parts that begin below the window, or show no more than their heading.
     @State private var below: Set<HomePart> = []
     /// A grid has covered Home for longer than it takes to slide in.
     @State private var isCovered = false
@@ -186,17 +186,24 @@ struct HomeScreen: View {
     /// Photos has said how many trips there are, or at least that there are more than Home ever shows.
     private var knowsTrips: Bool { model.isWhole || model.isLoaded && model.trips.count > HomeCount.mostTrips }
 
-    private var isBare: Bool { model.isWhole && model.shelves != nil && model.homeTrips.isEmpty && model.recentAlbums.isEmpty && model.mediaTypes.isEmpty }
+    /// Everything is known, and each part after this one is empty or begins below the window. When this one takes the
+    /// size it needs, only a gap closes before his eyes.
+    private func isLastInView(_ part: HomePart) -> Bool {
+        guard model.isWhole, model.shelves != nil else { return false }
+        let all: [(HomePart, Bool)] = [(.trips, model.homeTrips.isEmpty), (.albums, model.recentAlbums.isEmpty), (.types, model.mediaTypes.isEmpty)]
+        return all.drop { $0.0 != part }.dropFirst().allSatisfy { $0.1 || below.contains($0.0) }
+    }
 
     /// He is not looking at Home.
     private var isAway: Bool { isCovered || phase == .background }
 
     /// A part lets go of its room once Photos has said what it holds, and either the room is right as it is, or he
-    /// can't see it change: a grid covers Home, the app is in the background, or the part begins below the window.
+    /// can't see it change: a grid covers Home, the app is in the background, or the part begins below the window. With
+    /// few trips or albums the page would stay half blank, so the last part in view lets go as well.
     private func keeps(_ part: HomePart, isKnown: Bool, isSame: Bool, _ view: some View) -> some View {
         view
-            .onGeometryChange(for: Bool.self) { $0.bounds(of: .scrollView).map { $0.maxY <= 0 } ?? false } action: { if $0 { below.insert(part) } else { below.remove(part) } }
-            .onChange(of: isKnown && (isSame || isAway || below.contains(part)), initial: true) { _, isFree in if isFree { held?[part] = nil } }
+            .onGeometryChange(for: Bool.self) { $0.bounds(of: .scrollView).map { $0.maxY <= 44 } ?? false } action: { if $0 { below.insert(part) } else { below.remove(part) } }
+            .onChange(of: isKnown && (isSame || isAway || below.contains(part) || isLastInView(part)), initial: true) { _, isFree in if isFree { held?[part] = nil } }
     }
 
     private var library: some View {
@@ -236,9 +243,6 @@ struct HomeScreen: View {
             .onGeometryChange(for: CGFloat.self) { max(0, $0.containerCornerInsets.topLeading.height) } action: { windowButtons = $0 }
         }
         .task { if held == nil { held = first } }
-        // With only a few photos there may be no trip, album or media type. Nothing is there to move then, and the
-        // rooms would leave most of the page blank.
-        .onChange(of: isBare) { if $1 { held = [:] } }
         // Another access empties the lists, and the page is laid out anew.
         .onChange(of: model.access) { held = first }
     }
