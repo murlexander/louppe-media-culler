@@ -60,12 +60,21 @@ struct XMPPreparedWrite: Sendable {
         )
     }
 
-    var existingChangeSummary: XMPFieldMapping.ExistingChangeSummary {
-        guard action == .update, let originalPacket else { return .none }
+    var category: XMPPublicationCategory {
+        switch action {
+        case .create: return .create
+        case .update: return .update
+        case .alreadyCurrent: return .alreadyCurrent
+        }
+    }
+
+    /// What an update would change in the existing packet.
+    var changeCounts: XMPPublicationChangeCounts {
+        guard action == .update, let originalPacket else { return .init() }
         return (try? XMPFieldMapping.inspectExistingChanges(
             packet: originalPacket,
             metadata: metadata
-        )) ?? .none
+        )) ?? .init()
     }
 }
 
@@ -73,12 +82,6 @@ struct XMPPreflightFingerprint: Equatable, Sendable {
     let action: XMPPreparedWrite.Action
     let originalRevision: XMPFileRevision?
     let originalDigest: Data?
-}
-
-struct XMPWriteResult: Equatable, Sendable {
-    let path: XMPExactFileSystemPath
-    let action: XMPPreparedWrite.Action
-    let committedRevision: XMPFileRevision
 }
 
 struct XMPMetadataStoreTestHooks: @unchecked Sendable {
@@ -183,20 +186,28 @@ actor XMPMetadataStore {
         )
     }
 
+    @discardableResult
     func commit(
         _ prepared: XMPPreparedWrite,
         sourceValidation: XMPPublicationSourceValidation? = nil,
         testHooks: XMPMetadataStoreTestHooks = .none,
         isCancelled: () -> Bool = { false }
-    ) throws -> XMPWriteResult {
+    ) throws -> XMPPreparedWrite.Action {
         try Task.checkCancellation()
         try sourceValidation?.validate()
-        let directory = try sourceValidation.map { try DurableFileIO.BoundDirectory($0.parent) }
-        switch prepared.action {
-        case .alreadyCurrent:
+        let directory = try DurableFileIO.BoundDirectory(
+            sourceValidation?.parent ?? DurableFileIO.DirectoryBinding(url: prepared.path.parent.url))
+        /// Runs last before the packet is published.
+        func validateSource() throws {
+            if isCancelled() { throw CancellationError() }
             try testHooks.beforeFinalValidation?()
+            try Task.checkCancellation()
             try sourceValidation?.validate()
             try sourceValidation?.membership.validate(isCancelled: isCancelled)
+        }
+        switch prepared.action {
+        case .alreadyCurrent:
+            try validateSource()
             let snapshot = try readSnapshot(prepared.path)
             guard snapshot.data == prepared.originalPacket,
                   snapshot.revision == prepared.originalRevision else {
@@ -207,29 +218,15 @@ actor XMPMetadataStore {
                 metadata: prepared.metadata
             )
             try sourceValidation?.validate()
-            return XMPWriteResult(
-                path: prepared.path,
-                action: .alreadyCurrent,
-                committedRevision: snapshot.revision
-            )
+            return .alreadyCurrent
 
         case .create:
-            let validate = {
-                try testHooks.beforeFinalValidation?()
-                try Task.checkCancellation()
-                try sourceValidation?.validate()
-                try sourceValidation?.membership.validate(isCancelled: isCancelled)
-                guard try self.lstat(prepared.path) == nil else {
+            try directory.atomicWrite(prepared.finalPacket, to: prepared.path.url, exclusive: true) {
+                try validateSource()
+                guard try lstat(prepared.path) == nil else {
                     throw StoreError.fileChanged
                 }
-                try self.requireSafeParent(of: prepared.path)
-            }
-            if let directory {
-                try directory.atomicWrite(prepared.finalPacket, to: prepared.path.url,
-                                          exclusive: true, validateBeforePublish: validate)
-            } else {
-                try DurableFileIO.atomicCreate(prepared.finalPacket, at: prepared.path.url,
-                                               fullSync: true, validateBeforePublish: validate)
+                try requireSafeParent(of: prepared.path)
             }
 
         case .update:
@@ -237,25 +234,14 @@ actor XMPMetadataStore {
                   let expectedRevision = prepared.originalRevision else {
                 throw StoreError.fileChanged
             }
-            let validate = {
-                try testHooks.beforeFinalValidation?()
-                try Task.checkCancellation()
-                try sourceValidation?.validate()
-                try sourceValidation?.membership.validate(isCancelled: isCancelled)
-                let live = try self.readSnapshot(prepared.path)
+            try directory.atomicWrite(prepared.finalPacket, to: prepared.path.url, exclusive: false) {
+                try validateSource()
+                let live = try readSnapshot(prepared.path)
                 guard live.revision == expectedRevision,
                       live.data == expectedData else {
                     throw StoreError.fileChanged
                 }
             }
-            if let directory {
-                try directory.atomicWrite(prepared.finalPacket, to: prepared.path.url,
-                                          exclusive: false, validateBeforePublish: validate)
-            } else {
-                try DurableFileIO.atomicWrite(prepared.finalPacket, to: prepared.path.url,
-                                              fullSync: true, validateBeforeReplace: validate)
-            }
-
         }
 
         try sourceValidation?.validate()
@@ -267,15 +253,10 @@ actor XMPMetadataStore {
             packet: committed.data,
             metadata: prepared.metadata
         )
-        return XMPWriteResult(
-            path: prepared.path,
-            action: prepared.action,
-            committedRevision: committed.revision
-        )
+        return prepared.action
     }
 
-    /// Advisory preflight only. The exact lstat/read/CAS boundary in `commit`
-    /// remains authoritative because permissions may change after review.
+    /// For the preview only; `commit` checks again.
     func requireWritable(_ prepared: XMPPreparedWrite) throws {
         let target = prepared.action == .create
             ? prepared.path.parent
@@ -373,18 +354,10 @@ actor XMPMetadataStore {
     private func lstat(
         _ path: XMPExactFileSystemPath
     ) throws -> Darwin.stat? {
-        var info = Darwin.stat()
-        var failure: Int32 = 0
-        let status = path.withFileSystemRepresentation { pointer in
-            var result: Int32
-            repeat {
-                result = Darwin.lstat(pointer, &info)
-            } while result != 0 && errno == EINTR
-            if result != 0 { failure = errno }
-            return result
+        do {
+            return try DurableFileIO.status(of: path.url)
+        } catch DurableFileIO.IOError.system(_, _, let code) {
+            throw StoreError.couldNotInspect(code)
         }
-        if status == 0 { return info }
-        if failure == ENOENT || failure == ENOTDIR { return nil }
-        throw StoreError.couldNotInspect(failure)
     }
 }

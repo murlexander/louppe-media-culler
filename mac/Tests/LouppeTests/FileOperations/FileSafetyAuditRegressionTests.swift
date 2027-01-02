@@ -236,7 +236,7 @@ final class FileSafetyAuditRegressionTests: XCTestCase {
             }
             if variant == "recorded-quarantine" {
                 try DurableFileIO.atomicExclusiveRename(from: partial, to: packetTarget)
-                try DurableFileIO.syncRenameDirectories(from: partial, to: packetTarget, fullSync: true)
+                try DurableFileIO.syncRenameDirectories(from: partial, to: packetTarget)
             }
             if variant == "replacement" {
                 try FileManager.default.moveItem(at: partial, to: root.appendingPathComponent("SavedPartial"))
@@ -292,7 +292,7 @@ final class FileSafetyAuditRegressionTests: XCTestCase {
             let quarantine = try XCTUnwrap(writer.temporaryURL(at: 2))
             if position != "target" {
                 try DurableFileIO.atomicExclusiveRename(from: retirement, to: quarantine)
-                try DurableFileIO.syncRenameDirectories(from: retirement, to: quarantine, fullSync: true)
+                try DurableFileIO.syncRenameDirectories(from: retirement, to: quarantine)
             }
             if position == "unlinked" {
                 try DurableFileIO.unlinkRegularFile(at: quarantine)
@@ -343,7 +343,7 @@ final class FileSafetyAuditRegressionTests: XCTestCase {
             XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: journals))
         }
         XCTAssertFalse(FileOperationJournal.contentsEqual(fifo, regular))
-        XCTAssertThrowsError(try DurableFileIO.syncFile(at: fifo, fullSync: true))
+        XCTAssertThrowsError(try DurableFileIO.syncFile(at: fifo))
     }
 
     func testMalformedFIFOJournalReturnsUnresolvedWithoutReadingTheFIFO() throws {
@@ -411,11 +411,11 @@ final class FileSafetyAuditRegressionTests: XCTestCase {
         try writer.mark(.started, fileAt: index)
         let temporary = try XCTUnwrap(writer.temporaryURL(at: index))
         try DurableFileIO.atomicExclusiveRename(from: source, to: temporary)
-        try DurableFileIO.syncRenameDirectories(from: source, to: temporary, fullSync: true)
+        try DurableFileIO.syncRenameDirectories(from: source, to: temporary)
         let staged = try FileOperationJournal.captureIdentity(at: temporary)
         try writer.mark(.staged, fileAt: index, identityAt: temporary, expectedIdentity: staged)
         try DurableFileIO.atomicExclusiveRename(from: temporary, to: destination)
-        try DurableFileIO.syncRenameDirectories(from: temporary, to: destination, fullSync: true)
+        try DurableFileIO.syncRenameDirectories(from: temporary, to: destination)
         let completed = try FileOperationJournal.captureIdentity(at: destination)
         try writer.mark(.completed, fileAt: index, identityAt: destination, expectedIdentity: completed)
     }
@@ -427,7 +427,7 @@ final class FileSafetyAuditRegressionTests: XCTestCase {
         let staged = try FileOperationJournal.captureIdentity(at: temporary)
         try writer.mark(.staged, fileAt: index, identityAt: temporary, expectedIdentity: staged, includeStatusChange: false)
         try DurableFileIO.atomicExclusiveRename(from: temporary, to: destination)
-        try DurableFileIO.syncRenameDirectories(from: temporary, to: destination, fullSync: true)
+        try DurableFileIO.syncRenameDirectories(from: temporary, to: destination)
         let completed = try FileOperationJournal.captureIdentity(at: destination)
         try writer.mark(.completed, fileAt: index, identityAt: destination, expectedIdentity: completed, includeStatusChange: false)
     }

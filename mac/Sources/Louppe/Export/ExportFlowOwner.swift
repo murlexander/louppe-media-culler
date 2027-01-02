@@ -1,5 +1,4 @@
 import Combine
-import Foundation
 
 /// One Export flow and its workers, owned by the store so they outlive the
 /// sheet. `SessionStore.presentExport` starts it and Root's sheet dismissal

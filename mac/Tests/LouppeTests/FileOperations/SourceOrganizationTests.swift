@@ -386,10 +386,10 @@ final class SourceOrganizationTests: XCTestCase {
             prepareDestinationDirectories: {
                 _ = try self.directory("Organized/Yes", under: fixture.photos)
             }, sourceFolderIdentity: prepared.sourceFolderIdentity,
-            afterMoveDirectoriesOpened: {
+            testHooks: .init(afterMoveDirectoriesOpened: {
                 try! FileManager.default.moveItem(at: organized, to: escaped)
                 try! FileManager.default.createSymbolicLink(at: organized, withDestinationURL: escaped)
-            }, progress: { _, _ in }
+            }), progress: { _, _ in }
         )
         XCTAssertEqual(result.movedFiles, 0)
         XCTAssertEqual(try Data(contentsOf: source), Data("A.JPG".utf8))

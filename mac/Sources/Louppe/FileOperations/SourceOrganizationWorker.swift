@@ -2,8 +2,7 @@ import Darwin
 import Foundation
 
 struct SourceOrganizationUndoRecord: Sendable {
-    /// Identifies this change on the undo stack, so its result panel offers
-    /// Undo only while this change is the next step.
+    /// The result panel offers Undo only while this is the next step.
     let id = UUID()
     let sourceFolder: URL
     let sourceFolderIdentity: SessionPersistence.SourceFolderIdentity
@@ -197,24 +196,13 @@ enum SourceOrganizationWorker {
         syncPolicy: DurableFileIO.DirectorySyncPolicy
     ) throws {
         let root = try XMPExactFileSystemPath(url: rootDirectory.binding.url)
-        if directory == root { return }
-        var prefix = root.bytes
-        if prefix.last != UInt8(ascii: "/") {
-            prefix.append(UInt8(ascii: "/"))
-        }
-        guard directory.bytes.starts(with: prefix) else {
+        guard let relative = XMPExactFileSystemPath.relativeBytes(of: directory.bytes, under: root.bytes) else {
             throw WorkerError.unsafeDestination(directory.url)
         }
-        let relative = directory.bytes.dropFirst(prefix.count)
         let components = relative.split(separator: UInt8(ascii: "/"))
         var current = rootDirectory
         for rawComponent in components {
             let component = Data(rawComponent)
-            guard !component.isEmpty,
-                  component != Data(".".utf8),
-                  component != Data("..".utf8) else {
-                throw WorkerError.unsafeDestination(directory.url)
-            }
             guard SourceOrganizationPlanner.isScannerVisibleFolderName(
                 String(decoding: component, as: UTF8.self)
             ) else {
@@ -233,10 +221,8 @@ enum SourceOrganizationWorker {
         }
     }
 
-    /// ExFAT on macOS rejects RENAME_EXCL and directory fsync. Before touching
-    /// a photograph, prove Foundation's documented no-overwrite move contract
-    /// and require that its successful move preserves the physical identity.
-    /// Failure leaves the active journal consistent and stops at zero.
+    /// ExFAT rejects RENAME_EXCL and directory fsync. Before touching a photo,
+    /// prove that Foundation's move never overwrites and keeps the file's identity.
     private static func verifyMoveCompatibility(
         for plan: SourceOrganizationPlan
     ) throws {
@@ -315,7 +301,6 @@ enum SourceOrganizationWorker {
             try DurableFileIO.syncRenameDirectories(
                 from: source,
                 to: occupied,
-                fullSync: true,
                 policy: policy
             )
             let movedIdentity = try FileOperationJournal.captureIdentity(
@@ -362,16 +347,6 @@ enum SourceOrganizationWorker {
         return cocoa.domain == NSPOSIXErrorDomain && cocoa.code == Int(EEXIST)
             || cocoa.domain == NSCocoaErrorDomain
                 && cocoa.code == NSFileWriteFileExistsError
-    }
-
-    private static func lstat(
-        _ path: XMPExactFileSystemPath
-    ) -> Darwin.stat? {
-        var value = Darwin.stat()
-        let result = path.withFileSystemRepresentation {
-            Darwin.lstat($0, &value)
-        }
-        return result == 0 ? value : nil
     }
 
     private static func componentCount(_ path: Data) -> Int {

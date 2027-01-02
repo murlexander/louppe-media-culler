@@ -412,9 +412,9 @@ final class XMPPhase7Tests: XCTestCase {
             to: destination,
             xmpPlan: xmp,
             journalDirectory: journals,
-            fileCopier: { _, _ in
+            testHooks: .init(fileCopier: { _, _ in
                 throw CocoaError(.fileWriteNoPermission)
-            }
+            })
         ) { _, _ in }
 
         XCTAssertEqual(result.copiedFiles, 0)

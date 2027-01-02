@@ -395,7 +395,7 @@ final class XMPPhase5Tests: XCTestCase {
         )
         XCTAssertEqual(create.action, .create)
         let createResult = try await store.commit(create)
-        XCTAssertEqual(createResult.action, .create)
+        XCTAssertEqual(createResult, .create)
         XCTAssertEqual(try Data(contentsOf: media), mediaBytes)
 
         let changed = XMPPublicationMetadata(
@@ -407,7 +407,7 @@ final class XMPPhase5Tests: XCTestCase {
         let update = try await store.prepareWrite(path: path, metadata: changed)
         XCTAssertEqual(update.action, .update)
         let updateResult = try await store.commit(update)
-        XCTAssertEqual(updateResult.action, .update)
+        XCTAssertEqual(updateResult, .update)
         XCTAssertEqual(try Data(contentsOf: media), mediaBytes)
         try XMPFieldMapping.verify(
             packet: Data(contentsOf: sidecar),
@@ -677,8 +677,8 @@ final class XMPPhase5Tests: XCTestCase {
         )
         let unicode = try XMPSidecarResolver.resolve(
             members: [
-                XMPStemFamilyMember(mediaPath: composed, metadata: sampleMetadata()),
-                XMPStemFamilyMember(mediaPath: decomposed, metadata: sampleMetadata()),
+                try XMPStemFamilyMember(mediaURL: composed.url, metadata: sampleMetadata()),
+                try XMPStemFamilyMember(mediaURL: decomposed.url, metadata: sampleMetadata()),
             ],
             directoryEntries: [composed, decomposed],
             caseSensitiveNames: true

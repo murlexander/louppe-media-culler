@@ -116,10 +116,10 @@ final class GrantLifecycleTests: XCTestCase {
                 items, to: destination, journalDirectory: journals,
                 isCancelled: { cancellation.isSet },
                 cancellationReason: { cancellation.reason },
-                fileCopier: { from, to in
+                testHooks: .init(fileCopier: { from, to in
                     try FileManager().copyItem(at: from, to: to)
                     if cancelsAfterFirst { cancellation.request(.userConfirmed) }
-                },
+                }),
                 progress: { _, _ in }
             )
         }

@@ -1,9 +1,7 @@
 import Darwin
 import Foundation
 
-/// A path whose authority is its exact NUL-free filesystem bytes. Display URLs
-/// may be derived from it, but publication plans never regenerate these bytes
-/// from a Swift path string.
+/// A path kept as its exact filesystem bytes, never rebuilt from a Swift string.
 struct XMPExactFileSystemPath: Hashable, Sendable {
     enum PathError: LocalizedError {
         case invalidRepresentation
@@ -39,7 +37,7 @@ struct XMPExactFileSystemPath: Hashable, Sendable {
     }
 
     var url: URL {
-        // Every initializer proves this conversion and byte-for-byte round trip.
+        // Every initializer proved this conversion.
         try! Self.makeURL(bytes: bytes)
     }
 
@@ -80,12 +78,18 @@ struct XMPExactFileSystemPath: Hashable, Sendable {
         return path
     }
 
-    /// Whether a directory entry exists at these exact bytes. `lstat` keeps a
-    /// symlink visible as an entry; the store's own open path decides whether
-    /// the target is a safe regular file.
+    /// A symlink counts as an entry; opening it decides whether it is safe.
     var entryExists: Bool {
         var info = Darwin.stat()
         return withFileSystemRepresentation { Darwin.lstat($0, &info) == 0 }
+    }
+
+    /// The part of `path` below `root`, empty for `root` itself, or nil outside it.
+    static func relativeBytes(of path: Data, under root: Data) -> Data? {
+        if path == root { return Data() }
+        var prefix = root
+        if prefix.last != UInt8(ascii: "/") { prefix.append(UInt8(ascii: "/")) }
+        return path.starts(with: prefix) ? path.dropFirst(prefix.count) : nil
     }
 
     func withFileSystemRepresentation<Result>(
@@ -98,13 +102,13 @@ struct XMPExactFileSystemPath: Hashable, Sendable {
         }
     }
 
-    private static func captureBytes(_ url: URL) -> Data? {
+    static func captureBytes(_ url: URL) -> Data? {
         url.withUnsafeFileSystemRepresentation { pointer in
             pointer.map { Data(bytes: $0, count: strlen($0)) }
         }
     }
 
-    private static func makeURL(bytes: Data) throws -> URL {
+    static func makeURL(bytes: Data) throws -> URL {
         var terminated = bytes
         terminated.append(0)
         return try terminated.withUnsafeBytes { rawBuffer in
@@ -117,5 +121,32 @@ struct XMPExactFileSystemPath: Hashable, Sendable {
                 relativeTo: nil
             )
         }
+    }
+}
+
+/// A filename split at its last dot, unless the dot starts the name.
+enum Filename {
+    static func stem(_ name: Data) -> Data {
+        name[..<(extensionStart(in: name) ?? name.endIndex)]
+    }
+
+    static func stem(_ name: String) -> String {
+        guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return name }
+        return String(name[..<dot])
+    }
+
+    /// The extension with its dot, or nothing.
+    static func suffix(_ name: Data) -> Data {
+        name[(extensionStart(in: name) ?? name.endIndex)...]
+    }
+
+    private static func extensionStart(in name: Data) -> Data.Index? {
+        name.lastIndex(of: UInt8(ascii: ".")).flatMap { $0 == name.startIndex ? nil : $0 }
+    }
+
+    /// Equal for names that the volume treats as one.
+    static func key(_ name: String, caseSensitive: Bool) -> String {
+        let normalized = name.precomposedStringWithCanonicalMapping
+        return caseSensitive ? normalized : normalized.lowercased()
     }
 }

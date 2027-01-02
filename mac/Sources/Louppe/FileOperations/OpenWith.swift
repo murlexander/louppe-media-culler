@@ -46,7 +46,6 @@ enum PhotoEditorKind: Int, CaseIterable, Sendable {
 struct PhotoEditorApplication: Identifiable, Equatable, Sendable {
     let kind: PhotoEditorKind
     let url: URL
-    let bundleIdentifier: String
     let title: String
     var id: String { url.standardizedFileURL.path }
 }
@@ -105,9 +104,8 @@ struct LiveOpenWithWorkspace: OpenWithWorkspace {
     }
 }
 
-/// A short-lived snapshot of installed editors and their icons. Lookups run
-/// off-main and are never repeated per tile or per redraw; menus read the
-/// published list and never ask the workspace for an icon.
+/// The installed editors and their icons, looked up off-main. Menus only read
+/// the published list.
 @MainActor
 final class PhotoEditorCatalog: ObservableObject {
     static let shared = PhotoEditorCatalog(workspace: LiveOpenWithWorkspace())
@@ -126,9 +124,8 @@ final class PhotoEditorCatalog: ObservableObject {
 
     init(workspace: any OpenWithWorkspace, notificationCenter: NotificationCenter = .default) {
         self.workspace = workspace
-        // Editors installed or removed while Louppe was in the background:
-        // activation only marks the list stale; the next Open With menu or
-        // palette that is built refreshes it off-main.
+        // Editors may have changed while Louppe was in the background. The next
+        // menu or palette refreshes the list.
         activationObserver = notificationCenter.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -183,7 +180,6 @@ final class PhotoEditorCatalog: ObservableObject {
         if editors != snapshot.editors { editors = snapshot.editors }
     }
 
-    /// The icon fetched with the published list; never a workspace lookup.
     func icon(for editor: PhotoEditorApplication) -> NSImage? { icons[editor.id] }
 
     #if LOUPPE_TEST_SEAMS
@@ -200,7 +196,7 @@ final class PhotoEditorCatalog: ObservableObject {
     /// duplicate display names disambiguated by version.
     nonisolated static func resolve(using workspace: any OpenWithWorkspace) -> [PhotoEditorApplication] {
         var seen = Set<String>()
-        var found: [(PhotoEditorKind, URL, String)] = []
+        var found: [(PhotoEditorKind, URL)] = []
         for kind in PhotoEditorKind.allCases {
             var candidates = kind.bundleIdentifiers.flatMap(workspace.applicationURLs(bundleIdentifier:))
             if kind.discoversHandlers {
@@ -212,7 +208,7 @@ final class PhotoEditorCatalog: ObservableObject {
                       let identifier = workspace.bundleIdentifier(ofApplicationAt: url),
                       kind.matches(bundleIdentifier: identifier) else { continue }
                 seen.insert(key)
-                found.append((kind, url, identifier))
+                found.append((kind, url))
             }
         }
         let names = found.map { workspace.displayName(ofApplicationAt: $0.1) }
@@ -222,7 +218,7 @@ final class PhotoEditorCatalog: ObservableObject {
                let version = workspace.version(ofApplicationAt: entry.1) {
                 title = "\(title) (\(version))"
             }
-            return PhotoEditorApplication(kind: entry.0, url: entry.1, bundleIdentifier: entry.2, title: title)
+            return PhotoEditorApplication(kind: entry.0, url: entry.1, title: title)
         }
     }
 }
@@ -233,9 +229,7 @@ enum OpenWithChoice: Equatable, Sendable {
     case defaultApplication
 }
 
-/// What one Open With request will send, decided off-main from the
-/// originals that still exist. Louppe asks Launch Services to open the files
-/// in place; it never moves, imports or changes them.
+/// What one Open With request will send, from the originals that still exist.
 struct OpenWithPlan: Equatable, Sendable {
     struct Request: Equatable, Sendable {
         let applicationURL: URL
@@ -272,8 +266,7 @@ struct OpenWithPlan: Equatable, Sendable {
         case .defaultApplication:
             var order: [String] = []
             var groups: [String: (URL, [URL])] = [:]
-            // Launch Services returns the same few handlers for every file;
-            // standardize each distinct one once.
+            // Many files, few applications: standardize each one once.
             var keys: [URL: String] = [:]
             for url in present {
                 guard let application = workspace.defaultApplicationURL(toOpen: url) else {
@@ -380,13 +373,10 @@ enum OriginalFilesOpener {
         }
     }
 
-    /// The confirmation's Open button. The alert may clear its binding before
-    /// running the action, so the presented value is passed in rather than
-    /// read back from the store; one confirmation opens at most once. The
-    /// files the question named are checked again off-main, and Open never
-    /// asks twice, even if the count changed; files that dropped out are
-    /// reported as missing. A file that became available or gained a default
-    /// app while the question was open is not added.
+    /// The confirmation's Open button. The alert may clear its binding before the
+    /// action runs, so the value is passed in; one confirmation opens at most
+    /// once. Files that dropped out meanwhile are reported as missing. Open never
+    /// asks twice and never adds a file the question didn't name.
     static func confirm(_ pending: PendingOpenWith, store: SessionStore) {
         guard store.confirmedOpenWithID != pending.id else { return }
         store.confirmedOpenWithID = pending.id
@@ -409,8 +399,7 @@ enum OriginalFilesOpener {
         }
     }
 
-    /// Cancel, Esc, or the alert dismissing itself: drops the held plan and
-    /// its read access; nothing opens.
+    /// Cancel, Esc, or the alert dismissing itself.
     static func cancelPending(store: SessionStore) {
         store.pendingOpenWith = nil
     }

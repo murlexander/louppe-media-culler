@@ -26,19 +26,6 @@ enum XMPFieldMappingError: LocalizedError, Equatable {
 }
 
 enum XMPFieldMapping {
-    struct ExistingChangeSummary: Equatable, Sendable {
-        let stars: Bool
-        let color: Bool
-        let flag: Bool
-        let keywords: Bool
-
-        static let none = ExistingChangeSummary(
-            stars: false,
-            color: false,
-            flag: false,
-            keywords: false
-        )
-    }
     static let maximumPacketBytes = 64 * 1024 * 1024
     static let louppeNamespace =
         "https://github.com/alexander-markin-meow/louppe/ns/1.0/"
@@ -158,7 +145,7 @@ enum XMPFieldMapping {
     static func inspectExistingChanges(
         packet: Data,
         metadata: XMPPublicationMetadata
-    ) throws -> ExistingChangeSummary {
+    ) throws -> XMPPublicationChangeCounts {
         try withBridgeMetadata(metadata) { bridgeMetadata in
             var mask: UInt32 = 0
             var error: UnsafeMutablePointer<CChar>?
@@ -175,11 +162,12 @@ enum XMPFieldMapping {
             guard status == LouppeXMPStatusOK else {
                 throw mappedError(status: status, message: errorText(error))
             }
-            return ExistingChangeSummary(
-                stars: mask & UInt32(LouppeXMPChangeStars.rawValue) != 0,
-                color: mask & UInt32(LouppeXMPChangeColor.rawValue) != 0,
-                flag: mask & UInt32(LouppeXMPChangeFlag.rawValue) != 0,
-                keywords: mask & UInt32(LouppeXMPChangeKeywords.rawValue) != 0
+            func count(_ change: LouppeXMPChangeMask) -> Int { mask & UInt32(change.rawValue) != 0 ? 1 : 0 }
+            return XMPPublicationChangeCounts(
+                stars: count(LouppeXMPChangeStars),
+                colors: count(LouppeXMPChangeColor),
+                flags: count(LouppeXMPChangeFlag),
+                keywords: count(LouppeXMPChangeKeywords)
             )
         }
     }

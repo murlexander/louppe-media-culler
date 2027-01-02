@@ -194,10 +194,10 @@ final class MultiDestinationExportTests: XCTestCase {
             preparedPlan: work.plan.workerPlan,
             journalDirectory: fixture.journals,
             isCancelled: { cancellation.isSet },
-            fileCopier: { from, to in
+            testHooks: .init(fileCopier: { from, to in
                 try FileManager().copyItem(at: from, to: to)
                 cancellation.request(.unrecorded)
-            }
+            })
         ) { _, _ in }
 
         XCTAssertTrue(result.cancelled)

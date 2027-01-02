@@ -1,4 +1,3 @@
-import Foundation
 import XMPBridge
 
 enum XMPApplicationProfile: String, CaseIterable, Codable, Hashable, Sendable {
