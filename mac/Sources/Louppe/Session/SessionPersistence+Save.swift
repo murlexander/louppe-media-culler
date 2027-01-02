@@ -236,10 +236,10 @@ extension SessionPersistence {
     ) throws -> SaveResult {
         var sidecarFailure = Self.failureReason(for: error)
         let accessID = save.access.id
-        // Only an old sidecar that is really there proves that it wasn't replaced.
-        // A missing one may be a card that has vanished.
-        let visible = sidecarRevision(at: save.sidecar)
-        let oldIsVisible = visible != .absent && mayReplace(visible, in: save)
+        // Only the live folder can prove that nothing was replaced. For a first
+        // save, that proof is a missing sidecar.
+        let visible = try? liveSidecar(of: save)
+        let oldIsVisible = visible.map { mayReplace($0, in: save) } ?? false
         if reachedRename && !oldIsVisible {
             // The new bytes may be in place, and no later check can rule it out
             // while a card is failing. Another save may adopt exactly them, and

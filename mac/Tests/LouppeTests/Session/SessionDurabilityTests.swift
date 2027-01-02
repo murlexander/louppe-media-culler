@@ -3599,8 +3599,15 @@ final class SessionDurabilityTests: XCTestCase {
         }
         let failures = PersistenceFailureSwitch()
         failures.setEnabled(true)
+        let refusals = PersistenceFailureSwitch()
         let persistence = SessionPersistence(
             backupDirectory: fixture.backup,
+            afterSidecarReplaceForTesting: {
+                if refusals.isEnabled {
+                    try FileManager.default.removeItem(at: sidecar)
+                    throw DurableFileIO.IOError.system(operation: "rename", path: "sidecar", code: EACCES)
+                }
+            },
             beforeBackupValidationForTesting: {
                 if failures.isEnabled {
                     throw DurableFileIO.IOError.system(operation: "write", path: "backup", code: ENOSPC)
@@ -3622,6 +3629,10 @@ final class SessionDurabilityTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
         await failThreeTimes(sequence: 1)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        // Then the rename is refused, which leaves no sidecar either.
+        refusals.setEnabled(true)
+        await failThreeTimes(sequence: 1)
+        refusals.setEnabled(false)
         let first = await persistence.save(session, for: folder, sequence: 1, access: access)
         XCTAssertEqual(first, .savedToSidecar)
         XCTAssertEqual(try readSidecar(in: folder)?.snapshotGeneration, 1)
