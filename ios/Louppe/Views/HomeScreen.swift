@@ -227,7 +227,8 @@ struct HomeScreen: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 Button("About and Support") { support = .about(isAnswer: false) }
-                    .buttonStyle(HomeButton(color: .quiet)).padding(.bottom, 12)
+                    // At the largest text one line of it is wider than a small iPhone, and would make the whole page wider.
+                    .buttonStyle(HomeButton(color: .quiet, wraps: true)).multilineTextAlignment(.center).padding(.horizontal, 16).padding(.bottom, 12)
             }
             .contentMargins(.top, windowButtons, for: .scrollContent)
             .onGeometryChange(for: CGFloat.self) { max(0, $0.containerCornerInsets.topLeading.height) } action: { windowButtons = $0 }
@@ -505,7 +506,7 @@ struct DaysInLine: View {
             Button(action: show) {
                 HStack(spacing: 5) {
                     // At least the room of two digits, which it has while it counts. Only the end of the glass moves with more.
-                    ZStack { Text("88").hidden(); Text(count.map { $0.formatted() } ?? "…").rolls(with: count) }
+                    ZStack { Text("88").hidden(); (count.map { Text("\($0)") } ?? Text("…")).rolls(with: count) }
                     Image(systemName: "chevron.forward").imageScale(.small).fontWeight(.semibold)
                 }
             }
@@ -529,7 +530,7 @@ private struct DatesSheet: View {
             Form {
                 DayRow(name: "From", day: days.chosen(days.$start))
                 DayRow(name: "To", day: days.chosen(days.$end))
-                LabeledContent("Items") { Text(days.count.map { $0.formatted() } ?? "…").monospacedDigit().foregroundStyle(Color.quietOnGlass) }
+                LabeledContent("Items") { (days.count.map { Text("\($0)") } ?? Text("…")).monospacedDigit().foregroundStyle(Color.quietOnGlass) }
             }
             .navigationTitle("Dates").navigationBarTitleDisplayMode(.inline)
             .toolbar {

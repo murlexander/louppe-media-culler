@@ -59,7 +59,7 @@ struct CalendarScreen: View {
 
     private func button(_ count: Int) -> some View {
         Button { if let chosen { open(model.source(from: chosen.lowerBound, to: chosen.upperBound)) } } label: {
-            Text("Open \(count.formatted())").rolls(with: count)
+            Text("Open \(count)").rolls(with: count)
         }
         .buttonStyle(.glassProminent).controlSize(.large).tint(.louppeFilledAccent)
         // Larger, it would cover a week.
