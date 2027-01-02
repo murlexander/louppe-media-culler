@@ -161,7 +161,7 @@
 "Share anonymous stats" = "Compartir datos anónimos";
 "Share anonymous stats with Louppe?" = "¿Compartir datos anónimos con Louppe?";
 "Six counts, each sent once, with no files or IDs. You can change this in Settings. [What’s sent]" = "Seis recuentos, cada uno enviado una sola vez, sin archivos ni identificadores. Puedes cambiarlo en Ajustes. [Qué se envía]";
-"Sharing sends six anonymous counts to Louppe, once each: that you chose Share, your first Yes or No, a Yes or No on a later day within 30 days, your first finished job, such as Copy or Clean Up, and your first use of a camera or card and of Apple Photos. Each includes only the week and whether you got Louppe from the App Store or as a download. Louppe sends no files or IDs." = "Al compartir, envías a Louppe seis recuentos anónimos, una sola vez cada uno: que elegiste Compartir, tu primer Sí o No, un Sí o No en un día posterior, dentro de 30 días, tu primera tarea terminada, como Copiar o Limpiar, y tu primer uso de una cámara o tarjeta y de Fotos de Apple. Cada uno incluye solo la semana y si obtuviste Louppe en la App Store o como descarga. Louppe no envía archivos ni identificadores.";
+"Six counts, each sent once, with no files or IDs. [What’s sent]" = "Seis recuentos, cada uno enviado una sola vez, sin archivos ni identificadores. [Qué se envía]";
 "Slower Playback" = "Reproducción más lenta";
 "Choose a destination folder for every route before reviewing the copy plan." = "Elige una carpeta de destino para cada ruta antes de revisar el plan de copia.";
 "Choose a destination folder for every route." = "Elige una carpeta de destino para cada ruta.";
@@ -232,7 +232,6 @@
 "Couldn't prepare safe saving for this folder. Nothing was saved; open it again." = "No se pudo preparar el guardado seguro. No se guardó nada; vuelve a abrir la carpeta.";
 "Couldn't read {0}. Nothing was saved. Check folder access and rescan. {1}" = "No se pudo leer {0}. No se guardó nada. Comprueba el acceso a la carpeta y vuelve a escanear. {1}";
 "Star on GitHub" = "Dar una estrella en GitHub";
-"Usage stats" = "Datos de uso";
 "macOS can't open {0}: its name isn't valid Unicode, probably because another computer named it. Rename it there and scan again. Nothing was saved." = "macOS no puede abrir {0}: su nombre no es Unicode válido, probablemente porque lo nombró otro ordenador. Cámbiale el nombre allí y vuelve a escanear. No se guardó nada.";
 "“{0}” isn’t shown because macOS can’t read its name. Rename it on the computer that made it, then rescan." = "«{0}» no se muestra porque macOS no puede leer su nombre. Cámbiale el nombre en el ordenador donde se creó y vuelve a escanear.";
 "The file “{0}” isn’t shown because macOS can’t read its name. Rename it on the computer that made it, then rescan." = "El archivo «{0}» no se muestra porque macOS no puede leer su nombre. Cámbiale el nombre en el ordenador donde se creó y vuelve a escanear.";
@@ -1553,7 +1552,7 @@
 "Not asked yet" = "Aún sin solicitar";
 "Folders, drives and cameras" = "Carpetas, unidades y cámaras";
 "Files & Folders" = "Archivos y carpetas";
-"macOS asks the first time Louppe opens a camera, card or external drive. You can change your answer in System Settings." = "macOS pregunta la primera vez que Louppe abre una cámara, una tarjeta o una unidad externa. Puedes cambiar la respuesta en Ajustes del Sistema.";
+"macOS asks the first time Louppe opens a camera, card or external drive." = "macOS pregunta la primera vez que Louppe abre una cámara, una tarjeta o una unidad externa.";
 "This photo is in iCloud." = "Esta foto está en iCloud.";
 "This video is in iCloud." = "Este vídeo está en iCloud.";
 "Downloading from iCloud" = "Descargando de iCloud";
@@ -1834,9 +1833,8 @@
 "location" = "ubicación";
 "place" = "lugar";
 "Apple draws this map. It opens on the places where the photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. You can turn the map off in Settings." = "Apple dibuja este mapa. Se abre en los lugares donde se hicieron las fotos, así que Apple puede ver más o menos dónde están. Louppe no envía a Apple fotos ni nombres de archivo. Puedes desactivar el mapa en Ajustes.";
-"Apple’s map" = "Mapa de Apple";
 "Show Apple’s map" = "Mostrar el mapa de Apple";
-"The map view opens on the places where your photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. With this off, the map view asks before it loads anything." = "La vista de mapa se abre en los lugares donde se hicieron tus fotos, así que Apple puede ver más o menos dónde están. Louppe no envía a Apple fotos ni nombres de archivo. Si lo desactivas, la vista de mapa pregunta antes de cargar nada.";
+"Apple can see roughly where your photos were taken. Louppe sends it no photos or file names." = "Apple puede ver más o menos dónde se hicieron tus fotos. Louppe no le envía fotos ni nombres de archivo.";
 "{0} Yes, {1} No, {2} Unmarked" = "{0} Sí, {1} No, {2} sin marcar";
 "The camera was disconnected or switched off." = "La cámara se desconectó o se apagó.";
 "The camera stopped answering. Switch it off and on, then try again." = "La cámara dejó de responder. Apágala y enciéndela, y vuelve a intentarlo.";

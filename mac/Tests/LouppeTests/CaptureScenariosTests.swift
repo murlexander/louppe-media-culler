@@ -16,7 +16,6 @@ final class CaptureScenariosTests: XCTestCase {
         let view: AnyView
         let size: CGSize
         var requiresToolbar = false
-        var settingsTab: Int?
         /// Live only: the content is a sheet over the session
         /// (`Fixture.sheet`), presented once the window is up.
         var presentsSheet = false
@@ -351,10 +350,10 @@ final class CaptureScenariosTests: XCTestCase {
                     size: CGSize(width: 620, height: 220))
         },
         Scenario(name: "settings-general", description: "Native Settings window on its General page (scrollable content starts at top).") { fixture in
-            Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 0)
+            Surface(view: fixture.settings(.general), size: CGSize(width: 620, height: 600))
         },
         Scenario(name: "settings-general-appearance", description: "General scrolled to Appearance: the accent color well and its Reset.") { fixture in
-            Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 0)
+            Surface(view: fixture.settings(.general), size: CGSize(width: 620, height: 600))
         },
         Scenario(name: "settings-review", description: "General's review settings on their own.") { _ in
             Surface(view: AnyView(LouppeSettingsForm { ReviewPreferencesSettingsView() }), size: CGSize(width: 620, height: 600))
@@ -366,15 +365,15 @@ final class CaptureScenariosTests: XCTestCase {
             }), size: CGSize(width: 620, height: 600))
         },
         Scenario(name: "settings-shortcuts", description: "Native Settings window on its Keyboard shortcuts page.") { fixture in
-            Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 1)
+            Surface(view: fixture.settings(.shortcuts), size: CGSize(width: 620, height: 600))
         },
         Scenario(name: "settings-permissions", description: "Native Settings window on its Permissions page.") { fixture in
             fixture.store.allowPhotosDownloads()
-            return Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 2)
+            return Surface(view: fixture.settings(.permissions), size: CGSize(width: 620, height: 600))
         },
         Scenario(name: "settings-permissions-not-allowed", description: "Permissions without access to Photos and with iCloud downloads off.") { fixture in
             await fixture.denyPhotos()
-            return Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 2)
+            return Surface(view: fixture.settings(.permissions), size: CGSize(width: 620, height: 600))
         },
         Scenario(name: "settings-shortcuts-free-key", description: "Keyboard shortcuts with a free key chosen: its row offers Assign.") { _ in
             Surface(view: AnyView(LouppeSettingsForm { ReviewShortcutsSettingsView(selectedKey: 16) }),
@@ -1042,10 +1041,9 @@ final class CaptureScenariosTests: XCTestCase {
                     surface = try await scenario.builder(fixture)
                 }
                 let controller = OffscreenCapture.host(surface.view, defaults: fixture.defaults,
-                    appearance: appearance, bridgesScene: surface.settingsTab == nil)
+                    appearance: appearance)
                 let file = "\(scenario.name)\(suffix)-\(appearance.rawValue)\(live ? "-live-active" : "").png"
                 let prepare: (NSViewController) throws -> Void = { controller in
-                    try self.selectSettingsTab(surface.settingsTab, in: controller)
                     if scenario.name == "session-photos-portrait" {
                         for surface in OffscreenCapture.descendants(of: controller.view).compactMap({ $0 as? GalleryVideoSurfaceView }) {
                             print("CAPTURE PHOTOS portrait metadata=\(String(describing: fixture.items.first?.videoDimensions)) presentation=\(surface.presentationSize) bounds=\(surface.bounds) layer=\(surface.playerLayer.frame)")
@@ -1154,23 +1152,6 @@ final class CaptureScenariosTests: XCTestCase {
         <h1>Louppe layout captures</h1><p>\(warning)</p><pre>\(metadata)</pre><p>\(notes)</p><main>\(cards)</main></html>
         """
         try html.write(to: output.appendingPathComponent("index.html"), atomically: true, encoding: .utf8)
-    }
-
-    private func selectSettingsTab(_ tab: Int?, in controller: NSViewController) throws {
-        guard let tab, tab != 0 else { return }
-        let root = controller.view.window?.contentView?.superview ?? controller.view
-        let views = OffscreenCapture.descendants(of: root)
-        if let tabs = views.compactMap({ $0 as? NSTabView }).first {
-            XCTAssertEqual(tabs.tabViewItems.count, 3)
-            tabs.selectTabViewItem(at: tab)
-        } else {
-            // Newer macOS hosts TabView pages in a native title-bar segmented control.
-            let selector = try XCTUnwrap(views.compactMap { $0 as? NSSegmentedControl }
-                .first { $0.segmentCount == 3 })
-            selector.selectedSegment = tab
-            XCTAssertTrue(selector.sendAction(selector.action, to: selector.target),
-                          "Settings tab selection action did not reach SwiftUI")
-        }
     }
 
     private static func matches(_ name: String, pattern: String) -> Bool {
@@ -1859,11 +1840,11 @@ final class CaptureScenariosTests: XCTestCase {
 
         func denyPhotos() async { await photosLibrary.setAuthorizationDenied(true) }
 
-        func settings() -> AnyView {
+        func settings(_ page: SettingsPage) -> AnyView {
             #if APP_STORE
-            AnyView(LouppeSettingsView(store: store))
+            AnyView(LouppeSettingsView(store: store, selectedPage: page))
             #else
-            AnyView(LouppeSettingsView(store: store, updates: CheckForUpdatesViewModel(updater: updater.updater)))
+            AnyView(LouppeSettingsView(store: store, updates: CheckForUpdatesViewModel(updater: updater.updater), selectedPage: page))
             #endif
         }
 

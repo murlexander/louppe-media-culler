@@ -1208,18 +1208,16 @@ precedence over the remembered position; it keeps the opening's verified folder.
   `Scripts/capture_ui.sh` provides opt-in offscreen captures of these surfaces
   with disposable media; add `--language ar` for actual Arabic/RTL text.
 
-- Settings uses a native two-page TabView in the Settings scene, with General
-  (gear) and Keyboard shortcuts (keyboard) tabs. macOS owns the toolbar tabs and
-  selected-page title; the expanded native toolbar centers the title without the
-  app name. The packaged LouppeAccent color and NSAccentColorName keep native
-  toolbar selection consistent with the existing purple tint, respecting a
-  user's explicit system accent override. macOS reads that asset once, so
+- Settings has three pages, General, Keyboard shortcuts and Permissions. Louppe
+  draws their tabs itself (`SettingsTabs`), because macOS colors native ones
+  with the packaged accent and never with the user's own. The window title names
+  the page. The packaged LouppeAccent color and NSAccentColorName set what
+  macOS draws, respecting a user's explicit system accent override. macOS reads that asset once, so
   what it draws itself with the system accent (focus rings such as the Filter
   search field's, text selection, menu highlights, default buttons in system
   alerts, the Folders selection while the tree has keyboard focus) stays
   purple when the user picks a custom accent. Folder icons follow it through
-  the outline's tint configuration. The Settings tab selection is a grey pill on macOS 26
-  and later. Native search focus rings use the
+  the outline's tint configuration. Native search focus rings use the
   system keyboard-focus indicator color. AppKit exposes it read-only and offers
   ring type/mask controls, not a per-field color setter; preserve the native ring.
   All three pages share a 620 × 600-point content area and each owns one

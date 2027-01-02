@@ -23,7 +23,7 @@ Hey, Alex here. Louppe 1.16 gets you to your best photos faster. You wait less i
 - Find out when a cable or port slows you down. The start screen marks that camera or drive “Slow connection”. Rest the pointer on it to read what helps.
 - Show or hide both side panels from one place. The Browser button, called Folders in an archive, now sits beside Info at the right of the toolbar.
 - Select a photo by clicking its quality-cue icon in Browser or Grid, or drag the photo from there. The pop-up that covered nearby thumbnails is gone. Info shows the details, and resting the pointer on an icon names it.
-- Choose your own accent color in Settings → General → Appearance, from five swatches or any color you like. Yes stays green and No stays red.
+- Choose your own accent color in Settings → General → Appearance, from five swatches or any color you like. The tabs in Settings follow it too. Yes stays green and No stays red.
 - See what Louppe may use, and take it back, in the new Settings → Permissions: Apple Photos, folders and cameras, Apple’s map and anonymous stats.
 - Sort photos by the time the camera wrote. Before, a JPEG taken in another time zone moved to your Mac's time while its RAW didn't, so the two could be hours apart. Videos from a phone now use the time they were taken instead of the file's date. Names made by Rename and Organize get the right date too.
 - Open a card even when macOS can't read the name of one of its folders or files, which can happen with names made on another computer. Louppe opens the rest, names what it left out and says how to fix it. Before, one such folder stopped the whole card from opening. Metadata (XMP), Organize and Rename work there too.
