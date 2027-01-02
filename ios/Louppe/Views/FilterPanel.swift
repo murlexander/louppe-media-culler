@@ -158,7 +158,7 @@ struct FilterPanel: View {
             if let count { Text("\(count)").opacity(0.8).rolls(with: count) }
         }
         .font(.subheadline)
-        .lineLimit(1).minimumScaleFactor(0.7)
+        .lineLimit(1).minimumScaleFactor(textSize.isAccessibilitySize ? 0.5 : 0.7)
         .accessibilityElement()
         .accessibilityLabel(count.map { "\(name), \($0)" } ?? name)
     }

@@ -55,7 +55,8 @@ struct PanelStage<Content: View>: UIViewRepresentable {
     /// Measures what the panel holds. The one on the screen counts in the safe area of the place where it stood last.
     private let ruler: UIHostingController<Sized>
     private let glass = UIVisualEffectView(), scroll = UIScrollView()
-    private let sign = UIImageView(image: UIImage(systemName: "line.3.horizontal.decrease", withConfiguration: UIImage.SymbolConfiguration(textStyle: .body, scale: .large)))
+    /// As large as in the bar, where it doesn't grow with the text.
+    private let sign = UIImageView(image: UIImage(systemName: "line.3.horizontal.decrease", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .regular, scale: .large)))
     private var width: CGFloat = 372, height: CGFloat = 0
     private var start = CGRect.zero
     private var isOpen = false, isOpening = false
