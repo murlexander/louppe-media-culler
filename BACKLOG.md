@@ -30,7 +30,7 @@ The pull requests build on each other, in this order. Merging them needs Alex's 
 
 Before its release:
 
-- [ ] **Green tests on GitHub.** The branches of #10 and #13 failed there now and then in window tests that pass in other runs of the same code. The fix is being tested and isn't uploaded yet.
+- [ ] **Green tests on GitHub.** Only #13 still fails, in two tests that pass in other runs of the same code. Find out whether the app or the test is at fault before changing either.
 - [ ] **Not slower than 1.16.** Compare the whole stack with 1.16.0 on a quiet Mac: opening a folder cold, which measured 4 to 6% slower inside the noise, then scrolling and stepping with the new thumbnail memory.
 - [ ] **Try it in the running app, with the desktop handed over.** Held arrows in Browser and Grid, the change to the sharp picture, panning at 100% across photos, and the zoom control while stepping. Glass over photos, menus, typing in the Command Palette and in Filter, Esc, and result panels. The player bar with its two menus, pinch, scrolling, VoiceOver, a camera and Live Photos. In Filter's camera, duration and video parts, type an impossible range and leave the field: the last valid value returns.
 - [ ] **X-T50 on the cable.** Stopping Clean Up on a camera changed on 28 December. `LOUPPE_REAL_CAMERA=1 Scripts/test.sh --filter CameraFolderTests` only reads.
@@ -112,6 +112,7 @@ Then follow [the release steps](mac/Docs/UPDATES.md#release) and [the checks by 
 - [ ] **Release both in the App Store once Apple approves.** Both are set to manual release, and each public step needs Alex's yes right before it.
   - Release iOS 1.0 and Mac 1.16.0. Apple's likely questions about iOS, with answers, are in [review-check.md](ios/Store/review-check.md).
   - On the day of the Mac release, publish the accessibility draft (Dark Interface, Differentiate Without Color Alone, Reduced Motion). Change the date in the featuring nomination, which names 14 January.
+  - On the day iOS 1.0 is public, put the App Store link on the website in place of the TestFlight links: in two blog posts with their translations (`designing-photo-viewer-iphone-ipad`, `fastest-way-to-cull-photos-mac`) and on the privacy page. The nine camera guides on the website's branch `camera-guides` wait for the same day and need a yes of their own.
   - Tag the released build `ios-v1.0`.
 - [ ] **Age rating.** See in App Store Connect that Apple's two new questions (Shared Location, and Dating and Relationships) are answered with No. [Apple's deadline](https://developer.apple.com/news/?id=yxkh08us) is 12 January 2027.
 - [ ] **See whether people get to their photos.** Add the anonymous counts to the regular statistics. `Louppe.zip` counts new downloads and `Louppe-update.zip` counts updates. First check once that a release build of each app really sends its counts.
@@ -125,7 +126,6 @@ Only what was never checked. The checks to repeat for a release are on [their ow
 - **A card, a card reader or a drive**
   - [ ] Mac: pull an SD card or exFAT drive during a save, Copy and Organize, and connect it again. Accented names on exFAT and on a network drive. No real card was pulled so far (AUD-03, 06, 10, 14, 15, 18).
   - [ ] Mac: plan XMP files on a volume that doesn't say whether it tells capital letters apart.
-  - [ ] iPhone and iPad: a drive opened through Choose Folder, unplugged and connected again.
 - **A camera**
   - [ ] Canon, Nikon or Sony on a cable, for both apps. Only a Fujifilm X-T50 was tried. On the Mac also a camera that can't read from the middle of a file, one with two cards, a card with video folders, clips over 4 GB, and whether a RAW stays when its JPEG is deleted.
   - [ ] iPhone and iPad: ask the camera for its newest photos first. The option is off (`CameraDevice.swift`), and was never tried on a full card.
@@ -151,7 +151,6 @@ Only what was never checked. The checks to repeat for a release are on [their ow
   - [ ] Someone else installs Louppe fresh and chooses real photos with it. Another programmer reads the code.
   - [ ] Native readers for the Mac app in Spanish, Portuguese, Simplified Chinese, Hindi and Arabic, and for the mobile Store text in its ten other languages.
   - [ ] The designer's final picture for the app and the website.
-  - [ ] A safe copy of the key that signs updates, and one test that it can be restored. Without the key, installed apps accept no more updates. [How](mac/Docs/UPDATES.md#security).
   - [ ] Adobe's security bulletins since October 2026, for the XMP code. The page refuses automated access (AUD-20).
 
 ## Later and ideas

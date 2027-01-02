@@ -104,7 +104,8 @@ one still in review, so settle that first. Run the commands from `mac/`.
    Sparkle, sign it with the Developer ID identity, keep it outside iCloud, and compare
    `Contents/`.
 6. **Install it here.** After the gates, replace `/Applications/Louppe.app` with the
-   released archive. Quit Louppe by its PID, and only if it is running. Keep preferences.
+   released archive. Wait until Louppe isn't running and never quit it for Alex. Keep
+   preferences.
 7. **Build for the App Store.** Use a new shell, so that the scratch path of the direct
    build isn't shared, and a detached checkout of the tag. See
    [App Store](APP_STORE.md) for what Apple needs.
