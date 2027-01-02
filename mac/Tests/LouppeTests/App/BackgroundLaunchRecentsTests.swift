@@ -251,11 +251,13 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
 
     /// A deleted folder keeps a place in the stored list only until newer ones fill it.
     @MainActor
-    func testFoldersThatNeverComeBackLeaveTheStoredList() throws {
+    func testFoldersThatNeverComeBackLeaveTheStoredList() async throws {
         let launch = try launch(["/user/a", "/user/gone"], slow: false)
         let opened = try folders(7)
         for url in opened { launch.store.openFolder(url) }
-        XCTAssertEqual(try launch.saved().map(\.path), opened.reversed().map(\.standardizedFileURL.path) + ["/user/a"])
+        let expected = opened.reversed().map(\.standardizedFileURL.path) + ["/user/a"]
+        // On a busy Mac the settings were once read back two openings late.
+        try await waitUntil("the last opening in the settings") { try launch.saved().map(\.path) == expected }
         XCTAssertEqual(launch.store.recentFolders.count, 8)
     }
 

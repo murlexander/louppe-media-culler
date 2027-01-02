@@ -108,6 +108,8 @@ enum MapMedia {
 final class MapTestWindow: NSWindow {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+    /// In a window nobody can see, MapKit stops gliding and placing pins after five seconds.
+    override var occlusionState: NSWindow.OcclusionState { .visible }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
     static func mount(_ content: NSView, size: CGSize = CGSize(width: 900, height: 600)) -> MapTestWindow {
@@ -121,14 +123,6 @@ final class MapTestWindow: NSWindow {
         XCTAssertTrue(NSScreen.screens.allSatisfy { !$0.frame.intersects(window.frame) })
         XCTAssertFalse(NSApp.isActive)
         return window
-    }
-
-    /// Five seconds after a window nobody can see got its content, MapKit stops
-    /// gliding and placing pins in it. This gives it another five.
-    func wake() {
-        let content = contentView
-        contentView = nil
-        contentView = content
     }
 }
 
