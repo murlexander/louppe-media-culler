@@ -6,14 +6,13 @@
 # from website and Homebrew downloads of Louppe.zip.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source Scripts/lib/release.sh
 
-VERSION_FILE="$PWD/VERSION"
 # Installed apps read the feed at the repository root of main; it never moves.
 APPCAST="${PWD:h}/appcast.xml"
 ARCHIVE="$PWD/dist/Louppe.zip"
 UPDATE_ARCHIVE="$PWD/dist/Louppe-update.zip"
-MARKETING_VERSION="$(awk -F= '$1 == "MARKETING_VERSION" { print $2 }' "$VERSION_FILE")"
-BUILD_NUMBER="$(awk -F= '$1 == "BUILD_NUMBER" { print $2 }' "$VERSION_FILE")"
+read_release_version
 TAG="v$MARKETING_VERSION"
 ACCOUNT="com.alexandermarkin.louppe"
 RELEASE_URL="https://github.com/murlexander/louppe-media-culler/releases/tag/$TAG"
@@ -28,19 +27,8 @@ fi
 # when this command or the publishing verifier is run again.
 python3 -I Scripts/check_release_build_order.py "$APPCAST" "$MARKETING_VERSION" "$BUILD_NUMBER"
 
-# Use build_app.sh's scratch path: LOUPPE_SCRATCH_PATH when set, otherwise the
-# per-checkout release default (.build in CI).
-RELEASE_SCRATCH_OVERRIDE="${LOUPPE_SCRATCH_PATH:-}"
-# CI selects its own Xcode (not /Applications/Xcode.app); locally, pin full Xcode.
-[[ -n "${CI:-}" ]] || source "$PWD/Scripts/lib/xcode_env.sh"
-RELEASE_SCRATCH_PATH="${RELEASE_SCRATCH_OVERRIDE:-${LOUPPE_RELEASE_SCRATCH_PATH:-.build}}"
-SPARKLE_TOOLS="$(find "$RELEASE_SCRATCH_PATH/artifacts" -type d \
-    -path '*/Sparkle/bin' -print -quit 2>/dev/null || true)"
-if [[ -z "$SPARKLE_TOOLS" || ! -x "$SPARKLE_TOOLS/generate_appcast" ]]; then
-    echo "Sparkle's release tools are missing from $RELEASE_SCRATCH_PATH. Restore them without touching dist/:" >&2
-    echo "  swift package --disable-keychain --scratch-path \"$RELEASE_SCRATCH_PATH\" resolve" >&2
-    exit 1
-fi
+use_release_toolchain
+find_sparkle_tools
 
 WORK_DIR="$(mktemp -d /private/tmp/Louppe-update.XXXXXX)"
 trap 'rm -rf "$WORK_DIR"' EXIT

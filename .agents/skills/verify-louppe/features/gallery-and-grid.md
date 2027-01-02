@@ -36,7 +36,7 @@ Tier B:
 - **Rendered views.** Run `Scripts/capture_ui.sh --topic verify --pair session-gallery-ready session-grid-ready`. The pair shows the same session in both views, light and dark.
 - **Apple Photos review.** Run `Scripts/capture_ui.sh --topic verify 'session-photos-info*' popover-filter-photos popover-sort-photos`. No row or section says that something is unavailable.
 - **JPEG XL stand-in.** Run `Scripts/test.sh --filter JPEGXLHeaderPreviewTests`. It mounts Gallery offscreen and checks place, shape, colors and replacement. The launch fixtures hold no JPEG XL photos.
-- **Apple Photos items.** Run `Scripts/capture_ui.sh --topic verify 'session-photos-item-*'` and `Scripts/test.sh --filter PhotosPreviewInspectionTests`. The captures use painted photos and a made-up library; never open a real one.
+- **Apple Photos items.** Run `Scripts/capture_ui.sh --topic verify 'session-photos-item-*'` and `Scripts/test.sh --filter PhotosLazyReviewTests`. The captures use painted photos and a made-up library; never open a real one.
 
 Tier C (handover):
 

@@ -13,6 +13,7 @@ final class HistogramPipeline: @unchecked Sendable {
 
     static let shared = HistogramPipeline()
     static let analysisPixelSize: CGFloat = 1024
+    /// Results are numbers, never pixels.
     static let resultCacheLimit = 256
     /// Result-key versions, also part of the persisted cue-evidence context.
     static let analysisVersion = "histogram-v1-srgb-1024"

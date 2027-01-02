@@ -216,7 +216,7 @@ enum FileRenamingPlanner {
         switch kind {
         case .captureDate:
             guard let date = item.captureDate else { return "Unknown-Date" }
-            // The Mac's custom date format can contain unsafe separators.
+            // The Mac's own date format can contain unsafe separators, and need not sort by date.
             return safeGeneratedPart(AppDateFormat.day(date))
         case .captureTime:
             guard let date = item.captureDate else { return "Unknown-Time" }

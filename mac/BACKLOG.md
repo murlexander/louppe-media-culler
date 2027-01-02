@@ -1,7 +1,7 @@
 # Louppe for Mac: backlog
 
-Updated on 29 December 2026. 1.15.0 (20) is published on GitHub, Sparkle, Homebrew
-and the App Store. 1.16.0 (21) is on `main` and on hold until Alex says when.
+Updated on 2 January 2027. 1.16.0 (21) is published on GitHub, Sparkle and Homebrew,
+and 1.15.0 (20) in the App Store.
 Finished work is in [CHANGELOG.md](CHANGELOG.md); this backlog holds unfinished
 work only.
 
@@ -24,8 +24,21 @@ publicity plans and CAS notes stay in Obsidian.
 and waits for Apple's review since the same day.
 
 - [ ] **Release it in the Mac App Store.** It has manual release, so Apple's approval alone doesn't publish it. On that day, publish the accessibility draft (Dark Interface, Differentiate Without Color Alone, Reduced Motion) and change the featuring nomination's date, which names 14 January. The age rating answers are due 15 January 2027.
-- [ ] **Usage counts in the stats.** Update the `louppe-stats` skill: add the app counts (read token in Keychain `louppe-counts`/`read-token`); `Louppe.zip` counts installs, `Louppe-update.zip` counts Sparkle updates.
-- [ ] **Film the Store preview again.** Four of its six scenes (open, marks, focus, map) show darker zoom and map buttons than the app has. It needs the desktop handed over; steps in `media-library/2026-12-26-store-preview/`. First point `app` in `scripts/build_capture.py` at `store-film/mac`, because the package moved.
+- [ ] **Usage counts in the stats.** Update the `louppe-stats` skill: add the app counts; `Louppe.zip` counts installs, `Louppe-update.zip` counts Sparkle updates.
+- [ ] **Film the Store preview again.** Four of its six scenes (open, marks, focus, map) show darker zoom and map buttons than the app has. It needs the desktop handed over.
+
+### Faults known in 1.16
+
+- [ ] **Two Macs and one card.** On opening, the copy saved more often wins. A Mac that saves only to its backup, because the card is away, counts on without seeing the card, so its older marks can beat newer ones another Mac wrote there. Older versions do the same. Reproduce it first, then decide how to compare: offer both, or merge per photo.
+- [ ] **Undo after Clean Up, when some photos don't come back.**
+  - Any failed check counts as missing, such as an attribute added in the Trash, an unreadable Trash or an ejected drive. The notice then says they may have been deleted, and someone could empty the Trash. Say that some may still be there, also for one half of a RAW and JPEG pair, and ignore changes of only the status-change time.
+  - They can't be tried again, because the whole undo history is cleared. A photo put back by hand returns without its marks.
+  - If the undo ends in recovery, nothing says that photos are missing.
+- [ ] **Accented names, suspected.** If a folder holds both spellings of a name and opens through a link, both files could get one ID. Needs a volume that keeps both, such as an exFAT image.
+- [ ] **Thumbnails kept in memory.** Once about 984 pictures were each used twice, new ones aren't kept, and the first way back loads them again. Measure an ordered cache with the same limits against it in the feel tests.
+- [ ] **Export while recovery needs attention** says that another file operation is running and to wait, which doesn't help.
+- [ ] **Shortcuts in Settings:** restoring one action's keys also clears the error under another's open recording.
+- [ ] **Menu shortcuts:** two menu items with the same title in a translation would crash `MenuShortcutColumns.apply`. No language has such a pair today.
 
 ## Agent work
 
