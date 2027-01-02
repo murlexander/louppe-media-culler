@@ -93,7 +93,7 @@ final class ReleaseUpgradeCompatibilityTests: XCTestCase {
             "review.defaultView": "grid", "photosReview.allowNetworkImages": true,
             "photosReview.allowNetworkOriginals": false
         ]
-        defaults.setPersistentDomain(prior, forName: domain)
+        for (key, value) in prior { defaults.set(value, forKey: key) }
         XCTAssertEqual(ReviewPreferences.load(from: defaults), .init(advancesAfterDecision: false,
             defaultSort: .init(key: .name, ascending: false), isGroupingEnabled: false, defaultView: .grid))
         XCTAssertEqual(PhotosDownloadPermission.load(from: defaults), .notAsked, "Yes to one switch wasn't yes to both")
@@ -106,7 +106,7 @@ final class ReleaseUpgradeCompatibilityTests: XCTestCase {
             ([images: false, originals: false], .off), ([images: true, originals: true], .allowed)
         ]
         for (stored, expected) in earlier {
-            defaults.setPersistentDomain(stored, forName: domain)
+            for key in [images, originals] { defaults.set(stored[key], forKey: key) }
             XCTAssertEqual(PhotosDownloadPermission.load(from: defaults), expected, "\(stored)")
         }
         // The earlier switches still say yes here: a later no must win, in an older Louppe too.
