@@ -22,6 +22,8 @@ private final class ScriptedLibrary: PhotoRemover, @unchecked Sendable {
         return Dictionary(uniqueKeysWithValues: ids.filter(photos.contains).map { id in (id, Deletable(isFree: !locked.contains(id), brings: photos.intersection(bursts.first { $0[0] == id }?.dropFirst() ?? []))) })
     }
 
+    func remaining(_ ids: [String]) async -> Set<String> { photos.intersection(ids) }
+
     func delete(_ ids: [String]) async throws {
         asked.append(Set(ids))
         if let error { throw error }

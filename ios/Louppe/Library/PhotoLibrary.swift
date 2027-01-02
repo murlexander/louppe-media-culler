@@ -414,6 +414,16 @@ enum PhotoLibrary {
         }
     }
 
+    /// Those the library still has. One that was hidden meanwhile, as on another device, is not deleted.
+    @concurrent static func remaining(_ ids: [String]) async -> Set<String> {
+        let options = PHFetchOptions()
+        options.includeAllBurstAssets = true
+        options.includeHiddenAssets = true
+        var found: Set<String> = []
+        PHAsset.fetchAssets(withLocalIdentifiers: ids, options: options).enumerateObjects { asset, _, _ in found.insert(asset.localIdentifier) }
+        return found
+    }
+
     /// The one place where photos are deleted. iOS asks him first, with their number.
     static func delete(_ ids: [String]) async throws {
         let assets = Array(PhotoAssets.fetch(ids).values)

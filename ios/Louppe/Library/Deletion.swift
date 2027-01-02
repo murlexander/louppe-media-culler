@@ -79,11 +79,14 @@ protocol PhotoRemover: Sendable {
     /// The photos the library has, each with whether it can be deleted and what goes with it.
     func canDelete(_ ids: [String]) async -> [String: Deletable]
     func delete(_ ids: [String]) async throws
+    /// Those the library still has, hidden ones too.
+    func remaining(_ ids: [String]) async -> Set<String>
 }
 
 struct LibraryRemover: PhotoRemover {
     func canDelete(_ ids: [String]) async -> [String: Deletable] { await PhotoLibrary.canDelete(ids) }
     func delete(_ ids: [String]) async throws { try await PhotoLibrary.delete(ids) }
+    func remaining(_ ids: [String]) async -> Set<String> { await PhotoLibrary.remaining(ids) }
 }
 
 @MainActor struct Deletion {
@@ -105,7 +108,7 @@ struct LibraryRemover: PhotoRemover {
         guard said.what == .chosen || !model.isWaitingForFile && !said.isWaiting && scan.removals(model.decisions).contains(said), ids.allSatisfy({ can[$0]?.isFree == true && can[$0]!.brings.isSubset(of: said.ids) }) else { return Removal.changed }
         var failure: Int?
         do { try await library.delete(Removal.request(for: said.ids, can)) } catch PHPhotosError.userCancelled { return nil } catch { failure = (error as NSError).code }
-        let gone = said.ids.subtracting(await library.canDelete(ids).keys)
+        let gone = said.ids.subtracting(await library.remaining(ids))
         if !gone.isEmpty {
             model.forgetSteps(of: gone)
             scan.remove(gone)
@@ -158,8 +161,8 @@ extension Removal {
         if isWaiting { return "Still reading pictures" }
         if ids.isEmpty { return "iOS would delete the whole burst" }
         let count = switch what {
-        case .no, .chosen: inAlbum ? "\(ids.count) from Photos, not only the album" : CardWords.count(ids.count)
-        case .noAndUnmarked: (no.isEmpty ? "" : "\(no.count) No, ") + "\(unmarked.count) Unmarked"
+        case .no, .chosen: inAlbum ? "\(ids.count.formatted()) from Photos, not only the album" : CardWords.count(ids.count)
+        case .noAndUnmarked: (no.isEmpty ? "" : "\(no.count.formatted()) No, ") + "\(unmarked.count.formatted()) Unmarked"
         }
         return count + left
     }
@@ -167,19 +170,19 @@ extension Removal {
     var question: String { "Delete \(CardWords.count(ids.count).capitalized)?" }
 
     func explanation(inAlbum: Bool) -> String {
-        (no.isEmpty ? "" : "\(no.count) marked No, ") + "\(unmarked.count) unmarked. " + (ids.count == 1 ? "It is" : "They are") + " deleted from Photos" + (inAlbum ? ", not only from this album." : ".")
-            + (locked == 0 ? "" : " \(locked) more can’t be deleted.") + stay
+        (no.isEmpty ? "" : "\(no.count.formatted()) marked No, ") + "\(unmarked.count.formatted()) unmarked. " + (ids.count == 1 ? "It is" : "They are") + " deleted from Photos" + (inAlbum ? ", not only from this album." : ".")
+            + (locked == 0 ? "" : " \(locked.formatted()) more can’t be deleted.") + stay
     }
 
     private var stay: String {
-        covers == 0 ? "" : covers == 1 ? " 1 burst cover stays, because iOS would delete the rest of its burst with it." : " \(covers) burst covers stay, because iOS would delete the rest of their bursts with them."
+        covers == 0 ? "" : covers == 1 ? " 1 burst cover stays, because iOS would delete the rest of its burst with it." : " \(covers.formatted()) burst covers stay, because iOS would delete the rest of their bursts with them."
     }
 
-    private var left: String { (locked == 0 ? "" : ". \(locked) can’t be deleted") + (covers == 0 ? "" : covers == 1 ? ". 1 burst cover stays" : ". \(covers) burst covers stay") }
+    private var left: String { (locked == 0 ? "" : ". \(locked.formatted()) can’t be deleted") + (covers == 0 ? "" : covers == 1 ? ". 1 burst cover stays" : ". \(covers.formatted()) burst covers stay") }
 
     /// Short, for the title line. That they stay in Recently Deleted iOS has said in its question.
     func result(deleted: Int, failure: Int?) -> String {
         guard deleted > 0 else { return "Nothing was deleted. " + (failure.map { "Photos reported error \($0)." } ?? "Photos still has \(ids.count == 1 ? "it" : "them").") }
-        return "Deleted " + (deleted < ids.count ? "\(deleted) of \(CardWords.count(ids.count))" : CardWords.count(deleted)) + left
+        return "Deleted " + (deleted < ids.count ? "\(deleted.formatted()) of \(CardWords.count(ids.count))" : CardWords.count(deleted)) + left
     }
 }
