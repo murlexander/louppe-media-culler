@@ -20,10 +20,11 @@ extension FileOperationJournal {
     }
 
     /// Reconciles every *active* operation without overwriting an existing
-    /// path. Move restores its conservative source state, Copy keeps every
-    /// identity-verified staged or completed destination, and an intentional
-    /// Clean Up accepts the files exactly where they are. Only explicit Trash
-    /// undo recovery moves a trashed file back to its source path.
+    /// path. Move restores its conservative source state. Copy keeps every
+    /// identity-verified staged or completed file, except a staged one whose final
+    /// name another app took: that one goes if its original is still exact. An
+    /// intentional Clean Up accepts the files exactly where they are. Only explicit
+    /// Trash undo recovery moves a trashed file back to its source path.
     static func recoverPendingOperations(
         directory rootOverride: URL? = nil
     ) -> RecoveryReport {
@@ -316,13 +317,32 @@ extension FileOperationJournal {
             rename = safety?.noOverwriteRenameStrategy ?? .exclusivePOSIX
         }
 
-        /// The file at either reserved path. Two are ambiguous, so neither is touched.
+        /// Louppe's file at either reserved path, for the caller to prove. Two are
+        /// ambiguous, and neither is touched, unless the final name is another app's.
         private func ownedFile(reportedAs name: URL) throws -> URL? {
-            let found = [temporary, destination].filter(isOccupiedOrUnknown)
-            guard found.count <= 1 else {
-                throw RecoveryError.multipleRecoveryCandidates(name)
+            let hasTemporary = isOccupiedOrUnknown(temporary)
+            if !isOccupiedOrUnknown(destination) || isDestinationForeign {
+                return hasTemporary ? temporary : nil
             }
-            return found.first
+            guard !hasTemporary else { throw RecoveryError.multipleRecoveryCandidates(name) }
+            return destination
+        }
+
+        /// Another app took the final name before Louppe's rename. Louppe's file
+        /// keeps its inode there, so a different one is never Louppe's.
+        private var isDestinationForeign: Bool {
+            switch state?.state {
+            case .rolledBack:
+                // Written only once Louppe's file is durably gone from both names.
+                return true
+            case .completed:
+                // It was seen there. What replaced it is the photographer's to judge.
+                return false
+            case .started, .staged, nil:
+                guard let ours = state?.resolvedIdentity ?? (try? captureIdentity(at: temporary)),
+                      let taken = try? DurableFileIO.status(of: destination) else { return false }
+                return UInt64(taken.st_ino) != ours.fileNumber
+            }
         }
 
         private func isTemporary(_ url: URL) -> Bool { exactPathsEqual(url, temporary) }
@@ -374,6 +394,9 @@ extension FileOperationJournal {
             }
             try requireIdentity(identity, at: copy)
             if isTemporary(copy) {
+                if isOccupiedOrUnknown(destination) {
+                    return try removePartialCopy(copy, identity: identity)
+                }
                 try DurableFileIO.syncFile(at: temporary)
                 try DurableFileIO.atomicExclusiveRename(from: temporary, to: destination)
                 try DurableFileIO.syncRenameDirectories(from: temporary, to: destination)
@@ -460,6 +483,15 @@ extension FileOperationJournal {
             try requireIdentity(identity, at: copy)
 
             if isTemporary(copy) {
+                if isOccupiedOrUnknown(destination) {
+                    // Another app has the final name. The copy goes only while its
+                    // original is still exact: otherwise it may be the last one.
+                    guard completedCopyMatchesSource(copy, identity: identity) else {
+                        throw RecoveryError.multipleRecoveryCandidates(source)
+                    }
+                    try setLock(0, onCopy: copy, identity: identity)
+                    return try removePartialCopy(copy, identity: identity)
+                }
                 // Flushed before its checkpoint already, but an older version's
                 // recovery may have moved a completed copy back to this name.
                 let lock = try setLock(0, onCopy: temporary, identity: identity)
@@ -497,10 +529,9 @@ extension FileOperationJournal {
             _ copy: URL,
             identity: FileIdentity
         ) throws -> RecoveredFileCounts {
-            let reserved = isTemporary(copy) ? destination : temporary
-            try FileRetirement.retireOwnedCopy(copy, via: reserved, identity: identity)
-            guard !isOccupiedOrUnknown(copy), !isOccupiedOrUnknown(reserved) else {
-                throw RecoveryError.unverifiedOwnedFile(reserved)
+            try FileRetirement.retireOwnedCopy(copy, via: temporary, identity: identity)
+            guard !isOccupiedOrUnknown(temporary) else {
+                throw RecoveryError.unverifiedOwnedFile(temporary)
             }
             return RecoveredFileCounts(removedCopies: 1)
         }
@@ -569,14 +600,13 @@ extension FileOperationJournal {
                 throw RecoveryError.contentMismatch(source, url)
             }
             try requireUnchanged(identity, at: url)
-            let reserved = isTemporary(url) ? destination : temporary
             try FileRetirement.retireOwnedCopy(
-                url, via: reserved, identity: identity, rename: rename, sync: sync
+                url, via: temporary, identity: identity, rename: rename, sync: sync
             ) { retired in
-                guard contentsEqual(source, reserved) else {
-                    throw RecoveryError.contentMismatch(source, reserved)
+                guard contentsEqual(source, temporary) else {
+                    throw RecoveryError.contentMismatch(source, temporary)
                 }
-                try requireUnchanged(retired, at: reserved)
+                try requireUnchanged(retired, at: temporary)
             }
         }
 

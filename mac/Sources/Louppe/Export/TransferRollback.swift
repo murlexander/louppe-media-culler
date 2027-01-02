@@ -71,7 +71,7 @@ extension ExportWorker {
     ) -> Bool {
         do {
             try FileRetirement.retireOwnedCopy(copy, via: reserved, identity: identity)
-            return !isVisible(copy) && !isVisible(reserved)
+            return !isVisible(reserved)
         } catch {
             return false
         }
@@ -82,20 +82,17 @@ extension ExportWorker {
         temporary: URL?
     ) -> Bool {
         let artifact: URL
-        let quarantine: URL?
         switch touched.location {
         case .none:
             return true
         case .temporary(let url):
             artifact = url
-            quarantine = touched.file.target
         case .destination:
             artifact = touched.file.target
-            quarantine = temporary
         case .ambiguous:
             return false
         }
-        guard let quarantine,
+        guard let temporary,
               let artifactIdentity = touched.identity,
               let sourceIdentity = touched.file.scannedIdentity else {
             return false
@@ -106,12 +103,12 @@ extension ExportWorker {
             return removeVerifiedCopy(
                 source: touched.file.source,
                 artifact: artifact,
-                quarantine: quarantine,
+                quarantine: temporary,
                 sourceIdentity: sourceIdentity,
                 artifactIdentity: artifactIdentity
             )
         }
-        return removeOwnedCopy(artifact, via: quarantine, identity: artifactIdentity)
+        return removeOwnedCopy(artifact, via: temporary, identity: artifactIdentity)
     }
 
     /// Removes a complete copy only while its original is still exact: a byte
@@ -147,7 +144,7 @@ extension ExportWorker {
                 try requireExactSource()
                 try FileOperationJournal.requireIdentity(retired, at: quarantine)
             }
-            return !isVisible(artifact) && !isVisible(quarantine)
+            return !isVisible(quarantine)
         } catch {
             return false
         }
