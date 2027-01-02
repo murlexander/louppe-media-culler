@@ -181,13 +181,17 @@ extension SessionPersistence {
         let accessID = save.access.id
         try requireFolder(of: save)
         let observed = sidecarRevision(at: save.sidecar)
+        // Again, so that a card that vanishes in between goes to the backup and
+        // doesn't look like one without a sidecar.
+        try requireFolder(of: save)
         let observedBackup = sidecarRevision(at: save.backup)
         let possible = possibleCommittedSidecarRevisionByAccessID[accessID]
         if Self.revisionsMatch(expected: save.sidecarRevision, current: observed) {
-            if possible != observed {
+            if possible != observed, observed != .absent {
                 // The old sidecar is still here, so the uncertain rename never
                 // happened. Drop the exception before a later save to the backup
-                // could keep it.
+                // could keep it. A missing one proves nothing: the card may have
+                // been away for just that moment.
                 possibleCommittedSidecarRevisionByAccessID[accessID] = nil
             }
         } else {
