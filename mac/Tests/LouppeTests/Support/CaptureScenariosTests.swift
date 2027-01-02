@@ -187,6 +187,9 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "transport-video-narrow", description: "The same video transport in a narrow Gallery.") { fixture in
             try fixture.videoTransport(width: 380)
         },
+        Scenario(name: "transport-video-speed", description: "The video transport at 2×.") { fixture in
+            try fixture.videoTransport(width: 700, rate: 2)
+        },
         Scenario(name: "zoom-loading-rtl-high-contrast", description: "Zoom control while the preview loads, right to left with Increase Contrast.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.zoomToFit()
@@ -1455,12 +1458,14 @@ final class CaptureScenariosTests: XCTestCase {
                 size: CGSize(width: 1280, height: 1100), requiresToolbar: true)
         }
 
-        func videoTransport(width: CGFloat) throws -> Surface {
+        func videoTransport(width: CGFloat, rate: Double = 1) throws -> Surface {
             let backdrop = try XCTUnwrap(NSImage(contentsOf: items[0].primaryURL))
             let video = try XCTUnwrap(items.last { $0.mediaKind == .video })
+            let playback = VideoPlaybackController()
+            playback.setPlaybackRate(rate)
             let view = ZStack(alignment: .bottom) {
                 Image(nsImage: backdrop).resizable().scaledToFill().frame(width: width, height: 260).clipped()
-                GalleryMediaTransportView(item: video, playback: VideoPlaybackController(),
+                GalleryMediaTransportView(item: video, playback: playback,
                     isScrubbing: .constant(false), scrubPosition: .constant(0),
                     volume: .constant(1), isMuted: .constant(false), compact: false)
                     .padding(18)

@@ -77,7 +77,6 @@
 "Apple RAW decoder" = "Apple RAW 解码器";
 "Application" = "应用程序";
 "Application packets copied unchanged" = "应用程序数据包已原样复制";
-"Applies to video and audio playback." = "适用于视频和音频播放。";
 "Choose “{0}”, the folder that holds the selected files." = "请选择“{0}”，即所选文件所在的文件夹。";
 "Don’t Share" = "不共享";
 "Leave a Tip…" = "打赏…";
@@ -471,7 +470,6 @@
 "Media copied" = "媒体已复制";
 "Media duration" = "媒体时长";
 "Media moved" = "已移动媒体";
-"Media playback speed" = "媒体播放速度";
 "Media to consider" = "要处理的媒体";
 "Media to include" = "要包含的媒体";
 "Media type" = "媒体类型";
@@ -1673,12 +1671,12 @@
 "{0}. Near-black area: {1}. Near-white area: {2}." = "{0}。近黑区域：{1}。近白区域：{2}。";
 
 "Subtitles" = "字幕";
+"Subtitles and audio" = "字幕和音频";
 
 "Audio track" = "音轨";
 
 "Automatic" = "自动";
 
-"Loading media options" = "正在载入媒体选项";
 
 "When Keyboard Navigation is on, Tab moves focus between controls. Use G to switch views." = "开启键盘导航后，Tab 会在控件之间移动焦点。使用 G 切换视图。";
 

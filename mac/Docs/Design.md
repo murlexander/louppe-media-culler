@@ -27,7 +27,8 @@ building a layout that repeats.
 - Outside a grouped Form, a dropdown is a `Menu` with `.menuStyle(.button)` and
   `.buttonStyle(.borderless)`, as in `ArchiveBreadcrumbView`; put a choice inside it
   as an inline `Picker` or buttons. Never use `.pickerStyle(.menu)`,
-  `.menuStyle(.borderedButton)` or `.menuStyle(.borderlessButton)`.
+  `.menuStyle(.borderedButton)` or `.menuStyle(.borderlessButton)`. The player bar's
+  speed menu uses `.plain`, like the buttons beside it.
   `SourceConventionsTests` rejects them.
 - Sort and Filter share one layout (`CompactToolbarPopover`): bold title, Reset beside
   it, compact rows, Dividers, 14-point margins, 340 points wide, no Done. Choices apply

@@ -76,6 +76,10 @@ Browser and Grid scroll vertically only, in every language direction.
   is there. Its place is fixed, so nothing moves.
 - A double-click goes to 100% at that point, or back to Fit. S goes to the center.
 - Transport, Full Screen and Picture in Picture stay visible while a video plays.
+- Speed and subtitles are buttons in the transport, not in Info. `MediaTracksPopUpButton`
+  builds its menu as it opens: AVKit's subtitle choices from macOS 26.4, the file's own
+  tracks before. AVKit undoes a subtitle choice that Louppe makes itself. Our “Subtitle
+  tracks” entry is there only for a file whose languages AVKit leaves out.
 - Info sits outside the switch between Gallery and Grid, so changing the view doesn't
   read its details again.
 

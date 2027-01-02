@@ -229,7 +229,7 @@ final class VideoPlaybackController: ObservableObject {
 
     /// AVPlayerView owns useful native transport shortcuts, including speed
     /// changes. Mirror its actual positive rate back into the selected speed
-    /// so the Info panel follows the player instead of remaining at 1×.
+    /// so the player bar follows the player instead of remaining at 1×.
     func synchronizePlaybackRate(with observedRate: Double) {
         guard observedRate.isFinite, observedRate > 0,
               let matchingRate = Self.availablePlaybackRates.min(by: {
@@ -494,7 +494,7 @@ final class VideoPlaybackController: ObservableObject {
     private var audibleGroupLoaded = false
 
     /// AVPlayer applies automatic criteria (preferred languages, accessibility)
-    /// and Info's Audio track menu changes the same item's selection.
+    /// and the player bar's menu changes the same item's selection.
     private func refreshAudibleSelection() {
         guard audibleGroupLoaded, let item = player.currentItem, item.status != .failed else { return }
         let selection: AudibleSelection

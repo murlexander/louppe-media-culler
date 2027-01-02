@@ -265,16 +265,6 @@ struct MetadataPanel: View {
 
         Divider()
 
-        if item.isPlayableMedia {
-            MediaPlaybackSpeedControl(
-                playback: store.videoPlayback,
-                isEnabled: store.canSetCurrentPlayableMediaPlaybackRate
-            )
-            MediaTrackSelectionControls(item: item, playback: store.videoPlayback)
-                .disabled(!store.canSetCurrentPlayableMediaPlaybackRate)
-            Divider()
-        }
-
         if showsAudioLevels {
             AudioLevelsSection(
                 item: item,

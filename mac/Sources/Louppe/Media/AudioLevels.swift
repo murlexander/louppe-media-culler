@@ -35,7 +35,7 @@ struct AudioLevelAnalysis: Equatable, Sendable {
     let channels: [AudioLevelChannel]
     /// True when the measured track is the default option of an audible group
     /// with alternatives (usually languages). The player can choose another
-    /// option, automatically or from Info's Audio track menu, so views show
+    /// option, automatically or from the player bar's menu, so views show
     /// these levels only while it plays the default option.
     var requiresDefaultAudibleOption = false
 }
