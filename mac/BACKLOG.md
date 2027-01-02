@@ -35,7 +35,6 @@ and waits for Apple's review since the same day.
   - They can't be tried again, because the whole undo history is cleared. A photo put back by hand returns without its marks.
   - If the undo ends in recovery, nothing says that photos are missing.
 - [ ] **Accented names, suspected.** If a folder holds both spellings of a name and opens through a link, both files could get one ID. Needs a volume that keeps both, such as an exFAT image.
-- [ ] **Thumbnails kept in memory.** Once about 984 pictures were each used twice, new ones aren't kept, and the first way back loads them again. Measure an ordered cache with the same limits against it in the feel tests.
 - [ ] **Export while recovery needs attention** says that another file operation is running and to wait, which doesn't help.
 - [ ] **Shortcuts in Settings:** restoring one action's keys also clears the error under another's open recording.
 - [ ] **Menu shortcuts:** two menu items with the same title in a translation would crash `MenuShortcutColumns.apply`. No language has such a pair today.

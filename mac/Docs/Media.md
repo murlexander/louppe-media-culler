@@ -64,8 +64,9 @@ times are constants in the code.
 - Each photo gets its own decoder session. A kept one saves 3 ms and holds up to 60 MB.
 - Full-size JPEGs shrink on the GPU from a thumbnail of their own size. A plain decode
   is 30 ms faster and leaves up to 350 MB of heap. HEIC got slower this way.
-- `DecodedImageCache` replaced `NSCache`, which kept old photos after a jump and dropped
-  the new ones. The photo on screen is never the one to go.
+- `DecodedImageCache` holds Fit previews and, in a second one, thumbnails. It replaced
+  `NSCache`, which kept old photos after a jump and dropped the new ones. The photo on
+  screen is never the one to go. Under memory pressure one preview and 200 thumbnails stay.
 - An isolated step asks for its preview at the key press (`SessionStore.requestStep`),
   before the redraw. Its size, mode, decoder and priority must be the view's, or the
   photo decodes twice.

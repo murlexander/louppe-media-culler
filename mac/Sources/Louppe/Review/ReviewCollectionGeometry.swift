@@ -305,7 +305,7 @@ enum TileMediaGeometry {
 }
 
 /// Only mounted Grid cells report their displayed size. Retained thumbnail
-/// pixels may outlive NSCache entries, so drag ownership must use these sizes.
+/// pixels may outlive cache entries, so drag ownership must use these sizes.
 @MainActor
 final class GridTileImageSizes {
     private var reports: [PhotoContentRevision: (tile: ObjectIdentifier, size: CGSize)] = [:]

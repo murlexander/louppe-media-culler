@@ -1,6 +1,6 @@
 import AppKit
 
-/// A realized cell owns validated pixels even after the shared NSCache evicts
+/// A realized cell owns validated pixels even after the shared cache drops
 /// its entry. Only a content revision change retires those retained pixels.
 struct ThumbnailImageState {
     private(set) var revision: PhotoContentRevision
