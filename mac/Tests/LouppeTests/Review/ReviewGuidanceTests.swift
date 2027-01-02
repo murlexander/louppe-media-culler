@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import SwiftUI
 import XCTest
 @testable import Louppe
 
@@ -57,6 +58,51 @@ final class ReviewGuidanceTests: XCTestCase {
         store.isReviewStatusPresented = false
         XCTAssertTrue(view.handleKey(rateYes))
         XCTAssertEqual(store.items[0].rating, .yes)
+    }
+
+    func testAFailedSaveShowsRetryUntilItSucceeds() async throws {
+        guard NSScreen.main != nil else { throw XCTSkip("A WindowServer screen is required to mount the window") }
+        let root = try temporaryFolder("FailedSave")
+        let photos = root.appendingPathComponent("Photos"), backup = root.appendingPathComponent("Backup")
+        func allowWriting(_ isAllowed: Bool) throws {
+            for folder in [photos, backup] {
+                try FileManager.default.setAttributes([.posixPermissions: isAllowed ? 0o755 : 0o555], ofItemAtPath: folder.path)
+            }
+        }
+        for folder in [photos, backup] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        defer { try? allowWriting(true) }
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: "Packaging/AppIcon/AppIcon.iconset/icon_16x16.png"),
+                                         to: photos.appendingPathComponent("A.png"))
+        let store = SessionStore(persistence: SessionPersistence(backupDirectory: backup),
+                                 saveTrailingDelay: 0.3, saveMaximumDelay: 1, reviewDefaults: temporaryDefaults())
+        store.openFolder(photos)
+        try await waitUntil { if case .ready = store.phase { true } else { false } }
+        defer { store.beginTerminationPreparation() }
+        let isSaved = await store.waitForPersistenceIdleForTesting()
+        XCTAssertTrue(isSaved)
+
+        let window = PinnedOffscreenWindow(contentRect: CGRect(x: 0, y: 0, width: 1100, height: 760),
+                                           styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: RootView(store: store).environment(\.accessibilityEnabled, true))
+        window.contentView = host
+        window.setFrameOrigin(.zero)
+        window.orderBack(nil)
+        defer { window.contentView = nil; window.close() }
+        func showsRetry() -> Bool {
+            host.layoutSubtreeIfNeeded()
+            return SelectionInteractionFixture.elements(host).contains { SelectionInteractionFixture.label($0) == L10n.text("Retry Saving") }
+        }
+        try await SelectionInteractionFixture.settle(host)
+        XCTAssertFalse(showsRetry())
+
+        try allowWriting(false)
+        store.rate(.no, at: 0)
+        try await waitUntil("Retry Saving") { showsRetry() }
+        try allowWriting(true)
+        store.retryPersistence()
+        try await waitUntil("a saved session") { store.persistenceWarning == nil && !showsRetry() }
+        XCTAssertEqual(store.sessionSaveStatus, L10n.text("Saved"))
     }
 
     func testSaveLabelDoesNotCallAChangedSessionSavedUntilWriteCompletes() async throws {
