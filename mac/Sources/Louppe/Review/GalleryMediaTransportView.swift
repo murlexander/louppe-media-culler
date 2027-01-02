@@ -18,7 +18,7 @@ struct GalleryMediaTransportView: View {
             } else {
                 ViewThatFits(in: .horizontal) {
                     wideTransport
-                        .frame(minWidth: 460)
+                        .frame(minWidth: 540)
                     stackedTransport
                         .modifier(FloatingControlSurface(shape: RoundedRectangle(cornerRadius: 14)))
                 }
@@ -27,26 +27,28 @@ struct GalleryMediaTransportView: View {
     }
 
     private var wideTransport: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 6) {
             playbackControls
             timeline
-            volumeControls
+            trailingControls
         }
-        .padding(.horizontal, 14)
+        .padding(.leading, 6)
+        .padding(.trailing, 14)
         .frame(height: 48)
         .modifier(FloatingControlSurface(shape: Capsule()))
     }
 
     private var stackedTransport: some View {
         VStack(spacing: 10) {
-            HStack(spacing: 12) {
+            HStack(spacing: 0) {
                 playbackControls
-                Spacer(minLength: 8)
-                volumeControls
+                Spacer(minLength: 0)
+                trailingControls
             }
+            .padding(.trailing, 8)
             timeline
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 6)
         .padding(.vertical, 10)
     }
 
@@ -56,7 +58,7 @@ struct GalleryMediaTransportView: View {
     }
 
     private var playbackControls: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 0) {
             controlButton(systemName: "gobackward.15", help: L10n.text("Skip back 15 seconds")) {
                 playback.seek(item, by: -15)
             }
@@ -73,8 +75,10 @@ struct GalleryMediaTransportView: View {
         .environment(\.layoutDirection, .leftToRight)
     }
 
-    private var volumeControls: some View {
-        HStack(spacing: 12) {
+    private var trailingControls: some View {
+        HStack(spacing: 0) {
+            PlaybackSpeedMenu(playback: playback)
+            MediaTracksButton(item: item, playback: playback)
             controlButton(
                 systemName: isMuted || volume == 0
                     ? "speaker.slash.fill" : "speaker.wave.2.fill",
@@ -84,7 +88,8 @@ struct GalleryMediaTransportView: View {
                 isMuted = playback.player.isMuted
             }
             Slider(value: chosenVolume, in: 0...1)
-                .frame(width: compact ? 74 : 82)
+                .frame(minWidth: 44, maxWidth: compact ? 74 : 82)
+                .padding(.leading, 4)
                 .accessibilityLabel(L10n.text("Volume"))
         }
     }

@@ -42,7 +42,7 @@ and waits for Apple's review since the same day.
 
 ## Agent work
 
-- [ ] **Speed and subtitles in the player bar (Alex, 2 January 2027: approved, in the same update as the code cleanup).** Both leave Info and become two small buttons between the duration and the volume: the current speed as text, then a captions icon. Each opens a menu; several audio tracks are chosen in the subtitles menu. Accent color when the speed isn't 1× or subtitles are on. In a narrow window both go in the upper row. Audio files get the speed button; Grid keeps its speed keys. Build it on the cleanup's finished branch.
+- [ ] **Subtitles behind the player bar.** When the video fills Gallery's height, the bar covers the lower half of the subtitles. `textStyleRules` doesn't move an MP4's own subtitles. Seen in a 900 × 560 Gallery; 1.16 has it too.
 - [ ] **Folder name in the window title (Alex, 29 December 2026: worth doing; from the 19 November review).** Today the window has no title and draws the folder name and counts in the middle of the toolbar.
   - The title is the selected subfolder's name, else the opened folder's, or the Photos batch title. The counts and the save status are the subtitle; “Not saved” and “Check saving” come first, so they never get cut off. While a folder opens, the subtitle shows the progress.
   - What it gives: long names stay readable, and the Window menu, Mission Control and VoiceOver name the folder.

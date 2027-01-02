@@ -13,6 +13,7 @@ A user reviews items one at a time in Gallery, with the Browser strip and the In
 - `view-panels` shows or hides Browser with Q, Folders with T and Info with W.
 - `view-photos-info` shows in an Apple Photos review only what Photos knows without a download: file name, date, size in pixels, type and place. Filter and Sort leave out what needs the files.
 - `view-scroll` scrolls Browser and Grid vertically only.
+- `view-player-menus` changes a video’s speed and subtitles from the two buttons beside the volume in the player bar; each takes the accent color when it is not 1× or Off.
 
 ## How to get to it (user POV)
 

@@ -77,7 +77,6 @@
 "Apple RAW decoder" = "Apple RAW डिकोडर";
 "Application" = "ऐप";
 "Application packets copied unchanged" = "ऐप के पैकेट बिना बदले कॉपी हुए";
-"Applies to video and audio playback." = "वीडियो और ऑडियो प्लेबैक के लिए लागू होता है।";
 "Choose “{0}”, the folder that holds the selected files." = "“{0}” चुनें, यानी वह फ़ोल्डर जिसमें चुनी गई फ़ाइलें हैं।";
 "Don’t Share" = "साझा न करें";
 "Leave a Tip…" = "टिप दें…";
@@ -471,7 +470,6 @@
 "Media copied" = "कॉपी हुआ मीडिया";
 "Media duration" = "मीडिया की अवधि";
 "Media moved" = "मीडिया स्थानांतरित हुआ";
-"Media playback speed" = "मीडिया प्लेबैक स्पीड";
 "Media to consider" = "विचार करने के लिए मीडिया";
 "Media to include" = "शामिल करने वाला मीडिया";
 "Media type" = "मीडिया प्रकार";
@@ -1669,12 +1667,12 @@
 "{0}. Near-black area: {1}. Near-white area: {2}." = "{0}। लगभग काला क्षेत्र: {1}। लगभग सफ़ेद क्षेत्र: {2}।";
 
 "Subtitles" = "उपशीर्षक";
+"Subtitles and audio" = "उपशीर्षक और ऑडियो";
 
 "Audio track" = "ऑडियो ट्रैक";
 
 "Automatic" = "स्वचालित";
 
-"Loading media options" = "मीडिया विकल्प लोड हो रहे हैं";
 
 "When Keyboard Navigation is on, Tab moves focus between controls. Use G to switch views." = "कीबोर्ड नेविगेशन चालू होने पर, Tab से नियंत्रणों के बीच फ़ोकस बदलता है। दृश्य बदलने के लिए G का उपयोग करें।";
 

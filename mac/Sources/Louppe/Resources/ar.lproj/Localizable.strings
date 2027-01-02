@@ -77,7 +77,6 @@
 "Apple RAW decoder" = "مُفكّك RAW من Apple";
 "Application" = "التطبيق";
 "Application packets copied unchanged" = "حزم التطبيقات المنسوخة دون تغيير";
-"Applies to video and audio playback." = "ينطبق على تشغيل الفيديو والصوت.";
 "Choose “{0}”, the folder that holds the selected files." = "اختر “{0}”، وهو المجلد الذي يحتوي على الملفات المحددة.";
 "Don’t Share" = "عدم المشاركة";
 "Leave a Tip…" = "قدّم إكرامية…";
@@ -471,7 +470,6 @@
 "Media copied" = "الوسائط المنسوخة";
 "Media duration" = "مدة الوسائط";
 "Media moved" = "الوسائط المنقولة";
-"Media playback speed" = "سرعة تشغيل الوسائط";
 "Media to consider" = "الوسائط المشمولة";
 "Media to include" = "الوسائط المطلوب تضمينها";
 "Media type" = "نوع الوسائط";
@@ -1669,12 +1667,12 @@
 "{0}. Near-black area: {1}. Near-white area: {2}." = "{0}. المساحة شبه السوداء: {1}. المساحة شبه البيضاء: {2}.";
 
 "Subtitles" = "الترجمة";
+"Subtitles and audio" = "الترجمة والصوت";
 
 "Audio track" = "المسار الصوتي";
 
 "Automatic" = "تلقائي";
 
-"Loading media options" = "جارٍ تحميل خيارات الوسائط";
 
 "When Keyboard Navigation is on, Tab moves focus between controls. Use G to switch views." = "عند تفعيل التنقل بلوحة المفاتيح، ينقل Tab التركيز بين عناصر التحكم. استخدم G للتبديل بين طرق العرض.";
 

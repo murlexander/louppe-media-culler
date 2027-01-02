@@ -440,10 +440,12 @@ Gallery has Fit, Phone size, true 100% zoom, playback, metadata, histogram,
 clipping information, and optional quality cues. VoiceOver and keyboard review
 are supported.
 
-For supported video, **Info → Subtitles** offers caption controls and available
-subtitle tracks. Current macOS also supplies native caption-style options.
-**Audio track** appears when a file has alternative audio; **Automatic** follows
-system preferences, including described audio when provided by the file.
+The bar under a video or sound has two small buttons beside the volume. The first
+shows the playback speed: 1×, 1.5×, 2× or 2.5×. The second holds the subtitles. Current
+macOS also supplies native caption-style options. If a file has several audio tracks,
+choose one in the same menu; **Automatic** follows system preferences, including
+described audio when provided by the file. Grid has no bar: change the speed there with
+its keys or in the Command Palette (⌘K).
 Manual choices stay with the current item when switching Gallery/Grid. Audio levels
 and the waveform cover the file's default track only.
 

@@ -77,7 +77,6 @@
 "Apple RAW decoder" = "Apple RAW decoder";
 "Application" = "Application";
 "Application packets copied unchanged" = "Application packets copied unchanged";
-"Applies to video and audio playback." = "Applies to video and audio playback.";
 "Choose “{0}”, the folder that holds the selected files." = "Choose “{0}”, the folder that holds the selected files.";
 "Don’t Share" = "Don’t Share";
 "Leave a Tip…" = "Leave a Tip…";
@@ -471,7 +470,6 @@
 "Media copied" = "Media copied";
 "Media duration" = "Media duration";
 "Media moved" = "Media moved";
-"Media playback speed" = "Media playback speed";
 "Media to consider" = "Media to consider";
 "Media to include" = "Media to include";
 "Media type" = "Media type";
@@ -1669,12 +1667,12 @@
 "{0}. Near-black area: {1}. Near-white area: {2}." = "{0}. Near-black area: {1}. Near-white area: {2}.";
 
 "Subtitles" = "Subtitles";
+"Subtitles and audio" = "Subtitles and audio";
 
 "Audio track" = "Audio track";
 
 "Automatic" = "Automatic";
 
-"Loading media options" = "Loading media options";
 
 "When Keyboard Navigation is on, Tab moves focus between controls. Use G to switch views." = "When Keyboard Navigation is on, Tab moves focus between controls. Use G to switch views.";
 

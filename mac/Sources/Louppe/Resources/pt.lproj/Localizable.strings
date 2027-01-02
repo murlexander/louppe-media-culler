@@ -77,7 +77,6 @@
 "Apple RAW decoder" = "Decodificador RAW da Apple";
 "Application" = "Aplicativo";
 "Application packets copied unchanged" = "Pacotes de aplicativo copiados sem alterações";
-"Applies to video and audio playback." = "Aplica-se à reprodução de vídeo e áudio.";
 "Choose “{0}”, the folder that holds the selected files." = "Escolha “{0}”, a pasta que contém os arquivos selecionados.";
 "Don’t Share" = "Não compartilhar";
 "Leave a Tip…" = "Deixar uma gorjeta…";
@@ -471,7 +470,6 @@
 "Media copied" = "Mídia copiada";
 "Media duration" = "Duração da mídia";
 "Media moved" = "Mídia movida";
-"Media playback speed" = "Velocidade de reprodução da mídia";
 "Media to consider" = "Mídia a considerar";
 "Media to include" = "Mídia a incluir";
 "Media type" = "Tipo de mídia";
@@ -1669,12 +1667,12 @@
 "{0}. Near-black area: {1}. Near-white area: {2}." = "{0}. Área quase preta: {1}. Área quase branca: {2}.";
 
 "Subtitles" = "Legendas";
+"Subtitles and audio" = "Legendas e áudio";
 
 "Audio track" = "Faixa de áudio";
 
 "Automatic" = "Automático";
 
-"Loading media options" = "Carregando opções de mídia";
 
 "When Keyboard Navigation is on, Tab moves focus between controls. Use G to switch views." = "Com a Navegação por Teclado ativada, Tab move o foco entre os controles. Use G para alternar as visualizações.";
 
