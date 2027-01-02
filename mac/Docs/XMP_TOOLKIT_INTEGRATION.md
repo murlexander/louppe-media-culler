@@ -70,7 +70,7 @@ Scripts/test.sh --filter 'XMPPhase[567]Tests|XMPSecurityTests'
 The standalone August prototype and its separate build runner were retired;
 their synthetic packets are retained unchanged. Tests now exercise the production
 bridge rather than a second implementation. Actual editor acceptance remains
-in the [backlog](../BACKLOG.md).
+in the [backlog](../../BACKLOG.md#needs-alex-or-hardware).
 
 ## Findings carried into production
 

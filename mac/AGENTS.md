@@ -168,7 +168,7 @@ exit code, and never take the user's focus.
   before the diff, preferably from a different model than the implementer. Skip
   a second same-model review. Panel scores are not evidence.
 - Unverified acceptance (hardware, live iCloud, VoiceOver) goes in
-  [BACKLOG.md](BACKLOG.md) as one line each, not into feature docs.
+  [the backlog](../BACKLOG.md#needs-alex-or-hardware) as one line each, not into feature docs.
 
 ## Read when relevant
 
@@ -246,7 +246,7 @@ session state and is passed to every view. Slow I/O stays off the main actor.
   published release bumps `VERSION` and opens the `CHANGELOG.md` entry
   `## <MARKETING_VERSION> (<BUILD_NUMBER>) — <DATE>`; later changes fold into it.
   Never bump in uncommitted work; local installs never justify a bump.
-  Steps: [BACKLOG § Release procedure](BACKLOG.md#release-procedure).
+  Steps: [Updates § Release](Docs/UPDATES.md#release).
 - Release verification validates the loose and archived app independently and
   compares their complete `Contents/` trees.
 

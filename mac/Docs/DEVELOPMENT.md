@@ -1,7 +1,7 @@
 # Development and release
 
 [Documentation](README.md) · [User guide](USER_GUIDE.md) ·
-[Contributing](../../CONTRIBUTING.md) · [Open backlog](../BACKLOG.md) ·
+[Contributing](../../CONTRIBUTING.md) · [Open backlog](../../BACKLOG.md) ·
 [Build/test rules](../AGENTS.md) · [Version history](../CHANGELOG.md)
 
 ## Build and test

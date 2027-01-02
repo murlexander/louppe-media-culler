@@ -1756,6 +1756,6 @@ same encoder used by durable saves. Exact-byte CAS, schema/history validation,
 
 Dated measurements, failed attempts, and validation records are under
 [Docs/Archive](Archive/). See the [development guide](DEVELOPMENT.md#historical-records) for
-the layout and the [backlog](../BACKLOG.md) for open work.
+the layout and the [backlog](../../BACKLOG.md) for open work.
 Machine-specific usernames in archived paths are redacted for publication;
 unredacted originals stay outside Git in the owner’s local media library.

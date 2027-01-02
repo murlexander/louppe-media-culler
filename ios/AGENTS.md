@@ -14,7 +14,7 @@ Read [README.md](README.md) for what the app does and how to run it, and the pag
 | Marks, filters | `Louppe/Model/` |
 | Tips and the five counts | `Louppe/Support/` |
 | Store text and release steps | `Store/README.md` |
-| Open work | [BACKLOG.md](BACKLOG.md) |
+| Open work | [BACKLOG.md](../BACKLOG.md#iphone-and-ipad), one list for both apps |
 
 `Tools/make-project.py` writes the Xcode project. Folders are synchronized, so a new file needs no change there.
 
