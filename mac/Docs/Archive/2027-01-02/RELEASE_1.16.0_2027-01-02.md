@@ -12,6 +12,7 @@ Alex tried the signed build in `/Applications` and approved it the same morning 
 ## Direct download
 
 - Notarization accepted (request `6e193437-64ed-42ec-b9b5-f9a3129a2e92`) and stapled; `verify_release.sh --publishing` passed.
+- Update from 1.15.0: an isolated copy found 1.16.0 in the public feed, updated itself through Sparkle and matched the release file for file.
 - `Louppe.zip` and `Louppe-update.zip`: 10,789,829 bytes, SHA-256 `75dd78808c40b1de1745e31a4205de63a0d488fe4626700cf1db2ba9cf217bed`. The public files and the latest-download link give the same hash.
 - [GitHub release](https://github.com/murlexander/louppe-media-culler/releases/tag/v1.16.0). Feed commit `c379147e`; the public feed is byte-identical. Homebrew cask commit `75c2d231` names the same hash.
 - The website's 1.16 pages went live right after it, in six languages.
