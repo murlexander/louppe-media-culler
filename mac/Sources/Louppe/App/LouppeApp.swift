@@ -51,9 +51,6 @@ struct LouppeApp: App {
     }
 
     var body: some Scene {
-        #if LOUPPE_TEST_SEAMS
-        let _ = AppSceneDriver.noteSceneUpdate()
-        #endif
         // Configure from the scene lifecycle, before a document-open launch
         // can suppress the default window and prevent RootView.onAppear.
         let _ = appDelegate.configure(

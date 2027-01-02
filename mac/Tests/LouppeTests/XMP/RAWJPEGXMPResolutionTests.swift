@@ -8,8 +8,7 @@ final class RAWJPEGXMPResolutionTests: XCTestCase {
         let store = SessionStore()
         XCTAssertEqual(store.rawJPEGPairingMode, .separate)
 
-        let folder = try temporaryDirectory(named: "DefaultSeparate")
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder("DefaultSeparate")
         try Data("raw".utf8).write(
             to: folder.appendingPathComponent("IMG_0001.NEF")
         )
@@ -91,8 +90,7 @@ final class RAWJPEGXMPResolutionTests: XCTestCase {
     }
 
     func testTwoRAWConflictIsTypedButNeverResolvable() async throws {
-        let folder = try temporaryDirectory(named: "TwoRAWs")
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder("TwoRAWs")
         let nef = folder.appendingPathComponent("IMG_0001.NEF")
         let cr3 = folder.appendingPathComponent("IMG_0001.CR3")
         try Data("nef".utf8).write(to: nef)
@@ -202,9 +200,7 @@ final class RAWJPEGXMPResolutionTests: XCTestCase {
             jpegMetadata: (.no, .two, .red)
         )
         defer { try? FileManager.default.removeItem(at: fixture.folder) }
-        let suite = "RAWJPEGXMPResolutionTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = temporaryDefaults()
         let store = SessionStore(reviewDefaults: defaults, usageCountsSender: nil)
         store.usageCounts.prepareForLaunch { false }
         store.items = [fixture.rawItem, fixture.jpegItem]
@@ -464,7 +460,7 @@ final class RAWJPEGXMPResolutionTests: XCTestCase {
         rawItem: PhotoItem,
         jpegItem: PhotoItem
     ) {
-        let folder = try temporaryDirectory(named: testName)
+        let folder = try temporaryFolder(testName)
         let raw = folder.appendingPathComponent("IMG_0001.NEF")
         let jpeg = folder.appendingPathComponent("IMG_0001.JPG")
         try Data("raw".utf8).write(to: raw)
@@ -514,16 +510,6 @@ final class RAWJPEGXMPResolutionTests: XCTestCase {
             colorLabel: color,
             colorChangedAt: changedAt
         ))
-    }
-
-    private func temporaryDirectory(named name: String) throws -> URL {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Louppe-RAWJPEG-XMP-\(name)-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(
-            at: root,
-            withIntermediateDirectories: true
-        )
-        return root
     }
 }
 

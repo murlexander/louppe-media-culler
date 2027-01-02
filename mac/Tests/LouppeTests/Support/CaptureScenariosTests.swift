@@ -55,7 +55,7 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.ready(mode: .gallery)
             return Surface(view: AnyView(SessionView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
-        // Map view (Support/MapCapture.swift)
+        // Map view (Helpers/MapCapture.swift)
         Scenario(name: "session-map-trip", description: "Map fitted to a made-up trip: groups with counts, and items without a location.") { fixture in
             try fixture.map { _ in }
         },
@@ -1287,7 +1287,7 @@ final class CaptureScenariosTests: XCTestCase {
             media = root.appendingPathComponent("Disposable photos", isDirectory: true)
             try FileManager.default.createDirectory(at: media, withIntermediateDirectories: true)
             // Registration is volatile. Captures do not edit preference bindings.
-            defaults = try XCTUnwrap(UserDefaults(suiteName: "Louppe.Capture.\(UUID())"))
+            defaults = temporaryDefaults()
             defaults.register(defaults: ["louppe.showQuickStart": false, CameraQualityWarningPreferences.Keys.isEnabled: false,
                 ReviewPreferences.Keys.advancesAfterDecision: false])
             store = SessionStore(
@@ -2159,6 +2159,6 @@ private struct CapturePhotosInventory: PhotosReviewInventory {
         return PhotosReviewAsset(id: "asset-\(index)", filename: "\(isVideo ? "Video" : "Photo") \(index + 1)",
             captureDate: Date(timeIntervalSince1970: 1_792_440_000 - Double(index) * 7_200),
             mediaKind: isVideo ? .video : .photo, duration: isVideo ? 12 : nil,
-            location: index % 2 == 0 ? PhotoGPSCoordinate(latitude: 55.6761, latitudeRef: nil, longitude: 12.5683, longitudeRef: nil) : nil)
+            location: index % 2 == 0 ? PhotoGPSCoordinate(latitude: 48.8584, latitudeRef: nil, longitude: 2.2945, longitudeRef: nil) : nil)
     }
 }

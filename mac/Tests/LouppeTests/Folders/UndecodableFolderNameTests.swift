@@ -68,7 +68,7 @@ final class UndecodableFolderNameTests: XCTestCase {
         XCTAssertEqual(store.leftOut.folders.first, ["Day 1/Old\(unreadable)ones", "Trip\(unreadable)photos"])
         XCTAssertNil(store.scanError)
         store.closeSession()
-        try await wait("closed session") { if case .welcome = store.phase { return true } else { return false } }
+        try await waitUntil("closed session", timeout: .seconds(10)) { if case .welcome = store.phase { return true } else { return false } }
         XCTAssertEqual(store.leftOut, LeftOutItems(), "the notice belongs to the open review")
     }
 
@@ -102,7 +102,7 @@ final class UndecodableFolderNameTests: XCTestCase {
         assertUnreadable(fixture.photos, named: "Lost\(unreadable).JPG")
         let store = makeStore(fixture)
         store.openFolder(fixture.photos)
-        try await wait("the reason") { store.scanError != nil }
+        try await waitUntil("the reason", timeout: .seconds(10)) { store.scanError != nil }
         XCTAssertTrue(store.scanError?.contains("/Lost\(unreadable).JPG") == true, store.scanError ?? "")
         guard case .welcome = store.phase else { return XCTFail("nothing may open") }
         XCTAssertFalse(FileManager.default.fileExists(
@@ -154,7 +154,7 @@ final class UndecodableFolderNameTests: XCTestCase {
 
         let store = makeStore(fixture)
         store.openFolder(fixture.photos)
-        try await wait("the prompt") { isReady(store, items: 1) && store.isLegacySessionMigrationConfirmationPresented }
+        try await waitUntil("the prompt", timeout: .seconds(10)) { isReady(store, items: 1) && store.isLegacySessionMigrationConfirmationPresented }
         XCTAssertEqual(store.legacySessionMigrationMissingFileCount, 1)
         XCTAssertTrue(store.leftOutFoldersBlockLegacySessionMigration)
         store.confirmLegacySessionMigration()
@@ -185,7 +185,7 @@ final class UndecodableFolderNameTests: XCTestCase {
         let window = try await OffscreenRoot.mount(store)
         defer { OffscreenRoot.unmount(window) }
         store.openFolder(fixture.photos)
-        try await wait("the alert") { window.attachedSheet != nil }
+        try await waitUntil("the alert", timeout: .seconds(10)) { window.attachedSheet != nil }
         let alert = try XCTUnwrap(window.attachedSheet)
         try await OffscreenRoot.settle(alert)
 
@@ -197,7 +197,7 @@ final class UndecodableFolderNameTests: XCTestCase {
         XCTAssertTrue(views.contains { ($0 as? NSTextField)?.stringValue == message })
 
         try XCTUnwrap(buttons.first).performClick(nil)
-        try await wait("Welcome") { if case .welcome = store.phase { true } else { false } }
+        try await waitUntil("Welcome", timeout: .seconds(10)) { if case .welcome = store.phase { true } else { false } }
         await finish(store)
         XCTAssertEqual(try savedBytes(fixture), saved)
     }
@@ -223,7 +223,7 @@ final class UndecodableFolderNameTests: XCTestCase {
         FolderScanner.extraEntriesForTesting.set([(Self.fileName, Int32(DT_REG))], in: fixture.photos)
         let store = makeStore(fixture)
         store.openFolder(fixture.photos)
-        try await wait("the prompt") { isReady(store, items: 1) && store.isLegacySessionMigrationConfirmationPresented }
+        try await waitUntil("the prompt", timeout: .seconds(10)) { isReady(store, items: 1) && store.isLegacySessionMigrationConfirmationPresented }
         XCTAssertEqual(store.leftOut.files.count, 1)
         XCTAssertFalse(store.leftOutFoldersBlockLegacySessionMigration)
         store.confirmLegacySessionMigration()
@@ -244,15 +244,15 @@ final class UndecodableFolderNameTests: XCTestCase {
             if !offeredBefore { leaveOut() }
             let store = makeStore(fixture)
             store.openFolder(fixture.photos)
-            try await wait("Open Anyway") { store.canOpenMismatchedSessionAnyway }
+            try await waitUntil("Open Anyway", timeout: .seconds(10)) { store.canOpenMismatchedSessionAnyway }
             store.openMismatchedSessionAnyway()
             if offeredBefore {
-                try await wait("Open as New Session") { store.canOpenIdentityConflictAsNewSession }
+                try await waitUntil("Open as New Session", timeout: .seconds(10)) { store.canOpenIdentityConflictAsNewSession }
                 leaveOut()
                 store.openIdentityConflictAsNewSession()
             }
             let message = LeftOutText.savedDecisionsMessage(for: names(["Trip\(unreadable)photos"]))
-            try await wait("the explanation") { store.scanError == message }
+            try await waitUntil("the explanation", timeout: .seconds(10)) { store.scanError == message }
             XCTAssertFalse(store.canOpenIdentityConflictAsNewSession)
             XCTAssertFalse(store.canOpenMismatchedSessionAnyway)
             store.openIdentityConflictAsNewSession()
@@ -350,7 +350,6 @@ final class UndecodableFolderNameTests: XCTestCase {
         let backup: URL
     }
 
-    private struct TimedOut: Error { let waitingFor: String }
 
     /// Three CESU-8 bytes, as macOS lists an unpaired surrogate.
     private static let surrogate: [UInt8] = [0xED, 0xA0, 0x80]
@@ -392,7 +391,7 @@ final class UndecodableFolderNameTests: XCTestCase {
 
     private func open(_ store: SessionStore, _ folder: URL, expectedItems: Int) async throws {
         store.openFolder(folder)
-        try await wait("ready session with \(expectedItems) items") { isReady(store, items: expectedItems) }
+        try await waitUntil("ready session with \(expectedItems) items", timeout: .seconds(10)) { isReady(store, items: expectedItems) }
         let idle = await store.waitForPersistenceIdleForTesting()
         XCTAssertTrue(idle)
     }
@@ -414,14 +413,6 @@ final class UndecodableFolderNameTests: XCTestCase {
         let session = try decoder.decode(SessionFile.self, from: Data(
             contentsOf: fixture.photos.appendingPathComponent(SessionConstants.sidecarName)))
         return session.entries.map { "\($0.filename)=\($0.rating)" }.sorted()
-    }
-
-    private func wait(_ description: String, until predicate: () -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
-        while !predicate() {
-            guard ContinuousClock.now < deadline else { throw TimedOut(waitingFor: description) }
-            try await Task.sleep(for: .milliseconds(10))
-        }
     }
 
     private func assertUnreadable(_ folder: URL, named name: String, line: UInt = #line) {

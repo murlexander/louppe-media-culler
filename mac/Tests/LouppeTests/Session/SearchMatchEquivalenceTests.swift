@@ -14,7 +14,7 @@ final class SearchMatchEquivalenceTests: XCTestCase {
             "фото", "😀", "~", "!", "a b c", "1 2", "2023.07", "(1)", "[raw]", "x\u{7F}", "\u{7F}",
             "tab\there", "nbsp\u{00A0}x", "line\r\nbreak", "z", "Zz", "-", "+", "photos", "videos",
         ]
-        var random = EquivalenceRandom(seed: 0xA5)
+        var random = SeededRandom(seed: 0xA5)
         for _ in 0..<600 {
             let source = texts[Int(random.next() % UInt64(texts.count))]
             let characters = Array(source)
@@ -63,7 +63,7 @@ final class SearchMatchEquivalenceTests: XCTestCase {
         ]
     }
 
-    private func randomASCII(random: inout EquivalenceRandom, length: Int) -> String {
+    private func randomASCII(random: inout SeededRandom, length: Int) -> String {
         String((0..<length).map { _ in Character(Unicode.Scalar(UInt8(0x20 + random.next() % 0x5F))) })
     }
 }

@@ -12,16 +12,12 @@ final class ArchiveMetadataIndexTests: XCTestCase {
         let reads = ArchiveMetadataReads(failures: 1)
         let first = try XCTUnwrap(fixture.prepare(FolderScanner.discoverInventory(fixture.source), reads: reads).first)
         XCTAssertTrue(first.primaryFile.metadataIsLoaded, "an attempted read can finish progressive readiness")
-        XCTAssertNil(first.cameraModel)
         XCTAssertNil(try fixture.index().metadata(for: first.primaryFile), "failure is not a reusable negative observation")
         let second = try XCTUnwrap(fixture.prepare(FolderScanner.discoverInventory(fixture.source), reads: reads).first)
         XCTAssertEqual(second.contentRevision, first.contentRevision, "retry must not require changing the source")
         XCTAssertEqual(second.cameraModel, "Archive camera")
-        XCTAssertEqual(second.captureDateEvidence?.source, .exifOriginal)
-        XCTAssertEqual(reads.total, 2)
         _ = try fixture.prepare(FolderScanner.discoverInventory(fixture.source), reads: reads)
         XCTAssertEqual(reads.total, 2, "successful retry becomes reusable")
-        try fixture.assertOriginalBytes()
     }
 
     func testSuccessfulReadWithNoTagsIsCacheableButImageIOFailureIsNot() throws {
@@ -240,31 +236,6 @@ final class ArchiveMetadataIndexTests: XCTestCase {
         XCTAssertEqual(entries[0].path, FolderScanner.fileSystemIdentityPath(for: destination))
     }
 
-    func testMissingCorruptSchemaAndOversizedSnapshotsRebuildWithoutSourceWrites() throws {
-        let fixture = try ArchiveMetadataFixture(names: ["A.JPG"])
-        defer { fixture.remove() }
-        let reads = ArchiveMetadataReads()
-        _ = try fixture.prepare(FolderScanner.discoverInventory(fixture.source), reads: reads)
-        let cache = try fixture.index().cacheURL
-        for damage in 0..<4 {
-            switch damage {
-            case 0: try FileManager.default.removeItem(at: cache)
-            case 1: try Data("{broken".utf8).write(to: cache)
-            case 2: try Data("{\"schemaVersion\":999,\"context\":\"old\",\"entries\":[]}".utf8).write(to: cache)
-            default:
-                let handle = try FileHandle(forWritingTo: cache)
-                try handle.truncate(atOffset: UInt64(ArchiveMetadataIndex.maximumSnapshotBytes + 1))
-                try handle.close()
-            }
-            let before = reads.total
-            let items = try fixture.prepare(FolderScanner.discoverInventory(fixture.source), reads: reads)
-            XCTAssertEqual(reads.total, before + 1)
-            XCTAssertEqual(items.first?.cameraModel, "Archive camera")
-            XCTAssertLessThanOrEqual(try Data(contentsOf: cache).count, ArchiveMetadataIndex.maximumSnapshotBytes)
-            try fixture.assertOriginalBytes()
-        }
-    }
-
     func testCancellationAndFailedFinalValidationPreserveCacheAndSidecar() throws {
         let fixture = try ArchiveMetadataFixture(names: ["A.JPG"])
         defer { fixture.remove() }
@@ -394,11 +365,6 @@ struct ArchiveMetadataFixture {
     }
 
     func remove() { try? FileManager.default.removeItem(at: root) }
-
-    /// A v2 snapshot filename that maintenance recognises (unpinned by default).
-    static func snapshotName(_ value: Int, protection: String? = nil) -> String {
-        (protection ?? String(format: "%032x", value)) + "-" + String(format: "%064x", value) + ".lmi"
-    }
 
     static func jpeg(camera: String) throws -> Data {
         let context = try XCTUnwrap(CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 32,

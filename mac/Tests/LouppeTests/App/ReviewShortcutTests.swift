@@ -13,9 +13,7 @@ extension ReviewShortcutPreferences {
 @MainActor
 final class ReviewShortcutTests: XCTestCase {
     func testSavedLayoutChoiceAndBothAliasMapsSurviveNewPhysicalDefault() {
-        let domain = "ReviewShortcutTests.\(UUID())"
-        let defaults = UserDefaults(suiteName: domain)!
-        defer { defaults.removePersistentDomain(forName: domain) }
+        let defaults = temporaryDefaults()
         var preferences = ReviewShortcutPreferences(interpretation: .keyboardLayout)
         XCTAssertTrue(preferences.add(.init(character: "b", keyCode: 11), for: .yes, scope: .gallery))
         let layoutAliases = preferences.assignments(for: .yes)
@@ -34,9 +32,7 @@ final class ReviewShortcutTests: XCTestCase {
     }
 
     func testPreferencesRoundTripAndInvalidSavedDataFallsBackSafely() {
-        let domain = "ReviewShortcutTests.\(UUID())"
-        let defaults = UserDefaults(suiteName: domain)!
-        defer { defaults.removePersistentDomain(forName: domain) }
+        let defaults = temporaryDefaults()
         var preferences = ReviewShortcutPreferences()
         XCTAssertTrue(preferences.set(.init(character: "b", keyCode: 11), for: .yes))
         preferences.interpretation = .physicalPosition
@@ -159,5 +155,107 @@ final class ReviewShortcutTests: XCTestCase {
         NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
                          windowNumber: 0, context: nil, characters: character,
                          charactersIgnoringModifiers: character, isARepeat: false, keyCode: code)!
+    }
+
+    func testEstablishedDefaultIDsAndInventoryOrderStayStable() {
+        let established = "yes no previous next previousRow nextRow playPause seekBackward seekForward browser info clipping grid export clear undo actualSize phoneSize clearStars oneStar twoStars threeStars fourStars fiveStars".split(separator: " ").map(String.init)
+        XCTAssertEqual(Array(ReviewShortcutAction.allCases.prefix(established.count)).map(\.rawValue), established)
+        for (position, name) in established.enumerated() {
+            let action = ReviewShortcutAction(rawValue: name)!
+            for (offset, assignment) in ReviewShortcutPreferences.defaultAssignments(for: action).enumerated() {
+                XCTAssertEqual(assignment.id.uuidString.lowercased(), "00000000-0000-0000-0000-" + String(format: "%012x", position * 16 + offset + 1))
+            }
+        }
+        XCTAssertEqual(CommandShortcutAction.allCases.last, .enclosingFolder)
+        XCTAssertEqual(CommandShortcutPreferences.defaultBindings(for: .enclosingFolder).first?.display, "⌘↑")
+    }
+
+    func testLegacyBindingsOnNewDefaultsSurviveInBothInterpretations() throws {
+        for mode in ReviewShortcutInterpretation.allCases {
+            let raw = """
+            {"interpretation":"\(mode.rawValue)","customBindings":{
+              "yes":{"character":"t","keyCode":17},
+              "no":{"character":"[","keyCode":33},
+              "info":{"character":"]","keyCode":30}}}
+            """
+            let preferences = try JSONDecoder().decode(ReviewShortcutPreferences.self, from: Data(raw.utf8))
+            XCTAssertEqual(preferences.interpretation, mode)
+            XCTAssertEqual(preferences.assignments(for: .yes).first?.binding.character, "t")
+            XCTAssertEqual(preferences.assignments(for: .no).first?.binding.character, "[")
+            XCTAssertEqual(preferences.assignments(for: .info).first?.binding.character, "]")
+            for action in newActions { XCTAssertTrue(preferences.assignments(for: action).isEmpty) }
+            XCTAssertEqual(ReviewShortcutPreferences.decode(preferences.encoded), preferences)
+        }
+    }
+
+    func testSchemaTwoMissingDefaultsYieldOnlyInTheAffectedMode() throws {
+        var preferences = ReviewShortcutPreferences(interpretation: .keyboardLayout)
+        for action in newActions {
+            XCTAssertTrue(preferences.remove(preferences.assignments(for: action)[0].id, for: action))
+        }
+        XCTAssertTrue(preferences.add(.init(character: "t", keyCode: 17), for: .yes))
+        XCTAssertTrue(preferences.add(.init(character: "[", keyCode: 33), for: .no))
+        XCTAssertTrue(preferences.add(.init(character: "]", keyCode: 30), for: .info))
+        let raw = try omittingNewEntries(preferences)
+        var loaded = try JSONDecoder().decode(ReviewShortcutPreferences.self, from: raw)
+        for action in newActions { XCTAssertTrue(loaded.assignments(for: action).isEmpty) }
+        XCTAssertEqual(loaded.assignments(for: .yes), preferences.assignments(for: .yes))
+        loaded.interpretation = .physicalPosition
+        for action in newActions { XCTAssertEqual(loaded.assignments(for: action), ReviewShortcutPreferences.defaultAssignments(for: action)) }
+        XCTAssertEqual(ReviewShortcutPreferences.decode(loaded.encoded), loaded)
+    }
+
+    func testMigrationComparesActiveKeyMeaningAndOverlappingContexts() throws {
+        for mode in ReviewShortcutInterpretation.allCases {
+            var preferences = ReviewShortcutPreferences(interpretation: mode)
+            let action = ReviewShortcutAction.folders
+            XCTAssertTrue(preferences.remove(preferences.assignments(for: action)[0].id, for: action))
+            let binding = mode == .physicalPosition
+                ? ReviewShortcutBinding(character: "v", keyCode: 17)
+                : ReviewShortcutBinding(character: "t", keyCode: 9)
+            XCTAssertTrue(preferences.add(binding, for: .yes, scope: .galleryPhotos))
+            let loaded = try JSONDecoder().decode(ReviewShortcutPreferences.self, from: omittingNewEntries(preferences))
+            XCTAssertTrue(loaded.assignments(for: .folders).isEmpty)
+            XCTAssertEqual(loaded.assignments(for: .yes), preferences.assignments(for: .yes))
+        }
+    }
+
+    func testMissingCommandDefaultYieldsToSavedArrowAndRoundTrips() throws {
+        let raw = #"{"schemaVersion":1,"customBindings":{"export":[{"character":"↑","keyCode":126,"modifiers":"command"}]}}"#
+        let preferences = try JSONDecoder().decode(CommandShortcutPreferences.self, from: Data(raw.utf8))
+        XCTAssertTrue(preferences.bindings(for: .enclosingFolder).isEmpty)
+        XCTAssertEqual(preferences.hint(for: .export), "⌘↑")
+        XCTAssertEqual(CommandShortcutPreferences.decode(preferences.encoded), preferences)
+        var changed = preferences
+        XCTAssertFalse(changed.reset(for: .enclosingFolder))
+        let legacy = #"{"schemaVersion":1,"customBindings":{"rescan":[{"character":"t","keyCode":17,"modifiers":"command"}]}}"#
+        let loaded = try JSONDecoder().decode(CommandShortcutPreferences.self, from: Data(legacy.utf8))
+        XCTAssertEqual(loaded.hint(for: .rescan), "⌘T")
+        XCTAssertEqual(loaded.hint(for: .enclosingFolder), "⌘↑")
+    }
+
+    private let newActions: [ReviewShortcutAction] = [.folders, .previousFolder, .nextFolder]
+    private func omittingNewEntries(_ preferences: ReviewShortcutPreferences) throws -> Data {
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(preferences.encoded.utf8)) as? [String: Any])
+        for key in ["layoutBindings", "physicalBindings"] {
+            var map = object[key] as! [String: Any]
+            for action in newActions { map.removeValue(forKey: action.rawValue) }
+            object[key] = map
+        }
+        return try JSONSerialization.data(withJSONObject: object)
+    }
+
+    func testMalformedSavedMapsCannotActivateReservedOrAmbiguousCommands() throws {
+        let defaults = CommandShortcutPreferences()
+        let invalid = [
+            "", "broken", String(repeating: "x", count: 100_001),
+            #"{"schemaVersion":2,"customBindings":{}}"#,
+            #"{"schemaVersion":1,"customBindings":{"quit":[]}}"#,
+            #"{"schemaVersion":1,"customBindings":{"export":[{"character":"q","keyCode":12,"modifiers":"command"}]}}"#,
+            #"{"schemaVersion":1,"customBindings":{"export":[{"character":"t","keyCode":17,"modifiers":"command"},{"character":"t","keyCode":3,"modifiers":"command"}]}}"#,
+            #"{"schemaVersion":1,"customBindings":{"export":[{"character":"t","keyCode":17,"modifiers":"command"}],"rescan":[{"character":"t","keyCode":3,"modifiers":"command"}]}}"#,
+        ]
+        for raw in invalid { XCTAssertEqual(CommandShortcutPreferences.decode(raw), defaults) }
+        XCTAssertThrowsError(try JSONDecoder().decode(CommandShortcutPreferences.self, from: Data(invalid[4].utf8)))
     }
 }

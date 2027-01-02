@@ -38,10 +38,6 @@ struct ToolbarButtonLook: Equatable {
     var name = ""
     var nameWidth: CGFloat = 0
     var isAnimated = false
-
-    #if LOUPPE_TEST_SEAMS
-    @MainActor static var didDraw: ((ToolbarButtonLook) -> Void)?
-    #endif
 }
 
 /// Every step redraws `SessionView`, and its toolbar buttons are a large part of
@@ -54,9 +50,6 @@ struct ToolbarButton<Content: View>: View, Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.look == rhs.look }
 
     var body: some View {
-        #if LOUPPE_TEST_SEAMS
-        let _ = ToolbarButtonLook.didDraw?(look)
-        #endif
         button(look)
             .accessibilityLabel(look.title)
             .help(look.help)

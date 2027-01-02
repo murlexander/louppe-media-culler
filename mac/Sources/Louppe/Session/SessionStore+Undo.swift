@@ -69,7 +69,7 @@ extension SessionStore {
                 }
                 publishMetadataMutation(
                     dimension, affectedFileIDs: changedIDs,
-                    knownDecisions: restoredDecisions.isEmpty || undoRereadsDecisions ? nil
+                    knownDecisions: restoredDecisions.isEmpty ? nil
                         : KnownDecisions(itemIndices: affected.map(\.index), states: restoredDecisions))
             } else {
                 objectWillChange.send() // None of its files is left, but the step is gone.

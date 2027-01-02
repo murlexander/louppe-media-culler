@@ -36,9 +36,6 @@ final class ThumbnailDiskCache: @unchecked Sendable {
     private var bytesSinceMaintenance: Int64 = 0
     private var maintenanceFailureStreak = 0
     private var maintenancePassCount = 0
-    private var maintenanceStartCount = 0
-    private var activeMaintenancePasses = 0
-    private var peakMaintenancePasses = 0
     private let testingRemover: (@Sendable (URL) throws -> Void)?
     private static let maintenanceLogger = Logger(subsystem: "com.alexandermarkin.louppe",
                                                   category: "ThumbnailCacheMaintenance")
@@ -259,15 +256,9 @@ final class ThumbnailDiskCache: @unchecked Sendable {
 
     private func runClaimedMaintenance() {
         Task.detached(priority: .utility) { [self] in
-            lock.withLock {
-                bytesSinceMaintenance = 0
-                maintenanceStartCount += 1
-                activeMaintenancePasses += 1
-                peakMaintenancePasses = max(peakMaintenancePasses, activeMaintenancePasses)
-            }
+            lock.withLock { bytesSinceMaintenance = 0 }
             let result = await pruneWithAdmission()
             let (continues, failures) = lock.withLock {
-                activeMaintenancePasses -= 1
                 maintenanceRunning = false
                 maintenancePassCount += 1
                 // Writes during the pass may already be in the walked total;
@@ -332,15 +323,6 @@ final class ThumbnailDiskCache: @unchecked Sendable {
     var maintenanceForTesting: (running: Bool, passes: Int, knownBytes: Int64?, consecutiveFailures: Int) {
         lock.withLock { (maintenanceRunning, maintenancePassCount, knownBytes, maintenanceFailureStreak) }
     }
-
-    func startMaintenanceForTesting() { startMaintenanceIfIdle() }
-
-    /// Claimed passes, including any not yet running their first batch.
-    var maintenanceStartsForTesting: Int {
-        lock.withLock { maintenanceStartCount + (maintenanceRunning && activeMaintenancePasses == 0 ? 1 : 0) }
-    }
-
-    var maintenancePeakConcurrencyForTesting: Int { lock.withLock { peakMaintenancePasses } }
     #endif
 
     /// Outcome of one maintenance pass. Files that could not be deleted stay

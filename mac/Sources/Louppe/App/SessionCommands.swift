@@ -77,9 +77,6 @@ struct FocusedLouppeSessionCommands: Commands {
     }
 
     var body: some Commands {
-        #if LOUPPE_TEST_SEAMS
-        let _ = AppSceneDriver.noteMenuUpdate()
-        #endif
         CommandGroup(after: .newItem) {
             Button(L10n.text("Command Palette…")) {
                 actionableStore?.presentActionPalette()

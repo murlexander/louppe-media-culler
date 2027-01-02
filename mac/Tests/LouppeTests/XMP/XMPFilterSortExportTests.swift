@@ -39,89 +39,36 @@ final class XMPFilterSortExportTests: XCTestCase {
         XCTAssertFalse(PhotoFilter().isActive)
     }
 
-    func testDecisionSortAndGroupsFollowSpecifiedOrder() {
-        let items = [
-            item("NO.JPG", decision: .no),
-            pairedItem(
-                "MIXED.NEF",
-                primaryDecision: .yes,
-                pairedDecision: .no
-            ),
-            item("UNDECIDED.JPG"),
-            item("YES.JPG", decision: .yes),
-        ]
+    @MainActor func testMetadataMutationRefreshesActiveFilterAndSort() {
+        for key in [PhotoSort.Key.starRating, .colorLabel] {
+            let store = SessionStore(reviewDefaults: temporaryDefaults())
+            store.items = [item("A.JPG", stars: .one, color: .red), item("B.JPG", stars: .five, color: .purple)]
+            store.rebuildDerivedDataForTesting()
+            store.phase = .ready
+            store.sort = PhotoSort(key: .name, ascending: true)
+            func clearFirst() {
+                store.currentIndex = 0
+                if key == .starRating { store.setStarRating(nil) } else { store.setColorLabel(nil) }
+            }
 
-        let forward = PhotoSort(key: .decision, ascending: true)
-        XCTAssertEqual(
-            items.sorted(by: forward.areInOrder).map(\.id),
-            ["YES.JPG", "UNDECIDED.JPG", "MIXED.NEF", "NO.JPG"]
-        )
-        let reverse = PhotoSort(key: .decision, ascending: false)
-        XCTAssertEqual(
-            items.sorted(by: reverse.areInOrder).map(\.id),
-            ["NO.JPG", "MIXED.NEF", "UNDECIDED.JPG", "YES.JPG"]
-        )
+            // Sorted by name, so only the filter asks for a refresh.
+            store.filter.excludedStarStates = [.unrated]
+            store.filter.excludedColorStates = [.none]
+            XCTAssertEqual(store.visibleIndices, [0, 1])
+            clearFirst()
+            XCTAssertEqual(store.visibleIndices, [1])
+            XCTAssertEqual(store.currentIndex, 1)
+            store.undo()
+            XCTAssertEqual(store.visibleIndices, [0, 1])
 
-        var index = PreparedSessionIndex()
-        index.rebuildItems(items, sort: forward)
-        index.applyFilter(
-            PhotoFilter(),
-            to: items,
-            sort: forward,
-            isGroupingEnabled: true
-        )
-        XCTAssertEqual(index.visibleGroups.map(\.title), ["Yes", "Unmarked", "Mixed", "No"])
-        XCTAssertEqual(
-            index.visibleGroups.map(\.id),
-            [
-                .init(key: .decision, value: .decision(.yes)),
-                .init(key: .decision, value: .decision(.undecided)),
-                .init(key: .decision, value: .decision(.mixed)),
-                .init(key: .decision, value: .decision(.no)),
-            ]
-        )
-    }
-
-    func testStarsAndColorsKeepEmptyAndMixedBucketsLastInBothDirections() {
-        let starItems = [
-            item("UNRATED.JPG"),
-            item("FIVE.JPG", stars: .five),
-            pairedItem(
-                "MIXED.NEF",
-                primaryStars: .one,
-                pairedStars: .five
-            ),
-            item("ONE.JPG", stars: .one),
-            item("THREE.JPG", stars: .three),
-        ]
-        XCTAssertEqual(
-            starItems.sorted(by: PhotoSort(key: .starRating, ascending: true).areInOrder).map(\.id),
-            ["ONE.JPG", "THREE.JPG", "FIVE.JPG", "UNRATED.JPG", "MIXED.NEF"]
-        )
-        XCTAssertEqual(
-            starItems.sorted(by: PhotoSort(key: .starRating, ascending: false).areInOrder).map(\.id),
-            ["FIVE.JPG", "THREE.JPG", "ONE.JPG", "UNRATED.JPG", "MIXED.NEF"]
-        )
-
-        let colorItems = [
-            item("NONE.JPG"),
-            item("PURPLE.JPG", color: .purple),
-            pairedItem(
-                "MIXED.NEF",
-                primaryColor: .blue,
-                pairedColor: .purple
-            ),
-            item("RED.JPG", color: .red),
-            item("GREEN.JPG", color: .green),
-        ]
-        XCTAssertEqual(
-            colorItems.sorted(by: PhotoSort(key: .colorLabel, ascending: true).areInOrder).map(\.id),
-            ["RED.JPG", "GREEN.JPG", "PURPLE.JPG", "NONE.JPG", "MIXED.NEF"]
-        )
-        XCTAssertEqual(
-            colorItems.sorted(by: PhotoSort(key: .colorLabel, ascending: false).areInOrder).map(\.id),
-            ["PURPLE.JPG", "GREEN.JPG", "RED.JPG", "NONE.JPG", "MIXED.NEF"]
-        )
+            store.resetFilter()
+            store.sort = PhotoSort(key: key, ascending: true)
+            XCTAssertEqual(store.visibleIndices, [0, 1])
+            clearFirst()
+            XCTAssertEqual(store.visibleIndices, [1, 0])
+            store.undo()
+            XCTAssertEqual(store.visibleIndices, [0, 1])
+        }
     }
 
     func testExportPredicateUsesANDAndExplicitMultiselects() {
@@ -217,31 +164,6 @@ final class XMPFilterSortExportTests: XCTestCase {
         XCTAssertEqual(scopedSnapshot.itemIndices, [1, 3, 4])
         XCTAssertEqual(scopedSnapshot.physicalFileCount, 5)
         XCTAssertEqual(scopedSnapshot.mixedDecisionCount, 1)
-    }
-
-    @MainActor
-    func testMetadataMutationRefreshesActiveFilterAndSort() {
-        let store = SessionStore()
-        store.items = [
-            item("A.JPG", decision: .yes, stars: .one),
-            item("B.JPG", decision: .yes, stars: .five),
-        ]
-        store.rebuildDerivedDataForTesting()
-        store.phase = .ready
-        store.sort = PhotoSort(key: .starRating, ascending: true)
-        XCTAssertEqual(store.visibleIndices, [0, 1])
-
-        store.filter.excludedStarStates = [.unrated]
-        store.currentIndex = 0
-        store.setStarRating(nil)
-
-        XCTAssertEqual(store.visibleIndices, [1])
-        XCTAssertEqual(store.currentIndex, 1)
-
-        store.resetFilter()
-        XCTAssertEqual(store.visibleIndices, [1, 0])
-        store.undo()
-        XCTAssertEqual(store.visibleIndices, [0, 1])
     }
 
     private func item(

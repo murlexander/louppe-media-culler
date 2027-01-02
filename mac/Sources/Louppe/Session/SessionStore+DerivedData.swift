@@ -7,9 +7,6 @@ extension SessionStore {
         preparedIndex.rebuildItems(items, sort: sort, subfolderGroupIDs: subfolderGroupIDs)
         rebuildFileItemIndex()
         itemStructureNeedsRebuild = false
-#if LOUPPE_TEST_SEAMS
-        structuralIndexGenerationForTesting &+= 1
-#endif
     }
 
     /// Follows `preparedIndex`'s own rebuild: an item's ID is its primary
@@ -129,9 +126,6 @@ extension SessionStore {
                projectionIsCurrent {
                 // Same members in the same order: the projection, its groups
                 // and the Clean Up counters (updated above) already hold.
-#if LOUPPE_TEST_SEAMS
-                keptDecisionProjectionsForTesting += 1
-#endif
                 applySelectionAndCurrentRules(preservingCurrent: preservingCurrent)
             } else if changesSort || changesFilter {
                 applyFilter(preservingCurrent: preservingCurrent)
@@ -140,20 +134,9 @@ extension SessionStore {
         advanceReviewState()
     }
 
-    var undoRereadsDecisions: Bool {
-#if LOUPPE_TEST_SEAMS
-        undoRereadsDecisionsForTesting
-#else
-        false
-#endif
-    }
-
     /// No structural, search, quality-cue or recovery projection is waiting.
     private var projectionIsCurrent: Bool {
-#if LOUPPE_TEST_SEAMS
-        if reprojectsEveryDecisionForTesting { return false }
-#endif
-        return !itemStructureNeedsRebuild && filterDebounce == nil
+        !itemStructureNeedsRebuild && filterDebounce == nil
             && !qualityCues.filterIsStale && !contentResultsNeedProjection
             && (!filter.dateEnabled || projectedCalendar == Calendar.current)
     }
@@ -203,9 +186,6 @@ extension SessionStore {
             preparedIndex = openingIndex
             rebuildFileItemIndex()
             itemStructureNeedsRebuild = false
-#if LOUPPE_TEST_SEAMS
-            structuralIndexGenerationForTesting &+= 1
-#endif
         } else {
             rebuildStructuralIndices(subfolderGroupIDs: facets.subfolderGroupIDs)
         }

@@ -21,9 +21,7 @@ final class LouppeSpeedQualityResourceTests: XCTestCase {
             var wallSamples: [Double] = []
             var cpuSamples: [Double] = []
             for trial in 0...SpeedBenchmark.repetitions {
-                let name = "LouppeSpeedQualityResource.\(UUID())"
-                let defaults = UserDefaults(suiteName: name)!
-                defer { defaults.removePersistentDomain(forName: name) }
+                let defaults = temporaryDefaults()
                 let store = SessionStore(reviewDefaults: defaults, qualityCueMeasurement: { item in
                     QualityCueEvidence(item: item, analysis: HistogramAnalysis(
                         bins: [], sampleCount: 100, shadowCount: 20, highlightCount: 30,

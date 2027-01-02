@@ -9,7 +9,6 @@ import XCTest
 final class FileSelectionTests: XCTestCase {
     private var root: URL!
     private var defaults: UserDefaults!
-    private var suite = ""
     /// Outside `root`, whose JSON files would open as text.
     private var support: URL!
 
@@ -21,14 +20,12 @@ final class FileSelectionTests: XCTestCase {
             try Data(name.utf8).write(to: root.appendingPathComponent(name))
         }
         support = root.deletingLastPathComponent().appendingPathComponent(root.lastPathComponent + "-support")
-        suite = "LouppeFileSelection-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = temporaryDefaults()
     }
 
     override func tearDown() async throws {
         try? FileManager.default.removeItem(at: root)
         try? FileManager.default.removeItem(at: support)
-        defaults.removePersistentDomain(forName: suite)
     }
 
     func testOnlySelectedFilesOpenAndOtherDecisionsSurvive() async throws {
@@ -98,7 +95,7 @@ final class FileSelectionTests: XCTestCase {
         XCTAssertEqual(ActionPaletteView(store: store).unavailableReason(for: rename), store.wholeFolderToolsUnavailableReason)
         try FileManager.default.removeItem(at: file("a.txt"))
         store.rescan()
-        for _ in 0..<500 where store.scanError == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try await waitUntil { store.scanError != nil }
         XCTAssertEqual(store.scanError, L10n.text("The files you selected are no longer in “\(root.lastPathComponent)”."))
         store.openWholeFolder()
         try await waitUntilReady(store) { store.items.count == 3 }
@@ -161,7 +158,7 @@ final class FileSelectionTests: XCTestCase {
 
         let store = makeStore()
         store.openFolder(moved, selection: FileSelection(folder: moved, names: ["b.txt"]))
-        for _ in 0..<500 where store.scanError == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try await waitUntil { store.scanError != nil }
         XCTAssertEqual(store.scanError,
                        FileSelection.OpeningError.needsWholeFolder(moved.lastPathComponent).localizedDescription)
         XCTAssertFalse(store.canOpenIdentityConflictAsNewSession, "Nothing here may replace the other files' decisions")
@@ -195,7 +192,7 @@ final class FileSelectionTests: XCTestCase {
         let saved = try Data(contentsOf: sidecar)
         let store = makeStore()
         store.openFolder(root, selection: FileSelection(folder: root, names: ["b.txt"]))
-        for _ in 0..<500 where store.scanError == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try await waitUntil { store.scanError != nil }
         XCTAssertEqual(store.scanError, FileSelection.OpeningError.needsWholeFolder(root.lastPathComponent).localizedDescription)
         XCTAssertEqual(try Data(contentsOf: sidecar), saved)
 
@@ -232,7 +229,7 @@ final class FileSelectionTests: XCTestCase {
             let last = makeStore()
             last.openFolder(root)
             try await waitUntilReady(last)
-            for _ in 0..<500 where rating("original.txt", in: last) != .yes { try await Task.sleep(for: .milliseconds(10)) }
+            try await waitUntil { rating("original.txt", in: last) == .yes }
             XCTAssertEqual(rating("original.txt", in: last), .yes, expected)
             XCTAssertEqual(rating("b.txt", in: last), .no, expected)
             try await close(last)
@@ -267,7 +264,7 @@ final class FileSelectionTests: XCTestCase {
         try FileManager.default.linkItem(at: file("a.txt"), to: file("link.txt"))
         let store = makeStore()
         store.openFolder(root, selection: FileSelection(folder: root, names: ["link.txt"]))
-        for _ in 0..<500 where store.scanError == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try await waitUntil { store.scanError != nil }
         XCTAssertEqual(store.scanError, FileSelection.OpeningError.needsWholeFolder(root.lastPathComponent).localizedDescription)
     }
 
@@ -367,7 +364,7 @@ final class FileSelectionTests: XCTestCase {
 
     private func close(_ store: SessionStore) async throws {
         store.closeSession()
-        for _ in 0..<500 where store.sourceFolder != nil { try await Task.sleep(for: .milliseconds(10)) }
+        try await waitUntil { store.sourceFolder == nil }
         XCTAssertNil(store.sourceFolder)
     }
 

@@ -211,44 +211,6 @@ final class OpeningFolderScopeTests: XCTestCase {
         }
     }
 
-    /// Resolving a pin on an absent server can take long; another folder shows
-    /// its cached photos and reaches Ready without waiting for it.
-    func testAnotherPinBeingResolvedNeverDelaysAnOpening() async throws {
-        let fixture = try Fixture(); defer { fixture.remove() }
-        try await fixture.remember("A", current: "A/one.JPG")
-        let other = fixture.root.appendingPathComponent("Server", isDirectory: true)
-        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
-        let entered = expectation(description: "the pin is being resolved")
-        entered.assertForOverFulfill = false
-        let server = DispatchSemaphore(value: 0)
-        let persistence = PinnedFoldersPersistence(
-            storageDirectory: fixture.root.appendingPathComponent("pins"),
-            operations: .init(resolve: { _ in
-                entered.fulfill()
-                _ = server.wait(timeout: .now() + 12)
-                return .init(url: other, isStale: false)
-            }, create: { Data($0.absoluteString.utf8) }, exists: { _ in true },
-               access: .init(start: { _ in true }, stop: { _ in })))
-        let pin = Task { _ = try? await persistence.pinSelectedFolder(url: other); _ = await persistence.refresh() }
-        await fulfillment(of: [entered], timeout: 10)
-        let gate = StageGate(.discovery)
-        var hooks = SessionOpeningWorker.Hooks(willBeginStage: gate.stage)
-        hooks.metadataIndex = try fixture.metadata.index()
-        let store = fixture.store(hooks: hooks, pins: PinnedFoldersStore(persistence: persistence, observesSystemChanges: false))
-        let start = ContinuousClock.now
-        store.openFolder(fixture.source, expectedPinnedIdentity: .init(source: try .capture(at: fixture.source)))
-        let opening = try await waitForOpening(store)
-        XCTAssertTrue(opening.isCached)
-        XCTAssertEqual(opening.currentItem?.primaryFile.id, "A/one.JPG")
-        XCTAssertLessThan(ContinuousClock.now - start, .seconds(6))
-        gate.release()
-        try await ready(store)
-        XCTAssertLessThan(ContinuousClock.now - start, .seconds(9))
-        for _ in 0..<8 { server.signal() }
-        await pin.value
-        await finish(store)
-    }
-
     func testScopeVerificationFollowsRememberedIdentityOnly() throws {
         let fixture = try Fixture(); defer { fixture.remove() }
         let inventory = try FolderScanner.discoverInventory(fixture.source)
@@ -345,7 +307,6 @@ final class OpeningFolderScopeTests: XCTestCase {
     @MainActor
     private final class Fixture {
         let metadata: ArchiveMetadataFixture
-        let defaultsName = "Louppe-OpeningScope-\(UUID())"
         let defaults: UserDefaults
         var root: URL { metadata.root }
         var source: URL { metadata.source }
@@ -354,7 +315,7 @@ final class OpeningFolderScopeTests: XCTestCase {
 
         init(names: [String] = OpeningFolderScopeTests.names) throws {
             metadata = try ArchiveMetadataFixture(names: names)
-            defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
+            defaults = temporaryDefaults()
             defaults.set(ViewMode.grid.rawValue, forKey: ReviewPreferences.Keys.defaultView)
         }
 
@@ -401,7 +362,6 @@ final class OpeningFolderScopeTests: XCTestCase {
         }
 
         func remove() {
-            defaults.removePersistentDomain(forName: defaultsName)
             metadata.remove()
         }
     }

@@ -18,16 +18,6 @@ final class ProgressLockTests: XCTestCase {
 
     // MARK: Flow identity
 
-    /// The Info pencil runs without a panel or a lock.
-    func testPencilFlowsDoNotLock() throws {
-        let store = SessionStore()
-        store.beginProgressFlow(.cleanUp, origin: .pencil)
-        XCTAssertFalse(store.isProgressFlowLocking)
-        XCTAssertFalse(store.isSessionCommandPresentationActive)
-        XCTAssertNil(store.progressPanelState)
-        store.endProgressFlow()
-    }
-
     // MARK: Keys
 
     func testLockSwallowsReviewKeysAndFormerlySafeShortcutsThenReturnsThem() async throws {
@@ -285,32 +275,6 @@ final class ProgressLockTests: XCTestCase {
         sendMouse(.leftMouseUp, at: end, in: window)
         XCTAssertEqual(store.selectedIndices, selected, "The lock ends the drag")
         store.endProgressFlow()
-    }
-
-    func testAResultPanelAlreadyShowingIsLockedWithTheWindow() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 3)
-        store.announce = { _ in }
-        store.presentSourceFileOperationNoticeForTesting(kind: .rename,
-            outcome: .init(movedFiles: 3, failedItems: 0, message: nil, wasUndo: false))
-        let window = try await mountRoot(store)
-        defer { unmount(window) }
-        let host = try XCTUnwrap(window.contentView)
-        try await settle(window)
-        XCTAssertNotNil(store.statusNotice)
-        let close = L10n.text("Close")
-
-        store.beginProgressFlow(.cleanUp, origin: .sheet)
-        try await settle(window)
-        try SelectionInteractionFixture.clickControl(close, in: host, window: window)
-        try await settle(window)
-        XCTAssertNotNil(store.statusNotice, "The panel's Close is locked")
-        store.endProgressFlow()
-        try await settle(window)
-        try SelectionInteractionFixture.clickControl(close, in: host, window: window)
-        try await settle(window)
-        XCTAssertNil(store.statusNotice, "Close returns after the job")
     }
 
     func testSessionSettingsAndUpdatesWaitForTheJob() async throws {

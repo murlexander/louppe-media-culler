@@ -9,9 +9,7 @@ final class LouppeSpeedSessionTests: XCTestCase {
         try SpeedBenchmark.requireEnabled()
         let report = SpeedReport(suite: "session-review")
         for count in SpeedBenchmark.sizes {
-            let defaultsName = "LouppeSpeedSession.\(UUID().uuidString)"
-            let defaults = UserDefaults(suiteName: defaultsName)!
-            defer { defaults.removePersistentDomain(forName: defaultsName) }
+            let defaults = temporaryDefaults()
             defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isHighlightClippingEnabled)
             defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isShadowClippingEnabled)
             let store = SessionStore(reviewDefaults: defaults)

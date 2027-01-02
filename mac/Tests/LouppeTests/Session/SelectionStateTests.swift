@@ -20,9 +20,7 @@ final class SelectionStateTests: XCTestCase {
 
     func testDisjointSelectionFilteringKeepsDisplayedPhotoInsideDecisionTargets() throws {
         for ascending in [true, false] {
-            let suite = "Louppe-FilteredSelection-\(UUID().uuidString)"
-            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-            defer { defaults.removePersistentDomain(forName: suite) }
+            let defaults = temporaryDefaults()
             ReviewPreferences(advancesAfterDecision: false).save(to: defaults)
             let store = SessionStore(reviewDefaults: defaults)
             store.items = [

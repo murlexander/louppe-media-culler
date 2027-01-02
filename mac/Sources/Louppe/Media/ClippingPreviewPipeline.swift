@@ -28,8 +28,6 @@ final class ClippingPreviewPipeline: @unchecked Sendable {
     func waiterCountForTesting(for item: PhotoItem) -> Int {
         lane.waiterCountForTesting(key: ImagePipeline.fullCacheKey(for: item, mode: .fast))
     }
-
-    func waitForWorkForTesting() async { await lane.waitForWorkForTesting() }
     #endif
 
     private func sourceImage(for item: PhotoItem, mode: RawDisplayMode,

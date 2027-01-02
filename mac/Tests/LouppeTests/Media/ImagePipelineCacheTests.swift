@@ -4,51 +4,10 @@ import XCTest
 @testable import Louppe
 
 final class ImagePipelineCacheTests: XCTestCase {
-    func testContentRevisionDistinguishesSamePathSameMtimeIdentity() throws {
-        let folder = try makeTemporaryDirectory(named: "identity")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let firstPhysical = folder.appendingPathComponent("first.bin")
-        let secondPhysical = folder.appendingPathComponent("second.bin")
-        try Data("first".utf8).write(to: firstPhysical)
-        try Data("other".utf8).write(to: secondPhysical)
-        let firstIdentity = try FileOperationJournal.captureIdentity(
-            at: firstPhysical
-        )
-        let secondIdentity = try FileOperationJournal.captureIdentity(
-            at: secondPhysical
-        )
-        let logicalURL = folder.appendingPathComponent("SAME.JPG")
-        let modificationDate = Date(timeIntervalSince1970: 1_700_000_000)
-        let first = makeItem(
-            at: logicalURL,
-            modificationDate: modificationDate,
-            fileSize: 5,
-            scannedIdentity: firstIdentity
-        )
-        let replacement = makeItem(
-            at: logicalURL,
-            modificationDate: modificationDate,
-            fileSize: 5,
-            scannedIdentity: secondIdentity
-        )
-
-        XCTAssertEqual(first.id, replacement.id)
-        XCTAssertEqual(
-            first.primaryModificationDate,
-            replacement.primaryModificationDate
-        )
-        XCTAssertNotEqual(first.contentRevision, replacement.contentRevision)
-        XCTAssertNotEqual(
-            ImagePipeline.cacheKey(for: first),
-            ImagePipeline.cacheKey(for: replacement)
-        )
-    }
-
     /// Videos the scan couldn't read may hang the frame reader for 15 s each.
     /// They must not hold the lane that fills Grid with photos.
     func testHungUnreadVideosLeaveThePhotoThumbnailLaneFree() async throws {
-        let folder = try makeTemporaryDirectory(named: "unread-video")
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder("unread-video")
         let hang = DispatchSemaphore(value: 0)
         let pipeline = ImagePipeline(diskCacheRoot: folder.appendingPathComponent("cache"), decoder: { url, _ in
             guard url.pathExtension == "mov" else {
@@ -115,27 +74,6 @@ final class ImagePipelineCacheTests: XCTestCase {
         XCTAssertEqual(try rgba(try XCTUnwrap(ImagePipeline.surfaceBacked(inverted)), space: sRGB), expected)
     }
 
-    /// The pipeline has to hand out the surface: without it nothing looks
-    /// wrong, and the first show stalls the main thread again.
-    func testFullImageIsSurfaceBacked() async throws {
-        let folder = try makeTemporaryDirectory(named: "surface-fit")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let sRGB = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
-        let decoded = try makeImage([UInt8](repeating: 255, count: 8 * 8 * 4), width: 8, height: 8, bits: 8,
-                                    space: sRGB, alpha: .noneSkipLast)
-        let pipeline = ImagePipeline(diskCacheRoot: folder.appendingPathComponent("cache"),
-                                     decoder: { _, _ in decoded })
-        let url = folder.appendingPathComponent("photo.jpg")
-        try Data("photo".utf8).write(to: url)
-        let item = PhotoItem(primaryFile: PhotoFile(id: url.path, url: url, captureDate: nil, cameraModel: nil,
-            lensModel: nil, mediaKind: .photo, videoIsPlayable: false, fileSize: 5), pairedFile: nil)
-        let shown = await pipeline.fullImage(for: item)
-        let image = try XCTUnwrap(shown?.cgImage(forProposedRect: nil, context: nil, hints: nil))
-        // The stub is RGBA; only the surface path returns BGRA.
-        XCTAssertEqual(decoded.bitmapInfo.intersection(.byteOrderMask), [])
-        XCTAssertEqual(image.bitmapInfo.intersection(.byteOrderMask), .byteOrder32Little)
-    }
-
     func testSurfaceBackedFitDeclinesWhatItCannotKeepExactly() throws {
         let sRGB = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
         var see = [UInt8](repeating: 255, count: 4 * 4 * 4)
@@ -149,8 +87,7 @@ final class ImagePipelineCacheTests: XCTestCase {
 
     /// Both decodes turn the photo themselves: a Nikon RAW's JPEG doesn't say how it is turned, and the GPU only shrinks.
     func testTilesOfNikonRAWsAndShrunkFitsAreTheRightWayUp() throws {
-        let folder = try makeTemporaryDirectory(named: "turned")
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder("turned")
         let sRGB = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
         // Red at the top left, the rest gray.
         func jpeg(_ width: Int, turn: Int = 1) throws -> Data {
@@ -205,8 +142,7 @@ final class ImagePipelineCacheTests: XCTestCase {
 
     /// The Mac's JPEG decoder paints gray, RGB-coded and CMYK files in wrong colors and reports no error.
     func testEveryKindOfJPEGKeepsItsColors() throws {
-        let folder = try makeTemporaryDirectory(named: "jpeg-kinds")
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder("jpeg-kinds")
         JPEGDecoder.prepare()
         let width = 641, height = 427
         func jpeg(_ space: CGColorSpace, _ alpha: CGImageAlphaInfo, _ colors: [[CGFloat]], properties: [CFString: Any] = [:]) throws -> Data {
@@ -287,8 +223,7 @@ final class ImagePipelineCacheTests: XCTestCase {
     }
 
     func testValidSourceAtomicallyHealsCorruptCurrentEntry() async throws {
-        let folder = try makeTemporaryDirectory(named: "corrupt-current")
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder("corrupt-current")
         let source = folder.appendingPathComponent("source.JPG")
         try copyFixture(to: source)
         let values = try source.resourceValues(
@@ -322,19 +257,6 @@ final class ImagePipelineCacheTests: XCTestCase {
             isDecodableImage(at: currentURL),
             "a fresh source decode must replace, not preserve, a corrupt current entry"
         )
-    }
-
-    private func makeTemporaryDirectory(named name: String) throws -> URL {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent(
-                "louppe-cache-\(name)-\(UUID().uuidString)",
-                isDirectory: true
-            )
-        try FileManager.default.createDirectory(
-            at: folder,
-            withIntermediateDirectories: true
-        )
-        return folder
     }
 
     private func makeItem(

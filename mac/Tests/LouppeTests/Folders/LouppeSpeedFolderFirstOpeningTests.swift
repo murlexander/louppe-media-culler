@@ -34,9 +34,7 @@ final class LouppeSpeedFolderFirstOpeningTests: XCTestCase {
         try FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
         let indexDirectory = warm ? state.appendingPathComponent("index")
             : state.appendingPathComponent("empty-index-\(UUID().uuidString)")
-        let defaultsName = "LouppeSpeedFolderFirst.\(UUID())"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
-        defer { defaults.removePersistentDomain(forName: defaultsName) }
+        let defaults = temporaryDefaults()
         defaults.set(ViewMode.grid.rawValue, forKey: ReviewPreferences.Keys.defaultView)
         let store = SessionStore(
             persistence: SessionPersistence(backupDirectory: state.appendingPathComponent("backups")),

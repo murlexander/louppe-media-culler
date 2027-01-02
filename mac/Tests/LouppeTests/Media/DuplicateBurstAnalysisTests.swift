@@ -5,7 +5,7 @@ import XCTest
 final class DuplicateBurstAnalysisTests: XCTestCase {
     @MainActor
     func testNavigationDuringBurstRequestDoesNotStealCurrentPhoto() async throws {
-        let store = SessionStore(reviewDefaults: makeDefaults())
+        let store = SessionStore(reviewDefaults: temporaryDefaults())
         let date = Date(timeIntervalSince1970: 100)
         store.items = [item(id: "A.JPG", captureDate: date), item(id: "B.JPG", captureDate: date),
                        item(id: "C.JPG", captureDate: date.addingTimeInterval(100))]
@@ -23,27 +23,93 @@ final class DuplicateBurstAnalysisTests: XCTestCase {
         XCTAssertEqual(store.visibleIndices, [0, 1])
     }
 
-    private func makeDefaults() -> UserDefaults {
-        let name = "Louppe-BurstTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        addTeardownBlock { UserDefaults(suiteName: name)?.removePersistentDomain(forName: name) }
-        return defaults
+    @MainActor
+    func testLatestSensitivityAndModeWinWhileCompletedMembershipRemains() async throws {
+        let gate = MembershipGate()
+        let store = groupedStore(gate)
+        store.groupedReview.enter(.likelySimilarPhotos)
+        try await waitUntil { await gate.count == 1 }
+        await gate.release(0, ids: ["A.JPG", "B.JPG"])
+        try await waitUntil { !store.groupedReview.isAnalyzing }
+        XCTAssertEqual(store.visibleIndices, [0, 1])
+        store.groupedReview.setVisualDistance(3)
+        try await waitUntil { await gate.count == 2 }
+        XCTAssertEqual(store.visibleIndices, [0, 1], "Pending sensitivity keeps completed membership")
+        store.groupedReview.setVisualDistance(16)
+        try await waitUntil { await gate.count == 3 }
+        await gate.release(2, ids: ["B.JPG", "C.JPG"])
+        try await waitUntil { !store.groupedReview.isAnalyzing }
+        await gate.release(1, ids: ["A.JPG", "C.JPG"])
+        try await Task.sleep(for: .milliseconds(10))
+        XCTAssertEqual(store.groupedReview.visualDistance, 16)
+        XCTAssertEqual(store.visibleIndices, [1, 2])
+        store.groupedReview.enter(.exactDuplicates)
+        try await waitUntil { await gate.count == 4 }
+        XCTAssertEqual(store.groupedReview.mode, .likelySimilarPhotos)
+        XCTAssertEqual(store.visibleIndices, [1, 2])
+        store.groupedReview.enter(.captureBursts)
+        try await waitUntil { await gate.count == 5 }
+        await gate.release(4, ids: ["A.JPG", "C.JPG"])
+        try await waitUntil { !store.groupedReview.isAnalyzing }
+        await gate.release(3, ids: ["A.JPG", "B.JPG"])
+        try await Task.sleep(for: .milliseconds(10))
+        XCTAssertEqual(store.groupedReview.mode, .captureBursts)
+        XCTAssertEqual(store.visibleIndices, [0, 2])
+        store.beginTerminationPreparation()
+    }
+
+    @MainActor
+    func testCancelNavigationAndReplacementRejectPendingMembership() async throws {
+        let gate = MembershipGate()
+        let store = groupedStore(gate)
+        store.groupedReview.enter(.exactDuplicates)
+        try await waitUntil { await gate.count == 1 }
+        store.setIndex(2)
+        await gate.release(0, ids: ["A.JPG", "B.JPG"])
+        try await waitUntil { !store.groupedReview.isAnalyzing }
+        XCTAssertEqual(store.groupedReview.mode, .off)
+        XCTAssertEqual(store.currentIndex, 2)
+        store.groupedReview.enter(.likelySimilarPhotos)
+        try await waitUntil { await gate.count == 2 }
+        store.groupedReview.exit()
+        await gate.release(1, ids: ["A.JPG", "B.JPG"])
+        try await Task.sleep(for: .milliseconds(10))
+        XCTAssertEqual(store.groupedReview.mode, .off)
+        XCTAssertEqual(store.visibleIndices, [0, 1, 2])
+        store.groupedReview.enter(.captureBursts)
+        try await waitUntil { await gate.count == 3 }
+        store.items = [item(id: "A.JPG", captureDate: Date(timeIntervalSince1970: 100), fileSize: 2)]
+        store.rebuildDerivedDataForTesting()
+        await gate.release(2, ids: ["A.JPG", "B.JPG"])
+        try await Task.sleep(for: .milliseconds(10))
+        XCTAssertEqual(store.groupedReview.mode, .off)
+        XCTAssertEqual(store.visibleIndices, [0])
+        XCTAssertFalse(store.groupedReview.isAnalyzing)
+        store.beginTerminationPreparation()
+    }
+
+    @MainActor
+    private func groupedStore(_ gate: MembershipGate) -> SessionStore {
+        let defaults = temporaryDefaults()
+        defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isHighlightClippingEnabled)
+        defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isShadowClippingEnabled)
+        let store = SessionStore(reviewDefaults: defaults, duplicateBurstGrouping: { _, mode, distance, interval in
+            await gate.groups(mode: mode, distance: distance, interval: interval)
+        })
+        store.items = ["A.JPG", "B.JPG", "C.JPG"].map { item(id: $0, captureDate: Date(timeIntervalSince1970: 100)) }
+        store.rebuildDerivedDataForTesting()
+        store.phase = .ready
+        return store
     }
 
     @MainActor
     private func waitForAnalysis(_ store: SessionStore) async throws {
-        let deadline = Date().addingTimeInterval(5)
-        while store.groupedReview.isAnalyzing, Date() < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        try await waitUntil { !store.groupedReview.isAnalyzing }
         XCTAssertEqual(store.groupedReview.state, .ready)
     }
 
     func testExactDuplicateFilesMergeRAWJPEGProjectionIntoOneReviewGroup() throws {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("LouppeDuplicateTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = try temporaryFolder("DuplicateTests")
 
         let rawA = directory.appendingPathComponent("A.RAW")
         let rawB = directory.appendingPathComponent("B.RAW")
@@ -213,7 +279,7 @@ final class DuplicateBurstAnalysisTests: XCTestCase {
         )
     }
 
-    private func item(id: String, captureDate: Date? = nil) -> PhotoItem {
+    private func item(id: String, captureDate: Date? = nil, fileSize: Int64 = 1) -> PhotoItem {
         PhotoItem(
             id: id,
             primaryURL: URL(fileURLWithPath: "/tmp/\(id)"),
@@ -221,7 +287,71 @@ final class DuplicateBurstAnalysisTests: XCTestCase {
             captureDate: captureDate,
             cameraModel: nil,
             lensModel: nil,
-            fileSize: 1
+            fileSize: fileSize
         )
+    }
+
+    @MainActor
+    func testCancellableMembershipMatchesCompletedGroupsForEveryModeAndSensitivity() throws {
+        let result = fixture(count: 128)
+        for mode in DuplicateBurstAnalysis.ReviewMode.allCases {
+            for distance in [0, 3, 8, 16, 64] {
+                for interval in [0.5, 2, 10] {
+                    XCTAssertEqual(
+                        try result.groupsCancellable(for: mode, visualDistance: distance,
+                                                     burstInterval: interval),
+                        result.groups(for: mode, visualDistance: distance, burstInterval: interval)
+                    )
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func testMembershipCancellationInterruptsEachModeBeforePublishingPartialGroups() throws {
+        let result = fixture(count: 4_000)
+        enum Stop: Error { case requested }
+        for mode in [DuplicateBurstAnalysis.ReviewMode.exactDuplicates, .likelySimilarPhotos, .captureBursts] {
+            var checkpoints = 0
+            XCTAssertThrowsError(try result.groups(for: mode, visualDistance: 8, burstInterval: 2,
+                                                   checkingCancellation: {
+                checkpoints += 1
+                if checkpoints == 40 { throw Stop.requested }
+            })) { error in
+                guard case Stop.requested = error else { return XCTFail("Unexpected error: \(error)") }
+            }
+            XCTAssertEqual(checkpoints, 40, "Cancellation must interrupt \(mode), not finish its result.")
+        }
+    }
+
+    private func fixture(count: Int) -> DuplicateBurstAnalysis.Result {
+        let ids = (0..<count).map { String(format: "%06d", $0) }
+        return .init(
+            exactDuplicateItemSets: stride(from: 0, to: count, by: 2).map { [ids[$0 + 1], ids[$0], ids[$0]] },
+            visualFingerprints: ids.enumerated().reversed().map {
+                .init(itemID: $0.element, hash: UInt64($0.offset / 2))
+            },
+            burstCandidates: ids.enumerated().reversed().map {
+                .init(itemID: $0.element,
+                      captureDate: Date(timeIntervalSince1970: Double($0.offset / 2) * 4))
+            },
+            analyzedExactFileCount: count, analyzedVisualPhotoCount: count
+        )
+    }
+}
+
+private actor MembershipGate {
+    private struct Request {
+        let mode: DuplicateBurstAnalysis.ReviewMode
+        let continuation: CheckedContinuation<[DuplicateBurstAnalysis.Group], Never>
+    }
+    private var requests: [Request] = []
+    var count: Int { requests.count }
+    func groups(mode: DuplicateBurstAnalysis.ReviewMode, distance: Int, interval: TimeInterval) async -> [DuplicateBurstAnalysis.Group] {
+        await withCheckedContinuation { requests.append(Request(mode: mode, continuation: $0)) }
+    }
+    func release(_ index: Int, ids: [String]) {
+        let request = requests[index]
+        request.continuation.resume(returning: [.init(id: "test-\(index)", mode: request.mode, itemIDs: ids)])
     }
 }

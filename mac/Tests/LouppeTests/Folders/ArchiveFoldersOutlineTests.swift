@@ -42,25 +42,15 @@ final class ArchiveFoldersOutlineTests: XCTestCase {
         var includesDescendants = true
         var selections: [String] = []
         var scopes: [Bool] = []
-        var expansionReports = 0
-        init(folderCount: Int?, nestedParents: Int = 0) {
+        init() {
             let root = URL(fileURLWithPath: "/disposable-archive-outline")
-            var directories: [ArchiveFolderIndex.Directory] = [
+            let directories: [ArchiveFolderIndex.Directory] = [
                 .init(id: "", parentID: nil, name: "Fixture", identity: nil),
                 .init(id: "A", parentID: "", name: "A", identity: nil),
                 .init(id: "A/Nested", parentID: "A", name: "Nested", identity: nil),
                 .init(id: "Empty", parentID: "", name: "Empty", identity: nil),
                 .init(id: "Z", parentID: "", name: "Z", identity: nil)
             ]
-            if let folderCount {
-                directories += (0..<folderCount).map {
-                    .init(id: "Folder\($0)", parentID: "", name: "Folder\($0)", identity: nil)
-                }
-            }
-            for parent in 0..<nestedParents {
-                directories += [.init(id: "P\(parent)", parentID: "", name: "P\(parent)", identity: nil),
-                                .init(id: "P\(parent)/Child", parentID: "P\(parent)", name: "Child", identity: nil)]
-            }
             let items = ["A/one.jpg", "A/Nested/two.jpg"].map { path in
                 PhotoItem(primaryFile: PhotoFile(id: path, url: root.appendingPathComponent(path),
                     captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1))
@@ -71,7 +61,7 @@ final class ArchiveFoldersOutlineTests: XCTestCase {
             ArchiveFoldersView(index: index, selectedFolderID: selected, expandedFolderIDs: expanded,
                 includesDescendants: includesDescendants,
                 onSelect: { self.selected = $0; self.selections.append($0) },
-                onExpansionChange: { self.expanded = $0; self.expansionReports += 1 },
+                onExpansionChange: { self.expanded = $0 },
                 onIncludesDescendantsChange: { self.includesDescendants = $0; self.scopes.append($0) })
         }
     }
@@ -83,9 +73,9 @@ final class ArchiveFoldersOutlineTests: XCTestCase {
         let scroll: NSScrollView
         let outline: ArchiveFoldersView.OutlineView
         let window: NSWindow
-        init(folderCount: Int? = nil, nestedParents: Int = 0) {
+        init() {
             _ = NSApplication.shared
-            state = State(folderCount: folderCount, nestedParents: nestedParents)
+            state = State()
             coordinator = ArchiveFoldersView.Coordinator(owner: state.view)
             scroll = coordinator.makeScrollView()
             scroll.frame = NSRect(x: 0, y: 0, width: 220, height: 240)

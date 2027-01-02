@@ -585,15 +585,7 @@ final class FileOperationJournalTests: XCTestCase {
     }
 
     func testFinalizeRetainsActiveJournalWhenCommitMarkerCannotBeWritten() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "LouppeJournalFinalizeTests-\(UUID().uuidString)",
-            isDirectory: true
-        )
-        defer { try? FileManager.default.removeItem(at: root) }
-        try FileManager.default.createDirectory(
-            at: root,
-            withIntermediateDirectories: true
-        )
+        let root = try temporaryFolder("JournalFinalizeTests")
 
         let source = root.appendingPathComponent("SOURCE.JPG")
         let destination = root.appendingPathComponent("COPY.JPG")

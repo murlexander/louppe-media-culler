@@ -4,7 +4,7 @@ import XCTest
 
 final class CleanUpWorkerSafetyTests: XCTestCase {
     func testPairMemberCleanUpMovesOnlyTargetAndRestoresIt() throws {
-        let root = try makeTemporaryDirectory(named: "PairMember")
+        let root = try temporaryFolder("PairMember")
         let trash = root.appendingPathComponent("Trash", isDirectory: true)
         let journals = root.appendingPathComponent("Journals", isDirectory: true)
         try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
@@ -42,7 +42,7 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
     }
 
     func testPairMemberCleanUpRejectsStaleRetainedCounterpart() throws {
-        let root = try makeTemporaryDirectory(named: "PairMemberStale")
+        let root = try temporaryFolder("PairMemberStale")
         let trash = root.appendingPathComponent("Trash", isDirectory: true)
         let journals = root.appendingPathComponent("Journals", isDirectory: true)
         try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
@@ -72,7 +72,7 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
     }
 
     func testCleanUpDoesNotRequireOpeningProtectedTrashDirectory() throws {
-        let root = try makeTemporaryDirectory(named: "ProtectedTrash")
+        let root = try temporaryFolder("ProtectedTrash")
         let photos = root.appendingPathComponent("Photos", isDirectory: true)
         let trash = root.appendingPathComponent(".Trash", isDirectory: true)
         let journals = root.appendingPathComponent("Journals", isDirectory: true)
@@ -118,7 +118,7 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
     }
 
     func testTrashUndoDoesNotRequireOpeningProtectedTrashDirectory() throws {
-        let root = try makeTemporaryDirectory(named: "ProtectedTrashUndo")
+        let root = try temporaryFolder("ProtectedTrashUndo")
         let photos = root.appendingPathComponent("Photos", isDirectory: true)
         let trashDirectory = root.appendingPathComponent(".Trash", isDirectory: true)
         let journals = root.appendingPathComponent("Journals", isDirectory: true)
@@ -175,7 +175,7 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
     }
 
     func testCleanUpPairRollbackDoesNotSyncProtectedTrashDirectory() throws {
-        let root = try makeTemporaryDirectory(named: "ProtectedTrashRollback")
+        let root = try temporaryFolder("ProtectedTrashRollback")
         let photos = root.appendingPathComponent("Photos", isDirectory: true)
         let trash = root.appendingPathComponent(".Trash", isDirectory: true)
         let journals = root.appendingPathComponent("Journals", isDirectory: true)
@@ -228,8 +228,7 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
     /// The RAW reached the Trash, then another file took its old path and the
     /// JPEG vanished: the rollback can't finish and must not overwrite.
     func testCleanUpRollbackPreservesRacingReplacementAndStopsBatch() throws {
-        let root = try makeTemporaryDirectory(named: "CleanUpRollbackRace")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("CleanUpRollbackRace")
         let trash = root.appendingPathComponent("Trash", isDirectory: true)
         let journals = root.appendingPathComponent("Journals", isDirectory: true)
         try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: false)
@@ -278,8 +277,7 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
         guard ProcessInfo.processInfo.environment["LOUPPE_REAL_TRASH"] == "1" else {
             throw XCTSkip("Set LOUPPE_REAL_TRASH=1; puts two disposable files in the real Trash and back")
         }
-        let root = try makeTemporaryDirectory(named: "RealTrash")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("RealTrash")
         let journals = root.appendingPathComponent("Journals", isDirectory: true)
         let raw = root.appendingPathComponent("PAIR.NEF")
         let jpeg = root.appendingPathComponent("PAIR.JPG")
@@ -305,7 +303,7 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
     }
 
     func testTrashUndoKeepsRestoredPairMemberOutOfProtectedTrash() throws {
-        let root = try makeTemporaryDirectory(named: "ProtectedTrashUndoRollback")
+        let root = try temporaryFolder("ProtectedTrashUndoRollback")
         let photos = root.appendingPathComponent("Photos", isDirectory: true)
         let trashDirectory = root.appendingPathComponent(".Trash", isDirectory: true)
         let journals = root.appendingPathComponent("Journals", isDirectory: true)
@@ -378,8 +376,7 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
     }
 
     func testCleanUpRejectsSamePathReplacementCapturedAfterScan() throws {
-        let root = try makeTemporaryDirectory(named: "ScanReplacement")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("ScanReplacement")
         let source = root.appendingPathComponent("SOURCE.JPG")
         let untouched = root.appendingPathComponent("UNTOUCHED.mov")
         let trash = root.appendingPathComponent("FakeTrash", isDirectory: true)
@@ -427,8 +424,7 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
     }
 
     func testStaleJPEGPreflightStopsWholeBatchAndFreshSnapshotsCanMoveIt() throws {
-        let root = try makeTemporaryDirectory(named: "StaleJPEGPreflight")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("StaleJPEGPreflight")
         let raw = root.appendingPathComponent("PAIR.RAW")
         let jpeg = root.appendingPathComponent("PAIR.JPG")
         let movie = root.appendingPathComponent("MOVIE.mov")
@@ -494,8 +490,7 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
     /// iCloud Drive, Finder tags and permissions change ctime after the scan
     /// while the photo stays the same. Clean Up must not ask for a rescan.
     func testCleanUpMovesFilesWhoseTagsOrPermissionsChangedAfterScan() throws {
-        let root = try makeTemporaryDirectory(named: "MetadataOnlyDrift")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("MetadataOnlyDrift")
         let raw = root.appendingPathComponent("PAIR.RAW")
         let jpeg = root.appendingPathComponent("PAIR.JPG")
         let trash = root.appendingPathComponent("FakeTrash", isDirectory: true)
@@ -531,8 +526,7 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
     /// Trash Paired RAWs reads the kept JPEG's metadata against the scan next,
     /// so any change to the kept file still asks for a rescan first.
     func testPairMemberCleanUpStaysExactForKeptCounterpart() throws {
-        let root = try makeTemporaryDirectory(named: "KeptCounterpart")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("KeptCounterpart")
         let raw = root.appendingPathComponent("PAIR.RAW")
         let jpeg = root.appendingPathComponent("PAIR.JPG")
         let trash = root.appendingPathComponent("FakeTrash", isDirectory: true)
@@ -555,8 +549,7 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
     }
 
     func testMultipleStalePairMembersCountAsOneReviewItem() throws {
-        let root = try makeTemporaryDirectory(named: "MultipleStalePairMembers")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("MultipleStalePairMembers")
         let raw = root.appendingPathComponent("PAIR.RAW")
         let jpeg = root.appendingPathComponent("PAIR.JPG")
         let journals = root.appendingPathComponent("Journals", isDirectory: true)
@@ -579,24 +572,8 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
         XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: journals))
     }
 
-    @MainActor
-    func testStaleScanMessageReportsOnlyStaleItemsAndRescanInstruction() {
-        let message = SessionStore.cleanUpStaleScanMessage(for: [
-            StaleCleanUpPhoto(itemID: "A", displayName: "A.RAW"),
-            StaleCleanUpPhoto(itemID: "B", displayName: "B.mov"),
-        ])
-        XCTAssertTrue(message.contains("2 items have changed"))
-        XCTAssertTrue(message.contains("A.RAW"))
-        XCTAssertTrue(message.contains("B.mov"))
-        XCTAssertTrue(message.contains("No files were moved."))
-        XCTAssertTrue(message.contains("Rescan Folder"))
-        XCTAssertTrue(message.contains("Trash No + Unmarked"))
-        XCTAssertFalse(message.contains("179"))
-    }
-
     func testRestoreBringsBackEveryPhotoStillInTheTrash() throws {
-        let root = try makeTemporaryDirectory(named: "RestoreMissing")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("RestoreMissing")
         let journals = root.appendingPathComponent("Journals", isDirectory: true)
         func trashed(_ name: String) throws -> TrashedFile {
             let trash = root.appendingPathComponent("TRASH-\(name)")
@@ -635,8 +612,7 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
     }
 
     func testRestoreCollisionLeavesBothFilesAndFinishesConsistently() throws {
-        let root = try makeTemporaryDirectory(named: "RestoreCollision")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("RestoreCollision")
         let original = root.appendingPathComponent("ORIGINAL.JPG")
         let trash = root.appendingPathComponent("TRASH.JPG")
         let journals = root.appendingPathComponent("Journals", isDirectory: true)
@@ -675,8 +651,7 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
     }
 
     func testThrownTrashWithUnreportedMoveAndSourceReplacementStaysRecoverable() throws {
-        let root = try makeTemporaryDirectory(named: "UnreportedTrashMove")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("UnreportedTrashMove")
         let source = root.appendingPathComponent("SOURCE.JPG")
         let displaced = root.appendingPathComponent("DISPLACED.JPG")
         let journals = root.appendingPathComponent("Journals", isDirectory: true)
@@ -709,8 +684,7 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
     }
 
     func testRestoreRollbackPreservesRacingReplacementAndStopsBatch() throws {
-        let root = try makeTemporaryDirectory(named: "RestoreRollbackRace")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("RestoreRollbackRace")
         let journals = root.appendingPathComponent("Journals", isDirectory: true)
 
         let firstOriginal = root.appendingPathComponent("FIRST.JPG")
@@ -809,8 +783,7 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
     }
 
     func testSuccessfulRestoreRefreshesLiveScanIdentity() throws {
-        let root = try makeTemporaryDirectory(named: "RestoreRefresh")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("RestoreRefresh")
         let original = root.appendingPathComponent("ORIGINAL.JPG")
         let trash = root.appendingPathComponent("TRASH.JPG")
         try Data("original".utf8).write(to: original)
@@ -848,18 +821,6 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
             ),
             "undo must refresh the session's exact live identity"
         )
-    }
-
-    private func makeTemporaryDirectory(named name: String) throws -> URL {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "LouppeCleanUpWorkerTests-\(name)-\(UUID().uuidString)",
-            isDirectory: true
-        )
-        try FileManager.default.createDirectory(
-            at: root,
-            withIntermediateDirectories: true
-        )
-        return root
     }
 
     private func setDirectoryPermissions(

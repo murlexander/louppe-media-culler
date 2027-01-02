@@ -31,9 +31,7 @@ final class LouppeSpeedWorkDrainTests: XCTestCase {
             SessionSnapshotCapture(sourcePath: folder.path, items: items, retainedEntries: [], originPaths: [:]).makeSession(),
             for: folder, sequence: 1, access: try XCTUnwrap(read.access))
         XCTAssertEqual(saved, .savedToSidecar)
-        let defaultsName = "LouppeContention.\(UUID())"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
-        defer { defaults.removePersistentDomain(forName: defaultsName) }
+        let defaults = temporaryDefaults()
         defaults.set(true, forKey: CameraQualityWarningPreferences.Keys.isEnabled)
         defaults.set(true, forKey: CameraQualityWarningPreferences.Keys.isHighlightClippingEnabled)
         defaults.set(true, forKey: CameraQualityWarningPreferences.Keys.isShadowClippingEnabled)
