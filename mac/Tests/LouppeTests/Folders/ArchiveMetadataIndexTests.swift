@@ -6,6 +6,20 @@ import XCTest
 @testable import Louppe
 
 final class ArchiveMetadataIndexTests: XCTestCase {
+    func testTransientFailureRetriesUnchangedRealJPEGThenCachesSuccessfulObservation() throws {
+        let fixture = try ArchiveMetadataFixture(names: ["A.JPG"])
+        defer { fixture.remove() }
+        let reads = ArchiveMetadataReads(failures: 1)
+        let first = try XCTUnwrap(fixture.prepare(FolderScanner.discoverInventory(fixture.source), reads: reads).first)
+        XCTAssertTrue(first.primaryFile.metadataIsLoaded, "an attempted read can finish progressive readiness")
+        XCTAssertNil(try fixture.index().metadata(for: first.primaryFile), "failure is not a reusable negative observation")
+        let second = try XCTUnwrap(fixture.prepare(FolderScanner.discoverInventory(fixture.source), reads: reads).first)
+        XCTAssertEqual(second.contentRevision, first.contentRevision, "retry must not require changing the source")
+        XCTAssertEqual(second.cameraModel, "Archive camera")
+        _ = try fixture.prepare(FolderScanner.discoverInventory(fixture.source), reads: reads)
+        XCTAssertEqual(reads.total, 2, "successful retry becomes reusable")
+    }
+
     func testSuccessfulReadWithNoTagsIsCacheableButImageIOFailureIsNot() throws {
         let fixture = try ArchiveMetadataFixture(names: ["A.JPG"])
         defer { fixture.remove() }
