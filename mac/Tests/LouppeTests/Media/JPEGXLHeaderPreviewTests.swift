@@ -1,6 +1,8 @@
 import AppKit
 import Compression
 import ImageIO
+import os
+import SwiftUI
 import UniformTypeIdentifiers
 import XCTest
 @testable import Louppe
@@ -77,6 +79,56 @@ final class JPEGXLHeaderPreviewTests: XCTestCase {
                 if let image = try read(Data(bytes)) { XCTAssertGreaterThan(image.size.width * image.size.height, 0) }
             }
         }
+    }
+
+    // MARK: Gallery
+
+    func testALateReadNeverShowsThePreviousPhoto() async throws {
+        guard NSScreen.main != nil else { throw XCTSkip("A WindowServer screen is required to mount Gallery") }
+        let oldRead = DispatchSemaphore(value: 0), newRead = DispatchSemaphore(value: 0), pixels = DispatchSemaphore(value: 0)
+        defer { for held in [oldRead, newRead, pixels] { for _ in 0..<8 { held.signal() } } }
+        // Thumbnails and Fit never arrive, so the pane shows the header's preview or nothing.
+        let pipeline = ImagePipeline(testingDiskCacheRoot: root.appendingPathComponent("cache")) { _, _ in
+            _ = pixels.wait(timeout: .now() + 20)
+            return nil
+        }
+        let reads = OSAllocatedUnfairLock(initialState: 0)
+        pipeline.beforeHeaderPreviewForTesting = { url in
+            reads.withLock { $0 += 1 }
+            _ = (url.path.contains("/old/") ? oldRead : newRead).wait(timeout: .now() + 20)
+        }
+        // The same relative name in two folders, as after opening another one.
+        func view(_ color: NSColor, _ folder: String) throws -> FullImageView {
+            let url = root.appendingPathComponent(folder).appendingPathComponent("photo.jxl")
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Synthetic(width: 6000, height: 4000, solid: color).data.write(to: url)
+            let photo = PhotoItem(primaryFile: PhotoFile(id: "photo.jxl", url: url, captureDate: nil, cameraModel: nil, lensModel: nil,
+                fileSize: 1, scannedIdentity: try FileOperationJournal.captureIdentity(at: url)))
+            return FullImageView(item: photo, zoomMode: .constant(.fit), actualSizeViewport: ActualSizeViewport(),
+                onZoomToActual: { _ in }, onZoomToFit: {}, onFittedScaleMeasured: { _, _, _ in }, imagePipeline: pipeline)
+        }
+        let host = NSHostingView(rootView: try view(.red, "old"))
+        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 500, height: 400))
+        defer { window.contentView = nil; window.close() }
+        func color() throws -> String {
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let center = bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB)
+            guard let center, center.alphaComponent > 0.5, center.saturationComponent > 0.5 else { return "empty" }
+            return center.redComponent > center.greenComponent ? "red" : "green"
+        }
+        try await waitUntil("the old read") { host.layoutSubtreeIfNeeded(); return reads.withLock { $0 } == 1 }
+        host.rootView = try view(.green, "new")
+        host.layoutSubtreeIfNeeded()
+        oldRead.signal()
+        try await waitUntil("the new read") { host.layoutSubtreeIfNeeded(); return reads.withLock { $0 } == 2 }
+        for _ in 0..<20 {
+            XCTAssertEqual(try color(), "empty")
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        newRead.signal()
+        try await waitUntil("the new photo") { try color() == "green" }
     }
 
     // MARK: Helpers

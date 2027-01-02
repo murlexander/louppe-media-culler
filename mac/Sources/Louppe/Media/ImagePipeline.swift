@@ -316,6 +316,8 @@ final class ImagePipeline: @unchecked Sendable {
     // full-decode lane, so the current photo always has the other.
     private var prefetchLane = PrefetchLane<DecodeRequest>()
     #if LOUPPE_TEST_SEAMS
+    /// Runs before each JPEG XL header read, so a test can hold one.
+    var beforeHeaderPreviewForTesting: (@Sendable (URL) -> Void)?
     // Guarded by inFlightLock. Source files decoded after every cache missed.
     private var thumbnailSourceDecodes = 0
     private var fullSourceDecodes = 0
@@ -580,6 +582,9 @@ final class ImagePipeline: @unchecked Sendable {
             return request.isReading
         }
         guard isWanted else { return }
+        #if LOUPPE_TEST_SEAMS
+        beforeHeaderPreviewForTesting?(revision.url)
+        #endif
         let image = autoreleasepool { revision.read { JPEGXLHeaderPreview.image(url: revision.url) } }
         let waiters = inFlightLock.withLock {
             headerPreviewsInFlight[key] = nil
