@@ -103,7 +103,7 @@ The mounted Gallery rows measure when its view has settled, not screen frames. A
 without a saved baseline is a measurement, not a before/after claim.
 
 Mounted RSS is process-wide, sampled during the workload and after drain; it does not
-isolate NSCache from view-owned images. Main-actor gaps measure scheduling delay of a
+isolate the cache from view-owned images. Main-actor gaps measure scheduling delay of a
 periodic task, not a frame-rate trace.
 
 Check a change to decoding, Exif, thumbnails, quality warnings or video against photos

@@ -4,7 +4,7 @@ import os
 
 /// Decodes images with ImageIO (extracting embedded previews for RAW files),
 /// caches thumbnails in memory + on disk, and prefetches around the current photo.
-// @unchecked Sendable: safe to share across threads — NSCache and the queues
+// @unchecked Sendable: safe to share across threads — the caches and the queues
 // are thread-safe; the only mutable dictionary is protected by `inFlightLock`.
 final class ImagePipeline: @unchecked Sendable {
     static let shared = ImagePipeline()
@@ -14,8 +14,9 @@ final class ImagePipeline: @unchecked Sendable {
     /// the shared coordinator's 750 ms per-wait escape.
     private let visibleFullDecodes = ForegroundWorkCoordinator(quietInterval: .zero)
     let diskCache: ThumbnailDiskCache
-    private let thumbCache = NSCache<NSString, NSImage>()
-    private let fullCache: FitPreviewCache
+    /// Memory pressure leaves about what a large Grid window shows.
+    private let thumbCache = DecodedImageCache(countLimit: 1200, costLimit: 256 * 1024 * 1024, keptUnderPressure: 200)
+    private let fullCache: DecodedImageCache
     private let fullDecodeQueue: OperationQueue = {
         let queue = OperationQueue()
         queue.name = "louppe.decode.full"
@@ -179,9 +180,7 @@ final class ImagePipeline: @unchecked Sendable {
                                        foregroundWork: foregroundWork, remover: diskCacheRemover)
         headerPreviews = HeaderPreviewPipeline(diskCache: diskCache)
         testingDecoder = decoder
-        fullCache = FitPreviewCache(countLimit: 8, costLimit: fullCacheByteLimit)
-        thumbCache.countLimit = 1200
-        thumbCache.totalCostLimit = 256 * 1024 * 1024
+        fullCache = DecodedImageCache(countLimit: 8, costLimit: fullCacheByteLimit, keptUnderPressure: 1)
         if let thumbnailConcurrency { thumbnailDecodeQueue.maxConcurrentOperationCount = max(1, thumbnailConcurrency) }
         if let fullConcurrency { fullDecodeQueue.maxConcurrentOperationCount = max(1, fullConcurrency) }
     }
@@ -198,7 +197,7 @@ final class ImagePipeline: @unchecked Sendable {
     }
 
     func cachedThumbnail(for item: PhotoItem) -> NSImage? {
-        thumbCache.object(forKey: Self.cacheKey(for: item) as NSString)
+        thumbCache.image(forKey: Self.cacheKey(for: item))
     }
 
     /// The folder closed: nothing shows its Fit previews any more. A decode
@@ -212,7 +211,7 @@ final class ImagePipeline: @unchecked Sendable {
     #if LOUPPE_TEST_SEAMS
     /// Leaves the disk cache, so a speed test can scroll thumbnails it must read back.
     func dropMemoryCachesForTesting() {
-        thumbCache.removeAllObjects()
+        thumbCache.removeAll()
         fullCache.removeAll()
     }
     #endif
@@ -226,7 +225,7 @@ final class ImagePipeline: @unchecked Sendable {
     func thumbnail(for item: PhotoItem, sourceAccess: MediaReadAccess? = nil, background: Bool = false) async -> NSImage? {
         guard !item.isAudio && !item.isText, !Task.isCancelled else { return nil }
         let key = Self.cacheKey(for: item)
-        if let cached = thumbCache.object(forKey: key as NSString) { return cached }
+        if let cached = thumbCache.image(forKey: key) { return cached }
         let revision = MediaSourceRevision(item)
         return await decodeOnce(
             kind: Self.thumbnailKind(for: item),
@@ -479,7 +478,7 @@ final class ImagePipeline: @unchecked Sendable {
                 }
                 let cached: NSImage?
                 switch kind {
-                case .thumbnail, .wholeImageThumbnail, .unreadVideoThumbnail: cached = thumbCache.object(forKey: key as NSString)
+                case .thumbnail, .wholeImageThumbnail, .unreadVideoThumbnail: cached = thumbCache.image(forKey: key)
                 case .full: cached = fullCache.image(forKey: key)
                 }
                 if let cached {
@@ -688,7 +687,7 @@ final class ImagePipeline: @unchecked Sendable {
             switch request.kind {
             case .thumbnail, .wholeImageThumbnail, .unreadVideoThumbnail:
                 if !pending.isBackgroundThumbnail {
-                    thumbCache.setObject(result.image, forKey: request.key as NSString, cost: result.cost)
+                    evicted = thumbCache.insert(result.image, forKey: request.key, cost: result.cost)
                 }
             case .full:
                 if pending.releasedFullImages == releasedFullImages {
@@ -708,7 +707,7 @@ final class ImagePipeline: @unchecked Sendable {
 
     #if LOUPPE_TEST_SEAMS
     func evictThumbnailForTesting(for item: PhotoItem) {
-        thumbCache.removeObject(forKey: Self.cacheKey(for: item) as NSString)
+        thumbCache.removeForTesting(Self.cacheKey(for: item))
     }
 
     func waitForFullWorkForTesting() async {
