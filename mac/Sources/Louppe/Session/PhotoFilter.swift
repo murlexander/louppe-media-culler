@@ -103,12 +103,15 @@ struct PhotoFilter: Equatable {
     }
 
     var excludesAnyFacet: Bool {
+        excludesFileFacet || !excludedDecisionStates.isEmpty || !excludedStarStates.isEmpty
+            || !excludedColorStates.isEmpty
+    }
+
+    var excludesFileFacet: Bool {
         !excludedMediaKinds.isEmpty || !excludedTypes.isEmpty
             || !excludedCameras.isEmpty || !excludedLenses.isEmpty
             || !excludedFilmSimulations.isEmpty || !excludedVideoResolutions.isEmpty
             || !excludedVideoCodecs.isEmpty || !excludedSubfolders.isEmpty
-            || !excludedDecisionStates.isEmpty || !excludedStarStates.isEmpty
-            || !excludedColorStates.isEmpty
     }
 }
 
@@ -117,6 +120,8 @@ struct PreparedPhotoFilter {
     let filter: PhotoFilter
     /// As bits, so the decision-only path skips hashing.
     private let excludedDecisionBits: UInt8
+    /// One check instead of eight for an item that no such facet can hide.
+    private let excludesFileFacet: Bool
     let dateRange: Range<Date>?
     let usesSpecificDates: Bool
     let usesSpecificYears: Bool
@@ -133,6 +138,7 @@ struct PreparedPhotoFilter {
     init(_ filter: PhotoFilter, calendar: Calendar = .current) {
         self.filter = filter
         excludedDecisionBits = filter.excludedDecisionStates.reduce(0) { $0 | $1.filterBit }
+        excludesFileFacet = filter.excludesFileFacet
         usesSpecificDates = filter.dateEnabled && filter.dateMode == .specificDates
         usesSpecificYears = filter.dateEnabled && filter.dateMode == .specificYears
         if filter.dateEnabled, filter.dateMode == .range,
@@ -152,26 +158,7 @@ struct PreparedPhotoFilter {
     }
 
     func matches(_ item: PhotoItem) -> Bool {
-        // An empty facet excludes nothing; skip deriving its label.
-        if !filter.excludedMediaKinds.isEmpty, filter.excludedMediaKinds.contains(item.mediaKind) { return false }
-        if !filter.excludedTypes.isEmpty, filter.excludedTypes.contains(item.fileTypeLabel) { return false }
-        if !filter.excludedCameras.isEmpty, filter.excludedCameras.contains(item.cameraLabel) { return false }
-        if !filter.excludedLenses.isEmpty, filter.excludedLenses.contains(item.lensLabel) { return false }
-        if !filter.excludedFilmSimulations.isEmpty,
-           filter.excludedFilmSimulations.contains(item.filmSimulationFacet) { return false }
-        if !filter.excludedVideoResolutions.isEmpty {
-            guard item.isVideo else { return false }
-            if filter.excludedVideoResolutions.contains(
-                item.videoResolutionLabel ?? "Unknown resolution"
-            ) { return false }
-        }
-        if !filter.excludedVideoCodecs.isEmpty {
-            guard item.isVideo else { return false }
-            if filter.excludedVideoCodecs.contains(item.videoCodec ?? "Unknown video codec") {
-                return false
-            }
-        }
-        if !filter.excludedSubfolders.isEmpty, filter.excludedSubfolders.contains(item.subfolderLabel) { return false }
+        if excludesFileFacet, !matchesFileFacets(item) { return false }
         if let place = filter.place, !place.matches(item) { return false }
         if !filter.excludedStarStates.isEmpty || !filter.excludedColorStates.isEmpty {
             let metadata = item.metadataState
@@ -218,6 +205,30 @@ struct PreparedPhotoFilter {
             else { return false }
         }
         return matchesSearch(item.searchableText)
+    }
+
+    private func matchesFileFacets(_ item: PhotoItem) -> Bool {
+        // An empty facet excludes nothing; skip deriving its label.
+        if !filter.excludedMediaKinds.isEmpty, filter.excludedMediaKinds.contains(item.mediaKind) { return false }
+        if !filter.excludedTypes.isEmpty, filter.excludedTypes.contains(item.fileTypeLabel) { return false }
+        if !filter.excludedCameras.isEmpty, filter.excludedCameras.contains(item.cameraLabel) { return false }
+        if !filter.excludedLenses.isEmpty, filter.excludedLenses.contains(item.lensLabel) { return false }
+        if !filter.excludedFilmSimulations.isEmpty,
+           filter.excludedFilmSimulations.contains(item.filmSimulationFacet) { return false }
+        if !filter.excludedVideoResolutions.isEmpty {
+            guard item.isVideo else { return false }
+            if filter.excludedVideoResolutions.contains(
+                item.videoResolutionLabel ?? "Unknown resolution"
+            ) { return false }
+        }
+        if !filter.excludedVideoCodecs.isEmpty {
+            guard item.isVideo else { return false }
+            if filter.excludedVideoCodecs.contains(item.videoCodec ?? "Unknown video codec") {
+                return false
+            }
+        }
+        if !filter.excludedSubfolders.isEmpty, filter.excludedSubfolders.contains(item.subfolderLabel) { return false }
+        return true
     }
 
     /// In printable ASCII each byte is one Character, so a byte search gives
