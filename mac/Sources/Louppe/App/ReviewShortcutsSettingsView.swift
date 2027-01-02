@@ -211,8 +211,7 @@ struct ReviewShortcutsSettingsView: View {
                     Spacer(minLength: 0)
                     scopePicker(for: action, selection: $draftScope)
                     RoundAccessoryButton(symbol: "xmark", title: L10n.text("Cancel new shortcut"), action: cancelDraft)
-                    .help(L10n.text("Cancel new shortcut"))
-                    .accessibilityLabel(L10n.text("Cancel new shortcut"))
+                        .help(L10n.text("Cancel new shortcut"))
                 }
             } else if preferences.assignments(for: action).isEmpty {
                 Text(L10n.text("No shortcut assigned"))
