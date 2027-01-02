@@ -35,6 +35,7 @@ and waits for Apple's review since the same day.
   - They can't be tried again, because the whole undo history is cleared. A photo put back by hand returns without its marks.
   - If the undo ends in recovery, nothing says that photos are missing.
 - [ ] **Accented names, suspected.** If a folder holds both spellings of a name and opens through a link, both files could get one ID. Needs a volume that keeps both, such as an exFAT image.
+- [ ] **A taken name can block all file work after a crash.** If Louppe crashes during a file job and the name it planned then belongs to a folder, a symbolic link or a hard link to the same photo, recovery calls the whole plan unreadable. File work stays blocked until **Keep Files As They Are**, and a moved original keeps its hidden name. Recovery must go on refusing two paths that lead to one file, because that prevented a wrong deletion on a damaged exFAT volume.
 - [ ] **Export while recovery needs attention** says that another file operation is running and to wait, which doesn't help.
 - [ ] **Shortcuts in Settings:** restoring one action's keys also clears the error under another's open recording.
 - [ ] **Menu shortcuts:** two menu items with the same title in a translation would crash `MenuShortcutColumns.apply`. No language has such a pair today.
