@@ -460,12 +460,12 @@ struct ViewerScreen: View {
                 Text(isLow ? " " : " \n ").lineLimit(2).frame(maxWidth: .infinity).overlay { NoticeText(text: notice) }
             } else if isSideways, !isLow {
                 Text(viewer.photo.writtenDay)
-                Text(viewer.photo.when(.dateTime.hour().minute()))
+                Text(viewer.photo.isDated ? viewer.photo.when(.dateTime.hour().minute()) : " ")
             } else {
                 // A narrow phone and the largest text leave room for the time only.
                 // The day stands above the grid.
                 ViewThatFits(in: .horizontal) {
-                    if !textSize.isAccessibilitySize { Text("\(viewer.photo.writtenDay), \(viewer.photo.when(.dateTime.hour().minute()))") }
+                    if !textSize.isAccessibilitySize, viewer.photo.isDated { Text("\(viewer.photo.writtenDay), \(viewer.photo.when(.dateTime.hour().minute()))") }
                     Text(viewer.photo.when(.dateTime.hour().minute()))
                 }
             }
