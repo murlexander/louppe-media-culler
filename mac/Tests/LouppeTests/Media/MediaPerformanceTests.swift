@@ -14,7 +14,7 @@ final class MediaPerformanceTests: XCTestCase {
             defer { try? FileManager.default.removeItem(at: root) }
             let gate = MediaDecodeGate()
             defer { gate.release.signal() }
-            let pipeline = ImagePipeline(testingDiskCacheRoot: root, thumbnailConcurrency: 1, fullConcurrency: 1) { _, _ in
+            let pipeline = ImagePipeline(diskCacheRoot: root, thumbnailConcurrency: 1, fullConcurrency: 1) { _, _ in
                 let call = gate.begin()
                 defer { gate.end() }
                 gate.started.signal()
@@ -36,7 +36,7 @@ final class MediaPerformanceTests: XCTestCase {
             let cached = await load(photo, pipeline: pipeline, full: full)
             XCTAssertTrue(result === cached)
             XCTAssertEqual(gate.calls, 1)
-            await pipeline.waitForPendingDiskWrites()
+            await pipeline.diskCache.waitForPendingWrites()
         }
     }
 
@@ -46,7 +46,7 @@ final class MediaPerformanceTests: XCTestCase {
             defer { try? FileManager.default.removeItem(at: root) }
             let gate = MediaDecodeGate()
             defer { gate.release.signal() }
-            let pipeline = ImagePipeline(testingDiskCacheRoot: root, thumbnailConcurrency: 1, fullConcurrency: 1) { _, _ in
+            let pipeline = ImagePipeline(diskCacheRoot: root, thumbnailConcurrency: 1, fullConcurrency: 1) { _, _ in
                 let call = gate.begin()
                 defer { gate.end() }
                 if call == 1 {
@@ -73,7 +73,7 @@ final class MediaPerformanceTests: XCTestCase {
             XCTAssertEqual(cached?.size.width, full ? 2 : 1)
             XCTAssertEqual(gate.maximumConcurrent, 1)
             XCTAssertEqual(gate.calls, full ? 2 : 1)
-            await pipeline.waitForPendingDiskWrites()
+            await pipeline.diskCache.waitForPendingWrites()
         }
     }
 

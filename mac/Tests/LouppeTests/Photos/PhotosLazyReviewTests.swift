@@ -75,18 +75,17 @@ final class PhotosImageRequestTests: XCTestCase, @unchecked Sendable {
 
 @MainActor
 final class PhotosLazyReviewTests: XCTestCase {
-    func testThousandItemsMountWithoutImagesOrOriginalsThenPersistAcrossOverlapAndReopen() async throws {
+    func testItemsMountWithoutImagesOrOriginalsThenPersistAcrossRescanAndReopen() async throws {
         let fixture = try LazyPhotosFixture()
         defer { fixture.remove() }
         let store = fixture.store()
         await store.photosBrowser.load()
-        store.photosBrowser.batchSize = 1_000
         let start = ProcessInfo.processInfo.systemUptime
-        store.openPhotosBatch(page: 0)
-        try await wait { store.items.count == 1_000 && !store.isFileOperationRunning }
+        store.openPhotosSelection()
+        try await wait { store.items.count == 2_003 && !store.isFileOperationRunning }
         let elapsed = ProcessInfo.processInfo.systemUptime - start
-        print("Photos lazy 1000 mount seconds: \(elapsed)")
-        XCTAssertEqual(store.visibleIndices.count, 1_000)
+        print("Photos lazy 2003 mount seconds: \(elapsed)")
+        XCTAssertEqual(store.visibleIndices.count, 2_003)
         let requests = await fixture.provider.requests
         XCTAssertTrue(requests.images.isEmpty)
         XCTAssertTrue(requests.originals.isEmpty)
@@ -101,17 +100,17 @@ final class PhotosLazyReviewTests: XCTestCase {
         let saved = await store.saveSessionForTermination()
         XCTAssertTrue(saved?.canDiscardInMemoryState != false)
         store.viewMode = .grid
-        store.photosBrowser.batchSize = 500
-        store.openPhotosBatch(page: 0)
-        try await wait { store.items.count == 500 && !store.isFileOperationRunning }
+        let firstFolder = store.sourceFolder
+        store.rescan()
+        try await wait { store.sourceFolder != firstFolder && store.items.count == 2_003 && !store.isFileOperationRunning }
         XCTAssertEqual(store.viewMode, .grid)
-        let overlap = try XCTUnwrap(store.items.first { $0.id == id })
-        XCTAssertEqual(overlap.rating, .yes)
-        XCTAssertEqual(overlap.primaryFile.starRating, .five)
-        XCTAssertEqual(overlap.primaryFile.colorLabel, .purple)
+        let rescanned = try XCTUnwrap(store.items.first { $0.id == id })
+        XCTAssertEqual(rescanned.rating, .yes)
+        XCTAssertEqual(rescanned.primaryFile.starRating, .five)
+        XCTAssertEqual(rescanned.primaryFile.colorLabel, .purple)
         let reopened = fixture.store()
         await reopened.photosBrowser.load()
-        reopened.openPhotosBatch(page: 0)
+        reopened.openPhotosSelection()
         try await wait { !reopened.items.isEmpty && !reopened.isFileOperationRunning }
         XCTAssertEqual(reopened.items.first { $0.id == id }?.rating, .yes)
         XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(store.sourceFolder).appendingPathComponent(SessionConstants.sidecarName).path))
@@ -120,7 +119,7 @@ final class PhotosLazyReviewTests: XCTestCase {
     func testLocalCloudAndOfflineMediaFollowTheOnePermission() async throws {
         let fixture = try LazyPhotosFixture()
         defer { fixture.remove() }
-        let batch = try await fixture.batch(size: 1_000)
+        let batch = try await fixture.selection()
         let session = try XCTUnwrap(batch.mediaSession)
         let items = try XCTUnwrap(batch.reviewItems)
         _ = try await session.image(assetID: "asset-0", pixels: 384)
@@ -187,7 +186,7 @@ final class PhotosLazyReviewTests: XCTestCase {
     func testSparseCopyExportsExactOriginalsWithCollisionAndReleasesDisk() async throws {
         let fixture = try LazyPhotosFixture()
         defer { fixture.remove() }
-        let batch = try await fixture.batch(size: 1_000)
+        let batch = try await fixture.selection()
         let session = try XCTUnwrap(batch.mediaSession)
         let items = try XCTUnwrap(batch.reviewItems)
         await session.setNetwork(true)
@@ -218,7 +217,7 @@ final class PhotosLazyReviewTests: XCTestCase {
     func testOriginalBudgetAndCancellationLeaveNoPartialFiles() async throws {
         let fixture = try LazyPhotosFixture()
         defer { fixture.remove() }
-        let batch = try await fixture.batch(size: 1_000)
+        let batch = try await fixture.selection()
         let session = try XCTUnwrap(batch.mediaSession)
         let item = try XCTUnwrap(batch.reviewItems?.first)
         await fixture.provider.setOversize(true)
@@ -241,9 +240,8 @@ final class PhotosLazyReviewTests: XCTestCase {
         defer { fixture.remove() }
         let store = fixture.store()
         await store.photosBrowser.load()
-        store.photosBrowser.batchSize = 1_000
-        store.openPhotosBatch(page: 0)
-        try await wait { store.items.count == 1_000 && !store.isFileOperationRunning }
+        store.openPhotosSelection()
+        try await wait { store.items.count == 2_003 && !store.isFileOperationRunning }
         let batch = try XCTUnwrap(store.photosBatch)
         let item = try XCTUnwrap(batch.reviewItems?.first)
         let session = try XCTUnwrap(batch.mediaSession)
@@ -252,8 +250,8 @@ final class PhotosLazyReviewTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(30))
         store.rate(.yes, at: 0)
         let ratedID = try XCTUnwrap(store.photosBatch?.assetIDsByPath[store.items[0].primaryURL.path])
-        store.openPhotosBatch(page: 1, continuing: true)
-        try await wait { store.photosBatch?.range.page == 1 && store.items.count == 1_000 && !store.isFileOperationRunning }
+        store.rescan()
+        try await wait { store.sourceFolder != batch.folder && store.items.count == 2_003 && !store.isFileOperationRunning }
         do { _ = try await original.value; XCTFail("Outgoing sparse request must be cancelled") }
         catch is CancellationError {} catch PhotosRepresentationError.retired {}
         let saved = try await fixture.decisions.load()
@@ -266,7 +264,7 @@ final class PhotosLazyReviewTests: XCTestCase {
     func testCancelledCopyDuringCloudDownloadPreservesCompletedFiles() async throws {
         let fixture = try LazyPhotosFixture()
         defer { fixture.remove() }
-        let batch = try await fixture.batch(size: 1_000)
+        let batch = try await fixture.selection()
         let session = try XCTUnwrap(batch.mediaSession)
         await session.setNetwork(true)
         await fixture.provider.setSlowOriginalAsset("asset-1")
@@ -425,10 +423,6 @@ final class LazyPhotosFixture {
         SessionStore(persistence: SessionPersistence(backupDirectory: root.appendingPathComponent("Backups")),
             photosDecisions: decisions, photosLibrary: library, photosDeletion: deletion, operationJournalDirectory: journals, reviewDefaults: defaults)
     }
-    func batch(size: Int) async throws -> PhotosReviewBatch {
-        try await library.prepare(snapshot: library.select(PhotosLibraryQuery()), page: 0, size: size,
-            allowNetwork: false, recorder: PhotosBatchProgressRecorder())
-    }
     func selection() async throws -> PhotosReviewBatch {
         try await library.prepareSelection(snapshot: library.select(PhotosLibraryQuery()),
             allowNetwork: false, recorder: PhotosBatchProgressRecorder())
@@ -454,11 +448,6 @@ actor LazyMockPhotosLibrary: PhotosLibraryClient {
     nonisolated func select(_ query: PhotosLibraryQuery) -> PhotosLibrarySnapshot {
         PhotosLibrarySnapshot(id: UUID(), count: inventory.count, title: "Mock Photos", query: query)
     }
-    func prepare(snapshot: PhotosLibrarySnapshot, page: Int, size: Int, allowNetwork: Bool,
-                 recorder: PhotosBatchProgressRecorder) async throws -> PhotosReviewBatch {
-        let range = PhotosBatchRange(total: snapshot.count, page: page, size: size)
-        return try await prepare(snapshot: snapshot, range: range, allowNetwork: allowNetwork, recorder: recorder)
-    }
     func holdNextSelection() { holdSelection = true }
     func returnClampedSelection() { clampSelection = true }
     var selectionIsHeld: Bool { selectionContinuation != nil }
@@ -466,10 +455,10 @@ actor LazyMockPhotosLibrary: PhotosLibraryClient {
     func prepareSelection(snapshot: PhotosLibrarySnapshot, allowNetwork: Bool,
                           recorder: PhotosBatchProgressRecorder) async throws -> PhotosReviewBatch {
         selectionRequests += 1
-        let range = clampSelection ? PhotosBatchRange(total: snapshot.count, page: 0, size: 1_000)
-            : PhotosBatchRange(entireSelection: snapshot.count)
-        let batch = try await prepare(snapshot: snapshot, range: range,
-                                      allowNetwork: allowNetwork, recorder: recorder)
+        let batch = try await clampSelection
+            ? prepare(snapshot: PhotosLibrarySnapshot(id: snapshot.id, count: 1_000, title: snapshot.title, query: snapshot.query),
+                      inventory: GeneratedPhotosReviewInventory(count: 1_000), allowNetwork: allowNetwork, recorder: recorder)
+            : prepare(snapshot: snapshot, inventory: inventory, allowNetwork: allowNetwork, recorder: recorder)
         if holdSelection {
             holdSelection = false
             // Deliberately ignore cancellation after completing preparation.
@@ -478,14 +467,14 @@ actor LazyMockPhotosLibrary: PhotosLibraryClient {
         }
         return batch
     }
-    private func prepare(snapshot: PhotosLibrarySnapshot, range: PhotosBatchRange, allowNetwork: Bool,
+    private func prepare(snapshot: PhotosLibrarySnapshot, inventory: any PhotosReviewInventory, allowNetwork: Bool,
                          recorder: PhotosBatchProgressRecorder) async throws -> PhotosReviewBatch {
         let folder = root.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let session = PhotosMediaSession(provider: provider, folder: folder, allowNetwork: allowNetwork)
         let membership = try PhotosReviewMembership.read(inventory: inventory,
-                                                       range: range, recorder: recorder)
-        return try PhotosReviewBatch.prepared(folder: folder, snapshot: snapshot, range: range,
+                                                       count: snapshot.count, recorder: recorder)
+        return try PhotosReviewBatch.prepared(folder: folder, snapshot: snapshot,
             assets: membership.assets, decisions: try await decisions.load(), mediaSession: session)
     }
     func remove(_ batch: PhotosReviewBatch) async {

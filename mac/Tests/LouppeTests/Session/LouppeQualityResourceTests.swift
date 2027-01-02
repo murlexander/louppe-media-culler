@@ -38,7 +38,7 @@ final class LouppeQualityResourceTests: XCTestCase {
     private func makeStore(probe: QualityResourceProbe, count: Int, histogram: Bool = true) -> SessionStore {
         let name = "LouppeQualityResourceTests.\(UUID())"
         let defaults = UserDefaults(suiteName: name)!
-        CameraQualityWarningPreferences(isClippingEnabled: histogram).save(to: defaults)
+        CameraQualityWarningPreferences(isHighlightClippingEnabled: histogram, isShadowClippingEnabled: histogram).save(to: defaults)
         let store = SessionStore(reviewDefaults: defaults, qualityCueMeasurement: { item in
             await probe.measure(item)
         })

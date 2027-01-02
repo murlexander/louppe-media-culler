@@ -57,13 +57,13 @@ final class NeighbourMediaOwnershipTests: XCTestCase {
         let bytes = Data("original source bytes".utf8)
         try bytes.write(to: url)
         let photo = try scannedItem(at: url)
-        let pipeline = ImagePipeline(testingDiskCacheRoot: folder.appendingPathComponent("cache"), decoder: { _, _ in neighbourImage(width: 8) })
+        let pipeline = ImagePipeline(diskCacheRoot: folder.appendingPathComponent("cache"), decoder: { _, _ in neighbourImage(width: 8) })
         let pixels = await pipeline.thumbnail(for: photo)
         XCTAssertNotNil(pixels)
-        await pipeline.waitForPendingDiskWrites()
+        await pipeline.diskCache.waitForPendingWrites()
         XCTAssertEqual(try Data(contentsOf: url), bytes)
         XCTAssertTrue(MediaSourceRevision(photo).matchesCurrentFile())
-        let cacheURL = folder.appendingPathComponent("cache").appendingPathComponent(ImagePipeline.diskFileName(for: ImagePipeline.cacheKey(for: photo)))
+        let cacheURL = folder.appendingPathComponent("cache").appendingPathComponent(ThumbnailDiskCache.fileName(for: ImagePipeline.cacheKey(for: photo)))
         XCTAssertNotNil(ImagePipeline.decodeImage(url: cacheURL, maxPixel: 320))
     }
 
@@ -121,7 +121,7 @@ private final class NeighbourPipelineHarness: @unchecked Sendable {
 
     init(folder: URL, source: Bool, gate: NeighbourWorkerGate) {
         usesSource = source
-        full = ImagePipeline(testingDiskCacheRoot: folder, fullConcurrency: 1) { _, _ in
+        full = ImagePipeline(diskCacheRoot: folder, fullConcurrency: 1) { _, _ in
             let call = gate.work()
             return neighbourImage(width: call)
         }

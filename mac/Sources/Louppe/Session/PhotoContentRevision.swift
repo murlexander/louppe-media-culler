@@ -25,16 +25,6 @@ struct PhotoContentRevision: Hashable, Sendable {
         self.stableFileIdentity = scannedIdentity
     }
 
-    /// An older cache file could belong to a replaced file.
-    var compatibilityCacheFloorDate: Date? {
-        if let identityDate = stableFileIdentity?.latestSourceTimestamp {
-            return identityDate
-        }
-        return modificationTimeBits.map {
-            Date(timeIntervalSince1970: TimeInterval(bitPattern: $0))
-        }
-    }
-
     /// Part of the hashed disk-cache key: these bytes must not change.
     var cacheIdentity: String {
         cacheIdentity(fileIdentity: stableFileIdentity?.cacheIdentity)
@@ -64,14 +54,6 @@ struct PhotoContentRevision: Hashable, Sendable {
 
 /// These texts are part of thumbnail disk keys: their bytes must not change.
 private extension FileOperationJournal.FileIdentity {
-    var latestSourceTimestamp: Date? {
-        [modificationTime, statusChangeTime, birthTime]
-            .compactMap { $0.map {
-                Date(timeIntervalSince1970: TimeInterval($0.seconds) + TimeInterval($0.nanoseconds) / 1_000_000_000)
-            } }
-            .max()
-    }
-
     /// A remounted volume can get a new device number or mount point, so a volume
     /// UUID supersedes both. Without one, mount root and device number count.
     var cacheIdentity: String {

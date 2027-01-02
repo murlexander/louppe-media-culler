@@ -89,7 +89,7 @@ final class JPEGXLHeaderPreviewTests: XCTestCase {
         let gate = Gate(), reads = Gate()
         defer { gate.open(); reads.open() }
         let pipeline = pipeline(gate)
-        pipeline.beforeHeaderPreviewForTesting = { _ in reads.wait() }
+        pipeline.headerPreviews.beforeReadForTesting = { _ in reads.wait() }
         // The same relative name in two folders, as after opening another one.
         let old = try item(Synthetic(width: 6000, height: 4000, solid: .red), "photo.jxl", folder: "old")
         let new = try item(Synthetic(width: 6000, height: 4000, solid: .green), "photo.jxl", folder: "new")
@@ -143,7 +143,7 @@ final class JPEGXLHeaderPreviewTests: XCTestCase {
 
     /// Fit is white and waits for the gate; a thumbnail is blue and may wait too.
     private func pipeline(_ gate: Gate, holdsThumbnails: Bool = false) -> ImagePipeline {
-        ImagePipeline(testingDiskCacheRoot: root.appendingPathComponent("cache")) { _, bound in
+        ImagePipeline(diskCacheRoot: root.appendingPathComponent("cache")) { _, bound in
             let isThumbnail = bound != ImagePipeline.fullPixelSize
             if !isThumbnail || holdsThumbnails { gate.wait() }
             if isThumbnail { return Synthetic.solid(.blue, width: 320, height: 213) }

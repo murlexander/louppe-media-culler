@@ -53,7 +53,6 @@ extension SessionStore {
     func presentPhotosLibrary() {
         guard !isFileOperationRunning, !isSessionCommandPresentationActive else { return }
         sourceOpenRequestGeneration &+= 1
-        photosBrowser.reviewEntireSelection()
         isPhotosLibraryPresented = true
     }
 
@@ -68,22 +67,12 @@ extension SessionStore {
         isPhotosLibraryPresented = true
     }
 
-    func openPhotosBatch(page: Int, continuing: Bool = false) {
-        let snapshot = continuing ? photosBatch?.snapshot : photosBrowser.snapshot
-        let size = continuing ? (photosBatch?.range.size ?? photosBrowser.batchSize) : photosBrowser.batchSize
-        guard let snapshot else { return }
-        // Rescan comes here too: a full review keeps its whole selection.
-        let selection: PhotosReviewSelection = continuing && photosBatch?.range.isEntireSelection == true
-            ? .entireSelection : .batch(page: page, size: size)
-        openPhotos(snapshot: snapshot, selection: selection, continuing: continuing)
-    }
-
     func openPhotosSelection() {
         guard let snapshot = photosBrowser.snapshot, snapshot.query == photosBrowser.query else { return }
-        openPhotos(snapshot: snapshot, selection: .entireSelection)
+        openPhotos(snapshot: snapshot)
     }
 
-    private func openPhotos(snapshot: PhotosLibrarySnapshot, selection: PhotosReviewSelection, continuing: Bool = false) {
+    func openPhotos(snapshot: PhotosLibrarySnapshot, continuing: Bool = false) {
         sourceOpenRequestGeneration &+= 1
         pinnedFolderPreparation.cancel()
         guard !isFileOperationRunning,
@@ -94,7 +83,7 @@ extension SessionStore {
         photosBrowser.isOpening = true
         photosBrowser.failure = nil
         photosBrowser.progress = nil
-        photosBrowser.stageOpening(snapshot: snapshot, selection: selection)
+        photosBrowser.stageOpening(snapshot: snapshot)
         // Saving decisions and preparing items both report in the panel.
         beginProgressFlow(.photosOpen, origin: isPhotosLibraryPresented ? .sheet : .command)
         isPhotosLibraryPresented = false
@@ -139,31 +128,21 @@ extension SessionStore {
                 try Task.checkCancellation()
                 if continuing, self.photosBatch?.hasDeletedItems == true {
                     snapshot = try await self.photosLibrary.select(snapshot.query)
-                    self.photosBrowser.stageOpening(snapshot: snapshot, selection: selection)
+                    self.photosBrowser.stageOpening(snapshot: snapshot)
                 }
                 let allowNetwork = self.photosDownloadsFromICloud
-                let batch: PhotosReviewBatch
-                switch selection {
-                case .entireSelection:
-                    batch = try await self.photosLibrary.prepareSelection(
-                        snapshot: snapshot, allowNetwork: allowNetwork, recorder: recorder)
-                case .batch(let page, let size):
-                    batch = try await self.photosLibrary.prepare(
-                        snapshot: snapshot, page: page, size: size, allowNetwork: allowNetwork, recorder: recorder)
-                }
+                let batch = try await self.photosLibrary.prepareSelection(
+                    snapshot: snapshot, allowNetwork: allowNetwork, recorder: recorder)
                 guard !Task.isCancelled, self.photosOpeningGeneration == generation else {
                     await self.photosLibrary.remove(batch)
                     return
                 }
-                // A full selection is exactly the snapshot's membership, never a first page.
-                if selection == .entireSelection {
-                    guard batch.snapshot.id == snapshot.id, batch.range.isEntireSelection,
-                          batch.range.total == snapshot.count, batch.range.indices.count == snapshot.count,
-                          batch.reviewItems?.count == snapshot.count,
-                          batch.assetIDsByPath.count == snapshot.count else {
-                        await self.photosLibrary.remove(batch)
-                        throw PhotosLibraryError.staleSelection
-                    }
+                // The review is exactly the snapshot's membership, never a part of it.
+                guard batch.snapshot.id == snapshot.id,
+                      batch.reviewItems?.count == snapshot.count,
+                      batch.assetIDsByPath.count == snapshot.count else {
+                    await self.photosLibrary.remove(batch)
+                    throw PhotosLibraryError.staleSelection
                 }
                 // Consent may have changed while the provider was preparing.
                 do {
@@ -202,10 +181,6 @@ extension SessionStore {
         let previous = photosBatch
         photosBatch = batch
         photosBrowser.query = batch.snapshot.query
-        if !batch.range.isEntireSelection {
-            photosBrowser.batchSize = batch.range.size
-            photosBrowser.page = batch.range.page
-        }
         photosBrowser.remember()
         isPhotosLibraryPresented = false
         if previous?.snapshot.id != batch.snapshot.id, !continuing {

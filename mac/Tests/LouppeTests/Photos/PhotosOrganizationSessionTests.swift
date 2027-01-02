@@ -362,7 +362,7 @@ final class PhotosOrganizationSessionTests: XCTestCase {
             operationJournalDirectory: fixture.journals, reviewDefaults: fixture.defaults)
     }
     private func draft(_ scope: SourceOrganizationScope) -> PhotosOrganizationDraft {
-        .init(scope: scope, destination: .existingAlbum(id: "destination"))
+        .init(scope: scope, destination: .existingAlbum(localIdentifier: "destination"))
     }
     private func open(_ store: SessionStore) async throws {
         await store.photosBrowser.load()

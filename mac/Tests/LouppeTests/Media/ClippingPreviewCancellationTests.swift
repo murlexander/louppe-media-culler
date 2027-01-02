@@ -89,6 +89,43 @@ final class ClippingPreviewCancellationTests: XCTestCase {
         XCTAssertEqual(probe.calls(11), 2)
     }
 
+    /// Turning focus peaking off: every waiter is answered once, and a render
+    /// that was already running leaves nothing behind.
+    func testRemovingAllLayersAnswersRunningAndQueuedWaiters() async throws {
+        let fixture = try ClippingCancellationFixture()
+        defer { fixture.remove() }
+        let probe = ClippingCancellationProbe()
+        defer { probe.releaseAll() }
+        let image = try XCTUnwrap(fixture.load(fixture.items[0], probe: probe))
+        let lane = PixelLayerLane(name: "layer-cancellation", width: 1)
+        @Sendable func layer(_ key: String) async -> NSImage? {
+            await lane.layer(forKey: key, source: image) { source in
+                probe.begin(source.width)
+                probe.wait(source.width)
+                return source
+            }
+        }
+        let running = Task { await layer("running") }
+        try await waitUntil { probe.callCount == 1 }
+        let queued = Task { await layer("queued") }
+        let leaving = Task { await layer("queued") }
+        try await waitUntil { lane.waiterCountForTesting(key: "queued") == 2 }
+        leaving.cancel()
+        let left = await leaving.value
+        XCTAssertNil(left)
+        XCTAssertEqual(lane.waiterCountForTesting(key: "queued"), 1, "The other waiter keeps the request")
+
+        lane.removeAll()
+        running.cancel()
+        queued.cancel()
+        let answers = [await running.value, await queued.value]
+        XCTAssertTrue(answers.allSatisfy { $0 == nil })
+        probe.releaseAll()
+        await lane.waitForWorkForTesting()
+        XCTAssertEqual(probe.callCount, 1, "The queued render must not start")
+        XCTAssertNil(lane.cached("running"))
+    }
+
     private func eventually(_ condition: () -> Bool) async -> Bool {
         let deadline = ContinuousClock.now.advanced(by: .seconds(1))
         while !condition(), ContinuousClock.now < deadline {

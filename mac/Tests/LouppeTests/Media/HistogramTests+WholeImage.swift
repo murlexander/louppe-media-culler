@@ -13,14 +13,14 @@ extension HistogramTests {
         // Larger than the Fit bound, so both the bounded decode and the reduction run.
         let item = try wholeImagePhoto(in: folder, name: "agree.jxl", width: 4800, height: 3200)
         // Grid: no Fit is cached or decoding, and the background walk starts none.
-        let gridImages = ImagePipeline(testingDiskCacheRoot: folder.appendingPathComponent("grid-cache"))
+        let gridImages = ImagePipeline(diskCacheRoot: folder.appendingPathComponent("grid-cache"))
         let grid = HistogramPipeline(foregroundWork: ForegroundWorkCoordinator(quietInterval: .zero), imagePipeline: gridImages)
         let walked = await grid.analysis(for: item, purpose: .backgroundQuality)
         XCTAssertEqual(grid.sourceDecodesForTesting, 1)
         XCTAssertEqual(gridImages.sourceDecodesForTesting.full, 0)
         XCTAssertNil(gridImages.cachedFullImage(for: item), "the histogram's own decode is not cached")
         // Gallery: Info measures the preview on screen.
-        let galleryImages = ImagePipeline(testingDiskCacheRoot: folder.appendingPathComponent("gallery-cache"))
+        let galleryImages = ImagePipeline(diskCacheRoot: folder.appendingPathComponent("gallery-cache"))
         let fit = await galleryImages.fullImage(for: item)
         XCTAssertEqual(fit?.cgImage(forProposedRect: nil, context: nil, hints: nil)?.width, 4096)
         let gallery = HistogramPipeline(imagePipeline: galleryImages)

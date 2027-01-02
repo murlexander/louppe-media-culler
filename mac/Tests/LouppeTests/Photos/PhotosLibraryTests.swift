@@ -5,26 +5,7 @@ import AppKit
 import SwiftUI
 @testable import Louppe
 
-final class PhotosLibraryRangeTests: XCTestCase {
-    func testEightyThousandItemsStayInBoundedNonOverlappingBatches() {
-        for size in PhotosBatchRange.sizes {
-            let total = 80_013
-            var visited = 0
-            let first = PhotosBatchRange(total: total, page: 0, size: size)
-            for page in 0..<first.pageCount {
-                let batch = PhotosBatchRange(total: total, page: page, size: size)
-                XCTAssertEqual(batch.start, visited)
-                XCTAssertLessThanOrEqual(batch.indices.count, size)
-                XCTAssertEqual(batch.hasPrevious, page > 0)
-                XCTAssertEqual(batch.hasNext, page < first.pageCount - 1)
-                visited += batch.indices.count
-            }
-            XCTAssertEqual(visited, total)
-        }
-        XCTAssertEqual(PhotosBatchRange(total: 80_013, page: Int.max, size: 100).end, 80_013)
-        XCTAssertEqual(PhotosBatchRange(total: -1, page: Int.min, size: 0).indices, 0..<0)
-    }
-
+final class PhotosFilenameTests: XCTestCase {
     func testFilenameCannotEscapeItsBatchOrHideFromTheScanner() {
         XCTAssertEqual(PhotosLibraryService.safeFilename("../../IMG.JPG", type: "public.jpeg"), "IMG.JPG")
         XCTAssertEqual(PhotosLibraryService.safeFilename(".hidden.JPG", type: "public.jpeg"), "Photo.jpeg")
@@ -35,21 +16,18 @@ final class PhotosLibraryRangeTests: XCTestCase {
 
 @MainActor
 final class PhotosLibraryTests: XCTestCase {
-    func testLargeLibraryUsesOnlySelectedBatchAndRestoresDecisionsAcrossBatchSizes() async throws {
-        let fixture = try Fixture(total: 80_005)
+    func testReviewKeepsPhotosOrderAndRestoresDecisionsByAssetAfterRescan() async throws {
+        let fixture = try Fixture(total: 105)
         defer { fixture.remove() }
         let store = fixture.store()
         await store.photosBrowser.load()
-        XCTAssertEqual(store.photosBrowser.snapshot?.count, 80_005)
+        XCTAssertEqual(store.photosBrowser.snapshot?.count, 105)
         XCTAssertFalse(store.photosDownloadsFromICloud, "Downloads require an explicit choice.")
-        store.openPhotosBatch(page: 800)
+        store.openPhotosSelection()
         try await wait { if case .ready = store.phase { return true }; return false }
         assertCleanUpAvailabilityMatchesFresh(store)
-        XCTAssertEqual(store.items.count, 5)
-        XCTAssertEqual(store.photosBatch?.range.indices, 80_000..<80_005)
-        let requested = await fixture.library.requestedRanges
-        XCTAssertEqual(requested, [80_000..<80_005])
-        XCTAssertEqual(store.visibleIndices.count, 5)
+        XCTAssertEqual(store.items.count, 105)
+        XCTAssertEqual(store.visibleIndices.count, 105)
         XCTAssertTrue(store.items.allSatisfy { $0.primaryFile.subfolder == nil })
         XCTAssertEqual(store.currentItem?.captureDateEvidence?.source, .photosLibrary)
         XCTAssertFalse(store.sort.ascending, "The chosen Photos order also owns the initial review order.")
@@ -70,25 +48,15 @@ final class PhotosLibraryTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(store.sourceFolder).appendingPathComponent(SessionConstants.sidecarName).path))
         assertCleanUpAvailabilityMatchesFresh(store)
         store.viewMode = .grid
-        store.openPhotosBatch(page: 799, continuing: true)
+        // Every temporary pathname changes; decisions come back by Photos ID.
+        let firstFolder = store.sourceFolder
+        store.rescan()
         try await wait {
             guard case .ready = store.phase else { return false }
-            return store.photosBatch?.range.page == 799 && store.items.count == 100 && !store.isFileOperationRunning
+            return store.sourceFolder != firstFolder && store.items.count == 105 && !store.isFileOperationRunning
         }
         assertCleanUpAvailabilityMatchesFresh(store)
-        XCTAssertEqual(store.viewMode, .grid, "Next/Previous must preserve the review layout.")
-        // A differently sized, overlapping selection recovers by Photos ID,
-        // even though every temporary pathname and physical file has changed.
-        store.photosBrowser.batchSize = 50
-        store.openPhotosBatch(page: 1600)
-        try await wait {
-            // The requested batch changes before its inventory becomes authoritative.
-            // Await actual publication before inspecting/restoring its members.
-            guard case .ready = store.phase else { return false }
-            return store.photosBatch?.range.size == 50 && store.photosBatch?.range.page == 1600
-                && store.items.count == 5 && !store.isFileOperationRunning
-        }
-        assertCleanUpAvailabilityMatchesFresh(store)
+        XCTAssertEqual(store.viewMode, .grid, "Rescan must preserve the review layout.")
         let matching = try XCTUnwrap(store.items.first { item in
             store.photosBatch?.assetIDsByPath[item.primaryURL.path] == assetID
         })
@@ -110,7 +78,7 @@ final class PhotosLibraryTests: XCTestCase {
         store.rate(.yes, at: 0)
         assertCleanUpAvailabilityMatchesFresh(store)
         await store.photosBrowser.load()
-        store.openPhotosBatch(page: 0)
+        store.openPhotosSelection()
         try await wait {
             guard case .ready = store.phase else { return false }
             return store.photosBatch != nil && store.items.count == 2
@@ -156,7 +124,7 @@ final class PhotosLibraryTests: XCTestCase {
         let original = store.sourceFolder
         await store.photosBrowser.load()
         await fixture.library.setMode(.slow)
-        store.openPhotosBatch(page: 0)
+        store.openPhotosSelection()
         try await wait { store.photosBrowser.isOpening }
         store.cancelPhotosOpening()
         try await wait { !store.photosBrowser.isOpening }
@@ -164,7 +132,7 @@ final class PhotosLibraryTests: XCTestCase {
         XCTAssertNil(store.photosBatch)
         XCTAssertEqual(store.items.first?.rating, .yes)
         await fixture.library.setMode(.failure)
-        store.openPhotosBatch(page: 0)
+        store.openPhotosSelection()
         try await wait { !store.photosBrowser.isOpening }
         XCTAssertNotNil(store.photosBrowser.error)
         XCTAssertEqual(store.sourceFolder, original)
@@ -172,34 +140,30 @@ final class PhotosLibraryTests: XCTestCase {
         XCTAssertFalse(store.isFileOperationRunning)
     }
 
-    func testNextBatchDownloadRetryKeepsRequestedPageAndPinnedSelection() async throws {
+    func testRescanDownloadRetryKeepsThePinnedSelection() async throws {
         let fixture = try Fixture(total: 102)
         defer { fixture.remove() }
         let store = fixture.store()
         await store.photosBrowser.load()
-        store.openPhotosBatch(page: 0)
-        try await wait { store.photosBatch?.range.page == 0 && store.items.count == 100 && !store.isFileOperationRunning }
+        store.openPhotosSelection()
+        try await wait { store.items.count == 102 && !store.isFileOperationRunning }
         let activeSnapshot = try XCTUnwrap(store.photosBatch?.snapshot)
-        // An abandoned chooser selection must not take over a Next Batch retry.
+        let activeFolder = store.sourceFolder
+        // An abandoned chooser selection must not take over the retry.
         store.photosBrowser.query.newestFirst = false
         await store.photosBrowser.load()
-        store.photosBrowser.batchSize = 50
-        store.photosBrowser.page = 2
         await fixture.library.setMode(.cloud)
-        store.openPhotosBatch(page: 1, continuing: true)
+        store.rescan()
         try await wait { !store.photosBrowser.isOpening }
         XCTAssertNotNil(store.photosBrowser.failure)
-        XCTAssertEqual(store.photosBatch?.range.page, 0, "Failure retains the current review.")
+        XCTAssertEqual(store.sourceFolder, activeFolder, "Failure retains the current review.")
         XCTAssertEqual(store.photosBrowser.snapshot?.id, activeSnapshot.id)
         XCTAssertEqual(store.photosBrowser.query, activeSnapshot.query)
-        XCTAssertEqual(store.photosBrowser.range.indices, 100..<102)
         await fixture.library.setMode(.normal)
         store.allowPhotosDownloads()
-        store.openPhotosBatch(page: store.photosBrowser.page)
-        try await wait { store.photosBatch?.range.page == 1 && store.items.count == 2 && !store.isFileOperationRunning }
+        store.openPhotosSelection()
+        try await wait { store.sourceFolder != activeFolder && store.items.count == 102 && !store.isFileOperationRunning }
         XCTAssertEqual(store.photosBatch?.snapshot.id, activeSnapshot.id)
-        let requested = await fixture.library.requestedRanges
-        XCTAssertEqual(requested, [0..<100, 100..<102])
         let networkChoices = await fixture.library.networkChoices
         XCTAssertEqual(networkChoices, [false, false, true])
     }
@@ -209,7 +173,7 @@ final class PhotosLibraryTests: XCTestCase {
         defer { fixture.remove() }
         let store = fixture.store()
         await store.photosBrowser.load()
-        store.openPhotosBatch(page: 0)
+        store.openPhotosSelection()
         try await wait { if case .ready = store.phase { return true }; return false }
         _ = await store.saveSessionForTermination()
         let json = fixture.decisionsDirectory.appendingPathComponent("decisions.json")
@@ -274,18 +238,15 @@ final class PhotosLibraryTests: XCTestCase {
         defer { fixture.remove() }
         let store = fixture.store()
         await store.photosBrowser.load()
-        store.openPhotosBatch(page: 1)
+        store.openPhotosSelection()
         try await wait {
             guard case .ready = store.phase else { return false }
-            return store.photosBatch?.range.page == 1 && store.items.count == 5 && !store.isFileOperationRunning
+            return store.items.count == 105 && !store.isFileOperationRunning
         }
-        store.setColorLabel(.blue, at: 0)
-        let outside = try XCTUnwrap(store.photosBatch?.assetIDsByPath[try XCTUnwrap(store.items.first?.primaryURL.path)])
-        store.openPhotosBatch(page: 0, continuing: true)
-        try await wait {
-            guard case .ready = store.phase else { return false }
-            return store.photosBatch?.range.page == 0 && store.items.count == 100 && !store.isFileOperationRunning
-        }
+        let outside = "asset-outside"
+        let blue = PhotosReviewDecision(.init(fileID: outside, rating: .undecided, ratedAt: nil,
+                                              colorLabel: .blue, colorChangedAt: Date()))
+        _ = try await fixture.decisions.save([outside: blue])
         store.rate(.yes, at: 0)
         store.setStarRating(.four, at: 0)
         store.setColorLabel(.red, at: 1)
@@ -308,7 +269,7 @@ final class PhotosLibraryTests: XCTestCase {
         defer { fixture.remove() }
         let first = fixture.store()
         await first.photosBrowser.load()
-        first.openPhotosBatch(page: 0)
+        first.openPhotosSelection()
         try await wait { if case .ready = first.phase { return true }; return false }
         first.rate(.yes, at: 0)
         _ = await first.saveSessionForTermination()
@@ -316,7 +277,7 @@ final class PhotosLibraryTests: XCTestCase {
         let reopened = fixture.store()
         reopened.usageCounts.prepareForLaunch { false }
         await reopened.photosBrowser.load()
-        reopened.openPhotosBatch(page: 0)
+        reopened.openPhotosSelection()
         try await wait {
             guard case .ready = reopened.phase else { return false }
             return reopened.items.count == 5 && !reopened.isFileOperationRunning
@@ -363,7 +324,6 @@ final class PhotosLibraryTests: XCTestCase {
 private actor FakePhotosLibrary: PhotosLibraryClient {
     enum Mode { case normal, slow, failure, cloud }
     var networkChoices: [Bool] = []
-    var requestedRanges: [Range<Int>] = []
     private let root: URL
     private let image: URL
     private let total: Int
@@ -378,26 +338,34 @@ private actor FakePhotosLibrary: PhotosLibraryClient {
     func select(_ query: PhotosLibraryQuery) -> PhotosLibrarySnapshot {
         PhotosLibrarySnapshot(id: UUID(), count: total, title: "Fixture Photos", query: query)
     }
-    func prepare(snapshot: PhotosLibrarySnapshot, page: Int, size: Int, allowNetwork: Bool,
-                 recorder: PhotosBatchProgressRecorder) async throws -> PhotosReviewBatch {
+    func prepareSelection(snapshot: PhotosLibrarySnapshot, allowNetwork: Bool,
+                          recorder: PhotosBatchProgressRecorder) async throws -> PhotosReviewBatch {
         networkChoices.append(allowNetwork)
         if mode == .cloud { throw PhotosLibraryError.iCloudDownloadRequired }
         if mode == .slow { try await Task.sleep(for: .seconds(30)) }
         if mode == .failure { throw CocoaError(.fileReadNoSuchFile) }
-        let range = PhotosBatchRange(total: total, page: page, size: size)
-        requestedRanges.append(range.indices)
         let folder = root.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var ids: [String: String] = [:]
         var dates: [String: Date] = [:]
-        for index in range.indices {
+        var items: [PhotoItem] = []
+        let saved = try await decisions.load()
+        for index in 0..<total {
             let url = folder.appendingPathComponent("\(index).webp")
             try FileManager.default.copyItem(at: image, to: url)
             ids[url.path] = "asset-\(index)"
-            dates[url.path] = Date(timeIntervalSince1970: Double(index))
+            let date = Date(timeIntervalSince1970: Double(index))
+            dates[url.path] = date
+            let id = "photos:asset-\(index)"
+            let file = PhotoFile(
+                id: id, url: url, captureDate: date,
+                captureDateEvidence: CaptureDateEvidence(date: date, source: .photosLibrary),
+                cameraModel: nil, lensModel: nil, fileSize: 1)
+            if let decision = saved["asset-\(index)"] { file.restoreMetadata(decision.metadata(fileID: id)) }
+            items.append(PhotoItem(primaryFile: file))
         }
-        return PhotosReviewBatch(folder: folder, snapshot: snapshot, range: range, assetIDsByPath: ids,
-                                 decisions: try await decisions.load(), captureDatesByPath: dates)
+        return PhotosReviewBatch(folder: folder, snapshot: snapshot, assetIDsByPath: ids,
+                                 decisions: saved, captureDatesByPath: dates, reviewItems: items)
     }
     func remove(_ batch: PhotosReviewBatch) { try? FileManager.default.removeItem(at: batch.folder) }
 }

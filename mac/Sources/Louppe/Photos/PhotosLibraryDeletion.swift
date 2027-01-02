@@ -95,7 +95,7 @@ actor NativePhotosDeletionLibrary: PhotosDeletionLibrary {
                 for asset in assets(Array(ids[start..<min(ids.count, start + 1_000)])) {
                     var said = PhotosDeletability(isFree: asset.canPerform(.delete))
                     if let burst = asset.burstIdentifier {
-                        PHAsset.fetchAssets(withBurstIdentifier: burst, options: options()).enumerateObjects { shot, _, _ in
+                        PHAsset.fetchAssets(withBurstIdentifier: burst, options: .everyAsset()).enumerateObjects { shot, _, _ in
                             said.brings.insert(shot.localIdentifier)
                         }
                         // A burst that doesn't list this shot, or access to chosen items only: there may be
@@ -119,15 +119,7 @@ actor NativePhotosDeletionLibrary: PhotosDeletionLibrary {
 
     private static func assets(_ ids: [String]) -> [PHAsset] {
         var assets: [PHAsset] = []
-        PHAsset.fetchAssets(withLocalIdentifiers: ids, options: options()).enumerateObjects { asset, _, _ in assets.append(asset) }
+        PHAsset.fetchAssets(withLocalIdentifiers: ids, options: .everyAsset()).enumerateObjects { asset, _, _ in assets.append(asset) }
         return assets
-    }
-
-    private static func options() -> PHFetchOptions {
-        let options = PHFetchOptions()
-        options.includeHiddenAssets = true
-        options.includeAllBurstAssets = true
-        options.includeAssetSourceTypes = [.typeUserLibrary, .typeCloudShared, .typeiTunesSynced]
-        return options
     }
 }

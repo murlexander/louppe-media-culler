@@ -50,7 +50,7 @@ final class ImagePipelineCacheTests: XCTestCase {
         let folder = try makeTemporaryDirectory(named: "unread-video")
         defer { try? FileManager.default.removeItem(at: folder) }
         let hang = DispatchSemaphore(value: 0)
-        let pipeline = ImagePipeline(testingDiskCacheRoot: folder.appendingPathComponent("cache"), decoder: { url, _ in
+        let pipeline = ImagePipeline(diskCacheRoot: folder.appendingPathComponent("cache"), decoder: { url, _ in
             guard url.pathExtension == "mov" else {
                 return CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
                                  space: CGColorSpaceCreateDeviceRGB(),
@@ -123,7 +123,7 @@ final class ImagePipelineCacheTests: XCTestCase {
         let sRGB = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
         let decoded = try makeImage([UInt8](repeating: 255, count: 8 * 8 * 4), width: 8, height: 8, bits: 8,
                                     space: sRGB, alpha: .noneSkipLast)
-        let pipeline = ImagePipeline(testingDiskCacheRoot: folder.appendingPathComponent("cache"),
+        let pipeline = ImagePipeline(diskCacheRoot: folder.appendingPathComponent("cache"),
                                      decoder: { _, _ in decoded })
         let url = folder.appendingPathComponent("photo.jpg")
         try Data("photo".utf8).write(to: url)
@@ -305,7 +305,7 @@ final class ImagePipelineCacheTests: XCTestCase {
             fileSize: Int64(values.fileSize ?? 0)
         )
         let cacheRoot = folder.appendingPathComponent("cache", isDirectory: true)
-        let pipeline = ImagePipeline(testingDiskCacheRoot: cacheRoot)
+        let pipeline = ImagePipeline(diskCacheRoot: cacheRoot)
         let currentURL = currentCacheURL(for: item, root: cacheRoot)
         try FileManager.default.createDirectory(
             at: cacheRoot,
@@ -316,116 +316,12 @@ final class ImagePipelineCacheTests: XCTestCase {
 
         let recoveredThumbnail = await pipeline.thumbnail(for: item)
         XCTAssertNotNil(recoveredThumbnail)
-        await pipeline.waitForPendingDiskWrites()
+        await pipeline.diskCache.waitForPendingWrites()
 
         XCTAssertTrue(
             isDecodableImage(at: currentURL),
             "a fresh source decode must replace, not preserve, a corrupt current entry"
         )
-    }
-
-    func testCompatibilityCachesOlderThanReplacementIdentityAreRejected() async throws {
-        let folder = try makeTemporaryDirectory(named: "replacement")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let source = folder.appendingPathComponent("source.JPG")
-        let fixedDate = Date(timeIntervalSince1970: 1_650_000_000)
-        let cacheRoot = folder.appendingPathComponent("cache", isDirectory: true)
-        let pipeline = ImagePipeline(testingDiskCacheRoot: cacheRoot)
-
-        let initialItem = try makeInvalidSourceItem(
-            at: source,
-            date: fixedDate
-        )
-        let v4URL = cacheRoot.appendingPathComponent(
-            ImagePipeline.diskFileName(
-                for: ImagePipeline.previousThumbnailCacheKey(
-                    for: initialItem
-                )
-            )
-        )
-        let v3URL = cacheRoot.appendingPathComponent(
-            ImagePipeline.diskFileName(
-                for: try XCTUnwrap(
-                    ImagePipeline.legacyThumbnailCacheKey(for: initialItem)
-                )
-            )
-        )
-        try copyFixture(to: v4URL)
-        try copyFixture(to: v3URL)
-        try await Task.sleep(for: .milliseconds(20))
-
-        try FileManager.default.removeItem(at: source)
-        let replacement = try makeInvalidSourceItem(
-            at: source,
-            date: fixedDate
-        )
-        XCTAssertEqual(
-            ImagePipeline.previousThumbnailCacheKey(for: initialItem),
-            ImagePipeline.previousThumbnailCacheKey(for: replacement)
-        )
-        XCTAssertFalse(
-            ImagePipeline.compatibilityThumbnailIsSafe(
-                at: v4URL,
-                for: replacement
-            )
-        )
-        XCTAssertFalse(
-            ImagePipeline.compatibilityThumbnailIsSafe(
-                at: v3URL,
-                for: replacement
-            )
-        )
-
-        let rejectedThumbnail = await pipeline.thumbnail(for: replacement)
-        XCTAssertNil(
-            rejectedThumbnail,
-            "a replacement with invalid bytes must not display either older cache generation"
-        )
-    }
-
-    func testIdentityBoundItemRejectsEvenFutureDatedCompatibilityCache() throws {
-        let folder = try makeTemporaryDirectory(named: "identity-bound-legacy")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let source = folder.appendingPathComponent("source.JPG")
-        try Data("current bytes".utf8).write(to: source)
-        let identity = try FileOperationJournal.captureIdentity(at: source)
-        let values = try source.resourceValues(
-            forKeys: [.contentModificationDateKey, .fileSizeKey]
-        )
-        let item = makeItem(
-            at: source,
-            modificationDate: try XCTUnwrap(values.contentModificationDate),
-            fileSize: Int64(values.fileSize ?? 0),
-            scannedIdentity: identity
-        )
-        let cacheURL = folder.appendingPathComponent("old-v4.jpg")
-        try copyFixture(to: cacheURL)
-        try FileManager.default.setAttributes(
-            [.modificationDate: Date().addingTimeInterval(24 * 60 * 60)],
-            ofItemAtPath: cacheURL.path
-        )
-
-        XCTAssertFalse(
-            ImagePipeline.compatibilityThumbnailIsSafe(
-                at: cacheURL,
-                for: item
-            ),
-            "an identity-less cache cannot be proven to belong to a scanned inode"
-        )
-    }
-
-    func testLegacyFallbackRefusesUnicodePathAmbiguity() {
-        let item = PhotoItem(
-            id: "café.JPG",
-            primaryURL: URL(fileURLWithPath: "/private/tmp/café.JPG"),
-            pairedURL: nil,
-            captureDate: nil,
-            cameraModel: nil,
-            lensModel: nil,
-            fileSize: 1
-        )
-
-        XCTAssertNil(ImagePipeline.legacyThumbnailCacheKey(for: item))
     }
 
     private func makeTemporaryDirectory(named name: String) throws -> URL {
@@ -439,27 +335,6 @@ final class ImagePipelineCacheTests: XCTestCase {
             withIntermediateDirectories: true
         )
         return folder
-    }
-
-    private func makeInvalidSourceItem(
-        at url: URL,
-        date: Date
-    ) throws -> PhotoItem {
-        try Data("invalid image bytes".utf8).write(to: url)
-        try FileManager.default.setAttributes(
-            [.modificationDate: date],
-            ofItemAtPath: url.path
-        )
-        return PhotoItem(
-            id: url.lastPathComponent,
-            primaryURL: url,
-            pairedURL: nil,
-            captureDate: nil,
-            cameraModel: nil,
-            lensModel: nil,
-            primaryModificationDate: date,
-            fileSize: 19
-        )
     }
 
     private func makeItem(
@@ -500,7 +375,7 @@ final class ImagePipelineCacheTests: XCTestCase {
 
     private func currentCacheURL(for item: PhotoItem, root: URL) -> URL {
         root.appendingPathComponent(
-            ImagePipeline.diskFileName(
+            ThumbnailDiskCache.fileName(
                 for: ImagePipeline.cacheKey(for: item)
             )
         )

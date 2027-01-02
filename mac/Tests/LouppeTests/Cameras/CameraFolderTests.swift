@@ -896,7 +896,7 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         print("REAL CAMERA opened", store.items.count, "items in", Date().timeIntervalSince(start))
         XCTAssertFalse(store.items.isEmpty)
         XCTAssertTrue(store.items.allSatisfy { $0.captureDate != nil && $0.cameraModel != nil })
-        let pipeline = ImagePipeline(testingDiskCacheRoot: root.appendingPathComponent("Thumbnails"))
+        let pipeline = ImagePipeline(diskCacheRoot: root.appendingPathComponent("Thumbnails"))
         for item in store.items.filter(ImagePipeline.hasHeaderPreview).prefix(40) {
             let start = Date(), image = await pipeline.headerPreview(for: item)
             print("REAL SMALL PICTURE", item.displayName, image?.size ?? .zero, Date().timeIntervalSince(start))

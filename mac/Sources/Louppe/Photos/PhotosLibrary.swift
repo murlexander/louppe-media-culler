@@ -23,7 +23,8 @@ enum PhotosRecentDateRange: CaseIterable, Hashable {
         }
     }
 
-    func interval(relativeTo date: Date = Date(), calendar: Calendar = .current) -> DateInterval? {
+    func interval() -> DateInterval? {
+        let date = Date(), calendar = Calendar.current
         switch self {
         case .lastWeek:
             guard let currentWeek = calendar.dateInterval(of: .weekOfYear, for: date),
@@ -50,49 +51,6 @@ struct PhotosLibrarySnapshot: Sendable {
     let query: PhotosLibraryQuery
 }
 
-struct PhotosBatchRange: Equatable, Sendable {
-    static let sizes = [50, 100, 200, 500, 1_000]
-    let start: Int
-    let end: Int
-    let total: Int
-    let size: Int
-    let isEntireSelection: Bool
-    var page: Int { start / size }
-    var pageCount: Int { total == 0 ? 0 : (total - 1) / size + 1 }
-    var hasPrevious: Bool { start > 0 }
-    var hasNext: Bool { end < total }
-
-    init(total: Int, page: Int, size: Int) {
-        isEntireSelection = false
-        self.total = max(0, total)
-        self.size = Self.sizes.contains(size) ? size : 100
-        let last = self.total == 0 ? 0 : (self.total - 1) / self.size
-        self.start = min(max(0, page), last) * self.size
-        self.end = self.start + min(self.size, self.total - self.start)
-    }
-    init(entireSelection total: Int) {
-        self.total = max(0, total)
-        start = 0
-        end = self.total
-        size = max(1, self.total)
-        isEntireSelection = true
-    }
-    var indices: Range<Int> { start..<end }
-}
-
-enum PhotosReviewSelection: Equatable, Sendable {
-    case entireSelection
-    /// Compatibility for existing callers; normal review always opens everything.
-    case batch(page: Int, size: Int)
-
-    func range(total: Int) -> PhotosBatchRange {
-        switch self {
-        case .entireSelection: return PhotosBatchRange(entireSelection: total)
-        case .batch(let page, let size): return PhotosBatchRange(total: total, page: page, size: size)
-        }
-    }
-}
-
 struct PhotosBatchProgress: Sendable {
     let completed: Int
     let total: Int
@@ -113,7 +71,6 @@ struct PhotosReviewBatch: Sendable {
 
     let folder: URL
     let snapshot: PhotosLibrarySnapshot
-    let range: PhotosBatchRange
     /// Exact exported path -> Photos local identifier. Filenames never own decisions.
     let assetIDsByPath: [String: String]
     let decisions: [String: PhotosReviewDecision]
@@ -156,8 +113,7 @@ protocol PhotosLibraryClient: Sendable {
     func authorize() async throws
     func albums() async throws -> [PhotosLibraryAlbum]
     func select(_ query: PhotosLibraryQuery) async throws -> PhotosLibrarySnapshot
-    func prepare(snapshot: PhotosLibrarySnapshot, page: Int, size: Int, allowNetwork: Bool,
-                 recorder: PhotosBatchProgressRecorder) async throws -> PhotosReviewBatch
+    /// Every item of the snapshot, or an error; never a part of it.
     func prepareSelection(snapshot: PhotosLibrarySnapshot, allowNetwork: Bool,
                           recorder: PhotosBatchProgressRecorder) async throws -> PhotosReviewBatch
     func remove(_ batch: PhotosReviewBatch) async
@@ -166,13 +122,6 @@ protocol PhotosLibraryClient: Sendable {
 extension PhotosLibraryClient {
     /// Fixtures that don't cover access.
     func access() async -> PhotosLibraryAccess { .notAsked }
-
-    /// Older staged fixtures cannot safely implement full membership by passing
-    /// an oversized batch size: that API intentionally clamps to 50–1,000.
-    func prepareSelection(snapshot: PhotosLibrarySnapshot, allowNetwork: Bool,
-                          recorder: PhotosBatchProgressRecorder) async throws -> PhotosReviewBatch {
-        throw CocoaError(.featureUnsupported)
-    }
 }
 
 /// Retain lazy PhotoKit snapshots and lightweight review membership. Never
@@ -253,29 +202,16 @@ actor PhotosLibraryService: PhotosLibraryClient {
         return PhotosLibrarySnapshot(id: id, count: result?.count ?? 0, title: title, query: query)
     }
 
-    func prepare(snapshot: PhotosLibrarySnapshot, page: Int, size: Int, allowNetwork: Bool,
-                 recorder: PhotosBatchProgressRecorder) async throws -> PhotosReviewBatch {
-        try await prepare(snapshot: snapshot, selection: .batch(page: page, size: size),
-                          allowNetwork: allowNetwork, recorder: recorder)
-    }
-
     func prepareSelection(snapshot: PhotosLibrarySnapshot, allowNetwork: Bool,
                           recorder: PhotosBatchProgressRecorder) async throws -> PhotosReviewBatch {
-        try await prepare(snapshot: snapshot, selection: .entireSelection,
-                          allowNetwork: allowNetwork, recorder: recorder)
-    }
-
-    private func prepare(snapshot: PhotosLibrarySnapshot, selection: PhotosReviewSelection,
-                         allowNetwork: Bool, recorder: PhotosBatchProgressRecorder) async throws -> PhotosReviewBatch {
         let preparationStart = ProcessInfo.processInfo.systemUptime
         try Task.checkCancellation()
         try requireAuthorization()
         let selectedResult = snapshotID == snapshot.id ? result
             : retainedSnapshots.values.first(where: { $0.id == snapshot.id })?.result
         guard let result = selectedResult, result.count == snapshot.count else { throw PhotosLibraryError.staleSelection }
-        let range = selection.range(total: result.count)
-        guard !range.indices.isEmpty else { throw PhotosLibraryError.empty }
-        recorder.update(PhotosBatchProgress(completed: 0, total: range.indices.count, downloadFraction: 0))
+        guard result.count > 0 else { throw PhotosLibraryError.empty }
+        recorder.update(PhotosBatchProgress(completed: 0, total: result.count, downloadFraction: 0))
         let decisionsStart = ProcessInfo.processInfo.systemUptime
         let saved = try await decisionsStore.load()
         let decisionsMilliseconds = (ProcessInfo.processInfo.systemUptime - decisionsStart) * 1_000
@@ -289,12 +225,12 @@ actor PhotosLibraryService: PhotosLibraryClient {
         try Data("louppe-photos-review-v1".utf8).write(to: folder.appendingPathComponent(".louppe-photos-batch"))
         let inventory = ApplePhotosReviewInventory(result: result)
         let membershipStart = ProcessInfo.processInfo.systemUptime
-        let membership = try PhotosReviewMembership.read(inventory: inventory, range: range, recorder: recorder)
+        let membership = try PhotosReviewMembership.read(inventory: inventory, count: result.count, recorder: recorder)
         let membershipMilliseconds = (ProcessInfo.processInfo.systemUptime - membershipStart) * 1_000
         let mediaSession = PhotosMediaSession(provider: ApplePhotosMediaProvider(
             inventory: inventory, indicesByAssetID: membership.indicesByAssetID), folder: folder, allowNetwork: allowNetwork)
         let itemsStart = ProcessInfo.processInfo.systemUptime
-        let batch = try PhotosReviewBatch.prepared(folder: folder, snapshot: snapshot, range: range,
+        let batch = try PhotosReviewBatch.prepared(folder: folder, snapshot: snapshot,
             assets: membership.assets, decisions: saved, mediaSession: mediaSession)
         let itemsMilliseconds = (ProcessInfo.processInfo.systemUptime - itemsStart) * 1_000
         try Task.checkCancellation()
@@ -345,218 +281,6 @@ actor PhotosLibraryService: PhotosLibraryClient {
     private func requireAuthorization() throws {
         let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         guard status == .authorized || status == .limited else { throw PhotosLibraryError.permissionDenied }
-    }
-}
-
-/// Only marked, immediate UUID children of this Photos cache are disposable.
-/// All recursive traversal/unlinking is relative to held no-follow descriptors.
-/// This prevents parent redirection; it does not authenticate forged markers or
-/// atomically exclude arbitrary same-user namespace edits.
-enum PhotosBatchCleanup {
-    static func remove(_ folders: [URL], cacheRoot: URL, operationJournalDirectory: URL?,
-                       afterChunk: () throws -> Void = {},
-                       beforeRemoval: () throws -> Void = {}) {
-        guard !folders.isEmpty,
-              let binding = try? DurableFileIO.DirectoryBinding(url: cacheRoot),
-              let rootFD = try? openRoot(FileOperationJournal.resolvingSymlinksExactly(cacheRoot)) else { return }
-        defer { Darwin.close(rootFD) }
-        guard matches(rootFD, binding) else { return }
-        let candidates = folders.filter {
-            FileOperationJournal.exactPathsEqual($0.deletingLastPathComponent(), cacheRoot)
-                && UUID(uuidString: $0.lastPathComponent) != nil
-        }
-        guard !candidates.isEmpty else { return }
-        for folder in candidates {
-            var finished = false
-            while !finished {
-                do {
-                    try Task.checkCancellation()
-                    // Revalidate all journals under the lock for every bounded
-                    // chunk. A newly referenced batch must retain its remainder.
-                    try FileOperationJournal.withUnreferencedPhotosBatches([folder], directory: operationJournalDirectory) { unreferenced in
-                        guard !unreferenced.isEmpty else { finished = true; return }
-                        try binding.requireCurrentPath()
-                        try beforeRemoval()
-                        let name = folder.lastPathComponent
-                        let fd = openat(rootFD, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-                        guard fd >= 0 else { finished = true; return }
-                        defer { Darwin.close(fd) }
-                        guard marked(fd) else { finished = true; return }
-                        var remaining = 64
-                        finished = try removeContents(fd, remaining: &remaining, preservingBatchMarker: true)
-                        if finished {
-                            guard unlinkat(fd, ".louppe-photos-batch", 0) == 0 else { throw POSIXError(.EIO) }
-                            _ = unlinkat(rootFD, name, AT_REMOVEDIR)
-                        }
-                    }
-                    try afterChunk()
-                } catch {
-                    // Preserve the marker on contention, uncertainty or failed
-                    // I/O. Ordinary pruning retries after the command retires.
-                    return
-                }
-            }
-        }
-    }
-
-    private static func matches(_ fd: Int32, _ binding: DurableFileIO.DirectoryBinding) -> Bool {
-        var status = stat()
-        return fstat(fd, &status) == 0 && binding.matches(status)
-    }
-
-    private static func openRoot(_ url: URL) throws -> Int32 {
-        // Opening the permitted cache needs search access, not directory-read
-        // access, to its ancestors. The caller verifies this descriptor against
-        // the captured binding before any descriptor-relative cleanup.
-        let fd = url.withUnsafeFileSystemRepresentation {
-            $0.map { open($0, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC) } ?? -1
-        }
-        guard fd >= 0 else { throw POSIXError(.EIO) }
-        return fd
-    }
-
-    private static func marked(_ directory: Int32) -> Bool {
-        let fd = openat(directory, ".louppe-photos-batch", O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard fd >= 0 else { return false }
-        defer { Darwin.close(fd) }
-        let expected = Array("louppe-photos-review-v1".utf8)
-        var status = stat()
-        guard fstat(fd, &status) == 0, status.st_mode & S_IFMT == S_IFREG,
-              status.st_size == expected.count else { return false }
-        var bytes = [UInt8](repeating: 0, count: expected.count + 1)
-        let count = bytes.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress, $0.count) }
-        return count == expected.count && Array(bytes.prefix(count)) == expected
-    }
-
-    private static func removeContents(_ directory: Int32, remaining: inout Int,
-                                       preservingBatchMarker: Bool = false) throws -> Bool {
-        let copy = dup(directory)
-        guard copy >= 0 else { throw POSIXError(.EIO) }
-        guard let stream = fdopendir(copy) else { Darwin.close(copy); throw POSIXError(.EIO) }
-        defer { closedir(stream) }
-        while true {
-            try Task.checkCancellation()
-            if remaining == 0 { return false }
-            errno = 0
-            guard let entry = readdir(stream) else {
-                if errno != 0 { throw POSIXError(.EIO) }
-                return true
-            }
-            let complete = try withUnsafePointer(to: &entry.pointee.d_name) { tuple in
-                try tuple.withMemoryRebound(to: CChar.self, capacity: Int(entry.pointee.d_namlen) + 1) { name -> Bool in
-                    if strcmp(name, ".") == 0 || strcmp(name, "..") == 0 { return true }
-                    // Failure or cancellation must leave a populated batch
-                    // discoverable by the next ordinary pruning pass.
-                    if preservingBatchMarker && strcmp(name, ".louppe-photos-batch") == 0 { return true }
-                    var status = stat()
-                    guard fstatat(directory, name, &status, AT_SYMLINK_NOFOLLOW) == 0 else { throw POSIXError(.EIO) }
-                    let isDirectory = status.st_mode & S_IFMT == S_IFDIR
-                    if isDirectory {
-                        let child = openat(directory, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-                        guard child >= 0 else { throw POSIXError(.EIO) }
-                        defer { Darwin.close(child) }
-                        guard try removeContents(child, remaining: &remaining) else { return false }
-                        if remaining == 0 { return false }
-                    }
-                    guard unlinkat(directory, name, isDirectory ? AT_REMOVEDIR : 0) == 0 else { throw POSIXError(.EIO) }
-                    remaining -= 1
-                    return true
-                }
-            }
-            if !complete { return false }
-        }
-    }
-}
-
-/// Streams directly to a private file, with a byte budget and real PhotoKit
-/// cancellation. The lock covers callbacks and cancellation, including a cancel
-/// racing request-ID assignment or the final chunk. No whole-file Data buffer.
-final class PhotosResourceTransfer: @unchecked Sendable {
-    typealias Start = (@escaping @Sendable (Data) -> Void,
-                                @escaping @Sendable ((any Error)?) -> Void) -> PHAssetResourceDataRequestID
-    private let cancelRequest: @Sendable (PHAssetResourceDataRequestID) -> Void
-    private let lock = NSLock()
-    private let handle: FileHandle
-    private let maximumBytes: Int64
-    private var bytes: Int64 = 0
-    private var requestID: PHAssetResourceDataRequestID?
-    private var continuation: CheckedContinuation<Int64, any Error>?
-    private var finished = false
-    private var cancelled = false
-
-    init(destination: URL, maximumBytes: Int64,
-         cancelRequest: @escaping @Sendable (PHAssetResourceDataRequestID) -> Void = {
-             PHAssetResourceManager.default().cancelDataRequest($0)
-         }) throws {
-        self.maximumBytes = maximumBytes
-        self.cancelRequest = cancelRequest
-        let fd = open(destination.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
-        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        self.handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-    }
-
-    func read(resource: PHAssetResource, allowNetwork: Bool,
-              progress: @escaping @Sendable (Double) -> Void) async throws -> Int64 {
-        let options = PHAssetResourceRequestOptions()
-        options.isNetworkAccessAllowed = allowNetwork
-        options.progressHandler = { value in progress(value) }
-        do {
-            return try await read { receive, complete in
-                PHAssetResourceManager.default().requestData(for: resource, options: options,
-                    dataReceivedHandler: receive, completionHandler: complete)
-            }
-        } catch {
-            let failure = error as NSError
-            if failure.domain == PHPhotosErrorDomain,
-               failure.code == PHPhotosError.Code.networkAccessRequired.rawValue {
-                throw PhotosLibraryError.iCloudDownloadRequired
-            }
-            throw error
-        }
-    }
-
-    func read(start: @escaping Start) async throws -> Int64 {
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                let shouldStart = lock.withLock {
-                    self.continuation = continuation
-                    return !cancelled
-                }
-                guard shouldStart else { finish(CancellationError()); return }
-                let id = start({ [self] data in receive(data) }, { [self] error in finish(error) })
-                let shouldCancel = lock.withLock { requestID = id; return cancelled }
-                if shouldCancel { cancelRequest(id) }
-            }
-        } onCancel: { self.cancel() }
-    }
-
-    private func receive(_ data: Data) {
-        let error: (any Error)? = lock.withLock {
-            guard !finished else { return nil }
-            guard Int64(data.count) <= maximumBytes - bytes else { return PhotosLibraryError.batchTooLarge }
-            do { try handle.write(contentsOf: data); bytes += Int64(data.count); return nil }
-            catch { return error }
-        }
-        if let error { finish(error); cancel() }
-    }
-
-    private func finish(_ error: (any Error)?) {
-        let result: (CheckedContinuation<Int64, any Error>, Result<Int64, any Error>)? = lock.withLock {
-            guard !finished, let continuation else { return nil }
-            finished = true
-            self.continuation = nil
-            do {
-                try handle.close()
-                return (continuation, error.map { .failure($0) } ?? .success(bytes))
-            } catch { return (continuation, .failure(error)) }
-        }
-        if let (continuation, outcome) = result { continuation.resume(with: outcome) }
-    }
-
-    private func cancel() {
-        let id = lock.withLock { cancelled = true; return requestID }
-        if let id { cancelRequest(id) }
-        finish(CancellationError())
     }
 }
 

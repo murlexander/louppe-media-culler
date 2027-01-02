@@ -171,7 +171,7 @@ final class ConnectedDrivesTests: XCTestCase {
         ConnectedDrive(
             id: .init(volumeUUID: uuid, mediaUUID: mediaUUID,
                       bsdName: bsd, mountURL: URL(fileURLWithPath: mount)),
-            name: name, availableBytes: available, totalBytes: total, isRemovable: true,
+            name: name, availableBytes: available, totalBytes: total,
             isSlow: isSlow
         )
     }
