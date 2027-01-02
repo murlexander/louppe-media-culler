@@ -41,9 +41,8 @@ The app is in English only, so every page shows the English app.
 1. Stop changing screens. Read `listing.py` and `review-notes.txt` against the app. Run `listing.py`, `Tools/test.sh` on an iPhone and an iPad mini, and `Tools/archive.sh --check`. Commit.
 2. Take the pictures from that commit.
 3. Run `Tools/archive.sh` on that commit. The build number is the number of commits, and the build has the Mac app’s bundle ID, so it updates what TestFlight installed. Upload it.
-4. With that build on a device, leave a tip with Apple’s test account. Record half a minute with a real camera: plug in, mark, import.
-5. In App Store Connect: run `fill_draft.py`, upload the pictures, enter the subtitles of `listing.py`, check the App Privacy answers and the age rating and choose the build.
-6. Submit with manual release, after the owner’s yes.
-7. Release it once Apple has approved it, after another yes.
+4. In App Store Connect: run `fill_draft.py`, upload the pictures, enter the subtitles of `listing.py`, check the App Privacy answers and the age rating and choose the build.
+5. Submit with manual release, after the owner’s yes.
+6. Release it once Apple has approved it, after another yes.
 
 The Store text and the privacy page both say what may come from iCloud: the originals of photos and videos that are shared, and a video after a tap on Play. Change them together.
