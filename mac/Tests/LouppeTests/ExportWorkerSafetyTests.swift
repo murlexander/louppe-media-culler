@@ -691,6 +691,71 @@ final class ExportWorkerSafetyTests: XCTestCase {
         }
     }
 
+    func testCollidingPairGetsOneSuffixForBothFiles() throws {
+        let root = try makeTemporaryDirectory(named: "PairCollision")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = try makeDirectory(named: "Source", in: root)
+        let destination = try makeDirectory(named: "Destination", in: root)
+        let raw = source.appendingPathComponent("PAIR.NEF")
+        let jpeg = source.appendingPathComponent("PAIR.JPG")
+        try Data("new raw".utf8).write(to: raw)
+        try Data("new jpeg".utf8).write(to: jpeg)
+        try Data("existing raw".utf8).write(to: destination.appendingPathComponent("PAIR.NEF"))
+
+        let result = ExportWorker.copy([makeItem(id: "PAIR.NEF", primaryURL: raw, pairedURL: jpeg)], to: destination,
+                                       journalDirectory: root.appendingPathComponent("Journals")) { _, _ in }
+
+        XCTAssertEqual(result.copiedFiles, 2)
+        XCTAssertEqual(result.failedPhotos, 0)
+        XCTAssertEqual(try Set(FileManager.default.contentsOfDirectory(atPath: destination.path)),
+                       ["PAIR.NEF", "PAIR (1).NEF", "PAIR (1).JPG"])
+        XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent("PAIR.NEF")), Data("existing raw".utf8))
+        for (original, bytes) in [(raw, Data("new raw".utf8)), (jpeg, Data("new jpeg".utf8))] {
+            let copy = destination.appendingPathComponent("PAIR (1).\(original.pathExtension)")
+            XCTAssertEqual(try Data(contentsOf: copy), bytes)
+            XCTAssertEqual(try Data(contentsOf: original), bytes)
+        }
+    }
+
+    func testMoveReportsExactlyThePhotosThatLeft() throws {
+        let root = try makeTemporaryDirectory(named: "MoveReport")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = try makeDirectory(named: "Source", in: root)
+        let destination = try makeDirectory(named: "Destination", in: root)
+        let files = ["PAIR.NEF", "PAIR.JPG", "SINGLE.JPG"].map(source.appendingPathComponent)
+        for file in files { try Data(file.lastPathComponent.utf8).write(to: file) }
+        let items = [makeItem(id: "PAIR.NEF", primaryURL: files[0], pairedURL: files[1]),
+                     makeItem(id: "SINGLE.JPG", primaryURL: files[2])]
+
+        let result = ExportWorker.move(items, to: destination,
+                                       journalDirectory: root.appendingPathComponent("Journals")) { _, _ in }
+
+        XCTAssertEqual(result.movedItemIDs, ["PAIR.NEF", "SINGLE.JPG"])
+        XCTAssertEqual(result.movedFiles, 3)
+        XCTAssertEqual(result.failedPhotos, 0)
+        XCTAssertEqual(result.inconsistentPhotos, 0)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: source.path), [])
+        for file in files {
+            let name = file.lastPathComponent
+            XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent(name)), Data(name.utf8))
+        }
+    }
+
+    func testMoveIntoTheSameFolderIsRefused() throws {
+        let root = try makeTemporaryDirectory(named: "MoveInPlace")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let photos = try makeDirectory(named: "Photos", in: root)
+        let single = photos.appendingPathComponent("SINGLE.JPG")
+        try Data("single".utf8).write(to: single)
+
+        let result = ExportWorker.move([makeItem(id: "SINGLE.JPG", primaryURL: single)], to: photos,
+                                       journalDirectory: root.appendingPathComponent("Journals")) { _, _ in }
+
+        XCTAssertTrue(result.movedItemIDs.isEmpty)
+        XCTAssertEqual(result.failedPhotos, 1)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: photos.path), ["SINGLE.JPG"])
+    }
+
     private func makeRollbackFixture(named name: String) throws -> RollbackFixture {
         let root = try makeTemporaryDirectory(named: name)
         let source = try makeDirectory(named: "Source", in: root)

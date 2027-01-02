@@ -2,11 +2,6 @@ import Foundation
 import XCTest
 
 final class SourceConventionsTests: XCTestCase {
-    private var repositoryRoot: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    }
-
     func testNoDeprecatedControlStyles() throws {
         // Use native automatic pickers in grouped Forms, or a borderless button Menu elsewhere.
         let pattern = #"\.pickerStyle\s*\(\s*\.menu\s*\)|\.menuStyle\s*\(\s*\.(?:borderedButton|borderlessButton)\s*\)|\b(?:BorderedButtonMenuStyle|BorderlessButtonMenuStyle)\b"#
@@ -14,8 +9,8 @@ final class SourceConventionsTests: XCTestCase {
     }
 
     func testInlineValuePickersBelongToValueMenu() throws {
-        for file in try swiftFiles(in: "Sources/Louppe")
-        where relativePath(file) != "Sources/Louppe/Views/Design/ValueMenu.swift" {
+        let valueMenu = try appSourceFile("ValueMenu.swift")
+        for file in try swiftFiles(in: "Sources/Louppe") where file != valueMenu {
             let source = try String(contentsOf: file, encoding: .utf8)
             XCTAssertEqual(try inlineValueMenuCount(in: source), 0, relativePath(file))
         }
@@ -75,14 +70,15 @@ final class SourceConventionsTests: XCTestCase {
     func testHandWrittenColorsStayInPalette() throws {
         // Use semantic system colors or named colors from Design/Palette.swift.
         let pattern = ##"\bColor\s*(?:\.\s*init\s*)?\(\s*(?:red\s*:|\.sRGB(?:Linear)?\b|hue\s*:)|\bNSColor\s*(?:\.\s*init\s*)?\(\s*(?:red|srgbRed|calibratedRed|deviceRed)\s*:|#colorLiteral\b|\b(?:Color|NSColor)\s*(?:\.\s*init\s*)?\(\s*(?:hex\w*\s*:|"#[0-9A-Fa-f]{3,8}")"##
-        try assertNoMatches(pattern, excluding: "Sources/Louppe/Views/Design/Palette.swift")
+        try assertNoMatches(pattern, excluding: appSourceFile("Palette.swift"))
     }
 
     func testBareEnglishCountsAreLocalized() throws {
         // Use L10n.text for UI count phrases; generated filename recipes remain language independent.
+        let organization = try appSourceFile("SourceOrganization.swift")
         for file in try swiftFiles(in: "Sources/Louppe") {
             var source = try String(contentsOf: file, encoding: .utf8)
-            if relativePath(file) == "Sources/Louppe/SourceOrganization.swift" {
+            if file == organization {
                 // This exact persisted folder-name recipe is not presentation text.
                 source = source.replacingOccurrences(
                     of: #"return rating == .one ? "1 Star" : "\(rating.count) Stars""#, with: "")
@@ -129,10 +125,10 @@ final class SourceConventionsTests: XCTestCase {
 
     func testCompactPopoverWidthStaysInItsScaffold() throws {
         // Use CompactToolbarPopover instead of repeating its fixed width.
-        let scaffold = "Sources/Louppe/Views/Design/CompactToolbarPopover.swift"
+        let scaffold = try appSourceFile("CompactToolbarPopover.swift")
         let pattern = #"\.frame\s*\(\s*width\s*:\s*340\b"#
         try assertNoMatches(pattern, excluding: scaffold)
-        let source = try String(contentsOf: repositoryRoot.appendingPathComponent(scaffold), encoding: .utf8)
+        let source = try String(contentsOf: scaffold, encoding: .utf8)
         let expression = try NSRegularExpression(pattern: pattern)
         XCTAssertEqual(expression.numberOfMatches(in: source, range: NSRange(source.startIndex..., in: source)), 1)
     }
@@ -141,8 +137,7 @@ final class SourceConventionsTests: XCTestCase {
         // Popover content applies louppePopoverSurface() last, so nothing outside
         // it keeps the material from filling the arrow. Sort and Filter get it
         // from their scaffold.
-        let scaffold = try String(contentsOf: repositoryRoot.appendingPathComponent(
-            "Sources/Louppe/Views/Design/CompactToolbarPopover.swift"), encoding: .utf8)
+        let scaffold = try appSource("CompactToolbarPopover.swift")
         XCTAssertNotNil(scaffold.range(of: #"\.louppePopoverSurface\(\)\s*\}\s*\}\s*$"#, options: .regularExpression),
                         "CompactToolbarPopover must end its body with louppePopoverSurface()")
         XCTAssertFalse(scaffold.contains("appBackground"))
@@ -168,8 +163,7 @@ final class SourceConventionsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(popovers, 3)
         // Checked in the installed app: without this inside the content, Arabic
         // toolbar popovers lay out left to right.
-        let session = try String(contentsOf: repositoryRoot.appendingPathComponent(
-            "Sources/Louppe/Views/SessionView.swift"), encoding: .utf8)
+        let session = try appSource("SessionView.swift")
         for match in expression.matches(in: session, range: NSRange(session.startIndex..., in: session)) {
             let content = try XCTUnwrap(Range(match.range(at: 1), in: session).map { String(session[$0]) })
             XCTAssertTrue(content.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(".localizedInterface()"), content)
@@ -185,10 +179,10 @@ final class SourceConventionsTests: XCTestCase {
     }
 
     private func assertNoMatches(
-        _ pattern: String, in directory: String = "Sources/Louppe", excluding excludedPath: String? = nil
+        _ pattern: String, in directory: String = "Sources/Louppe", excluding excluded: URL? = nil
     ) throws {
         let expression = try NSRegularExpression(pattern: pattern)
-        for file in try swiftFiles(in: directory) where relativePath(file) != excludedPath {
+        for file in try swiftFiles(in: directory) where file != excluded {
             let source = try String(contentsOf: file, encoding: .utf8)
             XCTAssertEqual(expression.numberOfMatches(in: source, range: NSRange(source.startIndex..., in: source)),
                            0, relativePath(file))
@@ -211,11 +205,13 @@ final class SourceConventionsTests: XCTestCase {
         let enumerator = try XCTUnwrap(FileManager.default.enumerator(
             at: repositoryRoot.appendingPathComponent(directory),
             includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]))
-        return try enumerator.compactMap { entry -> URL? in
+        let files = try enumerator.compactMap { entry -> URL? in
             guard let url = entry as? URL, url.pathExtension == "swift",
                   try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { return nil }
             return url
         }.sorted { $0.path < $1.path }
+        XCTAssertFalse(files.isEmpty, "no Swift files in \(directory)")
+        return files
     }
 
     private func relativePath(_ file: URL) -> String {

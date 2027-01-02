@@ -554,10 +554,8 @@ final class SourceOperationPanelTests: XCTestCase {
                 SelectionInteractionFixture.label($0)?.contains(L10n.text("Retry Saving")) == true
             }, "\(kind): the error offers Retry Saving")
         }
-        let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/Louppe/Views")
-        let rename = try String(contentsOf: sources.appendingPathComponent("RenameFilesView.swift"), encoding: .utf8)
-        let organize = try String(contentsOf: sources.appendingPathComponent("OrganizeSourceView.swift"), encoding: .utf8)
+        let rename = try appSource("RenameFilesView.swift")
+        let organize = try appSource("OrganizeSourceView.swift")
         XCTAssertEqual(rename.components(separatedBy: "SourceOperationSaveError(").count - 1, 1,
                        "Rename's preview, shown in setup and review")
         XCTAssertEqual(organize.components(separatedBy: "SourceOperationSaveError(").count - 1, 2,

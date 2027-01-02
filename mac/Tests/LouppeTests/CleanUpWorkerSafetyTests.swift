@@ -225,6 +225,85 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
         XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: journals))
     }
 
+    /// The RAW reached the Trash, then another file took its old path and the
+    /// JPEG vanished: the rollback can't finish and must not overwrite.
+    func testCleanUpRollbackPreservesRacingReplacementAndStopsBatch() throws {
+        let root = try makeTemporaryDirectory(named: "CleanUpRollbackRace")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let trash = root.appendingPathComponent("Trash", isDirectory: true)
+        let journals = root.appendingPathComponent("Journals", isDirectory: true)
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: false)
+        let raw = root.appendingPathComponent("PAIR.NEF")
+        let jpeg = root.appendingPathComponent("PAIR.JPG")
+        let displacedJPEG = root.appendingPathComponent("PAIR.external.JPG")
+        let later = root.appendingPathComponent("LATER.JPG")
+        for file in [raw, jpeg, later] { try Data(file.lastPathComponent.utf8).write(to: file) }
+        let replacement = Data("same-path replacement".utf8)
+
+        let result = CleanUpWorker.moveToTrash(
+            [CleanUpPhotoSnapshot(index: 0, item: makeItem(id: "PAIR.NEF", primaryURL: raw, pairedURL: jpeg)),
+             CleanUpPhotoSnapshot(index: 1, item: makeItem(id: "LATER.JPG", primaryURL: later))],
+            journalDirectory: journals, fileManager: ProtectedTrashFileManager(trashDirectory: trash)
+        ) { done, _ in
+            guard done == 1, FileManager.default.fileExists(atPath: jpeg.path) else { return }
+            do {
+                try FileManager.default.moveItem(at: jpeg, to: displacedJPEG)
+                try replacement.write(to: raw, options: .withoutOverwriting)
+            } catch { XCTFail("the race could not be staged: \(error)") }
+        }
+
+        XCTAssertTrue(result.succeeded.isEmpty)
+        XCTAssertEqual(result.failedPhotos, 2, "the later photo must not be attempted")
+        XCTAssertEqual(result.inconsistentPhotos, 1)
+        XCTAssertTrue(result.requiresRecovery)
+        XCTAssertEqual(try Data(contentsOf: raw), replacement)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: later.path))
+        let trashed = try XCTUnwrap(FileManager.default.contentsOfDirectory(
+            at: trash, includingPropertiesForKeys: nil).first)
+        XCTAssertEqual(try Data(contentsOf: trashed), Data("PAIR.NEF".utf8))
+
+        // Recovery leaves files that someone put back by hand.
+        try FileManager.default.removeItem(at: raw)
+        try FileManager.default.moveItem(at: trashed, to: raw)
+        try FileManager.default.moveItem(at: displacedJPEG, to: jpeg)
+        XCTAssertEqual(FileOperationJournal.recoverPendingOperations(directory: journals).unresolvedOperations, 1)
+        XCTAssertEqual(try Data(contentsOf: raw), Data("PAIR.NEF".utf8))
+        let kept = FileOperationJournal.keepFilesAsTheyAreAndForgetPendingOperations(directory: journals)
+        XCTAssertEqual(kept.unresolvedOperations, 0)
+        XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: journals))
+    }
+
+    /// Uses the real macOS Trash and takes its files out again.
+    func testPairRoundTripsThroughTheRealTrash() throws {
+        guard ProcessInfo.processInfo.environment["LOUPPE_REAL_TRASH"] == "1" else {
+            throw XCTSkip("Set LOUPPE_REAL_TRASH=1; puts two disposable files in the real Trash and back")
+        }
+        let root = try makeTemporaryDirectory(named: "RealTrash")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let journals = root.appendingPathComponent("Journals", isDirectory: true)
+        let raw = root.appendingPathComponent("PAIR.NEF")
+        let jpeg = root.appendingPathComponent("PAIR.JPG")
+        for file in [raw, jpeg] { try Data(file.lastPathComponent.utf8).write(to: file) }
+        // macOS adds its provenance attribute a moment after a file is made.
+        // That changes the file's ctime, which the scan identity holds.
+        Thread.sleep(forTimeInterval: 0.25)
+        let item = makeItem(id: "PAIR.NEF", primaryURL: raw, pairedURL: jpeg)
+
+        let trashed = CleanUpWorker.moveToTrash([CleanUpPhotoSnapshot(index: 0, item: item)],
+                                                journalDirectory: journals) { _, _ in }
+        XCTAssertEqual(trashed.succeeded.count, 1)
+        XCTAssertEqual(trashed.inconsistentPhotos, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: raw.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: jpeg.path))
+
+        let restored = CleanUpWorker.restore(trashed.succeeded, journalDirectory: journals) { _, _ in }
+        XCTAssertEqual(restored.restored.count, 1)
+        XCTAssertEqual(restored.inconsistentPhotos, 0)
+        for file in [raw, jpeg] {
+            XCTAssertEqual(try Data(contentsOf: file), Data(file.lastPathComponent.utf8))
+        }
+    }
+
     func testTrashUndoKeepsRestoredPairMemberOutOfProtectedTrash() throws {
         let root = try makeTemporaryDirectory(named: "ProtectedTrashUndoRollback")
         let photos = root.appendingPathComponent("Photos", isDirectory: true)

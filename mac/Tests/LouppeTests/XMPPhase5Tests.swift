@@ -720,13 +720,7 @@ final class XMPPhase5Tests: XCTestCase {
     }
 
     private func fixture(_ name: String) throws -> Data {
-        let tests = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        let repository = tests.deletingLastPathComponent().deletingLastPathComponent()
-        return try Data(
-            contentsOf: repository
-                .appendingPathComponent("Tests/Fixtures/XMP")
-                .appendingPathComponent(name)
-        )
+        try Data(contentsOf: repositoryRoot.appendingPathComponent("Tests/Fixtures/XMP/\(name)"))
     }
 
     private func property(

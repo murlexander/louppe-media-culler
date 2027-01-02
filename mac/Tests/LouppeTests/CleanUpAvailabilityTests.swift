@@ -246,6 +246,41 @@ final class CleanUpAvailabilityTests: XCTestCase {
         assertFresh(store)
     }
 
+    func testTrashUndoThatMissesOnePhotoKeepsEveryOther() async throws {
+        let root = try disposableRoot()
+        let media = root.appendingPathComponent("Media")
+        let trash = root.appendingPathComponent("Trash")
+        try writePhotos(["A.png", "B.png", "C.png", "D.png"], to: media)
+        try FileManager.default.createDirectory(at: trash, withIntermediateDirectories: true)
+        let (store, cleanup) = makeDiskStore(root: root)
+        defer { cleanup() }
+        let fileManager = AvailabilityTrashFileManager(trash: trash, failingNames: [])
+        store.makeCleanUpFileManagerForTesting = { fileManager }
+        store.cleanUpJournalDirectoryForTesting = root.appendingPathComponent("Operations")
+        store.openFolder(media)
+        try await wait { self.isReady(store) }
+        let order = store.items.map(\.id)
+        // The last photo stays behind both trashed ones.
+        store.setSelection([1, 2])
+        store.performCleanUp(.selection)
+        try await wait { !store.isCleaningUp }
+        XCTAssertEqual(store.items.map(\.id), [order[0], order[3]])
+        // Another file has its name by now, so this one has to stay in the Trash.
+        let taken = Data("another photo".utf8)
+        try taken.write(to: media.appendingPathComponent(order[1]))
+
+        store.undo()
+        try await wait { !store.isCleaningUp }
+
+        XCTAssertEqual(store.items.map(\.id), [order[0], order[2], order[3]])
+        XCTAssertEqual(try Data(contentsOf: media.appendingPathComponent(order[1])), taken)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: trash.path), [order[1]])
+        XCTAssertNotNil(store.cleanUpError)
+        XCTAssertFalse(store.canUndo, "older steps no longer line up with the photos")
+        store.closeSession()
+        try await wait { store.sourceFolder == nil && store.items.isEmpty }
+    }
+
     func testSessionSwitchCloseAndReopenUseProductionInvalidation() async throws {
         let root = try disposableRoot()
         let first = root.appendingPathComponent("First")

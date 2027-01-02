@@ -292,8 +292,8 @@ final class LouppeSpeedMediaResponsivenessTests: XCTestCase {
     /// Per-file latency bounds scanner cancellation, which is checked per file.
     func testMovieScanBridgeThroughputOnBoundedWorkers() throws {
         try SpeedBenchmark.requireEnabled()
-        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Fixtures/AccessibilityMedia/captioned-described.mov")
+        let fixture = repositoryRoot
+            .appendingPathComponent("Tests/Fixtures/AccessibilityMedia/captioned-described.mov")
         let root = URL(fileURLWithPath: "/private/tmp/louppe-speed-movies-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }

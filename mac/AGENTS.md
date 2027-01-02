@@ -27,11 +27,17 @@ exit code, and never take the user's focus.
 - `--gates` runs the four suites required before **every** local install,
   including unrelated UI edits: `HotkeyTests` (real AppKit events and monitor
   detach/reattach; direct `handleKey` tests are not enough), `BrowserScrollTests`,
-  `GridScrollTests` and `PersistentVerticalScrollerTests`. Before changing
-  concurrency, caching, scanning, filtering, decoding, persistence or Clean Up,
-  also run `Tests/run_performance_checks.sh` and `Tests/run_video_checks.sh`. Both
-  build their own list of files, so a type moved or added elsewhere can break them
-  while every test passes.
+  `GridScrollTests` and `PersistentVerticalScrollerTests`. After changing Copy,
+  Move, Organize or their journal, also run
+  `LOUPPE_CRASH_CHECK=1 Scripts/test.sh --filter CrashBoundaryTests`; after
+  Clean Up, `LOUPPE_REAL_TRASH=1 Scripts/test.sh --filter CleanUpWorkerSafetyTests`.
+- After these changes, run the suites that would notice a break:
+  - scanning or pairing: `FolderScanner|SessionRatingRecoveryTests|ArchiveNavigationSessionTests`
+  - filtering or selection: `SelectionStateTests|CleanUpAvailabilityTests|ProjectionEquivalenceTests|SearchMatchEquivalenceTests|DateYearFilterTests`
+  - concurrency, caching or decoding: `ImagePipelineCacheTests|ForegroundWorkPipelineTests|DecodeBudgetTests|VolumeStableCacheIdentityTests|ArchiveMetadataCacheStorageTests|ShortJPEGHeaderTests`
+  - persistence: `SessionDurabilityTests|DurableFileIOTests|ReleaseUpgradeCompatibilityTests`
+  - speed of grouping, search, content checks or batch undo:
+    `LOUPPE_SPEED_FILTER='LouppeSpeed(Scan|Persistence)Tests' Tests/run_speed_tests.sh`
 - Tests that activate the app or make windows key call `requireForegroundUI()`
   and run only with `Scripts/test.sh --foreground` (CI sets
   `LOUPPE_FOREGROUND_UI=1`). Use it only while the owner has handed over the

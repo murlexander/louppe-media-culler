@@ -83,8 +83,8 @@ final class ShortJPEGHeaderTests: XCTestCase {
 
     /// The Exif box of a JPEG XL is read as a JPEG's, in either byte order.
     func testAJPEGXLsBoxesGiveTheSameFields() throws {
-        let square = try Data(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Fixtures/ModernImages/square.jxl"))
+        let square = try Data(contentsOf: repositoryRoot
+            .appendingPathComponent("Tests/Fixtures/ModernImages/square.jxl"))
         func box(_ kind: String, _ content: Data) -> Data {
             Data([24, 16, 8, 0].map { UInt8((content.count + 8) >> $0 & 0xff) }) + Data(kind.utf8) + content
         }
@@ -368,7 +368,7 @@ final class ShortJPEGHeaderTests: XCTestCase {
     /// Headers as other makers and apps lay them out: byte order, value types,
     /// gaps, maker notes, XMP inside Exif, and the packets in `Fixtures/XMP`.
     func testOtherMakersHeadersGiveTheSameFields() throws {
-        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/XMP")
+        let fixtures = repositoryRoot.appendingPathComponent("Tests/Fixtures/XMP")
         let withDate = "<?xpacket begin='\u{feff}' id='W5M0MpCehiHzreSzNTczkc9d'?>"
             + packet(#"xmp:Rating="3" xmp:CreatorTool="Camera Ver.01.00" xmp:CreateDate="2026-06-28T22:19:40.65""#)
             + String(repeating: " ", count: 2_000) + "<?xpacket end='w'?>"

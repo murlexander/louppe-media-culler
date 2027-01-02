@@ -20,7 +20,7 @@ Acceptance list for the lazy Photos workflow (23 October 2026):
 6. Test mixed local/cloud/offline representations, request-ID cancellation races,
    large membership, bounded caches, sparse originals, exact-byte export,
    overlapping decisions, failed saves, reopen and switching. Run full keyboard,
-   Browser/Grid/scroller gates and performance checks before installation; build
+   Browser/Grid/scroller gates before installation; build
    with full current Xcode and verify the official app launches in background.
 
 ## API decisions

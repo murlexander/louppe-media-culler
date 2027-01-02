@@ -111,14 +111,7 @@ struct SessionView: View {
         return ReviewShortcutContext(viewMode: store.viewMode, mediaKind: frame.mediaKind, isPlayable: frame.isPlayable)
     }
 
-    #if LOUPPE_TEST_SEAMS
-    static var didEvaluateBody: (() -> Void)?
-    #endif
-
     var body: some View {
-        #if LOUPPE_TEST_SEAMS
-        let _ = Self.didEvaluateBody?()
-        #endif
         // One view for the inspector's split. It replaces a view of another kind, as
         // Ready is to the opening, and then the whole toolbar is made again.
         ZStack { mainContent }
@@ -1556,19 +1549,12 @@ struct ViewModePicker: View, Equatable {
     /// before the next redraw, nothing above changed, yet the control must follow.
     @State private var clicks = 0
 
-    #if LOUPPE_TEST_SEAMS
-    static var didEvaluateBody: (() -> Void)?
-    #endif
-
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.mode == rhs.mode && lhs.owner == rhs.owner && lhs.help == rhs.help
             && lhs.isEnabled == rhs.isEnabled
     }
 
     var body: some View {
-        #if LOUPPE_TEST_SEAMS
-        let _ = Self.didEvaluateBody?()
-        #endif
         let _ = clicks
         Picker(L10n.text("View"), selection: Binding(
             get: { selection.wrappedValue },

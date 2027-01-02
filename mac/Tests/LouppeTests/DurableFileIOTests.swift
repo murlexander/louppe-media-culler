@@ -304,7 +304,7 @@ final class DurableFileIOTests: XCTestCase {
         ))
     }
 
-    func testFoundationRenameRefusesCollisionAndPreservesIdentity() throws {
+    func testRenameRefusesCollisionAndPreservesIdentity() throws {
         let root = try makeTemporaryDirectory(named: "FoundationRename")
         defer { try? FileManager.default.removeItem(at: root) }
         let source = root.appendingPathComponent("source.jpg")
@@ -317,6 +317,9 @@ final class DurableFileIOTests: XCTestCase {
             at: source
         )
 
+        XCTAssertThrowsError(try DurableFileIO.atomicExclusiveRename(from: source, to: destination)) {
+            XCTAssertEqual(($0 as? POSIXError)?.code, .EEXIST)
+        }
         XCTAssertThrowsError(
             try DurableFileIO.renameWithoutOverwrite(
                 from: source,
@@ -343,6 +346,8 @@ final class DurableFileIOTests: XCTestCase {
         ))
         XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
         XCTAssertEqual(try Data(contentsOf: destination), sourceContents)
+        XCTAssertFalse(ExportWorker.restoreMovedFile(from: root.appendingPathComponent("missing.partial"), to: source),
+                       "a moved file that can't be found was not put back")
     }
 
     func testRegularFileUnlinkNeverRecursesOrFollowsSymlink() throws {

@@ -18,13 +18,6 @@ struct ArchiveExpansionSummary: Equatable {
     let canExpand: Bool
     let canCollapse: Bool
 
-#if LOUPPE_TEST_SEAMS
-    init(canExpandForTesting canExpand: Bool, canCollapse: Bool) {
-        self.canExpand = canExpand
-        self.canCollapse = canCollapse
-    }
-#endif
-
     init(index: ArchiveFolderIndex?, expanded: Set<String>, selectedFolderID: String) {
         guard let index, index.nodes.count > 1 else { canExpand = false; canCollapse = false; return }
         canExpand = index.expandableFolderIDs.contains { !expanded.contains($0) }

@@ -75,6 +75,34 @@ final class ExportDestinationValidatorTests: XCTestCase {
             copy.url, try FileOperationJournal.resolvingSymlinksExactly(destination)))
     }
 
+    func testDestinationMustStayOutsideTheSourceFolder() throws {
+        let root = URL(fileURLWithPath: "/private/tmp/LouppeValidatorInside-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("Source", isDirectory: true)
+        let child = source.appendingPathComponent("Exports", isDirectory: true)
+        let outside = root.appendingPathComponent("Outside", isDirectory: true)
+        for folder in [child, outside] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        let alias = outside.appendingPathComponent("AliasIntoSource", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: child)
+        // No bytes: some test hosts report no free space.
+        let item = PhotoItem(id: "PHOTO.JPG", primaryURL: source.appendingPathComponent("PHOTO.JPG"), pairedURL: nil,
+                             captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 0)
+        func validate(_ destination: URL) throws {
+            _ = try ExportDestinationValidator.validateBound(
+                sourceFolder: source, destination: destination, items: [item], mode: .copy)
+        }
+
+        for (destination, expected) in [(source, ExportDestinationValidator.ValidationError.sourceFolder),
+                                        (child, .insideSourceFolder), (alias, .insideSourceFolder)] {
+            XCTAssertThrowsError(try validate(destination)) {
+                XCTAssertEqual($0 as? ExportDestinationValidator.ValidationError, expected)
+            }
+        }
+        XCTAssertNoThrow(try validate(outside))
+    }
+
     func testMoveRequiresEveryPhysicalFileOnOneKnownDestinationVolume() {
         let volumeA = AnyHashable("volume-a")
         let volumeB = AnyHashable("volume-b")

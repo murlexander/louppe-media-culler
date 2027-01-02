@@ -298,7 +298,8 @@ submission replaces one still in review, so coordinate with the App Store sessio
 1. Bump `VERSION` once, finalize `## <version> (<build>) — <date>`, push
    fast-forward to `origin` and wait for green CI.
 2. Run the full suite, the window-raising suites (idle ≥ 300 s), the four install
-   gates and `Tests/run_performance_checks.sh` on that commit. Bring `verify-louppe` up to date
+   gates, `LOUPPE_CRASH_CHECK=1 Scripts/test.sh --filter CrashBoundaryTests` and
+   `LOUPPE_REAL_TRASH=1 Scripts/test.sh --filter CleanUpWorkerSafetyTests` on that commit. Bring `verify-louppe` up to date
    with pstack's `maintain-verification-skill` pass (read it from
    `cursor/plugins/pstack/skills/`).
 3. After `source Scripts/lib/xcode_env.sh` and

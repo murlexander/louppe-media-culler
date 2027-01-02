@@ -461,11 +461,7 @@ final class SessionStore: ObservableObject {
     /// person's remembered pane, nor leak a choice into the next test.
     private static func remembersLeadingPane(in reviewDefaults: UserDefaults) -> Bool {
         guard reviewDefaults === UserDefaults.standard else { return true }
-#if LOUPPE_TESTING
-        return false
-#else
         return NSClassFromString("XCTestCase") == nil
-#endif
     }
     @Announced var archiveFolderIndex: ArchiveFolderIndex? { didSet { archiveExpansionSummaryCache = nil } }
     @Announced var archiveSelectedFolderID = "" { didSet { archiveExpansionSummaryCache = nil } }

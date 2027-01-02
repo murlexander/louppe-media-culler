@@ -146,6 +146,94 @@ final class LouppeSpeedPersistenceTests: XCTestCase {
         try report.finish()
     }
 
+    /// Undo of Select All → decision hands each restored decision to the
+    /// counts; mapping and reading every file again took 2.8 times as long.
+    func testUndoOfABatchDecisionStaysNearTheDecision() throws {
+        try SpeedBenchmark.requireEnabled()
+        let report = SpeedReport(suite: "persistence-batch-undo")
+        let count = 100_000
+        let store = heldStore()
+        let root = URL(fileURLWithPath: "/private/tmp/LouppeSpeed")
+        store.items = (0..<count).map { index in
+            let day = 1 + index % 28
+            return pair(index, rawFolder: "2026-10-\(day)", jpegFolder: index % 10 == 0 ? "2026-11-\(day)" : "2026-10-\(day)")
+        }
+        store.sort.ascending = false // Builds the visible list.
+        store.phase = .ready
+        store.pauseQualityCueAnalysis()
+        store.toggleSessionContentChecks() // Paused: the decision alone.
+        store.replaceArchiveFolderIndex(ArchiveFolderIndex(root: root, directories: [], items: store.items))
+        XCTAssertNotNil(store.archiveFolderProgress)
+
+        try report.measure(name: "batch.decision", count: count,
+                           prepare: { if store.canUndo { store.undo() }; store.selectAllVisible() }) { store.rate(.yes) }
+        XCTAssertTrue(store.items.allSatisfy { $0.rating == .yes })
+        let decision = try XCTUnwrap(report.rows.last).medianMS
+        store.undo()
+        try report.measure(name: "batch.undo", count: count,
+                           prepare: { store.selectAllVisible(); store.rate(.no) }) { store.undo() }
+        XCTAssertEqual(store.ratedCount, 0)
+        XCTAssertTrue(store.items.allSatisfy { $0.ratingState == .undecided })
+        XCTAssertLessThan(try XCTUnwrap(report.rows.last).medianMS / decision, 2)
+        try report.finish()
+    }
+
+    /// Resume must reach its first file in about the time of sorting the same
+    /// IDs; sorting whole files with hashed lookups took 23 times as long.
+    func testContentCheckPreparationStaysNearAPlainSort() async throws {
+        try SpeedBenchmark.requireEnabled()
+        let report = SpeedReport(suite: "persistence-proof-queue")
+        let count = 100_000
+        let (started, signal) = AsyncStream.makeStream(of: Void.self)
+        let store = heldStore { signal.yield() }
+        store.items = (0..<count).map { pair(($0 * 7_919) % count, rawFolder: "Day \($0 % 28)", jpegFolder: "Day \($0 % 28)") }
+        store.sort.ascending = false // Builds the visible list.
+        store.phase = .ready
+        store.pauseQualityCueAnalysis()
+        store.toggleSessionContentChecks()
+        store.selectAllVisible()
+        store.rate(.yes)
+        var samples: [Double] = []
+        for _ in 0...SpeedBenchmark.repetitions {
+            let start = ContinuousClock.now
+            store.toggleSessionContentChecks()
+            guard store.sessionContentCheck == .checking(done: 0, total: 2 * count) else {
+                return XCTFail("Resume must queue every file, not \(store.sessionContentCheck)")
+            }
+            for await _ in started { break }
+            samples.append(SpeedBenchmark.milliseconds(start))
+            store.toggleSessionContentChecks()
+            XCTAssertEqual(store.sessionContentCheck, .paused)
+        }
+        try report.recordSamples(name: "proof.resume-to-first-file", count: 2 * count, samplesMS: Array(samples.dropFirst()))
+        let resume = try XCTUnwrap(report.rows.last).medianMS
+        let ids = Array(Set(store.items.flatMap { $0.individualFiles.map(\.id) }))
+        var sorted: [String] = []
+        try report.measure(name: "proof.plain-id-sort", count: 2 * count) { sorted = ids.sorted() }
+        XCTAssertEqual(sorted.count, 2 * count)
+        XCTAssertLessThan(resume / (try XCTUnwrap(report.rows.last).medianMS), 8)
+        try report.finish()
+    }
+
+    /// A store whose content checks start and then never finish.
+    private func heldStore(onStart: @escaping @Sendable () -> Void = {}) -> SessionStore {
+        SessionStore(sessionContentVerification: { _, _ in
+            onStart()
+            try await Task.sleep(for: .seconds(3_600))
+            throw CancellationError()
+        })
+    }
+
+    private func pair(_ index: Int, rawFolder: String, jpegFolder: String) -> PhotoItem {
+        func file(_ id: String, _ number: Int) -> PhotoFile {
+            PhotoFile(id: id, url: URL(fileURLWithPath: "/private/tmp/LouppeSpeed/\(id)"), captureDate: nil,
+                      cameraModel: nil, lensModel: nil, fileSize: 1, scannedIdentity: identity(number))
+        }
+        let stem = String(format: "DSCF%06d", index)
+        return PhotoItem(primaryFile: file("\(rawFolder)/\(stem).RAF", 2 * index),
+                         pairedFile: file("\(jpegFolder)/\(stem).JPG", 2 * index + 1))
+    }
+
     private func capture(_ items: [PhotoItem], retained: [SessionEntry]) -> SessionSnapshotCapture {
         SessionSnapshotCapture(sourcePath: "/private/tmp/LouppeSpeed", items: items,
                                retainedEntries: retained,

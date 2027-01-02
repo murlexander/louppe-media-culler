@@ -54,9 +54,8 @@ struct AlternateAudioFixture {
     let url: URL
 
     init(enabled: [Bool], groups: Groups) throws {
-        let source = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Fixtures/AudioTrackSelection/alternate-levels.mov")
+        let source = repositoryRoot
+            .appendingPathComponent("Tests/Fixtures/AudioTrackSelection/alternate-levels.mov")
         folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("LouppeAudioSelection-\(UUID())")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

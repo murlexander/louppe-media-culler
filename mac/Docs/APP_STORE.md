@@ -285,7 +285,8 @@ Browser show all of them.
 
 ```sh
 Scripts/test.sh --full --foreground    # with the desktop handed over; otherwise CI must have passed on this exact SHA
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer ./Tests/run_performance_checks.sh
+LOUPPE_CRASH_CHECK=1 Scripts/test.sh --filter CrashBoundaryTests
+LOUPPE_REAL_TRASH=1 Scripts/test.sh --filter CleanUpWorkerSafetyTests
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer ./build_app.sh --app-store
 ./Scripts/package_app_store.sh --application-identity '…' --installer-identity '…'
 ```

@@ -495,13 +495,7 @@ final class ImagePipelineCacheTests: XCTestCase {
     }
 
     private var fixtureURL: URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent(
-                "Packaging/AppIcon/AppIcon.iconset/icon_128x128.png"
-            )
+        repositoryRoot.appendingPathComponent("Packaging/AppIcon/AppIcon.iconset/icon_128x128.png")
     }
 
     private func currentCacheURL(for item: PhotoItem, root: URL) -> URL {

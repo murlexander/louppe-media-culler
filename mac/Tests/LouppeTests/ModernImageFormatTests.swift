@@ -29,9 +29,7 @@ final class ModernImageFormatTests: XCTestCase {
         }
     }
     private func fixture(_ ext: String) -> URL {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Fixtures/ModernImages/square.\(ext)")
+        repositoryRoot.appendingPathComponent("Tests/Fixtures/ModernImages/square.\(ext)")
     }
 
     private func temporaryFolder() throws -> URL {

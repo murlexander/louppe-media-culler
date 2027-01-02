@@ -138,6 +138,8 @@ final class FolderScannerFilenamePolicyTests: XCTestCase {
             "Canon/IMG_0008.CR3", "iPhone/IMG_0008.HEIC",
             "Canon/IMG_0009.CR3", "Canon/IMG_0009.HIF", "iPhone/IMG_0009.HEIC",
             "Card1/DSC_0010.NEF", "Card2/DSC_0010.JPG",
+            // Video, audio and TIFF never join a RAW.
+            "V0011.NEF", "V0011.JPG", "V0011.MOV", "V0011.WAV", "T0012.NEF", "T0012.TIFF",
         ] {
             let url = root.appendingPathComponent(name)
             try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -165,7 +167,11 @@ final class FolderScannerFilenamePolicyTests: XCTestCase {
         XCTAssertEqual(pairs["IMG_0009.CR3"], "IMG_0009.HIF")
         XCTAssertEqual(pairs["IMG_0009.HEIC"], .some(nil))
         XCTAssertEqual(pairs["DSC_0010.NEF"], "DSC_0010.JPG")
-        XCTAssertEqual(items.count, 17)
+        XCTAssertEqual(pairs["V0011.NEF"], "V0011.JPG")
+        for name in ["V0011.MOV", "V0011.WAV", "T0012.NEF", "T0012.TIFF"] {
+            XCTAssertEqual(pairs[name], .some(nil), name)
+        }
+        XCTAssertEqual(items.count, 22)
 
         let labels = Dictionary(uniqueKeysWithValues: items.map {
             ($0.primaryURL.lastPathComponent, $0.fileTypeLabel)
@@ -175,7 +181,7 @@ final class FolderScannerFilenamePolicyTests: XCTestCase {
         XCTAssertEqual(labels["N0004.NEF"], "RAW + JXL")
 
         let separate = try FolderScanner.scan(root, pairingMode: .separate) { _ in }
-        XCTAssertEqual(separate.count, 25)
+        XCTAssertEqual(separate.count, 31)
         XCTAssertTrue(separate.allSatisfy { $0.pairedFile == nil })
     }
 
