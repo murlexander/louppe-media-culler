@@ -714,8 +714,8 @@ final class ExportWorkerSafetyTests: XCTestCase {
         XCTAssertEqual(conflict.copiedFiles, 0)
         XCTAssertEqual(conflict.failedPhotos, 1)
         XCTAssertNotNil(conflict.failureMessage)
-        FileOperationJournal.recoverPendingOperations(directory: journals)
-        XCTAssertEqual(try Data(contentsOf: taken), foreign)
+        XCTAssertFalse(conflict.requiresRecovery, "nothing may be left that blocks the next operation")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: late.path), ["PAIR.JPG"])
         XCTAssertEqual(try Data(contentsOf: raw), Data("new raw".utf8))
         XCTAssertEqual(try Data(contentsOf: jpeg), Data("new jpeg".utf8))
     }

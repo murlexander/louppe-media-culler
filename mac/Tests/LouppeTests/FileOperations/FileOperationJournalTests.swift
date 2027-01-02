@@ -1487,6 +1487,43 @@ final class FileOperationJournalTests: XCTestCase {
         XCTAssertTrue(FileOperationJournal.hasPendingOperations(directory: fixture.journals))
     }
 
+    /// Louppe died before its last rename, or after it had taken its file back, and
+    /// another app has the final name.
+    func testRecoveryGivesWayToAnotherAppsFile() throws {
+        for kind in [FileOperationJournal.Kind.exportCopy, .exportMove] {
+            for state in ["staged", "takenBack", "rolledBack", "originalChanged"] {
+                let fixture = try makeFixture(named: "NameTaken")
+                defer { try? FileManager.default.removeItem(at: fixture.root) }
+                let writer = try start(kind, from: fixture.source, to: fixture.destination, fixture)
+                let temporary = try XCTUnwrap(writer.temporaryURL(at: 0))
+                try writer.mark(.started, fileAt: 0)
+                if kind == .exportCopy {
+                    try FileManager.default.copyItem(at: fixture.source, to: temporary)
+                } else {
+                    try FileManager.default.moveItem(at: fixture.source, to: temporary)
+                }
+                try writer.mark(.staged, fileAt: 0, identityAt: temporary)
+                if state == "takenBack" || state == "rolledBack" {
+                    if kind == .exportCopy { try FileManager.default.removeItem(at: fixture.source) }
+                    try FileManager.default.moveItem(at: temporary, to: fixture.source)
+                }
+                if state == "rolledBack" { try writer.mark(.rolledBack, fileAt: 0) }
+                if state == "originalChanged" { try Data("change".utf8).write(to: fixture.source) }
+                try Data("another app".utf8).write(to: fixture.destination)
+                leaveInterrupted(writer)
+
+                let report = FileOperationJournal.recoverPendingOperations(directory: fixture.journals)
+                // The only copy of the old original stays, and so does the journal.
+                let keeps = state == "originalChanged"
+                XCTAssertEqual(report.unresolvedFiles, keeps ? 1 : 0, "\(kind), \(state): \(report.details)")
+                XCTAssertEqual(FileManager.default.fileExists(atPath: temporary.path), keeps, "\(kind), \(state)")
+                XCTAssertEqual(try Data(contentsOf: fixture.source), Data((keeps ? "change" : "source").utf8))
+                XCTAssertEqual(try Data(contentsOf: fixture.destination), Data("another app".utf8))
+                XCTAssertEqual(FileOperationJournal.hasPendingOperations(directory: fixture.journals), keeps)
+            }
+        }
+    }
+
     func testRecoveryRestoresAMoveWhoseFinalCheckpointIsMissing() throws {
         for changesInode in [false, true] {
             let fixture = try makeFixture(named: "MoveWithoutCheckpoint")

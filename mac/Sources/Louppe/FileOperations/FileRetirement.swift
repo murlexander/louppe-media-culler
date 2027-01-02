@@ -6,9 +6,11 @@ import Foundation
 enum FileRetirement {
     typealias FileIdentity = FileOperationJournal.FileIdentity
 
-    /// Removes a copy that the operation owns. The copy first moves to the
-    /// operation's other reserved path and is proved again there, so a file that
-    /// takes over its name at the last moment is never the one removed.
+    /// Removes a copy that the operation owns, always under the operation's own
+    /// temporary name, `reserved`. A copy with its final name moves there first
+    /// and is proved again, so a file that takes over that name at the last moment
+    /// is never the one removed. A copy still at `reserved` needs no other name,
+    /// which another app may have taken.
     /// `prove` gets the identity at the reserved path, right before the removal.
     static func retireOwnedCopy(
         _ copy: URL,
@@ -18,12 +20,14 @@ enum FileRetirement {
         sync: DurableFileIO.DirectorySyncPolicy = .required,
         prove: (FileIdentity) throws -> Void = { _ in }
     ) throws {
-        guard !FileOperationJournal.isOccupiedOrUnknown(reserved) else {
-            throw FileOperationJournal.RecoveryError.multipleRecoveryCandidates(copy)
+        if !FileOperationJournal.exactPathsEqual(copy, reserved) {
+            guard !FileOperationJournal.isOccupiedOrUnknown(reserved) else {
+                throw FileOperationJournal.RecoveryError.multipleRecoveryCandidates(copy)
+            }
+            try FileOperationJournal.requireIdentity(identity, at: copy)
+            try DurableFileIO.renameWithoutOverwrite(from: copy, to: reserved, strategy: rename)
+            try DurableFileIO.syncRenameDirectories(from: copy, to: reserved, policy: sync)
         }
-        try FileOperationJournal.requireIdentity(identity, at: copy)
-        try DurableFileIO.renameWithoutOverwrite(from: copy, to: reserved, strategy: rename)
-        try DurableFileIO.syncRenameDirectories(from: copy, to: reserved, policy: sync)
         // The rename changed the status date, so it can't count here.
         try prove(FileOperationJournal.requireIdentity(identity, at: reserved))
         try DurableFileIO.unlinkRegularFile(at: reserved)

@@ -690,7 +690,7 @@ final class XMPExportTests: XCTestCase {
     }
 
     func testPreparedPacketRecoveryAtStartedStagedAndCompletedCheckpoints() throws {
-        for checkpoint in ["started", "staged", "completed"] {
+        for checkpoint in ["started", "staged", "completed", "nameTaken"] {
             let root = try temporaryFolder("Recovery-\(checkpoint)")
             let source = root.appendingPathComponent("ANCHOR.NEF")
             let destination = root.appendingPathComponent("ANCHOR.xmp")
@@ -739,6 +739,11 @@ final class XMPExportTests: XCTestCase {
                     includeStatusChange: false
                 )
             }
+            var expected = packet
+            if checkpoint == "nameTaken" {
+                expected = Data("another app's packet".utf8)
+                try expected.write(to: destination)
+            }
             XCTAssertTrue(FileOperationJournal.finalize(
                 writer,
                 operationIsConsistent: false
@@ -748,7 +753,8 @@ final class XMPExportTests: XCTestCase {
                 directory: journals
             )
             XCTAssertEqual(report.unresolvedOperations, 0, checkpoint)
-            XCTAssertEqual(try Data(contentsOf: destination), packet, checkpoint)
+            XCTAssertEqual(try Data(contentsOf: destination), expected, checkpoint)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: temporary.path), checkpoint)
             XCTAssertFalse(
                 FileOperationJournal.hasPendingOperations(directory: journals),
                 checkpoint
