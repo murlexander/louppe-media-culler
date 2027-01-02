@@ -8,7 +8,6 @@ NO CAMERA NEEDED
 5. The button at the left end of the bar opens the filter: marks, photos or videos, and file types when there are several. Beside it, the check mark with a number shows the photos marked Yes. Then the bar has Add to Album and Share.
 6. If trips have places, the heading Trips opens a page with a map of them.
 7. To try the import without a camera: in the Photos app, share some photos with Save to Files into a folder. In Louppe, tap Choose Folder on Home and choose that folder. It behaves like a card: mark photos Yes, tap Import, then Import again in the sheet. The photos are added to Photos as new ones. If they have no place and the library has photos with places from around the same time, the sheet also offers Guess Location. It is off at first and works on the device.
-The attached recording shows a real camera on a cable.
 On iPad a trackpad, a mouse, a keyboard and the menu bar work too.
 
 DELETING

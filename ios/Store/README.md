@@ -42,7 +42,7 @@ The app is in English only, so every page shows the English app.
 2. Take the pictures from that commit.
 3. Run `Tools/archive.sh` on that commit. The build number is the number of commits, and the build has the Mac app’s bundle ID, so it updates what TestFlight installed. Upload it.
 4. With that build on a device, leave a tip with Apple’s test account. Record half a minute with a real camera: plug in, mark, import.
-5. In App Store Connect: run `fill_draft.py`, upload the pictures, enter the subtitles of `listing.py`, check the App Privacy answers and the age rating, choose the build and attach the recording.
+5. In App Store Connect: run `fill_draft.py`, upload the pictures, enter the subtitles of `listing.py`, check the App Privacy answers and the age rating and choose the build.
 6. Submit with manual release, after the owner’s yes.
 7. Release it once Apple has approved it, after another yes.
 
