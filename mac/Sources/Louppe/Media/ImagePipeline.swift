@@ -15,7 +15,7 @@ final class ImagePipeline: @unchecked Sendable {
     private let visibleFullDecodes = ForegroundWorkCoordinator(quietInterval: .zero)
     let diskCache: ThumbnailDiskCache
     private let thumbCache = NSCache<NSString, NSImage>()
-    private let fullCache: FitPreviewCache
+    private let fullCache: DecodedImageCache
     private let fullDecodeQueue: OperationQueue = {
         let queue = OperationQueue()
         queue.name = "louppe.decode.full"
@@ -179,7 +179,7 @@ final class ImagePipeline: @unchecked Sendable {
                                        foregroundWork: foregroundWork, remover: diskCacheRemover)
         headerPreviews = HeaderPreviewPipeline(diskCache: diskCache)
         testingDecoder = decoder
-        fullCache = FitPreviewCache(countLimit: 8, costLimit: fullCacheByteLimit)
+        fullCache = DecodedImageCache(countLimit: 8, costLimit: fullCacheByteLimit)
         thumbCache.countLimit = 1200
         thumbCache.totalCostLimit = 256 * 1024 * 1024
         if let thumbnailConcurrency { thumbnailDecodeQueue.maxConcurrentOperationCount = max(1, thumbnailConcurrency) }

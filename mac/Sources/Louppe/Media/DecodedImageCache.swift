@@ -5,7 +5,7 @@ import AppKit
 /// drops the photo used longest ago. Prefetch marks its photos as used, so the
 /// photo on screen leaves last.
 // @unchecked Sendable: `lock` guards all mutable state.
-final class FitPreviewCache: @unchecked Sendable {
+final class DecodedImageCache: @unchecked Sendable {
     private struct Entry {
         let image: NSImage
         let cost: Int
