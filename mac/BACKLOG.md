@@ -20,16 +20,19 @@ publicity plans and CAS notes stay in Obsidian.
 
 ## Release 1.16
 
-On hold (Alex, 29 December 2026): he will say when. Follow the
+Alex, 2 January 2027: he tries the installed version first, and the app goes out only after his
+OK. The website may go live whenever it fits; plan: right after that OK, because its pages describe
+1.16. Decided: this version keeps the current preview video, Apple's reviewer gets
+`sample-media.zip`, and the Korean subtitle has no stars. Follow the
 [release procedure](#release-procedure); these are the steps only 1.16 needs.
 
-- [ ] **Build.** No 1.16 build was ever uploaded, so build number 21 is free. Build, sign and notarize from `main`, and correct the changelog date. The release notes link `blob/v1.16.0/mac/CHANGELOG.md`. Drafts of the notes, older than the map, camera and speed work, are in `dist/release-preparation/1.16.0-text-drafts-2026-12-22`.
-- [ ] **Website first.** Branch `site-1.16` (worktree `~/.push-worktrees/louppe-site-116`) holds only page text: features, and the privacy page with the map and the usage counts. Merge website `main` into it, set the privacy date, go through “Louppe 1.16 copy” in its `BACKLOG.md`, and publish it before the app, so “What’s sent” opens the finished page. Three things changed since. The privacy page and `llms.txt` say what Louppe does in Apple Photos: add that Clean Up moves items to Recently Deleted (`templates/privacy.html`, `content/translations.json`, `llms.txt`). The speed line's numbers are now 15 ms for Yes or No in Gallery and 17 ms for a filter, not 27 and 25. The privacy page's sentence on “Allow iCloud Review Images” and “Allow iCloud Originals” becomes one permission, in all languages: “under Settings → Permissions, Download from iCloud lets Photos download photos and videos that aren’t on this Mac when you view, zoom, play or copy them”; the 5 GB part stays.
-- [ ] **Usage counts.** The Worker and database at `louppe-counts.alex-markin.com` are live with all six counts; the read token is in Keychain `louppe-counts`/`read-token`. In App Store Connect, set the privacy answers to Product Interaction, Analytics, not linked, no tracking, and add a review note about the counts and `network.client`. Then update the `louppe-stats` skill: add the app counts; `Louppe.zip` counts installs, `Louppe-update.zip` counts Sparkle updates.
-- [ ] **App Store Connect.** Use the 1.16.0 draft (release type manual). Its 11 locales still hold the 1.15 text: fill all 15 from `Docs/app-store-1.16/metadata.json` when the build is there. Polish, Korean, Italian and Dutch are new; the US name test waits for the next version. The review notes are in `Docs/APP_STORE_LISTING.md` and `Docs/APP_STORE.md`, the signed-build checks for the map in `~/Documents/code/Codex/2026-12-23-bold-push/louppe-growth/release-1.16-map.md`, whose listing text is out of date.
+- [ ] **Build.** No 1.16 build was ever uploaded, so build number 21 is free. Build, sign and notarize from `main`. The changelog is dated 2 January 2027; correct it if the release moves. The GitHub notes are ready in `dist/release-preparation/1.16.0-21-2027-01-02/texts`.
+- [ ] **Website first.** Branch `site-1.16` (worktree `~/.push-worktrees/louppe-site-116`) is checked and ready since 2 January 2027. Publish it just before the app, so “What’s sent” opens the finished page. If that is after 2 January, change the privacy date first; the branch's `BACKLOG.md` names the files and what follows publishing.
+- [ ] **Usage counts.** The Worker and database at `louppe-counts.alex-markin.com` are live with all six counts; the read token is in Keychain `louppe-counts`/`read-token`. In App Store Connect, set the privacy answers to Product Interaction, Analytics, not linked, no tracking, and paste the review notes, which cover the counts and `network.client`. Then update the `louppe-stats` skill: add the app counts; `Louppe.zip` counts installs, `Louppe-update.zip` counts Sparkle updates.
+- [ ] **App Store Connect.** Use the 1.16.0 draft (release type manual). Its 11 locales still hold the 1.15 text: fill all 15 from `Docs/app-store-1.16/metadata.json` when the build is there. Polish, Korean, Italian and Dutch are new; the US name test waits for the next version. The review notes are in `Docs/app-store-1.16/review-notes.txt`, the sample media in `dist/release-preparation/1.16.0-21-2027-01-02/store`, the signed-build checks for the map in `~/Documents/code/Codex/2026-12-23-bold-push/louppe-growth/release-1.16-map.md`, whose listing text is out of date.
   - The age rating answers are due 15 January 2027. A featuring nomination names 14 January; if the release moves, change its date.
   - Declare Dark Interface, Differentiate Without Color Alone and Reduced Motion for Mac. Leave out VoiceOver, Voice Control, Sufficient Contrast, Captions and Audio Descriptions until someone tests them.
-- [ ] **Store pictures.** The preview video and the first screenshot (11 locales) are in the draft, made from `e82941d6`: `media-library/2026-12-26-store-preview/exports/`. Make them again if the toolbar, Gallery, Grid, Map, Filter or Export changes before the release. Replace only screenshot 1 and keep the subtitle “Rate & sort RAW, JPEG, video”.
+- [ ] **Store pictures.** The preview video and the first screenshot (11 locales) are in the draft, made from `e82941d6`: `media-library/2026-12-26-store-preview/exports/`. Checked against `dbf2a832` on 2 January: the 11 screenshots are still true. The video is not in four of its six scenes (open, marks, focus, map), because the zoom control and the map's buttons were darker then. Film it again from the release commit with the desktop handed over, as the README there says. First point `app` in `scripts/build_capture.py` at `store-film/mac`, because the package moved. Check both again if the toolbar, Gallery, Grid, Map, Filter or Export changes before the release. Replace only screenshot 1 and keep the subtitle “Rate & sort RAW, JPEG, video”.
 
 ## Agent work
 
@@ -99,6 +102,7 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 - [ ] **Displays and playback:** Retina/non-Retina display changes, resizing and full screen while photos decode; video full screen and Picture in Picture.
 - [ ] **Photos portrait playback:** verify full top/bottom bars while playing and resizing portrait/rotated originals; live light/dark captures verify the paused first-frame fit.
 - [ ] **Deletion from Apple Photos, special cases:** a plain photo works (Alex, 1 January 2027). Still only Alex runs these: declining changes nothing; a shared or synced item, a burst cover and a shot picked from a burst, which must be left out. An item someone else added to a Shared Library shows what `canPerform(.delete)` says there.
+- [ ] **Apple Photos with iCloud, live:** zooming by pinch into a photo that is only in iCloud, taking Download from iCloud back while a video loads, working offline, the System Settings buttons in Permissions, and VoiceOver on the iCloud button. Tests and captures use a stand-in library.
 - [ ] **Store Photos cache cleanup:** verify batch retirement and retry inside the sandboxed Store build; restricted-ancestor filesystem tests do not replace runtime acceptance.
 - [ ] **Opening gestures:** verify native Shift/Command input through Opening-to-Ready handoff; composed tests exercise public controls and captures verify outlines.
 - [ ] **Grid Play over bright video:** with Increase Contrast and Reduce Transparency, the Play triangle stays visible over the white frame in `session-grid-filmstrip-default`; the default light and dark live captures pass.
@@ -118,7 +122,7 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 - [ ] **1.15 consistency pass, live:** drag the Info inspector's width by hand and with Reduce Motion; VoiceOver on the inspector, the Histogram toggles and the Export Preset menu; the Filter popover in Arabic with "Show scroll bars: Always"; sheet resizing between fitted steps on macOS 14 and 15.
 - [ ] **Export result panel, live:** after a real Copy, the glass panel over photos in both appearances with Reduce Transparency and Increase Contrast; VoiceOver speaking "Export complete" and the detail as the sheet closes; hover pausing the 6-second close; Show in Finder from the Store (sandboxed) build after the sheet released folder access; the sheet shrinking live from setup to progress to a problem result on macOS 14, 15 and 26.
 - [ ] **Glass progress panels, live:** real Copy, Move, Metadata (XMP), Rename, Organize, Clean Up, Photos Open and Add to Album panels over bright and dark photos with Reduce Transparency and Increase Contrast; the opaque fallback on macOS 14 and 15; VoiceOver landing on Stop Copying… and announcing each step once; Full Keyboard Access Tab and Space to the ✕; the window lock against real clicks in the Info inspector and toolbar; Escape cancelling inline folder and routing checks; the "Reading Photos selection…" row in the chooser; Arabic layout live.
-- [ ] **Rename/Organize result panel, live:** glass and Reduce Transparency in both appearances; VoiceOver announcing once after the sheet closes; ⌘Z and Undo from the panel during and after the refresh; the panel staying until Close.
+- [ ] **Rename/Organize result panel, live:** glass and Reduce Transparency in both appearances; VoiceOver announcing once after the sheet closes; ⌘Z and Undo from the panel during and after the refresh; the panel closing by itself 6 seconds after the refresh.
 
 ### Hardware and environments
 
@@ -269,6 +273,7 @@ These are deferred ideas. None starts without Alex's yes.
   - **Optional neutral-grey photo surround in light mode.** Reduces glare when
     judging exposure. Reopens the decision below to keep one neutral photo
     background; decide that first.
+- [ ] **Apple Photos file names:** Info shows a file's own name (`IMG_4107.HEIC`), while Grid and search know it as “Photo 1”. Find out what reading the names of a whole library costs, then use them in both.
 
 ## Decisions already made
 

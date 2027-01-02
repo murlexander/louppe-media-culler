@@ -24,14 +24,6 @@ final class Viewer {
     @ObservationIgnored private(set) var way = 1
     @ObservationIgnored private var before = ""
 
-    init(scenes: [Stack], scene: Int, shot: Int) {
-        self.scenes = scenes
-        self.scene = scene
-        self.shot = shot
-        line()
-        begin()
-    }
-
     init(scenes: [Stack], photo: String) {
         self.scenes = scenes
         let scene = scenes.firstIndex { $0.photos.contains { $0.id == photo } } ?? 0
@@ -228,6 +220,7 @@ struct ViewerScreen: View {
     /// The screen, with what it reads and lets go of as the photo and the zoom change.
     private var watched: some View {
         screen
+            .says($notice)
             .onChange(of: scan.stacks) {
                 // A viewer that is closing stays on its photo. The filter may take that one out of the grid at
                 // this moment, and going on to another would bring the viewer back into sight.
@@ -322,7 +315,7 @@ struct ViewerScreen: View {
             if !isSideways {
                 HStack(spacing: 8) {
                     backButton
-                    Spacer(minLength: 4)
+                    ZStack { if let notice = model.telling(notice) { NoticeText(text: notice) } }.frame(maxWidth: .infinity)
                     undoButton
                     shareButton
                     deleteButton
@@ -421,7 +414,9 @@ struct ViewerScreen: View {
                 .animation(.easeOut(duration: 0.12), value: viewer.verdict)
                 .allowsHitTesting(false)
             }
-            .overlay(alignment: .bottom) { Notices(text: $notice).padding(.bottom, viewer.photo.isVideo ? ClipBar.height + 18 : 8) }
+            // On its side the screen has no row above the photo. A few words stand in place of the date, and only a
+            // long message over the photo.
+            .overlay(alignment: .top) { if isSideways || isLow, !isBrief, let notice = model.telling(notice) { NoticeText(text: notice).padding(.horizontal, 12).padding(.vertical, 6).background(.black.opacity(0.6), in: .capsule).padding(.top, 20).padding(.horizontal, 76) } }
     }
 
     // MARK: Parts
@@ -455,17 +450,22 @@ struct ViewerScreen: View {
         if scan.source.card == nil { DeleteButton(id: viewer.photo.id, isCatch: { presses.isCatch }, tapped: { delete($0) }, held: { drop($0) }).disabled(scan.isDeleting) }
     }
 
+    private var isBrief: Bool { model.telling(notice).map { $0.count <= 28 } == true }
+
     private var position: some View {
         VStack(spacing: 1) {
             Text("\(viewer.place + 1) of \(viewer.count)").font(.headline).monospacedDigit().foregroundStyle(.white)
-            if isSideways, !isLow {
+            if isSideways || isLow, isBrief, let notice = model.telling(notice) {
+                // As high as the date.
+                Text(isLow ? " " : " \n ").lineLimit(2).frame(maxWidth: .infinity).overlay { NoticeText(text: notice) }
+            } else if isSideways, !isLow {
                 Text(viewer.photo.writtenDay)
-                Text(viewer.photo.when(.dateTime.hour().minute()))
+                Text(viewer.photo.isDated ? viewer.photo.when(.dateTime.hour().minute()) : " ")
             } else {
                 // A narrow phone and the largest text leave room for the time only.
                 // The day stands above the grid.
                 ViewThatFits(in: .horizontal) {
-                    if !textSize.isAccessibilitySize { Text("\(viewer.photo.writtenDay), \(viewer.photo.when(.dateTime.hour().minute()))") }
+                    if !textSize.isAccessibilitySize, viewer.photo.isDated { Text("\(viewer.photo.writtenDay), \(viewer.photo.when(.dateTime.hour().minute()))") }
                     Text(viewer.photo.when(.dateTime.hour().minute()))
                 }
             }

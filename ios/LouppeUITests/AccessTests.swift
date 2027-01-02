@@ -52,14 +52,17 @@ import XCTest
             XCTAssertTrue(app.buttons["album"].firstMatch.waitForExistence(timeout: 5))
             XCTAssertFalse(app.staticTexts["From My Mac"].exists, "his own albums stay his own")
             sleep(1); shot("25-limited-albums")
-            for _ in 0..<4 where !app.buttons["Custom"].isHittable { app.swipeDown(); sleep(1) }
+            for _ in 0..<4 where !app.buttons["all Dates"].isHittable { app.swipeDown(); sleep(1) }
         }
-        app.buttons["Custom"].tap()
-        app.buttons["Open"].tap()
+        app.buttons["all Dates"].tap()
+        let day = app.cells["day"].firstMatch
+        XCTAssertTrue(day.waitForExistence(timeout: 10))
+        day.tap()
         let tile = app.cells.matching(identifier: "tile").firstMatch
         XCTAssertTrue(tile.waitForExistence(timeout: 10))
         sleep(2)
         tile.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.86)).tap()
+        app.control("post").tap()
         XCTAssertTrue(app.buttons["add to album"].waitForExistence(timeout: 5))
         app.buttons["add to album"].tap()
         XCTAssertTrue(app.staticTexts["Albums Need Full Access"].waitForExistence(timeout: 5))

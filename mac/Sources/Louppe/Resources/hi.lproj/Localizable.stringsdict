@@ -466,22 +466,6 @@
 			<string>%2$@ समूह</string>
 		</dict>
 	</dict>
-	<key>%@ %lld groups are visible. Review only — nothing is changed automatically.</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>one</key>
-			<string>%3$@ %2$@ समूह दिख रहा है। केवल समीक्षा। कुछ भी अपने आप नहीं बदलता।</string>
-			<key>other</key>
-			<string>%3$@ %2$@ समूह दिख रहे हैं। केवल समीक्षा। कुछ भी अपने आप नहीं बदलता।</string>
-		</dict>
-	</dict>
 	<key>Clear Yes/No decisions from %lld items. Stars and color labels stay unchanged. Undo with ⌘Z.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
@@ -1841,33 +1825,6 @@
 			<string>%4$@ बेजोड़</string>
 		</dict>
 	</dict>
-	<key>Included %lld decisions from %lld earlier folder sessions.</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%3$#@count2@ से %1$#@count1@ शामिल किए गए।</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>one</key>
-			<string>%2$@ निर्णय</string>
-			<key>other</key>
-			<string>%2$@ निर्णय</string>
-		</dict>
-		<key>count2</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>one</key>
-			<string>%4$@ पिछले फ़ोल्डर सत्र</string>
-			<key>other</key>
-			<string>%4$@ पिछले फ़ोल्डर सत्रों</string>
-		</dict>
-	</dict>
 	<key>%lld originals are missing or changed since Louppe scanned them, so they weren't opened. Rescan the folder or reconnect its drive.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
@@ -2197,6 +2154,38 @@
 			<string>केवल %2$@ चयनित आइटम शामिल है।</string>
 			<key>other</key>
 			<string>केवल %2$@ चयनित आइटम शामिल हैं।</string>
+		</dict>
+	</dict>
+	<key>%lld channels</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ चैनल</string>
+			<key>other</key>
+			<string>%2$@ चैनल</string>
+		</dict>
+	</dict>
+	<key>%lld tracks</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%2$@ ट्रैक</string>
+			<key>other</key>
+			<string>%2$@ ट्रैक</string>
 		</dict>
 	</dict>
 </dict>

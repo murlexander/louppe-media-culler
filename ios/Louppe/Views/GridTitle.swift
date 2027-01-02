@@ -17,22 +17,22 @@ struct GridTitle {
         guard filter.isOn else {
             if isListing { return [CardWords.state(.listing, counts.total)] }
             let all = CardWords.count(counts.total)
-            if let grouped { return ["Grouping \(grouped) of \(toGroup ?? counts.total)"] }
-            let tail = scenes.map { " in \($0) \($0 == 1 ? "group" : "groups")" } ?? ""
+            if let grouped { return ["Grouping \(grouped.written) of \((toGroup ?? counts.total).written)"] }
+            let tail = scenes.map { " in \($0.written) \($0 == 1 ? "group" : "groups")" } ?? ""
             return [all + tail, all]
         }
         let going = isListing ? ", still reading" : grouped != nil ? ", grouping" : ""
         switch (filter.what, filter.mark) {
         case (.everything, nil):
             let all = CardWords.count(counts.matching)
-            return ["\(all), \(counts.hiddenCount) of them usually hidden\(going)", "\(all), \(counts.hiddenCount) usually hidden\(going)", all + going]
+            return ["\(all), \(counts.hiddenCount.written) of them usually hidden\(going)", "\(all), \(counts.hiddenCount.written) usually hidden\(going)", all + going]
         default:
             let whole = filter.what == .everything ? counts.total + counts.hiddenCount : counts.total
             let name = filter.name(besidePairs: counts.hasPairs)
-            return ["\(name), \(counts.matching) of \(whole)\(going)", "\(name), \(counts.matching)\(going)"]
-                + (filter.chosen.count > 1 ? ["\(filter.chosen.count) types, \(counts.matching)\(going)"] : [])
+            return ["\(name), \(counts.matching.written) of \(whole.written)\(going)", "\(name), \(counts.matching.written)\(going)"]
+                + (filter.chosen.count > 1 ? ["\(filter.chosen.count) types, \(counts.matching.written)\(going)"] : [])
                 // Nothing else in the bar says which mark it is.
-                + (filter.mark.map { ["\(GridFilter.name($0)), \(counts.matching)\(going)"] } ?? [])
+                + (filter.mark.map { ["\(GridFilter.name($0)), \(counts.matching.written)\(going)"] } ?? [])
         }
     }
 
@@ -50,7 +50,10 @@ struct GridTitle {
 
     /// The bar gives this line what its buttons leave, and cuts off the end of a longer one.
     private func text(width: CGFloat) -> String {
-        let font = UIFont.preferredFont(forTextStyle: .caption1)
-        return wordings.first { ($0 as NSString).size(withAttributes: [.font: font]).width <= width } ?? wordings.last!
+        wordings.first { Self.fits($0, width) } ?? wordings.last!
+    }
+
+    static func fits(_ text: String, _ width: CGFloat) -> Bool {
+        (text as NSString).size(withAttributes: [.font: UIFont.preferredFont(forTextStyle: .caption1)]).width <= width
     }
 }

@@ -13,7 +13,7 @@ struct PermissionsSettingsView: View {
             } header: {
                 Text(L10n.text("Folders, drives and cameras"))
             } footer: {
-                Text(L10n.text("macOS asks the first time Louppe opens a camera, card or external drive. You can change your answer in System Settings."))
+                Text(L10n.text("macOS asks the first time Louppe opens a camera, card or external drive."))
                     .fixedSize(horizontal: false, vertical: true)
             }
 

@@ -91,7 +91,7 @@ import XCTest
         let album = try await PhotoLibrary.add(ids, to: .new("Kept \(UUID().uuidString.prefix(4))")).album
         try await compare("six new ones in a new album")
         let assets = PhotoAssets.fetch(ids)
-        nonisolated(unsafe) let some = ids.compactMap { assets[$0] }
+        let some = ids.compactMap { assets[$0] }
         try await change("another day") { PHAssetChangeRequest(for: some[2]).creationDate = start - 86_400 * 400 }
         try await change("one taken out of the album, the album renamed") {
             let request = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [album], options: nil).firstObject.flatMap { PHAssetCollectionChangeRequest(for: $0) }

@@ -30,10 +30,10 @@ extension CameraFolder {
         let read: (Range<UInt64>) -> Data?
         let count: UInt64?
 
-        init?(_ url: URL) {
+        init?(_ url: URL, isCancelled: @escaping () -> Bool = { false }) {
             if let folder = CameraFolder.containing(url) {
                 count = folder.size(of: url).map(UInt64.init)
-                read = { try? folder.bytes(Int64($0.lowerBound)..<Int64($0.upperBound), of: url, priority: Int(QOS_CLASS_UTILITY.rawValue)) }
+                read = { try? folder.bytes(Int64($0.lowerBound)..<Int64($0.upperBound), of: url, priority: Int(QOS_CLASS_UTILITY.rawValue), isCancelled: isCancelled) }
             } else {
                 guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
                 count = try? file.seekToEnd()

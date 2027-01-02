@@ -46,7 +46,7 @@ import XCTest
         XCTAssertFalse(launch(on: 3).isDue, "closed without an answer")
     }
 
-    func testNoQuestionAfterAnAnswerUnderSupportLouppe() {
+    func testNoQuestionAfterAnAnswerUnderAboutAndSupport() {
         launch(on: 0).happened(.firstMark)
         let counts = launch(on: 1)
         counts.isSharing = false

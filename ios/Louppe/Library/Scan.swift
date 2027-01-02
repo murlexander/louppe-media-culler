@@ -135,28 +135,25 @@ final class Scan {
 
     /// What can be deleted now: only photos in the grid that pass the filter with their marks of this moment.
     /// Nothing on a card. A picture not read yet may be a receipt that the grid is about to hide, so the
-    /// unmarked ones wait until all have been read.
+    /// unmarked ones wait until all have been read. They are offered only once a photo here is marked Yes: before
+    /// that, no choice was made and it would delete them all.
     func removals(_ decisions: Decisions) -> [Removal] {
         guard source.card == nil else { return [] }
         let marks = decisions.marks, known = fresh.isEmpty ? readings : readings.merging(fresh) { $1 }
         let here = passing(stacks.flatMap(\.photos), marks, known)
         let isWaiting = !isRead && filter.what != .everything && here.contains { marks[$0.id] == nil && !$0.isScreenshot && known[$0.id] == nil }
-        return Removal.choices(among: here, marks: marks, canDelete: canDelete, isWaiting: isWaiting)
+        let hasYes = source.photos.contains { marks[$0.id] == .yes }
+        return Removal.choices(among: here, marks: marks, canDelete: canDelete, isWaiting: isWaiting).filter { hasYes || $0.what != .noAndUnmarked }
     }
 
-    /// Whether `removals` has any. The bar asks each time it is drawn, so the first photo that could go is enough.
-    func hasRemovals(_ decisions: Decisions) -> Bool {
-        guard source.card == nil else { return false }
-        let marks = decisions.marks
-        return stacks.contains { $0.photos.contains { photo in
-            let id = photo.id
-            guard marks[id] != .yes, canDelete[id]?.isFree == true else { return false }
-            return !passing([photo], marks, (fresh[id] ?? readings[id]).map { [id: $0] } ?? [:]).isEmpty
-        } }
+    /// Those marked Yes among the chosen types, in the order of the grid. Share and an album take these.
+    func picks(_ decisions: Decisions) -> [String] {
+        let marks = Self.marks(of: ids, in: source, decisions)
+        return passing(source.photos.filter { marks[$0.id] == .yes }, marks, fresh.isEmpty ? readings : readings.merging(fresh) { $1 }, GridFilter(what: filter.what)).map(\.id)
     }
 
-    private func passing(_ photos: [Photo], _ marks: [String: Decision], _ known: [String: PhotoReading]) -> [Photo] {
-        Filtered(photos, filter, marks: marks, settled: marks, kinds: kinds, readings: known).shown
+    private func passing(_ photos: [Photo], _ marks: [String: Decision], _ known: [String: PhotoReading], _ other: GridFilter? = nil) -> [Photo] {
+        Filtered(photos, other ?? filter, marks: marks, settled: marks, kinds: kinds, readings: known).shown
     }
 
     /// How many photos Delete No would take now. The bar asks at every mark, so only those marked No are looked at.
@@ -342,7 +339,7 @@ final class Scan {
         let stacks: [Stack]
         if isGrouped {
             let files = source.isSeparate ? Dictionary(grouping: photos) { CardPhoto.shot(of: $0.id) } : [:]
-            // A video is no shot of a scene, and stands alone unless he joins it to one.
+            // A video is no shot of a scene, and stands alone unless it was joined to one by hand.
             var groups = groups
             let shots = source.isSeparate ? Self.shots(photos) : photos
             for video in photos where video.isVideo && groups[video.id] == nil { groups[video.id] = "video " + video.id }

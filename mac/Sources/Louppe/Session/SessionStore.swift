@@ -271,7 +271,7 @@ final class SessionStore: ObservableObject {
                 if case .ready = phase {} else { closeSetupSheetsForRefresh() }
                 if let folder = statusNoticeFolder, sourceFolder?.standardizedFileURL != folder {
                     dismissStatusNotice()
-                } else if statusNotice?.closesItself == true {
+                } else if statusNotice?.endsWithReady == true {
                     if case .ready = phase {} else { dismissStatusNotice() }
                 }
             }
@@ -538,9 +538,9 @@ final class SessionStore: ObservableObject {
         if case .sourceOperation(let notice) = statusNotice { return notice }
         return nil
     }
-    /// How long the Export notice stays without a hovering pointer; captures
-    /// and tests lengthen it. Rename and Organize notices stay until closed.
-    var exportCompletionVisibleDuration: Duration = .seconds(6)
+    /// How long a result panel stays without a hovering pointer; captures
+    /// and tests lengthen it.
+    var resultPanelVisibleDuration: Duration = .seconds(6)
     @Announced var exportKeepersRequested = false
     /// The running Export flow's owner, from `presentExport` to `endExportFlow`.
     @Announced private(set) var exportFlow: ExportFlowOwner?
@@ -731,8 +731,8 @@ final class SessionStore: ObservableObject {
     private var sessionRecoveryEntryStorage: [SessionRecoveryEntry] = []
     var sessionRecoveryEntries: [SessionRecoveryEntry] { sessionRecoveryEntryStorage }
     /// What this Ready session included from other folders' sidecars; nil
-    /// when nothing contributed or the notice was dismissed.
-    @Announced var nestedSessionMergeSummary: NestedSessionMerge.Summary?
+    /// when nothing contributed. Never shown, so it must not redraw the window.
+    private(set) var nestedSessionMergeSummary: NestedSessionMerge.Summary?
     /// Never shown, so it must not redraw the window.
     private(set) var sessionContentCheck: SessionContentCheckState = .idle
 #if LOUPPE_TEST_SEAMS
@@ -1526,6 +1526,7 @@ final class SessionStore: ObservableObject {
     private var scanResumeIdentity: ScanResumeIdentity?
     private var nextScanResumeIdentityOverride: ScanResumeIdentity?
     private var deferredOrganizationUndo: SourceOrganizationUndoRecord?
+    var isHoldingUndoForRefresh: Bool { deferredOrganizationUndo != nil }
     /// Current file ID -> byte-exact parent path as it existed before Louppe
     /// first organized that physical file. Identity-based session restore
     /// remaps these keys after every organizer rescan.
@@ -6448,7 +6449,7 @@ final class SessionStore: ObservableObject {
         guard case .welcome = phase else { return false }
         return statusNotice == nil && scanError == nil && persistenceWarning == nil
             && cameraOpening.notice == nil && pinnedFolders.statusMessage == nil
-            && nestedSessionMergeNotice == nil && operationRecoveryReport == nil
+            && operationRecoveryReport == nil
             && !recoveryNeedsAttention && !isRecoveringInterruptedOperations
             && !isFileOperationRunning && !isXMPPublicationRunning && !isProgressFlowLocking
             && !isSessionCommandPresentationActive
@@ -6559,6 +6560,7 @@ final class SessionStore: ObservableObject {
             return currentSessionIsDurable ? L10n.text("Saved · see notice") : L10n.text("Not saved")
         }
         if activePersistenceSaveCount > 0 { return L10n.text("Saving…") }
+        if isRefreshingCamera { return L10n.text("Reading the camera…") }
         if sessionChangeGeneration == 0 { return L10n.text("Saved") }
         return currentSessionIsDurable ? L10n.text("Saved") : L10n.text("Saving…")
     }

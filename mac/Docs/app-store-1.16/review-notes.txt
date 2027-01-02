@@ -1,0 +1,31 @@
+Louppe helps people choose which of their photos and videos to keep. No account or sign-in. Every function is free.
+
+TRY IT (no camera needed)
+1. Unzip the attached sample-media.zip: 16 JPEG photos and a short video, all with a location.
+2. In Louppe choose Open Folder… and select "Louppe sample media".
+3. Press F for Yes, D for No, and the arrow keys to move. Gallery, Grid and Map are in the toolbar. ⌘Z undoes.
+4. Export copies the photos marked Yes to a folder you choose. Clean Up moves the ones marked No to the Trash, after a question.
+5. ⌘K opens the Command Palette. Type "videos" to show only the video.
+
+NEW: MAP
+Open the sample folder and choose Map, or press M. Nothing loads until you choose Show Map. Apple's map then comes through MapKit and opens on the area where the photos were taken. Louppe sends no photos or file names, doesn't use Location Services and never asks for the Mac's location. Settings > Permissions turns the map off.
+
+NEW: CAMERA ON A USB CABLE (optional)
+Set a camera to PTP or MTP, connect it and switch it on. macOS asks for access to removable volumes: choose Allow. The camera appears on the start screen under "Cameras and drives". Click it and its photos open without being copied. Export copies the chosen ones to a folder. If the camera lets a computer delete, Clean Up asks first, puts a copy in the Mac's Trash and then deletes the photo from the camera. Without a camera, all other parts can be reviewed with the sample folder.
+
+APPLE PHOTOS
+Open Apple Photos… asks for access to the library. Louppe needs the whole library because people review it, add their choices to albums and delete what they don't want. Nothing changes until the person confirms. Clean Up asks in Louppe first, then calls PhotoKit, so macOS shows its own question before anything is deleted. Deleted items stay in Recently Deleted in Photos for about 30 days. Photos downloads an item from iCloud only if Download from iCloud is on.
+
+ENTITLEMENTS
+- app-sandbox: the app runs in the sandbox.
+- files.user-selected.read-write: reads the folder a person opens, saves the marks in it, and copies, moves, renames or trashes files there only on their command.
+- files.bookmarks.app-scope: reopens recent and pinned folders, and finishes or undoes an interrupted file job.
+- personal-information.photos-library: the Apple Photos part above.
+- device.usb: only for cameras on a cable, through Apple's ImageCaptureCore.
+- network.client: only for Apple's map and the anonymous counts below.
+
+ANONYMOUS COUNTS
+The start screen asks whether to share six anonymous counts: that the person chose Share, their first Yes or No, a Yes or No on a later day, their first finished job, and their first use of a camera or card and of Apple Photos. Nothing is sent unless they choose Share. The app works the same either way, and Settings > Permissions > Share anonymous stats changes the choice. Each count is sent once, over HTTPS to louppe-counts.alex-markin.com, with only its name, "store", and the week, or "existing" for an older install. No identifier, file name or photo data.
+
+TIPS
+Louppe > Support Louppe… offers three optional consumable tips. A tip unlocks nothing in the Mac app. From time to time a short letter from the developer on the start screen mentions them. The rating request is Apple's own prompt.

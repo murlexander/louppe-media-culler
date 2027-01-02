@@ -72,9 +72,9 @@ final class AreaView: UIView, Ground {
     }
 
     /// Where the finger is in the window, for what moves with it.
-    var spot: CGPoint? { finger?.location(in: nil) }
+    var spot: CGPoint? { finger?.location(in: finger?.window) }
 
-    private func place(_ touch: UITouch) -> CGPoint { CGPoint(x: touch.location(in: ground).x, y: touch.location(in: nil).y) }
+    private func place(_ touch: UITouch) -> CGPoint { CGPoint(x: touch.location(in: ground).x, y: touch.location(in: touch.window).y) }
     private var side: Int { start.x < (ground?.bounds.midX ?? 0) ? -1 : 1 }
 
     private func end() {
@@ -161,7 +161,7 @@ final class AreaView: UIView, Ground {
     fileprivate func count(_ event: UIEvent, isNew: Bool) {
         let all = (event.allTouches ?? []).filter { $0.phase != .ended && $0.phase != .cancelled }
         began = began.filter { id, _ in all.contains { ObjectIdentifier($0) == id } }
-        for touch in all where began[ObjectIdentifier(touch)] == nil { began[ObjectIdentifier(touch)] = (touch.location(in: nil), touch.timestamp) }
+        for touch in all where began[ObjectIdentifier(touch)] == nil { began[ObjectIdentifier(touch)] = (touch.location(in: touch.window), touch.timestamp) }
         down = all.count { !isResting($0, at: event.timestamp) }
         stirring = all.count { way($0) > 3 }
         if isNew, all.count > 1 { joined() }
@@ -169,7 +169,7 @@ final class AreaView: UIView, Ground {
 
     private func way(_ touch: UITouch) -> CGFloat {
         guard let first = began[ObjectIdentifier(touch)]?.place else { return 0 }
-        let now = touch.location(in: nil)
+        let now = touch.location(in: touch.window)
         return hypot(now.x - first.x, now.y - first.y)
     }
 
@@ -219,7 +219,7 @@ private final class FingerWatch: UIGestureRecognizer {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        for touch in touches { fingers.landed(touch.location(in: nil), touch.timestamp) }
+        for touch in touches { fingers.landed(touch.location(in: touch.window), touch.timestamp) }
         fingers.count(event, isNew: true)
         thumb?.landed(touches, event)
     }

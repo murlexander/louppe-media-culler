@@ -580,16 +580,20 @@ struct ScanningView: View {
                         Text(L10n.text("Cancel Scan"))
                     }
                 }
-                .keyboardShortcut(.cancelAction)
+                .keyboardShortcut(escapeCancels ? .cancelAction : nil)
                 .help(L10n.text("Cancel scanning and return to the start screen (Esc)"))
             }
             LaunchToolbarTitle()
         }
         .navigationTitle("")
         .onExitCommand {
-            store.cancelScan()
+            if store.hasStatusNotice { store.dismissStatusNotice() } else if escapeCancels { store.cancelScan() }
         }
     }
+
+    /// Not while a result panel is up, which Esc closes, nor while the refresh
+    /// after Rename or Organize still holds its Undo: closing the folder loses it.
+    private var escapeCancels: Bool { !store.hasStatusNotice && !store.isHoldingUndoForRefresh }
 
     private var folderName: String {
         guard let folder = store.sourceFolder else { return L10n.text("Folder") }

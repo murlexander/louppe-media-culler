@@ -161,7 +161,7 @@
 "Share anonymous stats" = "Compartilhar dados anônimos";
 "Share anonymous stats with Louppe?" = "Compartilhar dados anônimos com o Louppe?";
 "Six counts, each sent once, with no files or IDs. You can change this in Settings. [What’s sent]" = "Seis contagens, cada uma enviada só uma vez, sem arquivos nem identificadores. Você pode mudar isso nos Ajustes. [O que é enviado]";
-"Sharing sends six anonymous counts to Louppe, once each: that you chose Share, your first Yes or No, a Yes or No on a later day within 30 days, your first finished job, such as Copy or Clean Up, and your first use of a camera or card and of Apple Photos. Each includes only the week and whether you got Louppe from the App Store or as a download. Louppe sends no files or IDs." = "Ao compartilhar, você envia ao Louppe seis contagens anônimas, só uma vez cada: que você escolheu Compartilhar, seu primeiro Sim ou Não, um Sim ou Não em um dia posterior, em até 30 dias, sua primeira tarefa concluída, como Copiar ou Limpar, e seu primeiro uso de uma câmera ou cartão e do Fotos da Apple. Cada uma inclui apenas a semana e se você obteve o Louppe pela App Store ou por download. O Louppe não envia arquivos nem identificadores.";
+"Six counts, each sent once, with no files or IDs. [What’s sent]" = "Seis contagens, cada uma enviada só uma vez, sem arquivos nem identificadores. [O que é enviado]";
 "Slower Playback" = "Reprodução mais lenta";
 "Choose a destination folder for every route before reviewing the copy plan." = "Escolha uma pasta de destino para cada rota antes de revisar o plano de cópia.";
 "Choose a destination folder for every route." = "Escolha uma pasta de destino para cada rota.";
@@ -232,7 +232,6 @@
 "Couldn't prepare safe saving for this folder. Nothing was saved; open it again." = "Não foi possível preparar o salvamento seguro nesta pasta. Nada foi salvo; abra-a novamente.";
 "Couldn't read {0}. Nothing was saved. Check folder access and rescan. {1}" = "Não foi possível ler {0}. Nada foi salvo. Verifique o acesso à pasta e faça uma nova verificação. {1}";
 "Star on GitHub" = "Dar estrela no GitHub";
-"Usage stats" = "Dados de uso";
 "macOS can't open {0}: its name isn't valid Unicode, probably because another computer named it. Rename it there and scan again. Nothing was saved." = "O macOS não consegue abrir {0}: o nome não é Unicode válido, provavelmente porque outro computador o nomeou. Renomeie-o lá e faça uma nova verificação. Nada foi salvo.";
 "“{0}” isn’t shown because macOS can’t read its name. Rename it on the computer that made it, then rescan." = "“{0}” não aparece porque o macOS não consegue ler o nome da pasta. Renomeie-a no computador em que foi criada e faça uma nova verificação.";
 "The file “{0}” isn’t shown because macOS can’t read its name. Rename it on the computer that made it, then rescan." = "O arquivo “{0}” não aparece porque o macOS não consegue ler o nome. Renomeie-o no computador em que foi criado e faça uma nova verificação.";
@@ -1302,7 +1301,6 @@
 
 
 
-"Dismiss notification" = "Dispensar notificação";
 
 
 "Luminance histogram" = "Histograma de luminância";
@@ -1554,7 +1552,7 @@
 "Not asked yet" = "Ainda não solicitado";
 "Folders, drives and cameras" = "Pastas, unidades e câmeras";
 "Files & Folders" = "Arquivos e Pastas";
-"macOS asks the first time Louppe opens a camera, card or external drive. You can change your answer in System Settings." = "O macOS pergunta na primeira vez que o Louppe abre uma câmera, um cartão ou uma unidade externa. Você pode mudar a resposta nos Ajustes do Sistema.";
+"macOS asks the first time Louppe opens a camera, card or external drive." = "O macOS pergunta na primeira vez que o Louppe abre uma câmera, um cartão ou uma unidade externa.";
 "This photo is in iCloud." = "Esta foto está no iCloud.";
 "This video is in iCloud." = "Este vídeo está no iCloud.";
 "Downloading from iCloud" = "Baixando do iCloud";
@@ -1835,9 +1833,8 @@
 "location" = "local";
 "place" = "lugar";
 "Apple draws this map. It opens on the places where the photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. You can turn the map off in Settings." = "A Apple desenha este mapa. Ele abre nos lugares onde as fotos foram tiradas, então a Apple consegue ver mais ou menos onde ficam. O Louppe não envia à Apple fotos nem nomes de arquivos. Você pode desativar o mapa nos Ajustes.";
-"Apple’s map" = "Mapa da Apple";
 "Show Apple’s map" = "Mostrar o mapa da Apple";
-"The map view opens on the places where your photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. With this off, the map view asks before it loads anything." = "A visualização de mapa abre nos lugares onde suas fotos foram tiradas, então a Apple consegue ver mais ou menos onde ficam. O Louppe não envia à Apple fotos nem nomes de arquivos. Com isto desativado, a visualização de mapa pergunta antes de carregar qualquer coisa.";
+"Apple can see roughly where your photos were taken. Louppe sends it no photos or file names." = "A Apple consegue ver mais ou menos onde suas fotos foram tiradas. O Louppe não envia a ela fotos nem nomes de arquivos.";
 "{0} Yes, {1} No, {2} Unmarked" = "{0} Sim, {1} Não, {2} sem marcação";
 "The camera was disconnected or switched off." = "A câmera foi desconectada ou desligada.";
 "The camera stopped answering. Switch it off and on, then try again." = "A câmera parou de responder. Desligue e ligue a câmera e tente novamente.";
@@ -1858,7 +1855,7 @@
 "“{0}” on the camera is not the photo shown here. Use Rescan Folder, then try again." = "“{0}” na câmera não é a foto mostrada aqui. Use Verificar pasta novamente e tente novamente.";
 "Slow connection" = "Conexão lenta";
 "This connection is slow, but the device supports a faster one. With a USB 3 or USB-C 10 Gbps cable, or another port, photos load faster." = "Esta conexão é lenta, mas o dispositivo aceita uma mais rápida. Com um cabo USB 3 ou USB-C de 10 Gbps, ou em outra porta, as fotos carregam mais rápido.";
-"Reading what is on “{0}”…" = "Lendo o conteúdo de “{0}”…";
+"Reading the camera…" = "Lendo a câmera…";
 "Not possible with photos on a camera. Copy your picks to this Mac first." = "Não é possível com fotos que estão numa câmera. Copie primeiro as escolhidas para este Mac.";
 "This camera doesn’t let a computer delete photos." = "Esta câmera não permite que um computador exclua fotos.";
 "Photos on a camera can only be copied." = "As fotos de uma câmera só podem ser copiadas.";
@@ -1889,3 +1886,6 @@
 "Cancel the check or wait for it to finish, then quit." = "Cancele a verificação ou espere ela terminar e depois saia.";
 "Everything here was deleted" = "Tudo o que estava aqui foi apagado";
 "Photos keeps the items in Recently Deleted for about 30 days." = "O Fotos mantém os itens em Apagados por cerca de 30 dias.";
+"Bit rate" = "Taxa de bits";
+"Picture profile" = "Perfil de imagem";
+"{0}-bit" = "{0} bits";

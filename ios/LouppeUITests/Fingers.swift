@@ -53,6 +53,30 @@ extension XCUIApplication {
     /// The counter stands in the viewer and nowhere else.
     var place: XCUIElement { descendants(matching: .any)["position"].firstMatch }
 
+    /// Something in the bar or the panel. A toggle there need not count as a button.
+    func control(_ name: String) -> XCUIElement { descendants(matching: .any)[name].firstMatch }
+
+    /// A choice or a button in the panel. The line under the title can begin with the same words.
+    func choice(_ name: String) -> XCUIElement {
+        let types = [XCUIElement.ElementType.button, .switch, .toggle].map(\.rawValue)
+        return descendants(matching: .any).matching(NSPredicate(format: "elementType IN %@ AND (label == %@ OR label BEGINSWITH %@)", types, name, name + ",")).firstMatch
+    }
+
+    /// What just happened: a short one is the line under the title, which the system makes, a long one the app's own text.
+    var notice: XCUIElement {
+        staticTexts.matching(NSPredicate(format: "identifier == 'notice' OR label BEGINSWITH 'Deleted ' OR label BEGINSWITH 'Nothing was ' OR label BEGINSWITH 'Undid ' OR label BEGINSWITH 'Put back '")).firstMatch
+    }
+
+    /// Opens the panel with the filter button, or closes it with a tap beside it, unless it is so already.
+    func panel(isOpen: Bool, line: UInt = #line) {
+        let group = control("group")
+        if group.exists != isOpen {
+            if isOpen { control("filter type").tap() } else { coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.2)).tap() }
+        }
+        XCTAssertTrue(isOpen ? group.waitForExistence(timeout: 5) : group.waitForNonExistence(timeout: 5), line: line)
+        sleep(1)
+    }
+
     /// The grid opens at its newest photos. A tap on the clock leads to the oldest.
     func toTheOldest() {
         coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: 8)).tap()

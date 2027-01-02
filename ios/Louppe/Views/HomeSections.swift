@@ -33,16 +33,11 @@ enum HomeCount {
     }
 }
 
-/// The page fades out under the clock, by the effect iOS has for the edge of a list.
+/// The page fades out under the clock. iOS 26 leaves that out unless a bar holds something, and on the way back from a
+/// grid iOS 27 makes it as tall as the bar that leaves, over the first heading. One blank point settles both.
 struct TopFade: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(iOS 27, *) {
-            content.scrollEdgeEffectStyle(.soft, for: .top)
-        } else {
-            // iOS 26 leaves the effect out unless a bar holds something, and one blank point is enough.
-            content.safeAreaBar(edge: .top, spacing: 0) { Text(" ").font(.system(size: 1)).accessibilityHidden(true) }
-                .scrollEdgeEffectStyle(.soft, for: .top)
-        }
+        content.safeAreaBar(edge: .top, spacing: 0) { Text(" ").font(.system(size: 1)).accessibilityHidden(true) }
     }
 }
 

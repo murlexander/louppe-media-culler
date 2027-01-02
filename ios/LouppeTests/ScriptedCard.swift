@@ -24,10 +24,8 @@ final class ScriptedCard: Card, @unchecked Sendable {
     private var contents: [String: Data]
     private var isPulled = false
     private var log: [(name: String, offset: Int64, count: Int)] = []
-    private var closes = 0
 
     var reads: [(name: String, offset: Int64, count: Int)] { lock.withLock { log } }
-    var isClosed: Bool { lock.withLock { closes > 0 } }
 
     convenience init(_ files: [(path: String, data: Data)], portion: Int = 100) { self.init("X-T50", files, portion: portion) }
 
@@ -83,7 +81,7 @@ final class ScriptedCard: Card, @unchecked Sendable {
 
     func address(of file: CardFile) async throws -> URL? { nil }
     func thumbnail(of file: CardFile, side: Int) async throws -> Data? { Shots.jpeg(0.5, width: 160, height: 120, date: nil) }
-    func close() { lock.withLock { closes += 1 } }
+    func close() {}
 }
 
 /// Files as cameras write them, made up.
@@ -203,6 +201,13 @@ enum Shots {
             return (raw ? [(name + ".RAF", raf(jpeg, sensor: 100_000 + index))] : []) + [(name + ".JPG", jpeg)]
         }
     }
+}
+
+extension Importer {
+    func start(_ shots: [CardPhoto], from session: CardSession) { start(shots.compactMap { job($0) }, from: session) }
+
+    /// Whether a file of this shot was imported and can no longer be found.
+    func isMissing(_ shot: CardPhoto) -> Bool { past(shot.id).isMissing(shot.files) }
 }
 
 @MainActor func waitUntil(_ seconds: Double = 10, _ isTrue: () -> Bool) async -> Bool {
