@@ -39,6 +39,38 @@ final class XMPFilterSortExportTests: XCTestCase {
         XCTAssertFalse(PhotoFilter().isActive)
     }
 
+    @MainActor func testMetadataMutationRefreshesActiveFilterAndSort() {
+        for key in [PhotoSort.Key.starRating, .colorLabel] {
+            let store = SessionStore(reviewDefaults: temporaryDefaults())
+            store.items = [item("A.JPG", stars: .one, color: .red), item("B.JPG", stars: .five, color: .purple)]
+            store.rebuildDerivedDataForTesting()
+            store.phase = .ready
+            store.sort = PhotoSort(key: .name, ascending: true)
+            func clearFirst() {
+                store.currentIndex = 0
+                if key == .starRating { store.setStarRating(nil) } else { store.setColorLabel(nil) }
+            }
+
+            // Sorted by name, so only the filter asks for a refresh.
+            store.filter.excludedStarStates = [.unrated]
+            store.filter.excludedColorStates = [.none]
+            XCTAssertEqual(store.visibleIndices, [0, 1])
+            clearFirst()
+            XCTAssertEqual(store.visibleIndices, [1])
+            XCTAssertEqual(store.currentIndex, 1)
+            store.undo()
+            XCTAssertEqual(store.visibleIndices, [0, 1])
+
+            store.resetFilter()
+            store.sort = PhotoSort(key: key, ascending: true)
+            XCTAssertEqual(store.visibleIndices, [0, 1])
+            clearFirst()
+            XCTAssertEqual(store.visibleIndices, [1, 0])
+            store.undo()
+            XCTAssertEqual(store.visibleIndices, [0, 1])
+        }
+    }
+
     func testExportPredicateUsesANDAndExplicitMultiselects() {
         let exact = item("EXACT.JPG", decision: .yes, stars: .four, color: .red)
         let wrongColor = item("BLUE.JPG", decision: .yes, stars: .four, color: .blue)

@@ -61,7 +61,8 @@ final class OSBuildMetadataTests: XCTestCase {
     func testSchemaAndZoneMismatchStayCold() async throws {
         for (context, reason) in [("5|Europe/Copenhagen|27.2.0|26B2", ArchiveMetadataIndex.MissReason.schema),
                                   ("4|UTC|27.2.0|26B2", .zone),
-                                  ("2|UTC|27.2.0|26B2", .zone)] {
+                                  ("2|UTC|27.2.0|26B2", .zone),
+                                  ("4|Europe/Copenhagen|27.2.0", .schema)] {
             let fixture = try ArchiveMetadataFixture(names: ["A.JPG", "B.JPG"])
             defer { fixture.remove() }
             try seed(fixture)

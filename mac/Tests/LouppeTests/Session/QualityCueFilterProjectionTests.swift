@@ -119,6 +119,21 @@ final class QualityCueFilterProjectionTests: XCTestCase {
         XCTAssertEqual(total, 4)
     }
 
+    /// The photo changes while it is measured: the late result belongs to the old file.
+    func testSameIDReplacementRejectsRetiredEvidenceBeforeRestart() async throws {
+        let probe = CueProjectionProbe(deferred: true)
+        let store = makeStore(items: [photo("A.JPG", order: 0)], probe: probe)
+        store.startQualityCueAnalysis()
+        try await waitUntil { await probe.totalCalls == 1 }
+        store.items = [photo("A.JPG", order: 0, bytes: 2)]
+        store.rebuildDerivedDataForTesting()
+        await probe.releaseAll()
+        try await Task.sleep(for: .milliseconds(40))
+        XCTAssertTrue(store.qualityCueEvidence.isEmpty)
+        store.startQualityCueAnalysis()
+        try await waitUntil { store.qualityEvidence(for: store.items[0]) != nil }
+    }
+
     func testOtherFiltersSortAndSelectionIntersectWarmCueMembership() async throws {
         let items = [
             photo("Z.JPG", order: 0, iso: 6_400, camera: "Camera A", rating: .yes, stars: .five, color: .red),
