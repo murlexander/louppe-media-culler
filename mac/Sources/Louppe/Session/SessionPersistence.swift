@@ -55,7 +55,7 @@ extension SessionPersistenceClient {
 /// a newer one.
 actor SessionPersistence: SessionPersistenceClient {
     static let defaultMaximumSnapshotBytes = 512 * 1_024 * 1_024
-    enum SidecarRevision: Sendable, Equatable {
+    enum SidecarRevision: Sendable, Hashable {
         case absent
         case content(String)
         case unavailable
@@ -258,13 +258,14 @@ actor SessionPersistence: SessionPersistenceClient {
     }
 
     var latestSequenceByFolder: [String: UInt64] = [:]
+    /// The sidecar as it was read, or as this access last saved it durably.
     var revisionByAccessID: [UUID: SidecarRevision] = [:]
     var backupRevisionByAccessID: [UUID: SidecarRevision] = [:]
     var snapshotGenerationByAccessID: [UUID: UInt64] = [:]
-    /// A sidecar this access may have renamed into place just before its volume
-    /// disappeared. After a reconnect, only this exact revision may be adopted.
-    var possibleCommittedSidecarRevisionByAccessID:
-        [UUID: SidecarRevision] = [:]
+    /// Sidecars this access may have renamed into place since then, without a
+    /// flush that worked. After a reconnect the card can hold any of them, or
+    /// still the one above. Everything else is another writer's.
+    var possibleSidecarRevisionsByAccessID: [UUID: Set<SidecarRevision>] = [:]
     /// The last snapshot checked and encoded, so the next save checks and
     /// encodes only the entries that changed.
     var keptSnapshot: EncodedSnapshot?
