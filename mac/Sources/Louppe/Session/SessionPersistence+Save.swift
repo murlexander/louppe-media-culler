@@ -22,8 +22,6 @@ extension SessionPersistence {
         /// The only contents this save may replace.
         var sidecarRevision: SidecarRevision
         let backupRevision: SidecarRevision
-        /// The sidecar was perhaps replaced just before its volume disappeared.
-        var sidecarMayBeNew = false
     }
 
     func save(
@@ -154,8 +152,7 @@ extension SessionPersistence {
             return try saveToSidecar(&save)
         } catch SaveGuardError.sourceFolderUnavailable {
             // An ejected card's session goes to its backup, without touching the
-            // absent path. The sidecar can't be inspected any more, so its last
-            // proven revision counts.
+            // absent path. What its sidecar may hold counts again when it is back.
             return try saveToBackup(save, sidecarFailure: .volumeUnavailable)
         }
     }
@@ -208,6 +205,7 @@ extension SessionPersistence {
             throw SaveGuardError.sidecarChanged
         }
 
+        var reachedRename = false
         do {
             try DurableFileIO.atomicWrite(
                 save.data,
@@ -217,13 +215,14 @@ extension SessionPersistence {
                 validateBeforeReplace: {
                     try requireFolder(of: save)
                     try requireReplaceableCopies(save)
+                    reachedRename = true
                 },
                 afterReplaceForTesting: { [afterSidecarReplaceForTesting] in
                     try afterSidecarReplaceForTesting?()
                 }
             )
         } catch let error where !(error is SaveGuardError) {
-            return try finishFailedSidecarWrite(&save, error: error)
+            return try finishFailedSidecarWrite(&save, error: error, reachedRename: reachedRename)
         }
         return finishSidecarSave(save)
     }
@@ -238,16 +237,26 @@ extension SessionPersistence {
         return .savedToSidecar
     }
 
-    private func finishFailedSidecarWrite(_ save: inout SaveTransaction, error: Error) throws -> SaveResult {
+    private func finishFailedSidecarWrite(
+        _ save: inout SaveTransaction,
+        error: Error,
+        reachedRename: Bool
+    ) throws -> SaveResult {
         var sidecarFailure = Self.failureReason(for: error)
+        let accessID = save.access.id
         // Read before the folder check: if the card vanishes in between, a
         // missing sidecar must not pass for one that was really inspected.
         let visible = sidecarRevision(at: save.sidecar)
-        // True only while this check can throw: for a folder that is gone,
-        // `saveWhileHoldingLock` then saves to the backup and needs to know.
-        save.sidecarMayBeNew = true
+        let oldIsVisible = visible != .absent && visible == save.sidecarRevision
+        if reachedRename && !oldIsVisible {
+            // The new bytes may be in place, and no later check can rule it out
+            // while a card is failing. Another save may adopt exactly them, and
+            // needs a higher generation. If they can't be there, a raised one
+            // would let this backup outrank newer ratings from another Mac.
+            possibleCommittedSidecarRevisionByAccessID[accessID] = save.newRevision
+            if let generation = save.generation { snapshotGenerationByAccessID[accessID] = generation }
+        }
         try requireFolder(of: save)
-        save.sidecarMayBeNew = false
         try afterFailedSaveFolderCheckForTesting?()
         if visible == save.newRevision {
             // The new bytes are visible, which doesn't prove that they are
@@ -255,7 +264,7 @@ extension SessionPersistence {
             // flushed backup counts as success.
             save.sidecarRevision = save.newRevision
             recordObservedSave(save, sidecar: save.newRevision, backup: save.backupRevision)
-            possibleCommittedSidecarRevisionByAccessID[save.access.id] = nil
+            possibleCommittedSidecarRevisionByAccessID[accessID] = nil
             do {
                 try retryDirectorySync(at: save.sidecar) {
                     try requireFolder(of: save)
@@ -279,13 +288,6 @@ extension SessionPersistence {
         _ save: SaveTransaction,
         sidecarFailure: FailureReason
     ) throws -> SaveResult {
-        let accessID = save.access.id
-        if save.sidecarMayBeNew {
-            // Even if the backup is unreadable or fails too, a reconnect may
-            // adopt these bytes.
-            possibleCommittedSidecarRevisionByAccessID[accessID] = save.newRevision
-            if let generation = save.generation { snapshotGenerationByAccessID[accessID] = generation }
-        }
         guard save.backupRevision != .unavailable else {
             return .failed(SaveFailure(sidecar: sidecarFailure, backup: .other))
         }
@@ -296,7 +298,7 @@ extension SessionPersistence {
             }
             recordSuccessfulSave(save, sidecar: sidecar, backup: save.newRevision)
             if sidecar == save.newRevision {
-                possibleCommittedSidecarRevisionByAccessID[accessID] = nil
+                possibleCommittedSidecarRevisionByAccessID[save.access.id] = nil
             }
             return .savedToBackup(sidecarFailure: sidecarFailure)
         } catch let error where !(error is SaveGuardError) {
