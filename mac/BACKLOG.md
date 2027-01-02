@@ -5,7 +5,7 @@ and the App Store. 1.16.0 (21) is on `main` and on hold until Alex says when.
 Finished work is in [CHANGELOG.md](CHANGELOG.md); this backlog holds unfinished
 work only.
 
-[Release 1.16](#release-116) · [Agent work](#agent-work) ·
+[After 1.16](#after-the-116-release) · [Agent work](#agent-work) ·
 [Manual acceptance](#manual-acceptance-needs-hardware-or-alex) ·
 [Later and research](#later-and-research) ·
 [Decisions already made](#decisions-already-made) ·
@@ -18,24 +18,18 @@ is done. Check current code and reproduce suspected bugs before changing
 behavior. Implementation alone does not close manual acceptance. Research notes,
 publicity plans and CAS notes stay in Obsidian.
 
-## Release 1.16
+## After the 1.16 release
 
-Alex, 2 January 2027: he tries the installed version first, and the app goes out only after his
-OK. The website may go live whenever it fits; plan: right after that OK, because its pages describe
-1.16. Decided: this version keeps the current preview video, Apple's reviewer gets
-`sample-media.zip`, and the Korean subtitle has no stars. Follow the
-[release procedure](#release-procedure); these are the steps only 1.16 needs.
+1.16.0 (21) is public since 2 January 2027 ([release](https://github.com/murlexander/louppe-media-culler/releases/tag/v1.16.0))
+and waits for Apple's review since the same day.
 
-- [ ] **Build.** No 1.16 build was ever uploaded, so build number 21 is free. Build, sign and notarize from `main`. The changelog is dated 2 January 2027; correct it if the release moves. The GitHub notes are ready in `dist/release-preparation/1.16.0-21-2027-01-02/texts`.
-- [ ] **Website first.** Branch `site-1.16` (worktree `~/.push-worktrees/louppe-site-116`) is checked and ready since 2 January 2027. Publish it just before the app, so “What’s sent” opens the finished page. If that is after 2 January, change the privacy date first; the branch's `BACKLOG.md` names the files and what follows publishing.
-- [ ] **Usage counts.** The Worker and database at `louppe-counts.alex-markin.com` are live with all six counts; the read token is in Keychain `louppe-counts`/`read-token`. In App Store Connect, set the privacy answers to Product Interaction, Analytics, not linked, no tracking, and paste the review notes, which cover the counts and `network.client`. Then update the `louppe-stats` skill: add the app counts; `Louppe.zip` counts installs, `Louppe-update.zip` counts Sparkle updates.
-- [ ] **App Store Connect.** Use the 1.16.0 draft (release type manual). Its 11 locales still hold the 1.15 text: fill all 15 from `Docs/app-store-1.16/metadata.json` when the build is there. Polish, Korean, Italian and Dutch are new; the US name test waits for the next version. The review notes are in `Docs/app-store-1.16/review-notes.txt`, the sample media in `dist/release-preparation/1.16.0-21-2027-01-02/store`, the signed-build checks for the map in `~/Documents/code/Codex/2026-12-23-bold-push/louppe-growth/release-1.16-map.md`, whose listing text is out of date.
-  - The age rating answers are due 15 January 2027. A featuring nomination names 14 January; if the release moves, change its date.
-  - Declare Dark Interface, Differentiate Without Color Alone and Reduced Motion for Mac. Leave out VoiceOver, Voice Control, Sufficient Contrast, Captions and Audio Descriptions until someone tests them.
-- [ ] **Store pictures.** The preview video and the first screenshot (11 locales) are in the draft, made from `e82941d6`: `media-library/2026-12-26-store-preview/exports/`. Checked against `dbf2a832` on 2 January: the 11 screenshots are still true. The video is not in four of its six scenes (open, marks, focus, map), because the zoom control and the map's buttons were darker then. Film it again from the release commit with the desktop handed over, as the README there says. First point `app` in `scripts/build_capture.py` at `store-film/mac`, because the package moved. Check both again if the toolbar, Gallery, Grid, Map, Filter or Export changes before the release. Replace only screenshot 1 and keep the subtitle “Rate & sort RAW, JPEG, video”.
+- [ ] **Release it in the Mac App Store.** It has manual release, so Apple's approval alone doesn't publish it. On that day, publish the accessibility draft (Dark Interface, Differentiate Without Color Alone, Reduced Motion) and change the featuring nomination's date, which names 14 January. The age rating answers are due 15 January 2027.
+- [ ] **Usage counts in the stats.** Update the `louppe-stats` skill: add the app counts (read token in Keychain `louppe-counts`/`read-token`); `Louppe.zip` counts installs, `Louppe-update.zip` counts Sparkle updates.
+- [ ] **Film the Store preview again.** Four of its six scenes (open, marks, focus, map) show darker zoom and map buttons than the app has. It needs the desktop handed over; steps in `media-library/2026-12-26-store-preview/`. First point `app` in `scripts/build_capture.py` at `store-film/mac`, because the package moved.
 
 ## Agent work
 
+- [ ] **Speed and subtitles in the player bar (Alex, 2 January 2027: approved, in the same update as the code cleanup).** Both leave Info and become two small buttons between the duration and the volume: the current speed as text, then a captions icon. Each opens a menu; several audio tracks are chosen in the subtitles menu. Accent color when the speed isn't 1× or subtitles are on. In a narrow window both go in the upper row. Audio files get the speed button; Grid keeps its speed keys. Build it on the cleanup's finished branch.
 - [ ] **Folder name in the window title (Alex, 29 December 2026: worth doing; from the 19 November review).** Today the window has no title and draws the folder name and counts in the middle of the toolbar.
   - The title is the selected subfolder's name, else the opened folder's, or the Photos batch title. The counts and the save status are the subtitle; “Not saved” and “Check saving” come first, so they never get cut off. While a folder opens, the subtitle shows the progress.
   - What it gives: long names stay readable, and the Window menu, Mission Control and VoiceOver name the folder.
@@ -97,6 +91,7 @@ None counts as passed until run in its stated environment. Owner: **Alex** unles
 - [ ] **Culling on other cameras:** Canon, Nikon and Sony over PTP, one that refuses partial reads, a camera with two cards, a card with video folders, and clips, also over 4 GB. Checked only with a Fujifilm X-T50.
 - [ ] **Deleting on other cameras:** whether a RAW stays when its JPEG is deleted, on Canon, Nikon and Sony. An X-T50 keeps it (26 December 2026). Louppe checks this on each camera and keeps a copy until then (`CameraFolder.partners`).
 - [ ] **Nikon clips over 4 GB by cable:** Nikon has its own 64-bit size (0x9421) and read (0x9431) commands, through `requestSendPTPCommand`. Until then such clips don't open. Needs a Nikon.
+- [ ] **1.16, not checked before its release:** accented names on exFAT cards and network drives, and sound coming back when the volume slider moves on a muted video.
 - [ ] **Cards and folder switching:** Rename/Organize, Undo and interrupted recovery on an exFAT card; quick Finder, Dock and pinned-folder switching in the signed sandboxed build.
 - [ ] **Displays and playback:** Retina/non-Retina display changes, resizing and full screen while photos decode; video full screen and Picture in Picture.
 - [ ] **Photos portrait playback:** verify full top/bottom bars while playing and resizing portrait/rotated originals; live light/dark captures verify the paused first-frame fit.
