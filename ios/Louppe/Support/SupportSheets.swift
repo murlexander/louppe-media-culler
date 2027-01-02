@@ -190,7 +190,8 @@ struct AboutSheet: View {
                 Section { Text("Louppe \(Self.version)") }
             }
             .navigationTitle("About and Support").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() }.keyboardShortcut(.cancelAction) } }
+            // White on the accent of the dark look is hard to read.
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() }.keyboardShortcut(.cancelAction).tint(.louppeFilledAccent) } }
         }
         .scrollEdgeEffectStyle(.soft, for: .top)
         .presentationDetents([.medium, .large])
