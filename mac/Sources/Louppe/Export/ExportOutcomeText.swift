@@ -1,23 +1,5 @@
 import Foundation
 
-/// One spoken form for a result, joined as VoiceOver reads a list. A status
-/// panel announces its title with the detail (`announcement`). A result
-/// sheet's heading already reads its title, so the summary VoiceOver lands
-/// on below it starts after the title (`belowHeading`).
-enum SpokenSummary {
-    static func announcement(title: String, _ parts: String?...) -> String {
-        join([title] + parts)
-    }
-
-    static func belowHeading(_ parts: String?...) -> String {
-        join(parts)
-    }
-
-    private static func join(_ parts: [String?]) -> String {
-        parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
-    }
-}
-
 /// What recovery did for an interrupted Copy or Move, once it finished.
 enum ExportRecoveryDisposition: Equatable, Sendable {
     /// Every file is accounted for.
@@ -27,7 +9,6 @@ enum ExportRecoveryDisposition: Equatable, Sendable {
 }
 
 extension ExportManager.Outcome {
-    /// The same result, once recovery has finished.
     func resolvingRecovery(_ disposition: ExportRecoveryDisposition?) -> Self {
         guard recoveryRequired, let disposition else { return self }
         var outcome = self
@@ -35,7 +16,6 @@ extension ExportManager.Outcome {
         return outcome
     }
 
-    /// The result's headline, shared by the Export sheet and the completion panel.
     var resultTitle: String {
         if recoveryRequired {
             if recoveryDisposition == .needsAttention { return L10n.text("Files need attention") }
@@ -48,7 +28,6 @@ extension ExportManager.Outcome {
     /// The result sheet's spoken summary below its heading.
     var sheetSummary: String { SpokenSummary.belowHeading(resultMessage) }
 
-    /// The result's detail: counts, destination and any problem.
     var resultMessage: String {
         if recoveryRequired {
             let cause = failureMessage.map {
@@ -119,30 +98,6 @@ extension ExportManager.Outcome {
         }
         return text
     }
-}
-
-/// A clean Copy or Move result, shown as a floating status panel after the
-/// Export sheet closes. Results with problems or XMP counts stay in the sheet,
-/// which has room for them.
-struct ExportCompletionNotice: Equatable, Identifiable {
-    let id = UUID()
-    let title: String
-    let detail: String
-    /// The folder Show in Finder reveals: the first one for a routed Copy.
-    let revealURL: URL
-    let revealTitle: String
-
-    init?(outcome: ExportManager.Outcome) {
-        guard outcome.isClean, outcome.xmpSummary == nil,
-              outcome.mode == .copy || outcome.mode == .move else { return nil }
-        title = outcome.resultTitle
-        detail = outcome.resultMessage
-        revealURL = outcome.destination
-        revealTitle = outcome.revealTitle
-    }
-
-    /// Spoken once when the panel appears.
-    var announcement: String { SpokenSummary.announcement(title: title, detail) }
 }
 
 extension ExportManager.Outcome {

@@ -7,7 +7,6 @@ enum UserAsk: Equatable, Sendable {
     case usageCountsConsent
     /// Store build: Apple's rating request.
     case ratingRequest
-    /// Alex's letter on Welcome.
     case supportLetter
 }
 
@@ -45,7 +44,7 @@ enum SupportRoute: Equatable, Sendable {
     /// Store build: the StoreKit tip window.
     case tip
     #if !APP_STORE
-    /// Direct build only: Revolut, with GitHub beside it.
+    /// Direct build: Revolut, with GitHub beside it.
     case direct
     #endif
 
@@ -164,7 +163,6 @@ final class SupportAsks: ObservableObject {
         session.show(.usageCountsConsent)
     }
 
-    /// A Yes or No the photographer applied (`SessionStore.userDidMark`).
     func recordSorting() {
         guard isActive else { return }
         let date = now()

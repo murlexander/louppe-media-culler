@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Shared native configuration presentation for Settings and setup sheets.
-/// The Form is the only scrolling owner; its controls adapt to current macOS.
+/// For Settings and setup sheets. The Form is the only scrolling owner.
 struct LouppeSettingsForm<Content: View>: View {
     /// The edges that get the form's outer margin. `SheetForm` passes
     /// `.horizontal`, so rows scroll out of sight exactly at its rules.

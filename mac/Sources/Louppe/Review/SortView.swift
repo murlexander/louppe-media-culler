@@ -1,8 +1,6 @@
 import SwiftUI
 
-/// Sort and grouping settings with separate grouped-review commands, in the
-/// same compact popover layout as Filter. It only reorders what's shown and
-/// never touches ratings.
+/// Only reorders what's shown; ratings stay.
 struct SortView: View {
     @ObservedObject var store: SessionStore
 
@@ -10,7 +8,7 @@ struct SortView: View {
         CompactToolbarPopover(title: L10n.text("Sort"), done: { store.isSortPresented = false },
                               reset: store.resetSort, canReset: store.isSortActive) {
             VStack(alignment: .leading, spacing: 8) {
-                pickerRow(L10n.text("Sort by"), value: store.sort.key.popoverLabel,
+                pickerRow(L10n.text("Sort by"), value: store.sort.key.preferenceTitle,
                           selection: $store.sort.key, identifier: "louppe.sortKey") {
                     sortOption(.captureDate)
                     sortOption(.name)
@@ -55,8 +53,7 @@ struct SortView: View {
                     Text(L10n.text("Review groups"))
                         .font(.subheadline.weight(.semibold))
                         .accessibilityAddTraits(.isHeader)
-                    // Entering a group may first run asynchronous analysis, so
-                    // these are explicit commands rather than an optimistic selection.
+                    // Entering a group may analyze first, so these are commands, not a selection.
                     reviewModeButton(.exactDuplicates)
                     reviewModeButton(.likelySimilarPhotos)
 
@@ -131,7 +128,7 @@ struct SortView: View {
     }
 
     private func sortOption(_ key: PhotoSort.Key, disabled: Bool = false) -> some View {
-        Text(verbatim: key.popoverLabel).tag(key).disabled(disabled)
+        Text(verbatim: key.preferenceTitle).tag(key).disabled(disabled)
     }
 
     private func reviewModeButton(_ mode: DuplicateBurstAnalysis.ReviewMode) -> some View {
@@ -185,31 +182,6 @@ struct SortView: View {
         case ...5: return L10n.text("Strict")
         case 6...10: return L10n.text("Balanced")
         default: return L10n.text("Broad")
-        }
-    }
-}
-
-private extension PhotoSort.Key {
-    var popoverLabel: String {
-        switch self {
-        case .captureDate: return L10n.text("Date taken")
-        case .name: return L10n.text("Name")
-        case .decision: return L10n.text("Decision")
-        case .starRating: return L10n.text("Star rating")
-        case .colorLabel: return L10n.text("Color label")
-        case .subfolder: return L10n.text("Subfolder")
-        case .folderHierarchy: return L10n.text("Folder hierarchy")
-        case .fileType: return L10n.text("File type")
-        case .mediaKind: return L10n.text("Media type")
-        case .camera: return L10n.text("Camera")
-        case .lens: return L10n.text("Lens")
-        case .aperture: return L10n.text("Aperture")
-        case .shutterSpeed: return L10n.text("Shutter speed")
-        case .iso: return "ISO"
-        case .duration: return L10n.text("Media duration")
-        case .videoResolution: return L10n.text("Video resolution")
-        case .videoFrameRate: return L10n.text("Video frame rate")
-        case .videoCodec: return L10n.text("Video codec")
         }
     }
 }

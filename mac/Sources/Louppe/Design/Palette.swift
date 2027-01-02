@@ -2,8 +2,6 @@ import SwiftUI
 import AppKit
 
 extension Color {
-    /// The single background gray used everywhere in the app (Browser, photo
-    /// pane, info panel, Grid view) so there's one consistent shade.
     static let appBackground = Color(nsColor: .windowBackgroundColor)
 
     /// The accent for active states and primary actions: Louppe purple

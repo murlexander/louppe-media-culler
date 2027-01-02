@@ -24,8 +24,6 @@ extension PhotoColorLabel {
     }
 }
 
-/// Independent decision, star, and color controls shared by single-photo and
-/// batch editing in the Info panel.
 struct MetadataEditingControls: View {
     @ObservedObject var store: SessionStore
     var showsDecision = true
@@ -101,7 +99,7 @@ struct MetadataEditingControls: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 ColorLabelMark(state: color)
-                ValueMenu(L10n.text("Color label"), value: colorLabelText(for: color), selection: Binding(
+                ValueMenu(L10n.text("Color label"), value: color.displayName, selection: Binding(
                     get: { color },
                     set: { state in
                         switch state {
@@ -140,24 +138,13 @@ struct MetadataEditingControls: View {
         switch state {
         case .stars(let selected) where selected.count >= rating.count:
             return .louppeAccent
-        case .mixed:
-            return .secondary
         default:
             // Available empty stars stay readable, not disabled-looking.
             return .secondary
         }
     }
-
-    private func colorLabelText(for state: PhotoItemColorLabelState) -> String {
-        switch state {
-        case .none: return L10n.text("None")
-        case .label(let label): return label.localizedDisplayName
-        case .mixed: return L10n.text("Mixed")
-        }
-    }
 }
 
-/// The one decision control used in both the filename row and batch editor.
 struct MetadataDecisionButton: View {
     @ObservedObject var store: SessionStore
     let size: CGFloat
@@ -221,92 +208,5 @@ struct ColorLabelMark: View {
         }
         .frame(width: 12, height: 12)
         .accessibilityHidden(true)
-    }
-}
-
-/// The color label as a swatch, or its name with Differentiate Without Color.
-/// `isCompact` shortens the name to the swatch's size (Browser's narrow
-/// places), so that setting never leaves color as the only cue.
-struct TileColorLabelBadge: View {
-    let state: PhotoItemColorLabelState
-    var showsName = false
-    var isCompact = false
-
-    var body: some View {
-        if showsName, isCompact, case .label(let label) = state {
-            Text(label.localizedAbbreviation)
-                .font(.caption2.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(width: TileBadgeLayout.height - 4)
-                .frame(width: TileBadgeLayout.height, height: TileBadgeLayout.height)
-                .mediaBadgeBackdrop(RoundedRectangle(cornerRadius: 6, style: .continuous), role: .text)
-        } else if showsName, !isCompact {
-            Text(title)
-                .font(.caption2.weight(.semibold))
-                .lineLimit(1)
-                .padding(.horizontal, 5)
-                .frame(height: TileBadgeLayout.height)
-                .mediaBadgeBackdrop(Capsule(), role: .text)
-        } else {
-            ColorLabelMark(state: state)
-                .frame(width: TileBadgeLayout.height, height: TileBadgeLayout.height)
-                .mediaBadgeBackdrop(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        }
-    }
-
-    private var title: String {
-        switch state {
-        case .none: L10n.text("None")
-        case .mixed: L10n.text("Mixed")
-        case .label(let label): label.localizedDisplayName
-        }
-    }
-}
-
-/// The star count as a capsule; `isVertical` stacks the star over the count
-/// where Browser's column beside portrait media is narrower than the capsule.
-struct TileStarBadge: View {
-    let state: PhotoItemStarRatingState
-    var isVertical = false
-
-    var body: some View {
-        if isVertical {
-            VStack(spacing: 0) {
-                Image(systemName: "star.fill")
-                    .font(.system(size: TileBadgeLayout.iconSize, weight: .semibold))
-                Text(count)
-                    .font(.system(size: TileBadgeLayout.iconSize, weight: .semibold))
-            }
-            .padding(.vertical, 4)
-            .frame(width: TileBadgeLayout.height)
-            .mediaBadgeBackdrop(Capsule())
-        } else {
-            Group {
-                switch state {
-                case .unrated:
-                    EmptyView()
-                case .stars(let rating):
-                    HStack(spacing: 1) {
-                        Image(systemName: "star.fill")
-                        Text(L10n.number(rating.count))
-                    }
-                case .mixed:
-                    Text("★–")
-                }
-            }
-            .font(.system(size: TileBadgeLayout.iconSize, weight: .semibold))
-            .padding(.horizontal, 5)
-            .frame(height: TileBadgeLayout.height)
-            .mediaBadgeBackdrop(Capsule())
-        }
-    }
-
-    private var count: String {
-        switch state {
-        case .unrated: ""
-        case .stars(let rating): L10n.number(rating.count)
-        case .mixed: "–"
-        }
     }
 }

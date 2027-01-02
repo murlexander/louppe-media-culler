@@ -46,10 +46,7 @@ enum ReviewCollectionMetrics {
     /// Arrow-key columns from the pane width a GeometryReader reports. The
     /// persistent legacy scroller owns a real gutter inside that width.
     @MainActor
-    static func gridColumnCount(
-        paneWidth: CGFloat, thumbnailSize: CGFloat,
-        gutterWidth: CGFloat = PersistentVerticalScroller.gutterWidth
-    ) -> Int {
-        gridColumnCount(clipWidth: max(1, paneWidth - gutterWidth), thumbnailSize: thumbnailSize)
+    static func gridColumnCount(paneWidth: CGFloat, thumbnailSize: CGFloat) -> Int {
+        gridColumnCount(clipWidth: max(1, paneWidth - PersistentVerticalScroller.gutterWidth), thumbnailSize: thumbnailSize)
     }
 }

@@ -29,6 +29,18 @@ final class ReviewCollectionController {
         document?.applyPendingPosition()
     }
 
+    /// Starts a new mount, once the callbacks are set. A restored receipt
+    /// positions the viewport without following; the current tile still needs
+    /// tracking for later reorders and resizes.
+    func mount(at receipt: ReviewCollectionViewportReceipt?, currentID: String?) {
+        self.currentID = currentID
+        if let receipt {
+            restoreViewport(receipt)
+        } else if let currentID {
+            follow(id: currentID)
+        }
+    }
+
     func snapshotViewport() -> ReviewCollectionViewportReceipt? { document?.snapshotViewport() }
 }
 
@@ -39,9 +51,8 @@ struct ReviewCollectionRubberBand {
 }
 
 /// A native vertical document with a bounded population of tiles: an AppKit
-/// `MediaTileView` for every item, and hosted SwiftUI group headers.
-/// The projection/layout is independent of its state owner, so early read-only
-/// opening can supply the same bridge without constructing another SessionStore.
+/// `MediaTileView` for every item, and hosted SwiftUI group headers. It needs
+/// no SessionStore, so an opening folder uses it too.
 struct ReviewCollection: NSViewRepresentable {
     let projection: ReviewCollectionProjection
     let style: ReviewCollectionStyle
@@ -120,12 +131,10 @@ final class ReviewCollectionScrollView: NSScrollView {
 /// pool. Offscreen hosts have EmptyView roots, releasing media interests and
 /// observed-object subscriptions before they enter the pool.
 final class ReviewCollectionDocument: NSView {
-    // AppKit's responsive-scrolling worker may advance beyond visibleRect
-    // before main-thread bounds observation runs. This document constructs and
-    // rebinds SwiftUI hosts synchronously on the main actor and does not promise
-    // prepareContent(in:) coverage for that worker's overdraw rectangle. Opt out
-    // through the documented NSView contract; native wheel/momentum/scrollers
-    // still perform all scrolling, on the same thread as viewport realization.
+    // AppKit's responsive-scrolling worker may scroll past visibleRect before
+    // the main thread sees the new bounds, and the hosts there are made on the
+    // main actor. Opting out keeps scrolling on that thread; wheel, momentum
+    // and scrollers stay native.
     override class var isCompatibleWithResponsiveScrolling: Bool { false }
     override var isFlipped: Bool { true }
     private(set) var projection: ReviewCollectionProjection?
@@ -203,13 +212,10 @@ final class ReviewCollectionDocument: NSView {
     private var realizedViewport: CGRect?
     private var realizedElements: [ReviewCollectionGeometry.Element] = []
 
-    // Small deterministic receipts for mounted regression tests and profiling.
     private(set) var geometryGeneration = 0
     private(set) var projectionGeneration = 0
     private(set) var createdHostCount = 0
     private(set) var realizedItemCount = 0
-    private(set) var viewportRealizationCount = 0
-    private(set) var templateMeasurementCount = 0
     private(set) var contentBindCount = 0
     var retainedHostCount: Int { hosts.count + pendingHosts.count + reusePool.count }
     var pendingTileCount: Int { pendingElements.count }
@@ -432,7 +438,6 @@ final class ReviewCollectionDocument: NSView {
     }
 
     private func measure(_ view: AnyView, width: CGFloat) -> CGFloat {
-        templateMeasurementCount += 1
         guard let look else { return 0 }
         measurement.rootView = look.hosted(view.frame(width: width).fixedSize(horizontal: false, vertical: true))
         measurement.invalidateIntrinsicContentSize()
@@ -458,7 +463,6 @@ final class ReviewCollectionDocument: NSView {
         // After anything but a scroll, a tile outside the overscan is stale.
         let keepsSpares = !realizedElements.isEmpty && !needsCellRebind
         realizedElements = elements
-        viewportRealizationCount += 1
         let needed = Set(elements.map(\.key))
         spareKeys = hosts.filter { !needed.contains($0.key) }
             .sorted { abs($0.value.host.frame.midY - visible.midY) < abs($1.value.host.frame.midY - visible.midY) }

@@ -18,7 +18,7 @@ struct FilterDateSection: View {
                 .pickerStyle(.segmented)
                 .tint(Color.louppeFilledAccent)
                 .labelsHidden()
-                .fillsSegmentedWidth()
+                .louppeAdaptiveButtonSizing()
                 .frame(maxWidth: .infinity)
 
                 switch store.filter.dateMode {
@@ -69,7 +69,6 @@ struct FilterDateSection: View {
         }
     }
 
-    /// Select all / Clear, then each value oldest first, then undated items.
     private func checklist<Value: Hashable>(
         values: [Value],
         label: @escaping (Value) -> String,
@@ -170,19 +169,6 @@ struct FilterDateSection: View {
             !store.filter[keyPath: excludesUnknown]
         } set: { isIncluded in
             update { $0[keyPath: excludesUnknown] = !isIncluded }
-        }
-    }
-}
-
-private extension View {
-    /// macOS 26 lets the native segmented control share the full column
-    /// equally. Earlier systems keep the control's intrinsic width.
-    @ViewBuilder
-    func fillsSegmentedWidth() -> some View {
-        if #available(macOS 26, *) {
-            buttonSizing(.flexible)
-        } else {
-            self
         }
     }
 }

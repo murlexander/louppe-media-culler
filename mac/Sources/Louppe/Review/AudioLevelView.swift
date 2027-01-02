@@ -1,9 +1,6 @@
 import SwiftUI
 
-/// Position-following loudness meters for the media currently playing. The
-/// bounded PCM analysis supplies short RMS slices; playback time chooses the
-/// slice, so this section behaves as a live meter instead of a whole-file
-/// waveform.
+/// Live loudness meters: playback time picks the slice of the analysis.
 struct AudioLevelsSection: View {
     let item: PhotoItem
     let analysis: AudioLevelAnalysis?
@@ -111,8 +108,8 @@ private struct AudioLoudnessChannelRow: View {
     }
 }
 
-/// A conventional -60...0 dBFS meter. The quiet, caution, and clipping-risk
-/// regions stay visible while paused; the brighter fill follows playback.
+/// -60...0 dBFS. The quiet, caution and clipping regions stay visible while
+/// paused.
 private struct AudioLoudnessMeter: View {
     let decibels: Double?
 
@@ -122,10 +119,7 @@ private struct AudioLoudnessMeter: View {
 
     private var levelFraction: CGFloat {
         guard let decibels, decibels.isFinite else { return 0 }
-        return CGFloat(min(max(
-            (decibels - minimumDecibels) / -minimumDecibels,
-            0
-        ), 1))
+        return fraction(for: decibels)
     }
 
     var body: some View {
@@ -193,80 +187,5 @@ private struct AudioLoudnessMeter: View {
             height: size.height
         ))
         context.fill(path, with: .color(color))
-    }
-}
-
-/// Whole-file waveform used in the main audio review surface. Channels remain
-/// separate and the playhead follows the shared AVPlayer position.
-struct AudioWaveformView: View {
-    let analysis: AudioLevelAnalysis
-    let progress: Double
-
-    var body: some View {
-        Canvas { context, size in
-            let channels = analysis.channels
-            guard !channels.isEmpty else { return }
-            let channelHeight = size.height / CGFloat(channels.count)
-
-            for (channelIndex, channel) in channels.enumerated() {
-                let centerY = (CGFloat(channelIndex) + 0.5) * channelHeight
-                let amplitude = max(1, channelHeight / 2 - 7)
-                var baseline = Path()
-                baseline.move(to: CGPoint(x: 0, y: centerY))
-                baseline.addLine(to: CGPoint(x: size.width, y: centerY))
-                context.stroke(
-                    baseline,
-                    with: .color(Color.secondary.opacity(0.28)),
-                    lineWidth: 1
-                )
-
-                let bins = channel.envelope
-                guard !bins.isEmpty else { continue }
-                let columns = min(
-                    bins.count,
-                    max(1, Int(size.width.rounded(.down)))
-                )
-                let columnWidth = size.width / CGFloat(columns)
-                var waveform = Path()
-                for column in 0..<columns {
-                    let start = column * bins.count / columns
-                    let end = max(start + 1, (column + 1) * bins.count / columns)
-                    var minimum = Float.zero
-                    var maximum = Float.zero
-                    for bin in bins[start..<min(end, bins.count)] {
-                        minimum = min(minimum, bin.minimum)
-                        maximum = max(maximum, bin.maximum)
-                    }
-                    let x = (CGFloat(column) + 0.5) * columnWidth
-                    waveform.move(to: CGPoint(
-                        x: x,
-                        y: centerY - CGFloat(maximum) * amplitude
-                    ))
-                    waveform.addLine(to: CGPoint(
-                        x: x,
-                        y: centerY - CGFloat(minimum) * amplitude
-                    ))
-                }
-                context.stroke(
-                    waveform,
-                    with: .color(Color.secondary),
-                    lineWidth: max(1, columnWidth * 0.76)
-                )
-            }
-
-            var playhead = Path()
-            let boundedProgress = min(max(progress, 0), 1)
-            let x = CGFloat(boundedProgress) * size.width
-            playhead.move(to: CGPoint(x: x, y: 0))
-            playhead.addLine(to: CGPoint(x: x, y: size.height))
-            context.stroke(
-                playhead,
-                with: .color(Color.primary.opacity(0.8)),
-                lineWidth: 1
-            )
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L10n.text("Audio waveform"))
-        .accessibilityValue(L10n.text("Playback position \(Int(min(max(progress, 0), 1) * 100)) percent"))
     }
 }

@@ -416,9 +416,7 @@
 "Longest first" = "La más larga primero";
 "Look closer and find similar photos" = "Inspeccionar y buscar fotos similares";
 "Looking for media…" = "Buscando medios…";
-"Louppe ExFAT move probe" = "Prueba de traslado ExFAT de Louppe";
 "Louppe Help" = "Ayuda de Louppe";
-"Louppe collision guard" = "Protección de Louppe contra conflictos";
 "Louppe could not advance its durable file-safety record: {0}" = "Louppe no pudo avanzar su registro duradero de seguridad de archivos: {0}";
 "Louppe could not associate {0} with exactly one media file. Nothing was changed." = "Louppe no pudo asociar {0} a un único archivo de medios. No cambió nada.";
 "Louppe could not complete its ExFAT safety check: {0}" = "Louppe no pudo completar su comprobación de seguridad ExFAT: {0}";
@@ -795,7 +793,6 @@
 "Show Browser" = "Mostrar navegador";
 "Show Details" = "Mostrar detalles";
 "Show First Folder" = "Mostrar primera carpeta";
-"Show Item" = "Mostrar elemento";
 "Show Info" = "Mostrar información";
 "Show Preview Clipping Overlay" = "Mostrar aviso de recorte tonal";
 "Show Videos Only" = "Mostrar vídeos solamente";
@@ -1136,7 +1133,6 @@
 "identical files" = "archivos idénticos";
 "increase grid size" = "aumentar tamaño de cuadrícula";
 "independent files" = "archivos independientes";
-"item" = "elemento";
 "keep jpeg" = "conservar JPEG";
 "keep only yes" = "conservar solo sí";
 "keep photo" = "conservar foto";
@@ -1240,7 +1236,6 @@
 "{0} available · Capacity unknown" = "{0} disponible · Capacidad desconocida";
 "{0} changed after it was scanned. Rescan the folder before changing files." = "{0} cambió después del escaneo. Vuelve a escanear la carpeta antes de cambiar archivos.";
 "{0} color label" = "etiqueta de color {0}";
-"{0} duration: {1}" = "Duración de {0}: {1}";
 "{0} exists in both locations; Louppe left both untouched." = "{0} existe en ambas ubicaciones; Louppe no modificó ninguna.";
 "{0} failed for {1} ({2}: {3})." = "{0} falló para {1} ({2}: {3}).";
 "{0} fps" = "{0} fps";
@@ -1272,7 +1267,6 @@
 "Show capture bursts" = "Mostrar ráfagas";
 "inferred dates" = "fechas inferidas";
 
-/* Quality cues, capture bursts, and date evidence. */
 "Checks found matching photos. Select one to continue reviewing." = "Las comprobaciones encontraron fotos coincidentes. Selecciona una para seguir revisando.";
 "Choose a matching item" = "Elige un elemento coincidente";
 
@@ -1454,10 +1448,8 @@
 "Seek video by five seconds in Gallery" = "Saltar cinco segundos en el vídeo en Galería";
 "Clear selection" = "Borrar selección";
 
-/* Multiple keyboard shortcuts and context-specific assignments. */
 "Open folder" = "Abrir carpeta";
 
-/* Multiple keyboard shortcuts and context-specific assignments. */
 "Settings" = "Ajustes";
 
 /* Help: renaming keepers. */
@@ -1557,7 +1549,6 @@
 "This photo couldn’t be loaded." = "No se pudo cargar esta foto.";
 "This video couldn’t be loaded." = "No se pudo cargar este vídeo.";
 "This file is too large to open here. The limit is 5 GB." = "Este archivo es demasiado grande para abrirlo aquí. El límite es 5 GB.";
-"Availability" = "Disponibilidad";
 /* Settings pages. */
 "General" = "General";
 
@@ -1752,9 +1743,9 @@
 "reset stars" = "restablecer estrellas";
 "remove color labels" = "quitar etiquetas de color";
 
-/* 1.15 scroller date label */
+/* Scroller date label */
 
-/* 1.15 drag-out, Open With, Maps */
+/* Drag-out, Open With, Maps */
 "Share…" = "Compartir…";
 "Send the selected originals with AirDrop, Messages or another app" = "Envía los originales seleccionados con AirDrop, Mensajes u otra app";
 "Send these originals with AirDrop, Messages or another app instead of copying them to a folder." = "Envía estos originales con AirDrop, Mensajes u otra app en lugar de copiarlos a una carpeta.";

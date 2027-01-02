@@ -1,11 +1,9 @@
 import SwiftUI
 
-/// A finished operation's status over the session, in the same
-/// `FloatingStatusPanel` as `ProgressPanel`: one panel surface,
-/// width, padding, heading and position. Title, detail, a refreshing
-/// line, one action and the Close ✕, which Esc also does (`SessionView`).
-/// It closes itself after `closesAfter` unless the pointer rests on it, a
-/// button has keyboard focus or VoiceOver runs; nil while a refresh runs.
+/// A finished operation's status over the session. Esc closes it too
+/// (`SessionView`). It closes itself after `closesAfter` unless the pointer
+/// rests on it, a button has keyboard focus or VoiceOver runs; nil while a
+/// refresh runs.
 struct SessionStatusPanel: View {
     struct Action {
         let title: String
@@ -23,7 +21,6 @@ struct SessionStatusPanel: View {
     /// A spinner line, such as "Refreshing the session…".
     var activity: String? = nil
     var action: Action? = nil
-    /// Nil: the panel stays.
     var closesAfter: Duration? = nil
     /// While no `SessionView` is there to handle Esc.
     var ownsEscape = false

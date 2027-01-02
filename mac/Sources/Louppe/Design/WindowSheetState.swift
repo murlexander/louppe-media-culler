@@ -1,16 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// Whether the host window currently has no attached sheet. A sheet that is
-/// still attached (opening or closing) owns VoiceOver focus and covers the
-/// window, so status panels show, start their timer and are spoken only
-/// once this is true.
+/// Whether the window has no sheet. A sheet, also one that is opening or closing,
+/// owns VoiceOver focus and covers the window, so status panels wait for this.
 @MainActor
 final class WindowSheetState: ObservableObject {
     @Published fileprivate(set) var isSheetFree = false
 }
 
-/// Feeds `WindowSheetState` from its window's sheet notifications.
 struct WindowSheetProbe: NSViewRepresentable {
     let state: WindowSheetState
 
@@ -59,8 +56,7 @@ struct WindowSheetProbe: NSViewRepresentable {
     }
 }
 
-/// Hosts the session's status notices: the window probe, and speaking each
-/// notice once its window has no sheet. Pair with `StatusNoticeLayer`.
+/// Speaks each notice once the window has no sheet. Pair with `StatusNoticeLayer`.
 struct StatusNoticeHosting: ViewModifier {
     @ObservedObject var store: SessionStore
     @ObservedObject var sheetState: WindowSheetState
@@ -80,8 +76,7 @@ struct StatusNoticeHosting: ViewModifier {
     }
 }
 
-/// The session's status panel, shown once its window has no sheet, so an
-/// panel's 6 seconds start only when it can be seen.
+/// Waits for the sheet to go, so a panel's 6 seconds start when it can be seen.
 struct StatusNoticeLayer: View {
     @ObservedObject var store: SessionStore
     @ObservedObject var sheetState: WindowSheetState
@@ -91,7 +86,6 @@ struct StatusNoticeLayer: View {
             if let notice = store.statusNotice, sheetState.isSheetFree {
                 panel(notice)
                     .id(notice.id)
-                    // A fade only, with or without Reduce Motion.
                     .transition(.opacity)
             }
         }

@@ -1,8 +1,7 @@
 import AppKit
 import Combine
 
-/// Native shortcut columns while menus are tracking. Outside deliberate menu
-/// navigation, SessionView remains the sole owner of Louppe shortcut routing.
+/// Shows shortcuts in open menus. Otherwise SessionView alone handles Louppe's keys.
 @MainActor
 final class MenuShortcutColumns {
     private weak var store: SessionStore?
@@ -30,11 +29,8 @@ final class MenuShortcutColumns {
         for name in [NSMenu.didAddItemNotification, NSMenu.didRemoveItemNotification, NSMenu.didChangeItemNotification] {
             NotificationCenter.default.publisher(for: name)
                 .sink { @Sendable [weak self] notification in
-                    // SwiftUI can populate a submenu after tracking starts.
-                    // A queued Task need not run in AppKit's tracking run loop;
-                    // decorate attached items now, before AppKit draws them.
-                    // refresh's guard prevents our own title notifications
-                    // from recursively refreshing the menu tree.
+                    // SwiftUI can fill a submenu after tracking starts, and a Task may not run
+                    // in the tracking run loop: do it now. `refresh` ignores our own changes.
                     guard Thread.isMainThread else { return }
                     let ancestors = Self.menuAncestorIDs(notification.object as? NSMenu)
                     MainActor.assumeIsolated {
@@ -43,8 +39,6 @@ final class MenuShortcutColumns {
                     }
                 }.store(in: &subscriptions)
         }
-        // Synchronous refresh before tracking catches newly rebuilt SwiftUI
-        // menus without taking over their delegates or target/action pairs.
         for name in [NSMenu.didBeginTrackingNotification, NSMenu.didEndTrackingNotification] {
             NotificationCenter.default.publisher(for: name)
                 .sink { @Sendable [weak self] notification in
@@ -95,9 +89,7 @@ final class MenuShortcutColumns {
         }
     }
 
-    // Called only after the notification handler's main-thread guard. Pass
-    // immutable identities into assumeIsolated rather than an AppKit object
-    // (NSMenu itself is not Sendable in the supported SDK).
+    // Called on the main thread. NSMenu isn't Sendable, so pass identities on.
     private nonisolated static func menuAncestorIDs(_ menu: NSMenu?) -> [ObjectIdentifier] {
         var identities: [ObjectIdentifier] = []
         var ancestor = menu
@@ -144,9 +136,7 @@ final class MenuShortcutColumns {
         )
         let entries = Self.entries(preferences: .load(from: defaults),
                                    commandPreferences: .load(from: defaults), context: context)
-        // Ordinary state publications (loading, quality checks, ratings) do
-        // not change these hints. Structural/tracking notifications always
-        // bypass this cache so lazy menu creation is still styled immediately.
+        // Loading, checks and ratings don't change the hints. A new menu always gets past this.
         if onlyIfChanged, lastMenu === mainMenu, lastEntries == entries { return }
         presentation.apply(entries, to: mainMenu, isTracking: !trackingMenus.isEmpty)
         lastEntries = entries
@@ -166,25 +156,8 @@ final class MenuShortcutColumns {
     ) -> [Entry] {
         func entry(_ title: L10n.Message, action: ReviewShortcutAction? = nil,
                    command: CommandShortcutAction? = nil) -> Entry {
-            let assignments = action.map { action in
-                preferences.assignments(for: action).filter {
-                    preferences.effectiveContexts(for: action, scope: $0.scope).contains(context)
-                }
-            } ?? []
-            // Physical mode's longer "F position" explanation belongs in Help,
-            // while the menu uses the compact physical keycap label.
-            var hints: [String] = []
-            for assignment in assignments {
-                let binding = assignment.binding
-                let label: String
-                if preferences.interpretation == .physicalPosition,
-                   let position = ReviewShortcutBinding.positionLabels[binding.keyCode] {
-                    label = position.uppercased()
-                } else {
-                    label = preferences.display(for: binding)
-                }
-                if !hints.contains(label) { hints.append(label) }
-            }
+            // The longer "F position" text belongs in Help.
+            var hints = action.map { preferences.compactHints(for: $0, context: context) } ?? []
             let commandHint = command.map { commandPreferences.hint(for: $0) } ?? ""
             if !commandHint.isEmpty { hints.append(commandHint) }
             let explanation = [action.map { preferences.hint(for: $0, context: context) } ?? "", commandHint]
@@ -264,8 +237,7 @@ final class MenuShortcutPresentation {
             if let entry = entries[item.title] {
                 let id = ObjectIdentifier(item)
                 visited.insert(id)
-                // SwiftUI may replace a deallocated row at the same address.
-                // Only restore an original that belongs to this live item.
+                // SwiftUI may put a new row at a freed row's address.
                 if originals[id]?.item !== item { originals.removeValue(forKey: id) }
                 // Standard system equivalents (Open, Close, etc.) stay intact.
                 if isTracking, originals[id] != nil || item.keyEquivalent.isEmpty {

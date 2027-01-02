@@ -104,6 +104,6 @@ final class ArchiveFoldersOutlineTests: XCTestCase {
             }
             return nil
         }
-        func close() { coordinator.dismantle(scroll); window.close() }
+        func close() { coordinator.dismantle(); window.close() }
     }
 }

@@ -241,14 +241,20 @@ struct ReviewShortcutBinding: Codable, Equatable, Sendable {
             && character == character.lowercased()
     }
     static func capture(_ event: NSEvent) -> Self? {
-        var modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock)
-        // AppKit marks arrow events numericPad even on keyboards without one.
-        if (123...126).contains(event.keyCode) { modifiers.subtract([.numericPad, .function]) }
-        guard modifiers.isEmpty else { return nil }
+        guard event.shortcutModifiers.isEmpty else { return nil }
         if let special = specialLabels[event.keyCode] { return Self(character: special, keyCode: event.keyCode) }
         guard let character = event.charactersIgnoringModifiers?.lowercased() else { return nil }
         let binding = Self(character: character, keyCode: event.keyCode)
         return binding.isValid ? binding : nil
+    }
+}
+
+extension NSEvent {
+    /// The modifiers a shortcut is matched by. AppKit marks arrow events
+    /// numericPad and function even on keyboards without a number pad.
+    var shortcutModifiers: ModifierFlags {
+        let modifiers = modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock)
+        return (123...126).contains(keyCode) ? modifiers.subtracting([.numericPad, .function]) : modifiers
     }
 }
 
@@ -390,9 +396,6 @@ struct ReviewShortcutPreferences: Codable, Equatable, Sendable {
         if interpretation == .keyboardLayout { layoutBindings[action.rawValue] = values }
         else { physicalBindings[action.rawValue] = values }
     }
-    static func defaultBinding(for action: ReviewShortcutAction) -> ReviewShortcutBinding {
-        makeBinding(action.defaultCharacter)
-    }
     private static func makeBinding(_ character: String) -> ReviewShortcutBinding {
         let code = ReviewShortcutBinding.specialLabels.first { $0.value == character }?.key
             ?? ReviewShortcutBinding.positionLabels.first { $0.value == character }!.key
@@ -437,25 +440,20 @@ struct ReviewShortcutPreferences: Codable, Equatable, Sendable {
         return display(for: binding)
     }
     func compactHints(for action: ReviewShortcutAction, context: ReviewShortcutContext) -> [String] {
-        var labels: [String] = []
-        for assignment in assignments(for: action)
-        where effectiveContexts(for: action, scope: assignment.scope).contains(context) {
-            let label = compactDisplay(for: assignment.binding)
-            if !labels.contains(label) { labels.append(label) }
-        }
-        return labels
+        labels(assignments(for: action, in: context), display: compactDisplay)
     }
-    func hint(for action: ReviewShortcutAction) -> String { joinedHints(assignments(for: action)) }
+    func hint(for action: ReviewShortcutAction) -> String {
+        labels(assignments(for: action), display: display).joined(separator: " / ")
+    }
     func hint(for action: ReviewShortcutAction, context: ReviewShortcutContext) -> String {
-        joinedHints(assignments(for: action).filter { effectiveContexts(for: action, scope: $0.scope).contains(context) })
+        labels(assignments(for: action, in: context), display: display).joined(separator: " / ")
     }
-    private func joinedHints(_ assignments: [ReviewShortcutAssignment]) -> String {
-        var labels: [String] = []
-        for assignment in assignments {
-            let label = display(for: assignment.binding)
-            if !labels.contains(label) { labels.append(label) }
-        }
-        return labels.joined(separator: " / ")
+    private func assignments(for action: ReviewShortcutAction, in context: ReviewShortcutContext) -> [ReviewShortcutAssignment] {
+        assignments(for: action).filter { effectiveContexts(for: action, scope: $0.scope).contains(context) }
+    }
+    /// Different bindings can share a label; each label appears once, in order.
+    private func labels(_ assignments: [ReviewShortcutAssignment], display: (ReviewShortcutBinding) -> String) -> [String] {
+        assignments.map { display($0.binding) }.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
     func effectiveContexts(for action: ReviewShortcutAction, scope: ReviewShortcutScope) -> Set<ReviewShortcutContext> {
         action.contexts.intersection(scope.contexts)
@@ -474,8 +472,7 @@ struct ReviewShortcutPreferences: Codable, Equatable, Sendable {
         return nil
     }
     private func sameKey(_ first: ReviewShortcutBinding, _ second: ReviewShortcutBinding) -> Bool {
-        if first.isSpecial || second.isSpecial { return first.isSpecial && second.isSpecial && first.keyCode == second.keyCode }
-        return interpretation == .physicalPosition ? first.keyCode == second.keyCode : first.character == second.character
+        identity(for: first) == identity(for: second)
     }
     @discardableResult
     mutating func add(_ binding: ReviewShortcutBinding, for action: ReviewShortcutAction, scope: ReviewShortcutScope = .all) -> Bool {
@@ -523,8 +520,7 @@ struct ReviewShortcutPreferences: Codable, Equatable, Sendable {
         if interpretation == .keyboardLayout { layoutBindings = [:] } else { physicalBindings = [:] }
     }
     func match(for event: NSEvent, context: ReviewShortcutContext) -> ReviewShortcutMatch? {
-        var modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock)
-        if (123...126).contains(event.keyCode) { modifiers.subtract([.numericPad, .function]) }
+        let modifiers = event.shortcutModifiers
         guard modifiers.subtracting(.shift).isEmpty else { return nil }
         let character = event.charactersIgnoringModifiers?.lowercased()
         for action in ReviewShortcutAction.allCases {
@@ -542,20 +538,6 @@ struct ReviewShortcutPreferences: Codable, Equatable, Sendable {
         }
         return nil
     }
-    // Compatibility for the original one-key editor and focused callers.
-    func binding(for action: ReviewShortcutAction) -> ReviewShortcutBinding {
-        let active = assignments(for: action).first?.binding ?? Self.defaultBinding(for: action)
-        var other = self
-        other.interpretation = interpretation == .keyboardLayout ? .physicalPosition : .keyboardLayout
-        let inactive = other.assignments(for: action).first?.binding ?? Self.defaultBinding(for: action)
-        return interpretation == .keyboardLayout ? .init(character: active.character, keyCode: inactive.keyCode) : .init(character: inactive.character, keyCode: active.keyCode)
-    }
-    @discardableResult
-    mutating func set(_ binding: ReviewShortcutBinding, for action: ReviewShortcutAction) -> Bool {
-        if let first = assignments(for: action).first { return replace(first.id, with: binding, for: action, scope: first.scope) }
-        return add(binding, for: action, scope: action.defaultScope)
-    }
-    func action(for event: NSEvent) -> ReviewShortcutAction? { match(for: event, context: .galleryPhoto)?.action }
     var encoded: String {
         guard let data = try? JSONEncoder().encode(self) else { return "" }
         return String(decoding: data, as: UTF8.self)

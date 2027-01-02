@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// The start screen: pick a folder (or a recent one) to begin a session.
 struct WelcomeView: View {
     @ObservedObject var store: SessionStore
     private let availableScreenWidth: CGFloat
@@ -243,7 +242,6 @@ struct WelcomeView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
             }
-
         }
     }
 
@@ -281,121 +279,6 @@ struct WelcomeView: View {
         if path.hasPrefix(home + "/") { return "~" + path.dropFirst(home.count) }
         return path
     }
-
-
-}
-
-/// The bookmark, availability and error publications belong to the pins owner,
-/// rather than depending on SessionStore to forward nested object changes.
-private struct PinnedFoldersSection: View {
-    @ObservedObject var pins: PinnedFoldersStore
-    let open: (PinnedFolder) -> Void
-    let reconnect: (PinnedFolder) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Text(L10n.text("Pinned folders"))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                if pins.isWorking {
-                    ProgressView().controlSize(.mini)
-                        .accessibilityLabel(L10n.text("Updating pinned folders"))
-                }
-                Spacer(minLength: 0)
-                Button(action: chooseFolderToPin) {
-                    Label(L10n.text("Pin Folder…"), systemImage: "pin")
-                }
-                .controlSize(.small)
-                .help(L10n.text("Choose a folder to pin without opening it."))
-            }
-            if pins.folders.isEmpty {
-                Text(L10n.text("Choose Pin Folder… to add a shortcut."))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(pins.folders) { pin in
-                HStack(spacing: 8) {
-                    Button {
-                        if pin.availability.opensDirectly { open(pin) }
-                        else { reconnect(pin) }
-                    } label: {
-                        WelcomeSourceRow(
-                            name: pin.name,
-                            detail: pin.availability.opensDirectly ? pin.path : pin.availability.status,
-                            symbol: pin.availability.opensDirectly ? "pin.fill" : "externaldrive.badge.exclamationmark"
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(pins.openingPinID == pin.id)
-                    .accessibilityLabel(pin.availability.opensDirectly
-                        ? L10n.text("Open \(pin.name)") : L10n.text("Locate \(pin.name)…"))
-                    .accessibilityValue(pin.availability.status)
-                    .help(pin.path + "\n" + pin.availability.status)
-
-                    Menu {
-                        if pin.availability.opensDirectly {
-                            Button(L10n.text("Open Folder")) { open(pin) }
-                                .disabled(pins.openingPinID == pin.id)
-                        }
-                        Button(L10n.text("Locate Folder…")) { reconnect(pin) }
-                        Divider()
-                        Button(L10n.text("Unpin Folder")) {
-                            Task { await pins.unpin(id: pin.id) }
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
-                    .menuStyle(.button)
-                    .buttonStyle(.borderless)
-                    .tint(Color.secondary)
-                    .fixedSize()
-                    .accessibilityLabel(L10n.text("Actions for \(pin.name)"))
-                    .help(L10n.text("Open, locate, or unpin this folder"))
-                }
-                .opacity(isHeldBack(pin) ? 0 : 1)
-                .disabled(isHeldBack(pin))
-                .accessibilityHidden(isHeldBack(pin))
-            }
-            if let message = pins.statusMessage {
-                Text(message)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(L10n.text("Pinned folders"))
-    }
-
-    private func isHeldBack(_ pin: PinnedFolder) -> Bool {
-        pins.awaitsFirstCheck && pin.availability == .unchecked
-    }
-
-    private func chooseFolderToPin() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.canCreateDirectories = false
-        panel.message = L10n.text("Choose a folder to pin without opening it.")
-        panel.prompt = L10n.text("Pin Folder")
-        if panel.runModal() == .OK, let url = panel.url {
-            Task { await pins.pinSelectedFolder(url: url) }
-        }
-    }
-}
-
-/// Why a camera didn't open. It observes the opening itself, since SessionStore doesn't forward it.
-private struct CameraNotice: View {
-    @ObservedObject var opening: CameraOpening
-
-    var body: some View {
-        if let notice = opening.notice {
-            StatusBanner(systemImage: "exclamationmark.triangle", emphasis: .warning, placement: .column) { Text(notice) }
-        }
-    }
 }
 
 /// The line under the source section, unless a camera notice already ends it with one.
@@ -404,100 +287,7 @@ private struct SourceDivider: View {
     var body: some View { if opening.notice == nil { Divider() } }
 }
 
-/// Compact source shortcuts, shown only while cameras or physical drives are connected. The native
-/// chooser gives the photographer control of the folder to review; a camera opens at once.
-struct ConnectedDrivesView: View {
-    private enum Source: Identifiable {
-        case camera(ConnectedCamera)
-        case drive(ConnectedDrive)
-
-        var id: AnyHashable {
-            switch self {
-            case .camera(let camera): AnyHashable(camera.id)
-            case .drive(let drive): AnyHashable(drive.id)
-            }
-        }
-    }
-
-    @ObservedObject var drives: ConnectedDrivesStore
-    @ObservedObject var cameras: ConnectedCamerasStore
-    var columnCount: Int = 1
-    var columnWidth: CGFloat = 280
-    let chooseFolder: (URL) -> Void
-    let openCamera: (ConnectedCamera) -> Void
-
-    private var sources: [Source] { cameras.cameras.map(Source.camera) + drives.drives.map(Source.drive) }
-
-    var body: some View {
-        let sources = sources, rowsPerColumn = max(1, (sources.count + columnCount - 1) / columnCount)
-        if !sources.isEmpty || drives.statusMessage != nil {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(cameras.cameras.isEmpty ? L10n.text("Connected drives") : L10n.text("Cameras and drives"))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                HStack(alignment: .top, spacing: 16) {
-                    ForEach(0..<columnCount, id: \.self) { column in
-                        VStack(spacing: 4) {
-                            ForEach(Array(sources.dropFirst(column * rowsPerColumn).prefix(rowsPerColumn))) { source in
-                                switch source {
-                                case .camera(let camera): cameraButton(camera)
-                                case .drive(let drive): driveButton(drive)
-                                }
-                            }
-                        }
-                        .frame(width: columnWidth)
-                    }
-                }
-                if let message = drives.statusMessage {
-                    Text(message)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-    }
-
-    private func withWarning(_ text: String, isSlow: Bool) -> String {
-        isSlow ? text + "\n" + ConnectionSpeed.warning : text
-    }
-
-    private func cameraButton(_ camera: ConnectedCamera) -> some View {
-        Button { openCamera(camera) } label: {
-            WelcomeSourceRow(name: camera.name, detail: L10n.text("Connected camera"), symbol: "camera", isSlow: camera.isSlow)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L10n.text("Open \(camera.name)"))
-        .accessibilityValue(camera.isSlow ? ConnectionSpeed.warning : "")
-        .help(withWarning(L10n.text("Open the photos and videos on \(camera.name)"), isSlow: camera.isSlow))
-    }
-
-    private func driveButton(_ drive: ConnectedDrive) -> some View {
-        Button {
-            Task { @MainActor in
-                if let directory = await drives.directoryForOpening(drive) {
-                    chooseFolder(directory)
-                }
-            }
-        } label: {
-            WelcomeSourceRow(
-                name: drive.name,
-                detail: drive.capacityDescription,
-                symbol: "externaldrive",
-                isOpening: drives.openingDriveID == drive.id,
-                isSlow: drive.isSlow
-            )
-        }
-        .buttonStyle(.plain)
-        .disabled(drives.openingDriveID != nil)
-        .accessibilityLabel(L10n.text("Choose a media folder on \(drive.name)"))
-        .accessibilityValue(withWarning(drive.capacityDescription, isSlow: drive.isSlow))
-        .help(withWarning(L10n.text("Choose a folder on \(drive.name)…\n\(drive.capacityDescription)"), isSlow: drive.isSlow))
-    }
-}
-
-/// Folder and drive shortcuts share one compact, keyboard-accessible row.
-private struct WelcomeSourceRow: View {
+struct WelcomeSourceRow: View {
     let name: String
     let detail: String
     let symbol: String
@@ -545,75 +335,9 @@ private struct WelcomeSourceRow: View {
     }
 }
 
-/// Shown while a folder scan is in progress.
-struct ScanningView: View {
-    @ObservedObject var store: SessionStore
-    let found: Int
-
-    var body: some View {
-        VStack(spacing: 10) {
-            ProgressView()
-                .controlSize(.large)
-                .accessibilityLabel(L10n.text("Scanning media"))
-                .accessibilityValue(progressText)
-
-            Text(L10n.text("Scanning “\(folderName)”…"))
-                .font(.headline)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .help(folderPath)
-                .accessibilityLabel(L10n.text("Scanning \(folderPath)"))
-
-            Text(progressText)
-                .foregroundStyle(.secondary)
-
-        }
-        .padding(.horizontal, 40)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button {
-                    store.cancelScan()
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "xmark")
-                            .accessibilityHidden(true)
-                        Text(L10n.text("Cancel Scan"))
-                    }
-                }
-                .keyboardShortcut(escapeCancels ? .cancelAction : nil)
-                .help(L10n.text("Cancel scanning and return to the start screen (Esc)"))
-            }
-            LaunchToolbarTitle()
-        }
-        .navigationTitle("")
-        .onExitCommand {
-            if store.hasStatusNotice { store.dismissStatusNotice() } else if escapeCancels { store.cancelScan() }
-        }
-    }
-
-    /// Not while a result panel is up, which Esc closes, nor while the refresh
-    /// after Rename or Organize still holds its Undo: closing the folder loses it.
-    private var escapeCancels: Bool { !store.hasStatusNotice && !store.isHoldingUndoForRefresh }
-
-    private var folderName: String {
-        guard let folder = store.sourceFolder else { return L10n.text("Folder") }
-        return folder.lastPathComponent.isEmpty ? folder.path : folder.lastPathComponent
-    }
-
-    private var folderPath: String {
-        store.sourceFolder?.path ?? ""
-    }
-
-    private var progressText: String {
-        guard found > 0 else { return L10n.text("Looking for media…") }
-        return L10n.plural("%lld items found", found)
-    }
-}
-
-/// Welcome and Scanning deliberately use a real unified toolbar rather than a
-/// custom rounded window. On macOS 26 this gives the launch window Apple's
-/// larger native toolbar-window corners while preserving the centered title.
-private struct LaunchToolbarTitle: ToolbarContent {
+/// A real unified toolbar, which gives the launch window Apple's larger
+/// toolbar-window corners on macOS 26 and a centered title.
+struct LaunchToolbarTitle: ToolbarContent {
     @ToolbarContentBuilder
     var body: some ToolbarContent {
         if #available(macOS 26.0, *) {

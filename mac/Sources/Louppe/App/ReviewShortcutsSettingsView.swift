@@ -10,8 +10,8 @@ struct ReviewShortcutsSettingsView: View {
     @State private var layers = ReviewKeyboardLayerState()
     @State private var search = ""
     @State private var groups = ShortcutGroupExpansion()
-    @State private var draftAction: ReviewShortcutAction?
-    @State private var draftCommand: CommandShortcutAction?
+    /// The action a new shortcut is being recorded for.
+    @State private var draft: ShortcutEditorID?
     @State private var commandErrorAction: CommandShortcutAction?
     @State private var commandError: String?
     @State private var draftScope: ReviewShortcutScope = .all
@@ -164,18 +164,17 @@ struct ReviewShortcutsSettingsView: View {
                             saveCommands(commands)
                         }
                         save(updated)
-                        if draftAction == action || (linked != nil && draftCommand == linked) { cancelDraft() }
+                        if draft == .review(action) || (linked != nil && draftCommand == linked) { cancelDraft() }
                         clearError()
                     } else if let conflict = updated.resetConflict(for: action) {
                         showConflict(conflict, for: action)
                     }
                 }
                 .help(L10n.text("Restore defaults for this action"))
-                .accessibilityLabel(L10n.text("Restore defaults for \(action.title)"))
             }
             ForEach(preferences.assignments(for: action)) { assignment in
                 HStack(spacing: 8) {
-                    ReviewShortcutRecorder(
+                    ShortcutRecorder<ReviewShortcutBinding>(
                         title: preferences.display(for: assignment.binding),
                         actionTitle: action.title,
                         onCapture: { binding in
@@ -196,12 +195,11 @@ struct ReviewShortcutsSettingsView: View {
                         clearError()
                     }
                     .help(L10n.text("Remove shortcut"))
-                    .accessibilityLabel(L10n.text("Remove \(preferences.display(for: assignment.binding)) from \(action.title)"))
                 }
             }
-            if draftAction == action {
+            if draft == .review(action) {
                 HStack(spacing: 8) {
-                    ReviewShortcutRecorder(
+                    ShortcutRecorder<ReviewShortcutBinding>(
                         title: L10n.text("Record key…"),
                         actionTitle: action.title,
                         automaticallyRecord: true,
@@ -247,7 +245,6 @@ struct ReviewShortcutsSettingsView: View {
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
-            // Bordered circle, matching RoundAccessoryButton beside it.
             .roundAccessoryBezel()
             .accessibilityLabel(L10n.text("Add shortcut for \(action.title)"))
         } else {
@@ -256,15 +253,13 @@ struct ReviewShortcutsSettingsView: View {
     }
 
     private func beginDraft(_ action: ReviewShortcutAction) {
-        cancelDraft()
-        draftAction = action
+        draft = .review(action)
         draftScope = action.defaultScope
         clearError()
     }
 
     private func beginCommandDraft(_ action: CommandShortcutAction) {
-        cancelDraft()
-        draftCommand = action
+        draft = .command(action)
         clearError()
     }
 
@@ -298,7 +293,7 @@ struct ReviewShortcutsSettingsView: View {
         ForEach(commandPreferences.bindings(for: action), id: \.self) { binding in
             HStack(spacing: 8) {
                 if action.isEditable {
-                    CommandShortcutRecorder(title: binding.display, actionTitle: action.title,
+                    ShortcutRecorder<CommandShortcutBinding>(title: binding.display, actionTitle: action.title,
                         onCapture: { replacement in updateCommand(binding, with: replacement, for: action) },
                         onInvalid: { invalidCommand(for: action) })
                         .frame(width: 132, height: 26)
@@ -324,9 +319,9 @@ struct ReviewShortcutsSettingsView: View {
                 }
             }
         }
-        if draftCommand == action {
+        if draft == .command(action) {
             HStack(spacing: 8) {
-                CommandShortcutRecorder(title: L10n.text("Record key…"), actionTitle: action.title,
+                ShortcutRecorder<CommandShortcutBinding>(title: L10n.text("Record key…"), actionTitle: action.title,
                     automaticallyRecord: true, onCapture: { updateCommand(nil, with: $0, for: action) },
                     onInvalid: { invalidCommand(for: action) }, onCancel: cancelDraft)
                     .frame(width: 132, height: 26)
@@ -396,8 +391,8 @@ struct ReviewShortcutsSettingsView: View {
         .disabled(distinctScopes(for: action, current: selection.wrappedValue).count == 1)
     }
 
-    /// Different scope names can mean the same thing for a limited action.
-    /// Compare the model's effective contexts and keep the saved label selected.
+    /// Different scope names can mean the same for a limited action: one of each
+    /// is listed, by the name that is saved.
     private func distinctScopes(for action: ReviewShortcutAction, current: ReviewShortcutScope) -> [ReviewShortcutScope] {
         var scopes: [ReviewShortcutScope] = []
         var contexts: [Set<ReviewShortcutContext>] = []
@@ -465,7 +460,7 @@ struct ReviewShortcutsSettingsView: View {
             get: { groups.isExpanded(group, filtering: filtering) },
             set: { expanded in
                 groups.set(group, expanded: expanded, filtering: filtering)
-                if !expanded, draftAction?.group == group || draftCommand?.group == group {
+                if !expanded, draft?.group == group {
                     cancelDraft()
                     clearError()
                 }
@@ -677,8 +672,11 @@ struct ReviewShortcutsSettingsView: View {
     }
 
     private func cancelDraft() {
-        draftAction = nil
-        draftCommand = nil
+        draft = nil
+    }
+
+    private var draftCommand: CommandShortcutAction? {
+        if case .command(let action) = draft { action } else { nil }
     }
 }
 
@@ -708,6 +706,13 @@ struct ShortcutGroupExpansion: Equatable {
 private enum ShortcutEditorID: Equatable {
     case review(ReviewShortcutAction)
     case command(CommandShortcutAction)
+
+    var group: ReviewShortcutGroup {
+        switch self {
+        case .review(let action): action.group
+        case .command(let action): action.group
+        }
+    }
 }
 
 /// Shared by the real native Menu and unordered native visual fixtures.
@@ -738,267 +743,6 @@ struct ShortcutAddMenuItems: View {
         let action = onSelect
         RunLoop.main.perform(inModes: [.default]) {
             MainActor.assumeIsolated { action(choice) }
-        }
-    }
-}
-
-/// A window-owned observer previews modifier layers without consuming input.
-/// Recording controls retain their own keys; another app or Settings window
-/// never changes this view's preview.
-struct ShortcutModifierObserver: NSViewRepresentable {
-    var onChange: (ReviewKeyboardLayer) -> Void
-
-    func makeNSView(context: Context) -> MonitorView {
-        let view = MonitorView()
-        view.onChange = onChange
-        return view
-    }
-    func updateNSView(_ view: MonitorView, context: Context) {
-        view.onChange = onChange
-        view.installIfNeeded()
-    }
-    static func dismantleNSView(_ view: MonitorView, coordinator: Void) { view.removeMonitor() }
-
-    final class MonitorView: NSView {
-        var onChange: (ReviewKeyboardLayer) -> Void = { _ in }
-        private var monitor: Any?
-        private var observers: [NSObjectProtocol] = []
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if window == nil { removeMonitor() } else { installIfNeeded() }
-        }
-        func installIfNeeded() {
-            guard let window, monitor == nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
-                self?.preview(event)
-                return event
-            }
-            for (name, object) in [(NSWindow.didResignKeyNotification, window as AnyObject),
-                                   (NSApplication.didResignActiveNotification, NSApp as AnyObject)] {
-                observers.append(NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.onChange(.base) }
-                })
-            }
-        }
-        func preview(_ event: NSEvent) {
-            guard let window, window.isKeyWindow, NSApp.isActive, event.window == nil || event.window === window else { return }
-            if let recorder = window.firstResponder as? ReviewShortcutRecorderButton, recorder.isRecording { onChange(.base); return }
-            if let recorder = window.firstResponder as? CommandShortcutRecorderButton, recorder.isRecording { onChange(.base); return }
-            let flags = event.modifierFlags
-            guard !(NSWorkspace.shared.isVoiceOverEnabled && flags.contains(.capsLock)) else { onChange(.base); return }
-            guard flags.intersection([.control, .option, .function, .help]).isEmpty else { onChange(.base); return }
-            onChange(.init(command: flags.contains(.command), shift: flags.contains(.shift)))
-        }
-        func removeMonitor() {
-            if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
-            observers.forEach(NotificationCenter.default.removeObserver)
-            observers.removeAll()
-            onChange(.base)
-        }
-    }
-}
-
-struct CommandShortcutRecorder: NSViewRepresentable {
-    var title: String
-    var actionTitle: String
-    var automaticallyRecord = false
-    var onCapture: (CommandShortcutBinding) -> Bool
-    var onInvalid: () -> Void
-    var onCancel: () -> Void = {}
-
-    func makeNSView(context: Context) -> CommandShortcutRecorderButton {
-        let button = CommandShortcutRecorderButton()
-        button.bezelStyle = .rounded
-        button.setButtonType(.momentaryPushIn)
-        button.target = button
-        button.action = #selector(CommandShortcutRecorderButton.startRecording)
-        updateNSView(button, context: context)
-        return button
-    }
-    func updateNSView(_ button: CommandShortcutRecorderButton, context: Context) {
-        button.shortcutTitle = title
-        button.actionTitle = actionTitle
-        button.onCapture = onCapture
-        button.onInvalid = onInvalid
-        button.onCancel = onCancel
-        button.automaticallyRecord = automaticallyRecord
-        button.refreshTitle()
-        button.startAutomaticallyIfNeeded()
-    }
-}
-
-final class CommandShortcutRecorderButton: NSButton {
-    var shortcutTitle = ""
-    var actionTitle = ""
-    var onCapture: ((CommandShortcutBinding) -> Bool)?
-    var onInvalid: (() -> Void)?
-    var onCancel: (() -> Void)?
-    var automaticallyRecord = false
-    private var didAutomaticallyRecord = false
-    private(set) var isRecording = false
-    override var acceptsFirstResponder: Bool { true }
-    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); startAutomaticallyIfNeeded() }
-    func startAutomaticallyIfNeeded() {
-        guard automaticallyRecord, !didAutomaticallyRecord, window != nil else { return }
-        didAutomaticallyRecord = true
-        startRecording()
-    }
-    @objc func startRecording() {
-        isRecording = true
-        window?.makeFirstResponder(self)
-        refreshTitle()
-    }
-    func refreshTitle() {
-        title = isRecording ? L10n.text("Press a shortcut…") : shortcutTitle
-        setAccessibilityLabel(L10n.text("\(actionTitle): \(title)"))
-        setAccessibilityHelp(L10n.text("Click to record a shortcut. Escape cancels."))
-    }
-    override func resignFirstResponder() -> Bool { cancelRecording(); return super.resignFirstResponder() }
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard isRecording else { return super.performKeyEquivalent(with: event) }
-        guard acceptsRecording(event) else { cancelRecording(); return false }
-        record(event)
-        return true
-    }
-    override func keyDown(with event: NSEvent) {
-        guard isRecording else { return super.keyDown(with: event) }
-        guard acceptsRecording(event) else { cancelRecording(); return super.keyDown(with: event) }
-        record(event)
-    }
-    private func acceptsRecording(_ event: NSEvent) -> Bool {
-        if event.keyCode == 48, !event.modifierFlags.contains(.command) { return false }
-        var flags = event.modifierFlags
-        if 123...126 ~= event.keyCode { flags.subtract([.numericPad, .function]) }
-        return flags.intersection([.control, .option, .function, .help]).isEmpty
-            && !(NSWorkspace.shared.isVoiceOverEnabled && flags.contains(.capsLock))
-    }
-    private func cancelRecording() { isRecording = false; refreshTitle() }
-    private func record(_ event: NSEvent) {
-        guard !event.isARepeat else { return }
-        if event.keyCode == 53 { cancelRecording(); onCancel?(); return }
-        guard let binding = CommandShortcutBinding.capture(event) else { onInvalid?(); return }
-        if onCapture?(binding) == true { cancelRecording() }
-    }
-}
-
-struct ReviewShortcutRecorder: NSViewRepresentable {
-    var title: String
-    var actionTitle: String
-    var automaticallyRecord = false
-    var onCapture: (ReviewShortcutBinding) -> Bool
-    var onInvalid: () -> Void
-    var onCancel: () -> Void = {}
-
-    func makeNSView(context: Context) -> ReviewShortcutRecorderButton {
-        let button = ReviewShortcutRecorderButton()
-        button.bezelStyle = .rounded
-        button.setButtonType(.momentaryPushIn)
-        button.target = button
-        button.action = #selector(ReviewShortcutRecorderButton.startRecording)
-        updateNSView(button, context: context)
-        return button
-    }
-
-    func updateNSView(_ button: ReviewShortcutRecorderButton, context: Context) {
-        button.shortcutTitle = title
-        button.actionTitle = actionTitle
-        button.onCapture = onCapture
-        button.onInvalid = onInvalid
-        button.onCancel = onCancel
-        button.automaticallyRecord = automaticallyRecord
-        button.refreshTitle()
-        button.startAutomaticallyIfNeeded()
-    }
-}
-
-final class ReviewShortcutRecorderButton: NSButton {
-    var shortcutTitle = ""
-    var actionTitle = ""
-    var onCapture: ((ReviewShortcutBinding) -> Bool)?
-    var onInvalid: (() -> Void)?
-    var onCancel: (() -> Void)?
-    var automaticallyRecord = false
-    private var didAutomaticallyRecord = false
-    private(set) var isRecording = false
-
-    override var acceptsFirstResponder: Bool { true }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        startAutomaticallyIfNeeded()
-    }
-
-    func startAutomaticallyIfNeeded() {
-        guard automaticallyRecord, !didAutomaticallyRecord, window != nil else { return }
-        didAutomaticallyRecord = true
-        startRecording()
-    }
-
-    @objc func startRecording() {
-        isRecording = true
-        window?.makeFirstResponder(self)
-        refreshTitle()
-    }
-
-    func refreshTitle() {
-        title = isRecording ? L10n.text("Press a key…") : shortcutTitle
-        setAccessibilityLabel(L10n.text("\(actionTitle): \(title)"))
-        setAccessibilityHelp(L10n.text("Click to record a shortcut. Escape cancels."))
-    }
-
-    override func resignFirstResponder() -> Bool {
-        cancelRecording()
-        return super.resignFirstResponder()
-    }
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard isRecording else { return super.performKeyEquivalent(with: event) }
-        if preservesNativeOwnership(of: event) {
-            cancelRecording()
-            return false
-        }
-        record(event)
-        return true
-    }
-
-    override func keyDown(with event: NSEvent) {
-        guard isRecording else { return super.keyDown(with: event) }
-        if preservesNativeOwnership(of: event) {
-            cancelRecording()
-            return super.keyDown(with: event)
-        }
-        record(event)
-    }
-
-    private func preservesNativeOwnership(of event: NSEvent) -> Bool {
-        var modifiers = event.modifierFlags
-        // AppKit attaches these flags to ordinary arrows. Match the session
-        // router's normalization while preserving real modified/native chords.
-        if 123...126 ~= event.keyCode { modifiers.subtract([.numericPad, .function]) }
-        let nativeModifiers: NSEvent.ModifierFlags = [.command, .control, .option, .function, .help]
-        return !modifiers.intersection(nativeModifiers).isEmpty
-            || (NSWorkspace.shared.isVoiceOverEnabled && modifiers.contains(.capsLock))
-    }
-
-    private func cancelRecording() {
-        isRecording = false
-        refreshTitle()
-    }
-
-    private func record(_ event: NSEvent) {
-        guard !event.isARepeat else { return }
-        if event.keyCode == 53 {
-            cancelRecording()
-            onCancel?()
-            return
-        }
-        guard let binding = ReviewShortcutBinding.capture(event) else {
-            onInvalid?()
-            return
-        }
-        if onCapture?(binding) == true {
-            cancelRecording()
         }
     }
 }

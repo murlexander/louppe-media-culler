@@ -455,8 +455,6 @@ private struct PhotosPlayButton: View {
 private struct PhotosDownloadButton: View {
     let isVideo: Bool
     let action: () -> Void
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let explanation = PhotosLoadProblem.inICloud.text(isVideo: isVideo) + " " + PhotosDownloadsDescription.text
@@ -468,7 +466,7 @@ private struct PhotosDownloadButton: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .modifier(FloatingControlSurface(shape: Capsule(), reduceTransparency: reduceTransparency, contrast: contrast))
+        .modifier(FloatingControlSurface(shape: Capsule()))
         .help(explanation)
         .accessibilityHint(explanation)
     }
@@ -479,8 +477,6 @@ private struct PhotosNotice<Remedy: View>: View {
     let problem: PhotosLoadProblem
     let isVideo: Bool
     @ViewBuilder let remedy: () -> Remedy
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -495,8 +491,7 @@ private struct PhotosNotice<Remedy: View>: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .modifier(FloatingControlSurface(shape: RoundedRectangle(cornerRadius: 12), reduceTransparency: reduceTransparency,
-                                         contrast: contrast, role: .message))
+        .modifier(FloatingControlSurface(shape: RoundedRectangle(cornerRadius: 12), role: .message))
         .frame(maxWidth: 520)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("photosNotice")
@@ -510,8 +505,6 @@ private struct PhotosNotice<Remedy: View>: View {
 /// Small, and out of the photo's way.
 private struct PhotosDownloadProgress: View {
     let fraction: Double
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         HStack(spacing: 8) {
@@ -522,7 +515,7 @@ private struct PhotosDownloadProgress: View {
         .font(.callout)
         .padding(.horizontal, 12)
         .frame(height: 28)
-        .modifier(FloatingControlSurface(shape: Capsule(), reduceTransparency: reduceTransparency, contrast: contrast, role: .panel))
+        .modifier(FloatingControlSurface(shape: Capsule(), role: .panel))
         .help(L10n.text("Downloading from iCloud"))
     }
 }

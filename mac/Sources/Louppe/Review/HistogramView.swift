@@ -8,7 +8,6 @@ enum HistogramAccessibility {
     }
 }
 
-/// Compact photo-only luminance inspection for the Info panel.
 struct HistogramSection: View {
     @AppStorage(ReviewShortcutPreferences.preferenceKey) private var shortcutSettings = ""
     let item: PhotoItem
@@ -73,7 +72,6 @@ struct HistogramSection: View {
                         identifier: "histogram.focusPeaking"
                     ) { store.toggleFocusPeaking(announce: false) }
                         .disabled(!look.canPeak)
-                    // Distinct from the half-filled "Mixed" decision symbol.
                     let clipping = overlayToggle(
                         symbol: "sun.max.trianglebadge.exclamationmark", isOn: look.isClippingOn,
                         label: L10n.text("Clipping Overlay"),

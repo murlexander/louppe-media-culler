@@ -125,104 +125,6 @@ struct OpeningScopeBreadcrumb: View {
     }
 }
 
-/// Ready's centered toolbar status, showing opening progress and why marking
-/// is off instead. The count covers the whole archive, never only the shown
-/// folder or the cached files.
-struct OpeningSessionStatus: View {
-    let state: OpeningSessionState
-    let progress: SessionOpeningProgress?
-    var isNarrow = false
-    /// With the spinner this leaves a 900-point window about 120 points for
-    /// the folder's name (see `FolderToolbarItem`).
-    static let narrowWidth: CGFloat = 156
-
-    var body: some View {
-        let title = L10n.text(state.isCached || state.scope != nil ? "Checking folder…" : "Loading photo details…")
-        let count = progress?.archiveCount
-        let detail = L10n.text("You can start marking when this finishes")
-        SessionPrincipalStatus(
-            title: Text(verbatim: [title, count].compactMap { $0 }.joined(separator: " ")).monospacedDigit(),
-            // When both don't fit, the count gives way, never the words.
-            shortTitle: Text(verbatim: title),
-            detail: Text(verbatim: detail),
-            shortDetail: Text(L10n.text("Marking starts after this")),
-            maxTextWidth: isNarrow ? Self.narrowWidth : nil
-        ) {
-            SessionActivityIndicator(isActive: true, label: title)
-        }
-        .help(detail)
-        // The count is the element's value, read when VoiceOver lands on it;
-        // the label stays the same while it ticks.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title) \(detail)")
-        .accessibilityValue(count ?? "")
-        .accessibilityAddTraits(.updatesFrequently)
-    }
-}
-
-/// Shared layout for the toolbar's opening and Ready status.
-struct SessionPrincipalStatus<Activity: View>: View {
-    let title: Text
-    var shortTitle: Text? = nil
-    let detail: Text?
-    var shortDetail: Text? = nil
-    var maxTextWidth: CGFloat? = nil
-    var showsDisclosure = false
-    @ViewBuilder var activity: () -> Activity
-
-    var body: some View {
-        HStack(spacing: 8) {
-            VStack(spacing: 2) {
-                fitting(title, or: shortTitle)
-                    .font(.subheadline)
-                    .lineLimit(1)
-                    // The longest translated first line needs 171 points.
-                    .minimumScaleFactor(maxTextWidth == nil ? 1 : 0.9)
-                if let detail {
-                    fitting(detail, or: shortDetail)
-                        .font(.caption)
-                        .lineLimit(1)
-                }
-            }
-            .frame(maxWidth: maxTextWidth)
-            .foregroundStyle(.secondary)
-            activity()
-            if showsDisclosure {
-                Image(systemName: "chevron.down")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    /// Ready's text has no shorter form; measuring it to choose costs a layout per step.
-    @ViewBuilder
-    private func fitting(_ text: Text, or short: Text?) -> some View {
-        if let short {
-            ViewThatFits(in: .horizontal) {
-                text
-                short
-            }
-        } else {
-            text
-        }
-    }
-}
-
-/// The same fixed toolbar spinner used by photo loading and review work.
-struct SessionActivityIndicator: View {
-    let isActive: Bool
-    let label: String
-
-    var body: some View {
-        ProgressView()
-            .controlSize(.small)
-            .opacity(isActive ? 1 : 0)
-            .accessibilityLabel(label)
-            .accessibilityHidden(!isActive)
-    }
-}
-
 struct OpeningSessionInfo: View {
     @ObservedObject var state: OpeningSessionState
 
@@ -294,22 +196,12 @@ private struct OpeningCollection: View {
                 // Read before the callbacks: mounting records its own viewport.
                 let start = state.startingViewport(for: surface)
                 controller.onViewportChange = { receipt in
-                    state.recordViewport(OpeningViewportReceipt(surface: surface,
-                        physicalFileID: receipt.physicalFileID, topOffset: Double(receipt.topOffset)), userInitiated: false)
+                    state.recordViewport(OpeningViewportReceipt(receipt, on: surface), userInitiated: false)
                 }
                 controller.onUserViewportChange = { receipt in
-                    state.recordViewport(OpeningViewportReceipt(surface: surface,
-                        physicalFileID: receipt.physicalFileID, topOffset: Double(receipt.topOffset)))
+                    state.recordViewport(OpeningViewportReceipt(receipt, on: surface))
                 }
-                // As in Ready's Grid and Browser: restoring doesn't follow, but
-                // the current tile still needs tracking for later resizes.
-                controller.currentID = state.currentItem?.id
-                if let start {
-                    controller.restoreViewport(ReviewCollectionViewportReceipt(
-                        physicalFileID: start.physicalFileID, topOffset: CGFloat(start.topOffset)))
-                } else if let id = state.currentItem?.id {
-                    controller.follow(id: id)
-                }
+                controller.mount(at: start.map(ReviewCollectionViewportReceipt.init), currentID: state.currentItem?.id)
                 updateColumns(width: geometry.size.width)
             }
             .onChange(of: geometry.size.width) { _, width in updateColumns(width: width) }
@@ -410,7 +302,7 @@ private struct OpeningPhotoView: View {
             guard canDecode else { return }
             let image = await ImagePipeline.shared.thumbnail(for: item, sourceAccess: sourceAccess)
             guard !Task.isCancelled else { return }
-            _ = thumbnail.prepare(revision: revision, cached: nil, hasVisualPreview: true)
+            _ = thumbnail.prepare(revision: revision, hasVisualPreview: true)
             thumbnail.accept(image, revision: revision)
         }
         .task(id: item.contentRevision) {
@@ -418,7 +310,7 @@ private struct OpeningPhotoView: View {
             guard canDecode else { return }
             let image = await ImagePipeline.shared.fullImage(for: item, sourceAccess: sourceAccess)
             guard !Task.isCancelled else { return }
-            _ = full.prepare(revision: revision, cached: nil, hasVisualPreview: true)
+            _ = full.prepare(revision: revision, hasVisualPreview: true)
             full.accept(image, revision: revision)
             finishedRevision = revision
         }

@@ -1,9 +1,7 @@
 import SwiftUI
 
-/// The confirmed result of Rename or Organize, including its error or the
-/// ⌘Z reminder and Undo. Like the status panel's, Undo and the reminder
-/// appear only while this change is the next undo step, and Undo restores
-/// exactly that change (`SessionStore.undoSourceChange(recordID:)`).
+/// Undo and its reminder show only while this change is the next undo step, and
+/// Undo restores exactly this change.
 struct SourceFileOperationOutcomeView: View {
     @ObservedObject var store: SessionStore
     let outcome: SourceOrganizationOutcome
@@ -15,8 +13,7 @@ struct SourceFileOperationOutcomeView: View {
     var body: some View {
         let message = store.organizationError ?? outcome.message
         SheetForm(title: outcome.title(for: kind), layout: .fitted) {
-            // VoiceOver lands here: the heading reads the title, this the
-            // count, then the problem.
+            // VoiceOver lands here, below the title: first the count, then the problem.
             VStack(alignment: .leading, spacing: 14) {
                 Text(outcome.fileCountDescription(for: kind))
                     .font(.headline)
@@ -40,7 +37,6 @@ struct SourceFileOperationOutcomeView: View {
             }
         } actions: {
             SheetActions {
-                // The same step as ⌘Z, offered where the result is shown.
                 if outcome.offersUndo, isNextUndo {
                     Button(L10n.text("Undo")) { store.undoSourceChange(recordID: outcome.undoRecordID) }
                         .disabled(!store.canUndo)

@@ -86,6 +86,18 @@ struct ReviewCollectionViewportReceipt: Equatable {
     let topOffset: CGFloat
 }
 
+extension ReviewCollectionViewportReceipt {
+    init(_ receipt: OpeningViewportReceipt) {
+        self.init(physicalFileID: receipt.physicalFileID, topOffset: CGFloat(receipt.topOffset))
+    }
+}
+
+extension OpeningViewportReceipt {
+    init(_ receipt: ReviewCollectionViewportReceipt, on surface: OpeningViewportSurface) {
+        self.init(surface: surface, physicalFileID: receipt.physicalFileID, topOffset: Double(receipt.topOffset))
+    }
+}
+
 enum ReviewCollectionStyle: Equatable {
     case browser
     case grid(thumbnailSize: CGFloat)
@@ -122,14 +134,12 @@ struct ReviewCollectionGeometry {
     let itemHeight: CGFloat
     let horizontalOrigin: CGFloat
     let contentHeight: CGFloat
-    let width: CGFloat
     let spacing: CGFloat
     let rightToLeft: Bool
 
     init(projection: ReviewCollectionProjection, style: ReviewCollectionStyle,
          width: CGFloat, captionHeight: CGFloat, headerHeight: CGFloat,
          rightToLeft: Bool) {
-        self.width = max(1, width)
         self.rightToLeft = rightToLeft
         spacing = style.spacing
         let available: CGFloat
@@ -238,7 +248,7 @@ struct ReviewCollectionGeometry {
     }
 }
 
-/// Share the exact caption/header shapes between native measurement and pixels.
+/// One view for measuring and for drawing.
 struct ReviewGridCaption: View {
     let title: String
     var body: some View {
@@ -275,7 +285,6 @@ enum TileMediaAlignment: Sendable {
     case bottom
 }
 
-/// The photo and every tile adornment share this aspect-fit rectangle.
 /// Unknown or nonvisual media fills the whole slot.
 enum TileMediaGeometry {
     static func fittedRect(in slot: CGRect, imageSize: CGSize?,
