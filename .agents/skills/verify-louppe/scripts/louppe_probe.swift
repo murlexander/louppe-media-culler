@@ -89,7 +89,7 @@ enum MainWindowSelection: Equatable {
     case noMainWindow
 }
 
-/// `MainWindowLayout.welcome.minimumContentSize` in RootView.swift; every main-window
+/// `MainWindowLayout.welcome.minimumContentSize` in WindowContentLayout.swift; every main-window
 /// layout is at least this big, and a Stage Manager thumbnail is smaller.
 let smallestMainWindow = CGSize(width: 456, height: 180)
 
