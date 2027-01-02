@@ -248,6 +248,7 @@ extension SessionPersistence {
         save.sidecarMayBeNew = true
         try requireFolder(of: save)
         save.sidecarMayBeNew = false
+        try afterFailedSaveFolderCheckForTesting?()
         if visible == save.newRevision {
             // The new bytes are visible, which doesn't prove that they are
             // durable. Retry the folder flush; if it fails, only a fully

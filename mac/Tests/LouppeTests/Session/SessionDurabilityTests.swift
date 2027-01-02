@@ -2059,6 +2059,11 @@ final class SessionDurabilityTests: XCTestCase {
     }
 
     func testReconnectedSidecarAdoptsTheExactBackupOwnedCommit() async throws {
+        try await assertReconnectedSidecarIsAdopted(disconnectsAfterFolderCheck: false)
+        try await assertReconnectedSidecarIsAdopted(disconnectsAfterFolderCheck: true)
+    }
+
+    private func assertReconnectedSidecarIsAdopted(disconnectsAfterFolderCheck: Bool) async throws {
         let fixture = try makeFixture(named: "ReconnectAfterSidecarRename")
         defer { try? FileManager.default.removeItem(at: fixture.root) }
         let source = fixture.photos.appendingPathComponent("A.png")
@@ -2085,11 +2090,18 @@ final class SessionDurabilityTests: XCTestCase {
             backupDirectory: fixture.backup,
             afterSidecarReplaceForTesting: {
                 if disconnectOnce.take() {
-                    try FileManager.default.moveItem(
-                        at: originalFolder,
-                        to: disconnectedFolder
-                    )
+                    if !disconnectsAfterFolderCheck {
+                        try FileManager.default.moveItem(
+                            at: originalFolder,
+                            to: disconnectedFolder
+                        )
+                    }
                     throw CocoaError(.fileWriteUnknown)
+                }
+            },
+            afterFailedSaveFolderCheckForTesting: {
+                if disconnectsAfterFolderCheck {
+                    try FileManager.default.moveItem(at: originalFolder, to: disconnectedFolder)
                 }
             }
         )

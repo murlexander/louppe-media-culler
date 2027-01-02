@@ -281,6 +281,7 @@ actor SessionPersistence: SessionPersistenceClient {
     let beforeSaveLockForTesting: (@Sendable () -> Void)?
     let afterSaveLockAcquiredForTesting: (@Sendable () -> Void)?
     let afterSidecarReplaceForTesting: (@Sendable () throws -> Void)?
+    let afterFailedSaveFolderCheckForTesting: (@Sendable () throws -> Void)?
     let beforeBackupValidationForTesting:
         (@Sendable () throws -> Void)?
     let afterBackupReplaceForTesting: (@Sendable () throws -> Void)?
@@ -294,6 +295,7 @@ actor SessionPersistence: SessionPersistenceClient {
         beforeSaveLockForTesting: (@Sendable () -> Void)? = nil,
         afterSaveLockAcquiredForTesting: (@Sendable () -> Void)? = nil,
         afterSidecarReplaceForTesting: (@Sendable () throws -> Void)? = nil,
+        afterFailedSaveFolderCheckForTesting: (@Sendable () throws -> Void)? = nil,
         beforeBackupValidationForTesting:
             (@Sendable () throws -> Void)? = nil,
         afterBackupReplaceForTesting: (@Sendable () throws -> Void)? = nil,
@@ -307,6 +309,7 @@ actor SessionPersistence: SessionPersistenceClient {
         self.afterSaveLockAcquiredForTesting =
             afterSaveLockAcquiredForTesting
         self.afterSidecarReplaceForTesting = afterSidecarReplaceForTesting
+        self.afterFailedSaveFolderCheckForTesting = afterFailedSaveFolderCheckForTesting
         self.beforeBackupValidationForTesting =
             beforeBackupValidationForTesting
         self.afterBackupReplaceForTesting = afterBackupReplaceForTesting
