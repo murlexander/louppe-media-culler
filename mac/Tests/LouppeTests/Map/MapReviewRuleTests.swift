@@ -95,7 +95,6 @@ final class MapReviewRuleTests: XCTestCase {
 
     /// The map has stopped, its pins stand in their places and `index`, if any, is seen.
     private func atRest(_ canvas: MapCanvas, showing index: Int? = nil, _ state: String = "the map at rest") async throws {
-        windows.last?.wake()
         // SwiftUI passes a new current photo to the map a moment later.
         try await Task.sleep(for: .milliseconds(30))
         try await waitUntil(state, timeout: .seconds(15)) {
