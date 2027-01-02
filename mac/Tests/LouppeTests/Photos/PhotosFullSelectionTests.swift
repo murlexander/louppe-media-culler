@@ -57,7 +57,7 @@ final class PhotosFullSelectionTests: XCTestCase {
         let store = fixture.store()
         await store.photosBrowser.load()
         store.openPhotosSelection()
-        try await wait { store.items.count == 2_003 && !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(10)) { store.items.count == 2_003 && !store.isFileOperationRunning }
         let batch = try XCTUnwrap(store.photosBatch)
         XCTAssertEqual(store.visibleIndices.count, 2_003)
         XCTAssertEqual(batch.assetIDsByPath.count, 2_003)
@@ -79,7 +79,7 @@ final class PhotosFullSelectionTests: XCTestCase {
         let reopened = fixture.store()
         await reopened.photosBrowser.load()
         reopened.openPhotosSelection()
-        try await wait { reopened.items.count == 2_003 && !reopened.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(10)) { reopened.items.count == 2_003 && !reopened.isFileOperationRunning }
         let restored = try XCTUnwrap(reopened.items.first { $0.id == "photos:asset-2002" })
         XCTAssertEqual(restored.rating, .yes)
         XCTAssertEqual(restored.primaryFile.starRating, .five)
@@ -92,7 +92,7 @@ final class PhotosFullSelectionTests: XCTestCase {
         let store = fixture.store()
         await store.photosBrowser.load()
         store.openPhotosSelection()
-        try await wait { store.items.count == 2_003 && !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(10)) { store.items.count == 2_003 && !store.isFileOperationRunning }
         let originalFolder = try XCTUnwrap(store.sourceFolder)
         let originalSnapshot = try XCTUnwrap(store.photosBatch?.snapshot)
         store.rate(.no, at: 2_002)
@@ -100,10 +100,10 @@ final class PhotosFullSelectionTests: XCTestCase {
         await store.photosBrowser.load()
         await fixture.library.holdNextSelection()
         store.openPhotosSelection()
-        try await wait { await fixture.library.selectionIsHeld }
+        try await waitUntil(timeout: .seconds(10)) { await fixture.library.selectionIsHeld }
         store.cancelPhotosOpening()
         await fixture.library.releaseSelection()
-        try await wait { !store.photosBrowser.isOpening && !store.isSessionTransitioning }
+        try await waitUntil(timeout: .seconds(10)) { !store.photosBrowser.isOpening && !store.isSessionTransitioning }
         XCTAssertEqual(store.sourceFolder, originalFolder)
         XCTAssertEqual(store.items.count, 2_003)
         XCTAssertEqual(store.items[2_002].rating, .no)
@@ -118,7 +118,7 @@ final class PhotosFullSelectionTests: XCTestCase {
         XCTAssertTrue(requests.images.isEmpty)
         XCTAssertTrue(requests.originals.isEmpty)
         store.rescan()
-        try await wait { store.sourceFolder != originalFolder && store.items.count == 2_003 && !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(10)) { store.sourceFolder != originalFolder && store.items.count == 2_003 && !store.isFileOperationRunning }
         XCTAssertEqual(store.photosBatch?.snapshot.id, originalSnapshot.id)
         XCTAssertEqual(store.items.first { $0.id == "photos:asset-2002" }?.rating, .no)
     }
@@ -129,7 +129,7 @@ final class PhotosFullSelectionTests: XCTestCase {
         let store = fixture.store()
         await store.photosBrowser.load()
         store.openPhotosSelection()
-        try await wait { store.items.count == 2_003 && !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(10)) { store.items.count == 2_003 && !store.isFileOperationRunning }
         let originalFolder = store.sourceFolder
         let originalSnapshot = try XCTUnwrap(store.photosBatch?.snapshot)
         store.rate(.yes, at: 2_002)
@@ -137,7 +137,7 @@ final class PhotosFullSelectionTests: XCTestCase {
         await store.photosBrowser.load()
         XCTAssertNotEqual(store.photosBrowser.snapshot?.id, originalSnapshot.id)
         store.rescan()
-        try await wait { store.sourceFolder != originalFolder && store.items.count == 2_003 && !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(10)) { store.sourceFolder != originalFolder && store.items.count == 2_003 && !store.isFileOperationRunning }
         XCTAssertEqual(store.photosBatch?.snapshot.id, originalSnapshot.id)
         XCTAssertEqual(store.photosBrowser.query, originalSnapshot.query)
         XCTAssertEqual(store.items.first { $0.id == "photos:asset-2002" }?.rating, .yes)
@@ -149,7 +149,7 @@ final class PhotosFullSelectionTests: XCTestCase {
         let store = fixture.store()
         await store.photosBrowser.load()
         store.openPhotosSelection()
-        try await wait { store.items.count == 2_003 && !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(10)) { store.items.count == 2_003 && !store.isFileOperationRunning }
         _ = await store.saveSessionForTermination()
         let originalFolder = store.sourceFolder
         let json = fixture.root.appendingPathComponent("Decisions/decisions.json")
@@ -158,7 +158,7 @@ final class PhotosFullSelectionTests: XCTestCase {
         try damagedBytes.write(to: json)
         store.rate(.yes, at: 2_002)
         store.openPhotosSelection()
-        try await wait { !store.photosBrowser.isOpening }
+        try await waitUntil(timeout: .seconds(10)) { !store.photosBrowser.isOpening }
         XCTAssertEqual(store.sourceFolder, originalFolder)
         XCTAssertEqual(store.items[2_002].rating, .yes)
         XCTAssertNotNil(store.persistenceWarning)
@@ -167,9 +167,9 @@ final class PhotosFullSelectionTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: json), damagedBytes)
         try goodBytes.write(to: json)
         store.retryPersistence()
-        try await wait { store.persistenceWarning == nil }
+        try await waitUntil(timeout: .seconds(10)) { store.persistenceWarning == nil }
         store.openPhotosSelection()
-        try await wait { store.sourceFolder != originalFolder && store.items.count == 2_003 && !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(10)) { store.sourceFolder != originalFolder && store.items.count == 2_003 && !store.isFileOperationRunning }
         XCTAssertEqual(store.items.first { $0.id == "photos:asset-2002" }?.rating, .yes)
     }
 
@@ -179,12 +179,12 @@ final class PhotosFullSelectionTests: XCTestCase {
         let store = fixture.store()
         await store.photosBrowser.load()
         store.openPhotosSelection()
-        try await wait { store.items.count == 2_003 && !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(10)) { store.items.count == 2_003 && !store.isFileOperationRunning }
         let originalFolder = store.sourceFolder
         store.rate(.yes, at: 2_002)
         await fixture.library.returnClampedSelection()
         store.openPhotosSelection()
-        try await wait { !store.photosBrowser.isOpening }
+        try await waitUntil(timeout: .seconds(10)) { !store.photosBrowser.isOpening }
         XCTAssertEqual(store.sourceFolder, originalFolder)
         XCTAssertEqual(store.items.count, 2_003)
         XCTAssertEqual(store.items[2_002].rating, .yes)
@@ -216,14 +216,6 @@ final class PhotosFullSelectionTests: XCTestCase {
         XCTAssertTrue(after.images.isEmpty)
         let staged = await session.originalBytes
         XCTAssertEqual(staged, 0)
-    }
-
-    private func wait(_ predicate: @MainActor () async -> Bool) async throws {
-        let deadline = Date().addingTimeInterval(10)
-        while !(await predicate()) {
-            if Date() > deadline { XCTFail("Timed out waiting for full Photos selection"); throw CocoaError(.userCancelled) }
-            try await Task.sleep(for: .milliseconds(10))
-        }
     }
 }
 

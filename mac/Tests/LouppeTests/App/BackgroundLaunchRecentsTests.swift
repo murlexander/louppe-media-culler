@@ -9,13 +9,6 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
         let bookmark: Data?
     }
 
-    private func isolatedDefaults() -> UserDefaults {
-        let suite = "LouppeBackgroundLaunchTests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
-        return defaults
-    }
-
     private var operations: SecurityScopedFolderBookmarks.Operations {
         .init(
             resolve: { _ in .init(url: URL(fileURLWithPath: "/disposable/refreshed"), isStale: true) },
@@ -33,7 +26,7 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
     }
 
     func testBackgroundSavePreservesExistingRecentsAndBookmarks() throws {
-        let defaults = isolatedDefaults()
+        let defaults = temporaryDefaults()
         let original = try JSONEncoder().encode([Entry(path: "/user/photos", bookmark: Data("original".utf8))])
         defaults.set(original, forKey: "recentFolderBookmarks")
         defaults.set(["/user/photos"], forKey: "recentFolders")
@@ -46,7 +39,7 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
     }
 
     func testBackgroundSaveDoesNotCreateRecents() {
-        let defaults = isolatedDefaults()
+        let defaults = temporaryDefaults()
         SecurityScopedFolderBookmarks.open(
             URL(fileURLWithPath: "/private/tmp/smoke"), in: defaults,
             operations: operations, environment: ["LOUPPE_BACKGROUND_LAUNCH": "1"]
@@ -56,7 +49,7 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
     }
 
     func testBackgroundLoadDoesNotPersistRefreshedBookmarksOrPaths() throws {
-        let defaults = isolatedDefaults()
+        let defaults = temporaryDefaults()
         let original = try JSONEncoder().encode([Entry(path: "/user/photos", bookmark: Data("original".utf8))])
         defaults.set(original, forKey: "recentFolderBookmarks")
         defaults.set(["/user/photos"], forKey: "recentFolders")
@@ -70,7 +63,7 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
     }
 
     func testNormalLaunchStillPersistsRecents() throws {
-        let defaults = isolatedDefaults()
+        let defaults = temporaryDefaults()
         SecurityScopedFolderBookmarks.open(
             URL(fileURLWithPath: "/user/photos"), in: defaults,
             operations: operations, environment: [:]
@@ -122,10 +115,7 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
 
         func answer(expecting count: Int) async throws {
             gate.open()
-            let deadline = ContinuousClock.now + .seconds(10)
-            while store.recentFolders.count != count || store.pendingRecentCount > 0, .now < deadline {
-                try await Task.sleep(for: .milliseconds(10))
-            }
+            try await waitUntil(timeout: .seconds(10)) { store.recentFolders.count == count && store.pendingRecentCount == 0 }
         }
     }
 
@@ -133,7 +123,7 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
     @MainActor
     private func launch(_ paths: [String] = ["/user/a", "/user/b"], slow: Bool, slowPath: String? = nil, missing: Set<String> = [],
                         defaults given: UserDefaults? = nil) throws -> Launch {
-        let defaults = given ?? isolatedDefaults(), gate = Gate(isOpen: !slow)
+        let defaults = given ?? temporaryDefaults(), gate = Gate(isOpen: !slow)
         gate.slowPath = slowPath
         gate.missing = missing
         addTeardownBlock { gate.open() }
@@ -238,8 +228,7 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
     func testADriveThatArrivesDuringAFailingLookupIsLookedForAgain() async throws {
         let launch = try launch(["/user/a", "/user/card"], slow: true, slowPath: "/user/card", missing: ["/user/card"])
         XCTAssertEqual(launch.store.recentFolders.map(\.path), ["/user/a"])
-        let deadline = ContinuousClock.now + .seconds(10)
-        while launch.gate.heldCount == 0, .now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        try await waitUntil(timeout: .seconds(10)) { launch.gate.heldCount > 0 }
         launch.gate.missing = []
         launch.store.pinnedFolders.noteVolumeEventForTesting(.mounted(volumeURL: nil))
         try await launch.answer(expecting: 2)
@@ -311,7 +300,7 @@ final class BackgroundLaunchRecentsTests: XCTestCase {
     /// Shoot was renamed and a new Shoot took its place; the stored bookmark follows the old one.
     @MainActor
     func testANewFolderUnderAnOldNameKeepsTheRenamedOne() throws {
-        let shoot = try folders(1)[0], path = shoot.standardizedFileURL.path, defaults = isolatedDefaults()
+        let shoot = try folders(1)[0], path = shoot.standardizedFileURL.path, defaults = temporaryDefaults()
         defaults.set(try JSONEncoder().encode([
             Entry(path: path, bookmark: Data("/user/Shoot-old".utf8)), Entry(path: "/user/a", bookmark: Data("/user/a".utf8)),
         ]), forKey: "recentFolderBookmarks")

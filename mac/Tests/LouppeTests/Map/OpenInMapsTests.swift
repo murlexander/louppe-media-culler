@@ -65,7 +65,7 @@ final class OpenInMapsTests: XCTestCase {
             .environment(\.accessibilityEnabled, true)))
         let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 280, height: 700))
         defer { store.beginTerminationPreparation(); window.contentView = nil; window.close() }
-        try await waitUntil { self.mapsButton(in: host) != nil }
+        try await waitUntil(timeout: .seconds(8)) { self.mapsButton(in: host) != nil }
         XCTAssertTrue(opened.isEmpty, "Rendering, appearing and accessibility reads open nothing")
 
         let button = try XCTUnwrap(mapsButton(in: host))
@@ -99,20 +99,6 @@ final class OpenInMapsTests: XCTestCase {
         return SelectionInteractionFixture.descendants(host).first {
             $0 is OpenInMapsTestMarker.MarkerView && $0.window != nil && $0.bounds.height > 10
         }
-    }
-
-    private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(8)
-        while !condition() {
-            guard ContinuousClock.now < deadline else { return XCTFail("Timed out") }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-    }
-
-    private func temporaryDirectory() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("OpenInMaps-\(UUID())")
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
     }
 
     /// A real ImageIO-written JPEG, so the production extraction path reads it.

@@ -70,10 +70,7 @@ final class NativeMediaHeaderReadTests: XCTestCase {
     /// A read that never ran is no verdict on the format; a file that failed
     /// to load is. Neither result is cached as a successful extraction.
     func testUnreadMediaStaysPlayableAndUnreadableMediaDoesNot() throws {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("louppe-header-verdict-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = try temporaryFolder("header-verdict")
         let movie = directory.appendingPathComponent("broken.mov")
         let sound = directory.appendingPathComponent("broken.wav")
         try Data("not media".utf8).write(to: movie)
@@ -148,10 +145,7 @@ final class NativeMediaHeaderReadTests: XCTestCase {
     /// A FIFO makes AVFoundation's own read block until a writer appears,
     /// a real native read that never returns by itself.
     func testCancelledVideoScanReturnsPromptlyFromARealBlockedRead() async throws {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("LouppeHeaderRead-\(UUID())")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder("HeaderRead")
         let fifo = folder.appendingPathComponent("stuck.mov")
         XCTAssertEqual(mkfifo(fifo.path, 0o600), 0)
 

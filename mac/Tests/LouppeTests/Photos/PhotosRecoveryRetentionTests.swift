@@ -402,9 +402,7 @@ final class PhotosRecoverySessionTests: XCTestCase {
     func testActiveCopyBlocksSwitchButUnresolvedRecoveryRetainsSourceWhenSwitchAllowed() async throws {
         let fixture = try PhotosRecoveryFixture()
         defer { fixture.remove() }
-        let defaultsName = "PhotosRecovery.Session.\(UUID())"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
-        defer { defaults.removePersistentDomain(forName: defaultsName) }
+        let defaults = temporaryDefaults()
         let library = RecoveryPhotosClient(fixture: fixture)
         let store = SessionStore(persistence: SessionPersistence(backupDirectory: fixture.root.appendingPathComponent("Backup")),
             photosDecisions: PhotosReviewDecisions(directory: fixture.root.appendingPathComponent("Decisions")),

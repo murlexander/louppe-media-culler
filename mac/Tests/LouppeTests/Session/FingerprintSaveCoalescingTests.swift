@@ -38,14 +38,6 @@ final class FingerprintSaveCoalescingTests: XCTestCase {
                      })
     }
 
-    private func wait(_ condition: () async -> Bool, file: StaticString = #filePath,
-                      line: UInt = #line) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(8))
-        while !(await condition()), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
-        let met = await condition()
-        XCTAssertTrue(met, file: file, line: line)
-    }
-
     private func hash(_ url: URL) throws -> String {
         SHA256.hash(data: try Data(contentsOf: url)).map { String(format: "%02x", $0) }.joined()
     }
@@ -59,18 +51,18 @@ final class FingerprintSaveCoalescingTests: XCTestCase {
     private func rateAndProve(_ session: SessionStore, _ f: Fixture, persistence: CountingPersistence,
                               gate: FirstVerificationGate) async throws -> Int {
         session.openFolder(f.photos)
-        try await wait { if case .ready = session.phase { return true }; return false }
-        try await wait { session.sessionContentCheck == .finished }
+        try await waitUntil(timeout: .seconds(8)) { if case .ready = session.phase { return true }; return false }
+        try await waitUntil(timeout: .seconds(8)) { session.sessionContentCheck == .finished }
         _ = await session.waitForPersistenceIdleForTesting()
         let base = await persistence.count
         let index = try XCTUnwrap(session.items.firstIndex { $0.primaryURL.lastPathComponent == "A.png" })
         session.rate(.yes, at: index)
-        try await wait { await persistence.count == base + 1 }
+        try await waitUntil(timeout: .seconds(8)) { await persistence.count == base + 1 }
         _ = await session.waitForPersistenceIdleForTesting()
         let ratingSave = await persistence.last
         XCTAssertNil(entry("A.png", in: ratingSave)?.contentSHA256)
         await gate.release()
-        try await wait { session.sessionContentCheck == .finished && session.contentCheckpointIsPendingForTesting }
+        try await waitUntil(timeout: .seconds(8)) { session.sessionContentCheck == .finished && session.contentCheckpointIsPendingForTesting }
         return base
     }
 
@@ -89,7 +81,7 @@ final class FingerprintSaveCoalescingTests: XCTestCase {
 
         let b = try XCTUnwrap(session.items.firstIndex { $0.primaryURL.lastPathComponent == "B.png" })
         session.rate(.no, at: b)
-        try await wait { await persistence.count == base + 2 }
+        try await waitUntil(timeout: .seconds(8)) { await persistence.count == base + 2 }
         _ = await session.waitForPersistenceIdleForTesting()
         let saved = await persistence.last
         XCTAssertEqual(entry("A.png", in: saved)?.contentSHA256, try hash(f.a))
@@ -108,7 +100,7 @@ final class FingerprintSaveCoalescingTests: XCTestCase {
         defer { session.beginTerminationPreparation() }
         let base = try await rateAndProve(session, f, persistence: persistence, gate: gate)
 
-        try await wait { await persistence.count == base + 2 }
+        try await waitUntil(timeout: .seconds(8)) { await persistence.count == base + 2 }
         _ = await session.waitForPersistenceIdleForTesting()
         XCTAssertFalse(session.contentCheckpointIsPendingForTesting)
         let checkpoint = await persistence.last
@@ -142,7 +134,7 @@ final class FingerprintSaveCoalescingTests: XCTestCase {
         _ = try await rateAndProve(session, f, persistence: persistence, gate: gate)
 
         session.closeSession()
-        try await wait { if case .welcome = session.phase { return true }; return false }
+        try await waitUntil(timeout: .seconds(8)) { if case .welcome = session.phase { return true }; return false }
         XCTAssertFalse(session.contentCheckpointIsPendingForTesting)
         XCTAssertEqual(entry("A.png", in: try read(f))?.contentSHA256, try hash(f.a))
     }
@@ -169,16 +161,16 @@ final class FingerprintSaveCoalescingTests: XCTestCase {
             })
         defer { session.beginTerminationPreparation() }
         session.openFolder(f.photos)
-        try await wait { if case .ready = session.phase { return true }; return false }
-        try await wait { session.sessionContentCheck == .finished }
+        try await waitUntil(timeout: .seconds(8)) { if case .ready = session.phase { return true }; return false }
+        try await waitUntil(timeout: .seconds(8)) { session.sessionContentCheck == .finished }
         _ = await session.waitForPersistenceIdleForTesting()
         let base = await persistence.count
         session.selectAllVisible()
         session.rate(.yes)
-        try await wait { await persistence.count == base + 1 }
+        try await waitUntil(timeout: .seconds(8)) { await persistence.count == base + 1 }
         _ = await session.waitForPersistenceIdleForTesting()
         await gate.release("A.png")
-        try await wait { session.contentResultsNeedCheckpointForTesting }
+        try await waitUntil(timeout: .seconds(8)) { session.contentResultsNeedCheckpointForTesting }
         XCTAssertEqual(session.sessionContentCheck, .checking(done: 1, total: 2))
         XCTAssertFalse(session.contentCheckpointIsPendingForTesting, "The run has not scheduled its checkpoint yet")
         if capturesBeforeQuit {
@@ -196,7 +188,7 @@ final class FingerprintSaveCoalescingTests: XCTestCase {
         XCTAssertEqual(entry("A.png", in: saved)?.contentSHA256, try hash(f.a))
         XCTAssertNil(entry("B.png", in: saved)?.contentSHA256)
         await gate.releaseAll()
-        try await wait { await gate.completed == 2 }
+        try await waitUntil(timeout: .seconds(8)) { await gate.completed == 2 }
     }
 
     private func read(_ f: Fixture) throws -> SessionFile {

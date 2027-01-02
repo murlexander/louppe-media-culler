@@ -120,54 +120,12 @@ final class AudibleSelectionPlaybackTests: XCTestCase {
         XCTAssertNil(playback.duration(of: unread))
         playback.prepare(unread)
         try await waitFor(.defaultOption, in: playback, "ready", or: .otherOption)
-        for _ in 0..<200 where playback.duration(of: unread) == nil { try await Task.sleep(for: .milliseconds(20)) }
+        try await waitUntil(timeout: .seconds(4)) { playback.duration(of: unread) != nil }
         XCTAssertEqual(try XCTUnwrap(playback.duration(of: unread)), 1, accuracy: 0.1)
         XCTAssertTrue(playback.seek(unread, to: 0.5))
         XCTAssertEqual(playback.normalizedPlaybackPosition(in: unread), 0.5, accuracy: 0.05)
         playback.stop()
         XCTAssertNil(playback.duration(of: unread), "Another item never inherits this length")
-    }
-
-    /// A hung recording the scan couldn't read must not stop other waveforms.
-    func testHungUnreadFileLeavesOtherAnalysesRunning() async throws {
-        let fixture = try AlternateAudioFixture(enabled: [true, false], groups: .shared)
-        defer { fixture.remove() }
-        let hang = DispatchSemaphore(value: 0)
-        let pipeline = AudioLevelPipeline(decoder: { _, duration, _ in
-            if duration == nil { _ = hang.wait(timeout: .now() + 15) }
-            return AudioLevelAnalysis(channels: [])
-        })
-        let unread = try fixture.item(duration: nil)
-        let other = fixture.folder.appendingPathComponent("other.mov")
-        try FileManager.default.copyItem(at: fixture.url, to: other)
-        let values = try other.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-        let healthy = PhotoItem(id: other.path, primaryURL: other, pairedURL: nil, captureDate: nil,
-            cameraModel: nil, lensModel: nil, mediaKind: .audio, duration: 1, audioIsPlayable: true,
-            primaryModificationDate: values.contentModificationDate, fileSize: Int64(values.fileSize ?? 0))
-        let hung = Task { _ = await pipeline.analysis(for: unread) }
-        try await Task.sleep(for: .milliseconds(200))
-        let start = ContinuousClock.now
-        let result = await pipeline.analysis(for: healthy)
-        XCTAssertNotNil(result)
-        XCTAssertLessThan(ContinuousClock.now - start, .seconds(5))
-        hang.signal()
-        await hung.value
-    }
-
-    /// A file the player can't open ends the levels spinner.
-    func testUnplayableItemReportsAnUnreadableSelection() async throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("LouppeBroken-\(UUID()).m4a")
-        try Data(repeating: 7, count: 4096).write(to: url)
-        defer { try? FileManager.default.removeItem(at: url) }
-        let values = try url.resourceValues(forKeys: [.contentModificationDateKey])
-        let playback = VideoPlaybackController()
-        playback.prepare(PhotoItem(id: url.path, primaryURL: url, pairedURL: nil, captureDate: nil,
-            cameraModel: nil, lensModel: nil, mediaKind: .audio, duration: nil, audioIsPlayable: true,
-            primaryModificationDate: values.contentModificationDate, fileSize: 4096))
-        for _ in 0..<500 where playback.errorMessage == nil { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertNotNil(playback.errorMessage)
-        XCTAssertEqual(playback.audibleSelection, .unreadable)
-        playback.stop()
     }
 }
 

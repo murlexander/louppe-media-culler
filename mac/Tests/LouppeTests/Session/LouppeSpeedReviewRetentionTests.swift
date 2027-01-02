@@ -14,8 +14,7 @@ final class LouppeSpeedReviewRetentionTests: XCTestCase {
         try SpeedBenchmark.requireEnabled()
         let report = SpeedReport(suite: "review-projection")
         for count in SpeedBenchmark.sizes {
-            let (store, cleanup) = makeStore(count: count)
-            defer { cleanup() }
+            let store = makeStore(count: count)
             let middle = count / 2
 
             var flip = false
@@ -131,7 +130,7 @@ final class LouppeSpeedReviewRetentionTests: XCTestCase {
         for count in SpeedBenchmark.sizes {
             autoreleasepool {}
             let footprintBefore = Self.footprint()
-            let (store, cleanup) = makeStore(count: count)
+            let store = makeStore(count: count)
             let footprintFixture = Self.footprint()
             var stepTimes: [Double] = []
             var footprints: [UInt64] = []
@@ -181,7 +180,6 @@ final class LouppeSpeedReviewRetentionTests: XCTestCase {
                                      samplesMS: Array(undoTimes.prefix(SpeedBenchmark.repetitions)))
             XCTAssertEqual(undoTimes.count, steps)
             store.beginTerminationPreparation()
-            cleanup()
             let mib = { (bytes: UInt64) in Double(bytes) / 1_048_576 }
             let row: [String: Any] = [
                 "items": count, "files": count * 2, "steps": steps,
@@ -255,9 +253,7 @@ final class LouppeSpeedReviewRetentionTests: XCTestCase {
                     .split(separator: ",").map(String.init)
                 for key in repetition.isMultiple(of: 2) ? arms : arms.reversed() {
                     try template.write(to: sidecar)
-                    let defaultsName = "LouppeSpeedRecovery.\(UUID().uuidString)"
-                    let defaults = UserDefaults(suiteName: defaultsName)!
-                    defer { defaults.removePersistentDomain(forName: defaultsName) }
+                    let defaults = temporaryDefaults()
                     defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isHighlightClippingEnabled)
                     defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isShadowClippingEnabled)
                     if key == "decision" { defaults.set("decision", forKey: ReviewPreferences.Keys.defaultSortKey) }
@@ -300,9 +296,8 @@ final class LouppeSpeedReviewRetentionTests: XCTestCase {
 
     // MARK: - Fixtures
 
-    private func makeStore(count: Int) -> (SessionStore, () -> Void) {
-        let defaultsName = "LouppeSpeedRetention.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: defaultsName)!
+    private func makeStore(count: Int) -> SessionStore {
+        let defaults = temporaryDefaults()
         defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isHighlightClippingEnabled)
         defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isShadowClippingEnabled)
         defaults.set(false, forKey: ReviewPreferences.Keys.advancesAfterDecision)
@@ -326,7 +321,7 @@ final class LouppeSpeedReviewRetentionTests: XCTestCase {
         store.rebuildDerivedDataForTesting()
         store.phase = .ready
         store.qualityCues.pause()
-        return (store, { defaults.removePersistentDomain(forName: defaultsName) })
+        return store
     }
 
     private func assertProjection(_ store: SessionStore, file: StaticString = #filePath, line: UInt = #line) {

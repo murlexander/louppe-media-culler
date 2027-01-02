@@ -93,17 +93,6 @@ final class MediaPerformanceTests: XCTestCase {
         return url
     }
 
-    private func waitUntil(timeout: Duration = .seconds(5), _ condition: () -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        while !condition() {
-            guard ContinuousClock.now < deadline else {
-                XCTFail("Media condition did not settle before deadline")
-                throw NSError(domain: "MediaPerformanceTests", code: 1)
-            }
-            try await Task.sleep(for: .milliseconds(5))
-        }
-    }
-
     private func hasFittedSurface(_ view: NSView) -> Bool {
         view is FittedImageDoubleClickView || view.subviews.contains { hasFittedSurface($0) }
     }

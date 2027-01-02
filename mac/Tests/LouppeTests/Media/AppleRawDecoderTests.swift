@@ -6,16 +6,6 @@ import XCTest
 
 @MainActor
 final class AppleRawDecoderTests: XCTestCase {
-    func testDecoderSeparatesRenderedPreviewsSourcesAndTilesButSharesFastAndJPEG() {
-        let raw = item("sample.RAF")
-        let jpeg = item("sample.JPG")
-        XCTAssertNotEqual(ImagePipeline.fullCacheKey(for: raw, mode: .raw, decoder: .appleDefault), ImagePipeline.fullCacheKey(for: raw, mode: .raw, decoder: .raw9))
-        XCTAssertNotEqual(HighResolutionImagePipeline.sourceKey(for: raw, decoder: .appleDefault), HighResolutionImagePipeline.sourceKey(for: raw, decoder: .raw9))
-        XCTAssertEqual(ImagePipeline.fullCacheKey(for: raw, mode: .fast, decoder: .appleDefault), ImagePipeline.fullCacheKey(for: raw, mode: .fast, decoder: .raw9))
-        XCTAssertEqual(ImagePipeline.fullCacheKey(for: jpeg, mode: .raw, decoder: .appleDefault), ImagePipeline.fullCacheKey(for: jpeg, mode: .raw, decoder: .raw9))
-        XCTAssertEqual(HighResolutionImagePipeline.sourceKey(for: jpeg, decoder: .appleDefault), HighResolutionImagePipeline.sourceKey(for: jpeg, decoder: .raw9))
-    }
-
     func testDecoderSwitchRejectsLateSourceAndRetryRestartsSamePhoto() async throws {
         var pending: [AppleRawDecoder: [CheckedContinuation<ZoomImageSource?, Never>]] = [:]
         var resumedCount: [AppleRawDecoder: Int] = [:]

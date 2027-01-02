@@ -81,18 +81,11 @@ struct ArchivePanePicker: View, Equatable {
     /// before the next redraw, nothing above changed, yet the control must follow.
     @State private var clicks = 0
 
-    #if LOUPPE_TEST_SEAMS
-    static var didEvaluateBody: (() -> Void)?
-    #endif
-
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.pane == rhs.pane && lhs.owner == rhs.owner && lhs.shortcutSettings == rhs.shortcutSettings
     }
 
     var body: some View {
-        #if LOUPPE_TEST_SEAMS
-        let _ = Self.didEvaluateBody?()
-        #endif
         let _ = clicks
         let shortcuts = ReviewShortcutPreferences.decode(shortcutSettings)
         Picker(L10n.text("Navigation"), selection: Binding(

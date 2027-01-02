@@ -715,8 +715,6 @@ final class ImagePipeline: @unchecked Sendable {
         }
     }
 
-    var visibleAdmissionWaitingForTesting: Int { visibleFullDecodes.waitingCountForTesting }
-
     var prefetchLaneForTesting: (held: Bool, parked: Int) {
         inFlightLock.withLock { (prefetchLane.isHeld, prefetchLane.parkedCount) }
     }

@@ -89,12 +89,7 @@ final class FolderScannerFilenamePolicyTests: XCTestCase {
     }
 
     func testRawJPEGPairsExcludeStandaloneAndAmbiguousFiles() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "Louppe-Pair-Discovery-\(UUID().uuidString)",
-            isDirectory: true
-        )
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("Pair-Discovery")
         let names = [
             "MATCH.NEF", "MATCH.JPG", "LONE.JPG",
             "AMBIG.NEF", "AMBIG.CR3", "AMBIG.JPG",
@@ -628,16 +623,7 @@ final class FolderScannerFilenamePolicyTests: XCTestCase {
     }
 
     func testScanRejectsReplacementAfterMetadataBeforeReturningItems() throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent(
-                "LouppeScanIdentity-\(UUID().uuidString)",
-                isDirectory: true
-            )
-        try FileManager.default.createDirectory(
-            at: root,
-            withIntermediateDirectories: true
-        )
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = try temporaryFolder("ScanIdentity")
         let photo = root.appendingPathComponent("PHOTO.png")
         let original = try Data(
             contentsOf: URL(
@@ -724,6 +710,28 @@ final class FolderScannerFilenamePolicyTests: XCTestCase {
         pairs.map {
             "\(FolderScanner.fileSystemIdentityPath(for: $0.primary))|\($0.paired.map(FolderScanner.fileSystemIdentityPath) ?? "unpaired")"
         }
+    }
+
+    func testModernImageFormatsInEitherCaseAreStandalonePhotos() throws {
+        let folder = try temporaryFolder()
+        for format in ["jxl", "avif", "webp"] {
+            for (index, ext) in [format, format.uppercased()].enumerated() {
+                let url = folder.appendingPathComponent("image-\(index).\(ext)")
+                try FileManager.default.copyItem(at: fixture(format), to: url)
+            }
+        }
+        let items = try FolderScanner.scan(folder, progress: { _ in })
+        XCTAssertEqual(items.count, 6)
+        for item in items {
+            XCTAssertEqual(item.mediaKind, .photo)
+            XCTAssertTrue(item.isSupported)
+            XCTAssertFalse(item.isRaw)
+            XCTAssertNil(item.pairedURL)
+        }
+    }
+
+    private func fixture(_ ext: String) -> URL {
+        repositoryRoot.appendingPathComponent("Tests/Fixtures/ModernImages/square.\(ext)")
     }
 }
 

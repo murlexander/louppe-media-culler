@@ -48,7 +48,6 @@ extension SessionStore {
     var pendingRecoveryResultCountForTesting: Int { pendingContentResults.count }
     var contentCheckpointIsPendingForTesting: Bool { contentCheckpointPending }
     var contentResultsNeedCheckpointForTesting: Bool { contentResultsNeedCheckpoint }
-    var pendingContentFileIDsForTesting: Set<String> { sessionContentPendingFileIDs }
 
     func presentSourceFileOperationNoticeForTesting(kind: SourceFileChangeKind, outcome: SourceOrganizationOutcome,
                                                     undoRecordID: UUID? = nil) {

@@ -14,7 +14,7 @@ final class VolumeStableCacheIdentityTests: XCTestCase {
     // MARK: Thumbnail keys
 
     func testThumbnailKeyStillRejectsReplacementsAndOtherVolumes() throws {
-        let url = URL(fileURLWithPath: "/Volumes/WORK_FAST_A/2026/DSCF0001.RAF")
+        let url = URL(fileURLWithPath: "/Volumes/ARCHIVE/2026/DSCF0001.RAF")
         let key = ImagePipeline.cacheKey(for: Self.item(url, Self.identity()))
         let variants: [(String, Identity)] = [
             ("inode", Self.identity(inode: 8)),
@@ -29,7 +29,7 @@ final class VolumeStableCacheIdentityTests: XCTestCase {
             XCTAssertNotEqual(ImagePipeline.cacheKey(for: Self.item(url, identity)), key, label)
         }
         XCTAssertNotEqual(ImagePipeline.cacheKey(for: Self.item(
-            URL(fileURLWithPath: "/Volumes/WORK_FAST_A/2026/Other.RAF"), Self.identity())), key,
+            URL(fileURLWithPath: "/Volumes/ARCHIVE/2026/Other.RAF"), Self.identity())), key,
             "the byte-exact path component is unchanged")
 
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Louppe-ThumbnailKey-\(UUID())")
@@ -77,7 +77,7 @@ final class VolumeStableCacheIdentityTests: XCTestCase {
         let match = ArchiveMetadataIndex.cachedIdentity
         let base = Self.identity()
         XCTAssertTrue(match(base, base))
-        XCTAssertTrue(match(base, Self.identity(root: "/Volumes/WORK_FAST_A 1", device: 99)))
+        XCTAssertTrue(match(base, Self.identity(root: "/Volumes/ARCHIVE 1", device: 99)))
         XCTAssertFalse(match(base, Self.identity(uuid: "OTHER-UUID")))
         XCTAssertFalse(match(base, Self.identity(uuid: nil)))
         XCTAssertFalse(match(Self.identity(uuid: nil), base))
@@ -111,7 +111,7 @@ final class VolumeStableCacheIdentityTests: XCTestCase {
     }
 
     func testSnapshotDecodeRebasesOnlyForMatchingBinding() throws {
-        let old = "/Volumes/WORK_FAST_A/Photos/", new = "/Volumes/WORK_FAST_A%201/Photos/"
+        let old = "/Volumes/ARCHIVE/Photos/", new = "/Volumes/ARCHIVE%201/Photos/"
         let entries = SyntheticArchiveEntries.make(count: 50, root: String(old.dropLast()))
         let data = try XCTUnwrap(ArchiveMetadataIndex.encode(entries, context: "c", folderPath: old,
                                                              folderBinding: "B"))
@@ -133,7 +133,7 @@ final class VolumeStableCacheIdentityTests: XCTestCase {
     // MARK: Real remount (exFAT disk image)
 
     /// Detaching and re-attaching with another image holding the old device
-    /// node gives the same exFAT volume UUID a new st_dev, like Alex's USB
+    /// node gives the same exFAT volume UUID a new st_dev, like a USB
     /// drive. A third attach changes the mount path as `/Volumes/X 1` does.
     func testRealExFATRemountKeepsMetadataAndThumbnailCaches() async throws {
         let base = URL(fileURLWithPath: "/private/tmp", isDirectory: true)
@@ -233,7 +233,7 @@ final class VolumeStableCacheIdentityTests: XCTestCase {
         throw CancellationError()
     }
 
-    private static func identity(root: String = "/Volumes/WORK_FAST_A", uuid: String? = "E639F2A1-UUID",
+    private static func identity(root: String = "/Volumes/ARCHIVE", uuid: String? = "VOLUME-UUID",
                                  device: UInt64 = 16_777_239, inode: UInt64 = 7, size: Int64? = 1_000,
                                  mtime: Stamp? = Stamp(seconds: 100, nanoseconds: 0),
                                  ctime: Stamp? = Stamp(seconds: 200, nanoseconds: 0),

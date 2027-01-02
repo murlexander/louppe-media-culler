@@ -769,9 +769,7 @@ final class PinnedFolderSlowServerTests: XCTestCase {
         XCTAssertEqual(PinnedFolderAvailability.unchecked.status, PinnedFolderAvailability.available.status,
                        "nothing for VoiceOver to announce when the check confirms it")
 
-        let suite = "Louppe-PinLaunch-\(UUID())"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = temporaryDefaults()
         let store = SessionStore(persistence: SessionPersistence(
             backupDirectory: setup.fixture.root.appendingPathComponent("Backup")), reviewDefaults: defaults, pinnedFolders: pins)
         store.openFolder(setup.fixture.folder)

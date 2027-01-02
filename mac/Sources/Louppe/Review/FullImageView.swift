@@ -21,12 +21,6 @@ struct FullImageView: View {
     @Environment(\.mediaReadAccess) private var mediaReadAccess
     /// Key-repeat protection before clipping or peaking work; Photos previews share it.
     static let navigationDebounceNanoseconds = FitRequestTiming.debounceNanoseconds
-    #if LOUPPE_TEST_SEAMS
-    static var fitRequestTimingForTesting: (debounceNanoseconds: UInt64, isolatedStepInterval: Duration)? {
-        get { FitRequestTiming.forTesting }
-        set { FitRequestTiming.forTesting = newValue }
-    }
-    #endif
     @Environment(\.openWindow) private var openWindow
     @AppStorage(RawDisplayMode.preferenceKey) private var rawDisplayMode = RawDisplayMode.fast
     @AppStorage(AppleRawDecoder.preferenceKey) private var rawDecoder = AppleRawDecoder.appleDefault

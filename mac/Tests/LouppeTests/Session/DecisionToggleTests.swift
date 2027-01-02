@@ -265,10 +265,7 @@ final class DecisionToggleTests: XCTestCase {
     }
 
     private func readyStore(_ decisions: [Rating], extra: [PhotoItem] = []) -> SessionStore {
-        let suite = "DecisionToggleTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        addTeardownBlock { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
-        let store = SessionStore(reviewDefaults: defaults)
+        let store = SessionStore(reviewDefaults: temporaryDefaults())
         store.items = decisions.enumerated().map { index, rating in
             PhotoItem(primaryFile: file("\(UnicodeScalar(65 + index)!).JPG", rating: rating,
                                         ratedAt: rating == .undecided ? nil : Date(timeIntervalSince1970: 100)))

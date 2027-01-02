@@ -351,20 +351,6 @@ final class OpenWithTests: XCTestCase {
         XCTFail("The folder did not open: \(store.scanError ?? "no scan error")")
     }
 
-    private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(5)
-        while !condition() {
-            guard ContinuousClock.now < deadline else { return XCTFail("Timed out") }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-    }
-
-    private func temporaryDirectory() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("OpenWith-\(UUID())")
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
     private func file(_ root: URL, _ name: String) throws -> URL {
         let url = root.appendingPathComponent(name)
         try Data(name.utf8).write(to: url)

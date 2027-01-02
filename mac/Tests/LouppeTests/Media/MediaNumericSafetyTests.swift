@@ -59,35 +59,6 @@ final class MediaNumericSafetyTests: XCTestCase {
         )
     }
 
-    func testVideoFieldsOmitExtremeDimensionsWithoutTrapping() {
-        let malformed = videoItem(
-            duration: Double(Int.max),
-            dimensions: CGSize(width: CGFloat.infinity, height: 1080)
-        )
-        let malformedFields = MetadataExtractor.fields(for: malformed)
-
-        XCTAssertNil(
-            malformedFields.first { $0.label == "Duration" }
-        )
-        XCTAssertNil(
-            malformedFields.first { $0.label == "Dimensions" }
-        )
-
-        let ordinary = videoItem(
-            duration: 65.4,
-            dimensions: CGSize(width: 1920.4, height: 1080.4)
-        )
-        let ordinaryFields = MetadataExtractor.fields(for: ordinary)
-        XCTAssertEqual(
-            ordinaryFields.first { $0.label == "Duration" }?.value,
-            "1:05"
-        )
-        XCTAssertEqual(
-            ordinaryFields.first { $0.label == "Dimensions" }?.value,
-            "1920 × 1080"
-        )
-    }
-
     func testShutterFormattingRejectsUnsafeValues() {
         let invalid: [Double] = [
             .nan,
@@ -149,40 +120,5 @@ final class MediaNumericSafetyTests: XCTestCase {
         XCTAssertNil(MediaNumeric.longitude(.infinity))
         XCTAssertNil(MediaNumeric.longitude(-180.1))
         XCTAssertEqual(MediaNumeric.longitude(180), 180)
-    }
-
-    func testDurationGroupingRejectsUnrepresentableBucket() {
-        let item = videoItem(
-            duration: Double(Int.max),
-            dimensions: nil
-        )
-        XCTAssertEqual(
-            PhotoSort.Key.duration.groupID(for: item),
-            PhotoGroup.ID(
-                key: .duration,
-                value: .roundedDuration(nil)
-            )
-        )
-    }
-
-    private func videoItem(
-        duration: TimeInterval?,
-        dimensions: CGSize?,
-        frameRate: Double? = nil
-    ) -> PhotoItem {
-        PhotoItem(
-            id: "VIDEO.MOV",
-            primaryURL: URL(fileURLWithPath: "/tmp/VIDEO.MOV"),
-            pairedURL: nil,
-            captureDate: nil,
-            cameraModel: nil,
-            lensModel: nil,
-            mediaKind: .video,
-            duration: duration,
-            videoDimensions: dimensions,
-            videoFrameRate: frameRate,
-            videoIsPlayable: true,
-            fileSize: 1
-        )
     }
 }

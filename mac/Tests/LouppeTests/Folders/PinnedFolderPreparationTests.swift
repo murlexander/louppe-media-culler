@@ -25,7 +25,7 @@ final class PinnedFolderPreparationTests: XCTestCase {
         configuration.volumeUUID = { _ in uuid }
         let owner = fixture.owner(pins: pins, configuration: configuration)
         let refresh = Task { await pins.refresh() }
-        try await until { gate.isHolding }
+        try await waitUntil(timeout: .seconds(10)) { gate.isHolding }
         XCTAssertEqual(pins.folders.map(\.availability), [.unchecked])
 
         pins.noteVolumeEventForTesting(.mounted(volumeURL: URL(fileURLWithPath: "/Volumes/Match")))
@@ -37,7 +37,7 @@ final class PinnedFolderPreparationTests: XCTestCase {
         gate.release()
         await refresh.value
         owner.welcomeDidAppear()
-        try await until { log.reports.count == 1 }
+        try await waitUntil(timeout: .seconds(10)) { log.reports.count == 1 }
         XCTAssertEqual(log.pinIDs, [id])
     }
 
@@ -58,18 +58,18 @@ final class PinnedFolderPreparationTests: XCTestCase {
             reviewDefaults: fixture.defaults, pinnedFolders: pins,
             pinnedFolderPreparationConfiguration: fixture.configuration(reads: reads, log: log),
             archiveNavigationPersistence: ArchiveNavigationPersistence(fileURL: fixture.navigationFile))
-        try await until { reads.count >= 2 }
+        try await waitUntil(timeout: .seconds(10)) { reads.count >= 2 }
         XCTAssertTrue(store.pinnedFolderPreparation.isRunningForTesting)
 
         let opened = ContinuousClock.now
         store.openFolder(other)
-        try await until { log.reports.count == 1 }
+        try await waitUntil(timeout: .seconds(10)) { log.reports.count == 1 }
         let elapsed = opened.duration(to: .now)
         XCTAssertLessThan(elapsed, .milliseconds(500), "cancellation must be prompt")
         XCTAssertEqual(log.reports.first?.outcome, .cancelled)
         let readsAtCancel = reads.count
         XCTAssertLessThan(readsAtCancel, 40)
-        try await until { if case .ready = store.phase { return true }; return false }
+        try await waitUntil(timeout: .seconds(10)) { if case .ready = store.phase { return true }; return false }
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(reads.count, readsAtCancel, "no read after the job ended")
         XCTAssertFalse(fixture.indexWritten, "nothing is committed after cancellation")
@@ -87,14 +87,14 @@ final class PinnedFolderPreparationTests: XCTestCase {
             let log = PreparationLog()
             let owner = fixture.owner(pins: pins, configuration: fixture.configuration(reads: reads, log: log))
             owner.welcomeDidAppear()
-            try await until { reads.count >= 2 }
+            try await waitUntil(timeout: .seconds(10)) { reads.count >= 2 }
             let volume = fixture.root
             switch event {
             case "unmount": pins.noteVolumeEventForTesting(.unmounted(volumeURL: volume))
             case "rename": pins.noteVolumeEventForTesting(.renamed(oldVolumeURL: volume, volumeURL: nil))
             default: pins.noteVolumeEventForTesting(.unmounted(volumeURL: URL(fileURLWithPath: "/Volumes/Unrelated")))
             }
-            try await until { log.reports.count == 1 }
+            try await waitUntil(timeout: .seconds(10)) { log.reports.count == 1 }
             if event == "unrelated" {
                 XCTAssertEqual(log.reports.first?.outcome, .committed, event)
                 XCTAssertEqual(reads.count, 24, event)
@@ -118,7 +118,7 @@ final class PinnedFolderPreparationTests: XCTestCase {
             reviewDefaults: fixture.defaults, pinnedFolders: pins,
             pinnedFolderPreparationConfiguration: fixture.configuration(reads: reads, log: log),
             archiveNavigationPersistence: ArchiveNavigationPersistence(fileURL: fixture.navigationFile))
-        try await until { reads.count >= 1 }
+        try await waitUntil(timeout: .seconds(10)) { reads.count >= 1 }
         store.beginTerminationPreparation()
         _ = await store.saveSessionForTermination()
         XCTAssertEqual(log.reports.map(\.outcome), [.cancelled], "Quit awaits the job's exit")
@@ -148,7 +148,7 @@ final class PinnedFolderPreparationTests: XCTestCase {
             persistence: persistence, reviewDefaults: fixture.defaults, pinnedFolders: pins,
             pinnedFolderPreparationConfiguration: configuration,
             archiveNavigationPersistence: ArchiveNavigationPersistence(fileURL: fixture.navigationFile))
-        try await until { log.reports.count == 1 }
+        try await waitUntil(timeout: .seconds(10)) { log.reports.count == 1 }
         XCTAssertEqual(log.reports.first?.outcome, .committed)
         XCTAssertEqual(reads.count, 6)
 
@@ -215,8 +215,6 @@ final class PinnedFolderPreparationTests: XCTestCase {
         XCTAssertEqual(Set(scopes.urls), [access.authorityURL.absoluteString])
     }
 
-    // MARK: Review regressions (30 October)
-
     /// Background resolution runs outside the pin actor, so a stalled volume
     /// cannot hold a user's pin open or position read behind it.
     func testStalledBackgroundResolutionNeverDelaysAPinOpen() async throws {
@@ -229,7 +227,7 @@ final class PinnedFolderPreparationTests: XCTestCase {
         let id = try XCTUnwrap(idValue)
         gate.arm()
         let background = Task { await pins.preparationAccess(id: id) }
-        try await until { gate.isHolding }
+        try await waitUntil(timeout: .seconds(10)) { gate.isHolding }
         let started = ContinuousClock.now
         let request = await pins.prepareOpen(id: id)
         _ = await pins.position(for: fixture.identity)
@@ -239,17 +237,11 @@ final class PinnedFolderPreparationTests: XCTestCase {
         _ = await background.value
     }
 
+    // MARK: Requests that overtake each other
+
     private static func run(_ access: PinnedFolderPreparationAccess,
                             _ settings: PinnedFolderPreparationJob.Settings) async -> PinnedFolderPreparationReport {
         await Task.detached { PinnedFolderPreparationJob.run(access, settings: settings, isCancelled: { false }) }.value
-    }
-
-    private func until(timeout: Duration = .seconds(10), _ predicate: () throws -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        while try !predicate() {
-            guard ContinuousClock.now < deadline else { XCTFail("Timed out"); throw CancellationError() }
-            try await Task.sleep(for: .milliseconds(5))
-        }
     }
 }
 
@@ -265,7 +257,6 @@ private final class PreparationFixture {
     let navigationFile: URL
     let identity: PinnedFolderIdentity
     let defaults: UserDefaults
-    private let defaultsName = "Louppe-Preparation-\(UUID().uuidString)"
 
     init(files: Int, secondFolder makesSecond: Bool = false) throws {
         root = URL(fileURLWithPath: "/private/tmp", isDirectory: true)
@@ -290,11 +281,10 @@ private final class PreparationFixture {
             try Data("second".utf8).write(to: secondFolder.appendingPathComponent("S.JPG"))
         }
         identity = PinnedFolderIdentity(source: try .capture(at: folder))
-        defaults = UserDefaults(suiteName: defaultsName)!
+        defaults = temporaryDefaults()
     }
 
     func remove() {
-        defaults.removePersistentDomain(forName: defaultsName)
         try? FileManager.default.removeItem(at: root)
     }
 

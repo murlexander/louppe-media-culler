@@ -14,13 +14,11 @@ final class ArchiveSessionIntegrationTests: XCTestCase {
         try FileManager.default.moveItem(at: folder, to: root.appendingPathComponent("original"))
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         try Data("replacement".utf8).write(to: folder.appendingPathComponent("test.txt"))
-        let defaultsName = "Louppe-ArchiveIdentity-\(UUID())"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
-        defer { defaults.removePersistentDomain(forName: defaultsName) }
+        let defaults = temporaryDefaults()
         let store = SessionStore(persistence: SessionPersistence(backupDirectory: root.appendingPathComponent("backups")),
                                  reviewDefaults: defaults, pinnedFolders: makePins(root.appendingPathComponent("pins")))
         store.openFolder(folder, expectedPinnedIdentity: expected)
-        try await until { store.scanError != nil }
+        try await waitUntil(timeout: .seconds(8)) { store.scanError != nil }
         XCTAssertTrue(store.items.isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: SessionPersistence.sidecarURL(for: folder).path))
         store.beginTerminationPreparation()
@@ -34,9 +32,7 @@ final class ArchiveSessionIntegrationTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         try Data("disposable".utf8).write(to: folder.appendingPathComponent("test.txt"))
-        let defaultsName = "Louppe-ArchiveDeadline-\(UUID())"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
-        defer { defaults.removePersistentDomain(forName: defaultsName) }
+        let defaults = temporaryDefaults()
         let store = SessionStore(persistence: SessionPersistence(backupDirectory: root.appendingPathComponent("backups")),
                                  saveTrailingDelay: 0.005, saveMaximumDelay: 0.04,
                                  reviewDefaults: defaults, pinnedFolders: makePins(root.appendingPathComponent("pins")))
@@ -47,7 +43,7 @@ final class ArchiveSessionIntegrationTests: XCTestCase {
         defer { demand.finish() }
         store.rate(.yes, at: 0)
         let start = ContinuousClock.now
-        try await until(timeout: .milliseconds(500)) { store.sessionSaveStatus == L10n.text("Saved") }
+        try await waitUntil(timeout: .milliseconds(500)) { store.sessionSaveStatus == L10n.text("Saved") }
         XCTAssertLessThan(start.duration(to: .now), .milliseconds(500))
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
@@ -73,19 +69,17 @@ final class ArchiveSessionIntegrationTests: XCTestCase {
         let expected = PinnedFolderIdentity(source: try .capture(at: folder))
         let pinID = await pins.pin(url: folder, expectedIdentity: expected)
         XCTAssertNotNil(pinID)
-        let defaultsName = "Louppe-PinConfirm-\(UUID())"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
-        defer { defaults.removePersistentDomain(forName: defaultsName) }
+        let defaults = temporaryDefaults()
         let store = SessionStore(persistence: SessionPersistence(backupDirectory: root.appendingPathComponent("backups")),
                                  reviewDefaults: defaults, pinnedFolders: pins)
         store.openPinnedFolder(try XCTUnwrap(pins.folders.first))
-        try await until { store.canOpenMismatchedSessionAnyway }
+        try await waitUntil(timeout: .seconds(8)) { store.canOpenMismatchedSessionAnyway }
         try FileManager.default.moveItem(at: folder, to: root.appendingPathComponent("original"))
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         try Data("replacement".utf8).write(to: folder.appendingPathComponent("A.txt"))
         try bytes.write(to: SessionPersistence.sidecarURL(for: folder))
         store.openMismatchedSessionAnyway()
-        try await until { store.scanError != nil }
+        try await waitUntil(timeout: .seconds(8)) { store.scanError != nil }
         XCTAssertTrue(store.items.isEmpty)
         XCTAssertEqual(try Data(contentsOf: SessionPersistence.sidecarURL(for: folder)), bytes)
         store.beginTerminationPreparation()
@@ -110,25 +104,23 @@ final class ArchiveSessionIntegrationTests: XCTestCase {
             persistence: PinnedFoldersPersistence(storageDirectory: pinsRoot, operations: operations), observesSystemChanges: false)
         let pinID = await pins.pin(url: folder, expectedIdentity: .init(source: try .capture(at: folder)))
         XCTAssertNotNil(pinID)
-        let defaultsName = "Louppe-PinRace-\(UUID())"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
-        defer { defaults.removePersistentDomain(forName: defaultsName) }
+        let defaults = temporaryDefaults()
         let store = SessionStore(persistence: SessionPersistence(backupDirectory: root.appendingPathComponent("backups")),
                                  reviewDefaults: defaults, pinnedFolders: pins,
                                  sourceResourceAccess: .init(start: { events.started($0); return true }, stop: { _ in }))
         events.requestBlockedResolution()
         store.openPinnedFolder(try XCTUnwrap(pins.folders.first))
-        try await until { events.isResolutionBlocked }
+        try await waitUntil(timeout: .seconds(8)) { events.isResolutionBlocked }
         store.presentPhotosLibrary()
         events.release.signal()
-        try await until { !pins.isWorking }
+        try await waitUntil(timeout: .seconds(8)) { !pins.isWorking }
         XCTAssertNil(store.sourceFolder, "older pin intent must not replace the Photos chooser")
         store.isPhotosLibraryPresented = false
         store.openFolder(folder); try await ready(store)
         let renewed = folder.appendingPathComponent("..").appendingPathComponent("media")
         XCTAssertEqual(renewed.standardizedFileURL, folder.standardizedFileURL)
         store.openFolder(renewed)
-        try await until { !store.isSessionTransitioning && events.startedURLs.contains(renewed.absoluteString) }
+        try await waitUntil(timeout: .seconds(8)) { !store.isSessionTransitioning && events.startedURLs.contains(renewed.absoluteString) }
         try await ready(store)
         XCTAssertTrue(events.startedURLs.contains(renewed.absoluteString), "same identity path must still start the supplied exact grant")
         store.beginTerminationPreparation(); _ = await store.saveSessionForTermination()
@@ -144,17 +136,9 @@ final class ArchiveSessionIntegrationTests: XCTestCase {
     }
 
     private func ready(_ store: SessionStore) async throws {
-        try await until {
+        try await waitUntil(timeout: .seconds(8)) {
             if let error = store.scanError { throw NSError(domain: "ArchiveSession", code: 1, userInfo: [NSLocalizedDescriptionKey: error]) }
             if case .ready = store.phase { return true }; return false
-        }
-    }
-
-    private func until(timeout: Duration = .seconds(8), _ predicate: () throws -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        while try !predicate() {
-            guard ContinuousClock.now < deadline else { XCTFail("Timed out"); throw CancellationError() }
-            try await Task.sleep(for: .milliseconds(5))
         }
     }
 

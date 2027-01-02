@@ -115,9 +115,7 @@ final class InstantOpeningTests: XCTestCase, @unchecked Sendable {
         let fixture = try ArchiveMetadataFixture(names: ["A.JPG", "B.JPG"])
         defer { fixture.remove() }
         _ = try fixture.prepare(FolderScanner.discoverInventory(fixture.source), reads: ArchiveMetadataReads())
-        let suite = "Louppe-Instant-\(UUID())"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = temporaryDefaults()
         let store = SessionStore(persistence: SessionPersistence(backupDirectory: fixture.root.appendingPathComponent("backups")),
             reviewDefaults: defaults)
         let entered = expectation(description: "discovery waits after cached publication")

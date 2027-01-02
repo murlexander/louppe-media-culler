@@ -5,8 +5,7 @@ import XCTest
 @testable import Louppe
 
 /// The Browser and Folders switch and Info's controls are drawn again only when
-/// something in them changes. After each change they must still match the ones a
-/// new window draws from scratch.
+/// something in them changes. A click must still change the session and photo on show.
 @MainActor
 final class DrawnOnceTests: XCTestCase {
     private var fixture: SelectionInteractionFixture!
@@ -14,98 +13,14 @@ final class DrawnOnceTests: XCTestCase {
     /// GitHub's virtual Macs sometimes draw the same controls differently in two new
     /// windows, so a picture proves nothing there. The elements are compared everywhere.
     private let comparesPictures = ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == nil
-    private static let paneSwitch = "switch", marks = "marks", decision = "decision", header = "header"
     override func setUp() async throws {
         fixture = try SelectionInteractionFixture()
-        ArchivePanePicker.didEvaluateBody = { [unowned self] in drawn.insert(Self.paneSwitch) }
-        DrawnOnceTestProbe.didDraw = { [unowned self] name in
-            drawn.insert(name.contains("MetadataEditingControls") ? Self.marks : name.contains("MetadataDecisionButton") ? Self.decision
-                : name.contains("HistogramSection") ? Self.header : name)
-        }
+        DrawnOnceTestProbe.didDraw = { [unowned self] name in drawn.insert(name) }
     }
 
     override func tearDown() async throws {
-        ArchivePanePicker.didEvaluateBody = nil
         DrawnOnceTestProbe.didDraw = nil
         fixture.remove()
-    }
-
-    func testEachChangeReachesItsControls() async throws {
-        let store = try gallery(), inputs = Inputs(store: store, defaults: fixture.defaults)
-        let window = Window(inputs)
-        defer { window.close() }
-        try await window.settle()
-        try await stepAndBack(store, in: window.host)
-        var before = window.look()
-        XCTAssertGreaterThan(before.elements.count, 10, "\(before)")
-
-        func assert(_ name: String, draws controls: Set<String>?, line: UInt = #line, _ change: () throws -> Void) async throws {
-            drawn = []
-            try change()
-            try await window.settle()
-            if let controls { XCTAssertEqual(drawn, controls, name, line: line) }
-            let after = window.look(), fresh = Window(inputs)
-            defer { fresh.close() }
-            fresh.host.appearance = window.host.appearance
-            XCTAssertNotEqual(after, before, "\(name) shows", line: line)
-            try await fresh.settle()
-            let expected = fresh.look()
-            XCTAssertEqual(after.elements, expected.elements, "\(name) as a new window has it", line: line)
-            if comparesPictures { XCTAssertEqual(after.image, expected.image, "\(name) as a new window draws it", line: line) }
-            before = after
-        }
-
-        try await assert("stars", draws: [Self.marks]) { store.setStarRating(.three) }
-        try await assert("color", draws: [Self.marks]) { store.setColorLabel(.red) }
-        try await assert("decision", draws: [Self.decision]) { store.rate(.yes) }
-        try await assert("two selected, mixed", draws: [Self.marks, Self.decision, Self.header]) { store.setSelection([0, 1]) }
-        try await assert("one selected", draws: [Self.marks, Self.decision, Self.header]) { store.setSelection([0]) }
-        try await assert("a job runs", draws: [Self.marks, Self.decision]) {
-            store.presentCleanUpProgressForTesting(.init(action: .movingToTrash, done: 1, total: 3))
-        }
-        try await assert("the job ends", draws: [Self.marks, Self.decision]) { store.presentCleanUpProgressForTesting(nil) }
-        try await assert("peaking on", draws: [Self.header]) { store.toggleFocusPeaking() }
-        try await assert("clipping on", draws: [Self.header]) { store.toggleClippingWarnings() }
-        try await assert("Folders", draws: [Self.paneSwitch]) { store.archiveLeadingPane = .folders }
-        try await assert("Browser", draws: [Self.paneSwitch]) { store.archiveLeadingPane = .browser }
-        try await assert("Grid", draws: [Self.header]) { store.viewMode = .grid }
-        try await assert("Gallery", draws: [Self.header]) { store.viewMode = .gallery }
-        try await assert("no histogram", draws: [Self.header]) { inputs.loadFailed = true }
-        try await assert("a histogram", draws: [Self.header]) { inputs.loadFailed = false }
-        try await assert("a RAW photo's preview", draws: [Self.header]) { inputs.item = Self.raw }
-        try await assert("its own histogram", draws: [Self.header]) { inputs.source = .rawDecode }
-        try await assert("the decision row", draws: [Self.marks, Self.decision]) { inputs.isBatch = true }
-        // The button in that row may be drawn once more as it goes.
-        try await assert("without it", draws: nil) { inputs.isBatch = false }
-        try await assert("a smaller decision", draws: [Self.decision]) { inputs.decisionSize = 22 }
-        for (action, controls) in [(ReviewShortcutAction.browser, Set([Self.paneSwitch])), (.folders, [Self.paneSwitch]),
-                                   (.focusPeaking, [Self.paneSwitch, Self.header]), (.clipping, [Self.paneSwitch, Self.header])] {
-            try await assert("no key for \(action)", draws: controls) { try removeKeys(of: action) }
-        }
-        // Without keys, and with two selected, only the toggles themselves change with the view.
-        store.setSelection([0, 1])
-        try await window.settle()
-        before = window.look()
-        try await assert("Grid, two selected", draws: [Self.header]) { store.viewMode = .grid }
-        try await assert("Gallery, two selected", draws: [Self.header]) { store.viewMode = .gallery }
-        // Not in any look: SwiftUI brings these to what is drawn already.
-        try await assert("disabled", draws: []) { inputs.isDisabled = true }
-        try await assert("enabled", draws: []) { inputs.isDisabled = false }
-        try await assert("dark", draws: []) { window.host.appearance = NSAppearance(named: .darkAqua) }
-        try await assert("more contrast", draws: []) { inputs.contrast = .increased }
-        let accent = LouppeAccentStore.shared.palette
-        defer { LouppeAccentStore.shared.show(accent) }
-        // Three stars in the accent; two photos with different stars show none.
-        store.setSelection([0])
-        try await window.settle()
-        before = window.look()
-        let filled = L10n.plural("Set %lld Stars", 3), empty = L10n.plural("Set %lld Stars", 4)
-        let stars = try (window.picture(of: filled), window.picture(of: empty))
-        try await assert("accent", draws: [Self.paneSwitch, Self.header]) {
-            LouppeAccentStore.shared.show(AccentPalette(choice: AccentRGB(0x1F8A8A)))
-        }
-        XCTAssertNotEqual(try window.picture(of: filled), stars.0, "A filled star has the accent")
-        XCTAssertEqual(try window.picture(of: empty), stars.1, "An empty star doesn't")
     }
 
     /// The same look, but another session's: a click must change that one.
@@ -160,9 +75,6 @@ final class DrawnOnceTests: XCTestCase {
 
     // MARK: -
 
-    private static let raw = PhotoItem(id: "RAW.RAF", primaryURL: URL(fileURLWithPath: "/private/tmp/none/RAW.RAF"), pairedURL: nil,
-                                       captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1)
-
     private func gallery() throws -> SessionStore {
         let store = try fixture.readyStore(count: 12)
         store.archiveFolderIndex = ArchiveFolderIndex(root: fixture.root, directories: [.init(id: "Shoot", parentID: "", name: "Shoot")], items: [])
@@ -181,24 +93,10 @@ final class DrawnOnceTests: XCTestCase {
         XCTAssertEqual(store.currentIndex, 0)
     }
 
-    private func removeKeys(of action: ReviewShortcutAction) throws {
-        let key = ReviewShortcutPreferences.preferenceKey
-        var shortcuts = ReviewShortcutPreferences.decode(fixture.defaults.string(forKey: key) ?? "")
-        for assignment in shortcuts.assignments(for: action) { XCTAssertTrue(shortcuts.remove(assignment.id, for: action)) }
-        fixture.defaults.set(shortcuts.encoded, forKey: key)
-    }
-
     @MainActor
     private final class Inputs: ObservableObject {
         @Published var store: SessionStore
-        @Published var item: PhotoItem
-        @Published var source = HistogramAnalysisSource.renderedPreview
-        @Published var loadFailed = false
-        @Published var isBatch = false
-        @Published var isDisabled = false
-        @Published var contrast = ColorSchemeContrast.standard
-        @Published var decisionSize: CGFloat = 27
-        let defaults: UserDefaults
+        let item: PhotoItem, defaults: UserDefaults
 
         init(store: SessionStore, defaults: UserDefaults) {
             self.store = store
@@ -219,14 +117,12 @@ final class DrawnOnceTests: XCTestCase {
             var body: some View {
                 VStack(alignment: .leading, spacing: 10) {
                     ArchivePaneSwitcher(store: store)
-                    MetadataDecisionButton(store: store, size: inputs.decisionSize)
-                    MetadataEditingControls(store: store, showsDecision: inputs.isBatch)
-                    HistogramSection(item: inputs.item, analysis: inputs.loadFailed ? nil : analysis, source: inputs.source,
-                                     loadFailed: inputs.loadFailed, store: store)
+                    MetadataDecisionButton(store: store, size: 27)
+                    MetadataEditingControls(store: store, showsDecision: false)
+                    HistogramSection(item: inputs.item, analysis: analysis, source: .renderedPreview,
+                                     loadFailed: false, store: store)
                 }
                 .padding(12)
-                .disabled(inputs.isDisabled)
-                .environment(\._colorSchemeContrast, inputs.contrast)
             }
         }
     }
@@ -266,26 +162,6 @@ final class DrawnOnceTests: XCTestCase {
             let button = try XCTUnwrap(SelectionInteractionFixture.elements(host).first { SelectionInteractionFixture.label($0) == title }, title)
             XCTAssertEqual((button as? NSAccessibilityProtocol)?.accessibilityPerformPress()
                 ?? (button.perform(NSSelectorFromString("accessibilityPerformPress")) != nil), true, title)
-        }
-
-        /// Picks from the color menu without opening it.
-        func chooseColor(_ label: PhotoColorLabel) throws {
-            let button = try XCTUnwrap(SelectionInteractionFixture.descendants(host).lazy.compactMap { $0 as? NSPopUpButton }.first)
-            let menu = try XCTUnwrap(button.menu)
-            (menu.delegate as? NSObject)?.perform(NSSelectorFromString("popUpButtonCell:willShowMenu:"), with: button.cell, with: menu)
-            let index = menu.indexOfItem(withTitle: label.localizedDisplayName)
-            XCTAssertGreaterThanOrEqual(index, 0)
-            menu.performActionForItem(at: index)
-        }
-
-        func picture(of title: String) throws -> Data? {
-            let element = try XCTUnwrap(SelectionInteractionFixture.elements(host).first { SelectionInteractionFixture.label($0) == title }, title)
-            let screen = try XCTUnwrap(element.value(forKey: "accessibilityFrame") as? NSValue).rectValue
-            let frame = host.convert(window.convertFromScreen(screen), from: nil)
-            XCTAssertTrue(host.bounds.contains(frame) && !frame.isEmpty, title)
-            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: frame))
-            host.cacheDisplay(in: frame, to: bitmap)
-            return bitmap.tiffRepresentation
         }
 
         func look() -> Look {

@@ -24,7 +24,7 @@ final class PhotosLibraryTests: XCTestCase {
         XCTAssertEqual(store.photosBrowser.snapshot?.count, 105)
         XCTAssertFalse(store.photosDownloadsFromICloud, "Downloads require an explicit choice.")
         store.openPhotosSelection()
-        try await wait { if case .ready = store.phase { return true }; return false }
+        try await waitUntil(timeout: .seconds(10)) { if case .ready = store.phase { return true }; return false }
         assertCleanUpAvailabilityMatchesFresh(store)
         XCTAssertEqual(store.items.count, 105)
         XCTAssertEqual(store.visibleIndices.count, 105)
@@ -51,7 +51,7 @@ final class PhotosLibraryTests: XCTestCase {
         // Every temporary pathname changes; decisions come back by Photos ID.
         let firstFolder = store.sourceFolder
         store.rescan()
-        try await wait {
+        try await waitUntil(timeout: .seconds(10)) {
             guard case .ready = store.phase else { return false }
             return store.sourceFolder != firstFolder && store.items.count == 105 && !store.isFileOperationRunning
         }
@@ -74,12 +74,12 @@ final class PhotosLibraryTests: XCTestCase {
         defer { fixture.remove() }
         let store = fixture.store()
         store.openFolder(fixture.ordinaryFolder)
-        try await wait { if case .ready = store.phase { return true }; return false }
+        try await waitUntil(timeout: .seconds(10)) { if case .ready = store.phase { return true }; return false }
         store.rate(.yes, at: 0)
         assertCleanUpAvailabilityMatchesFresh(store)
         await store.photosBrowser.load()
         store.openPhotosSelection()
-        try await wait {
+        try await waitUntil(timeout: .seconds(10)) {
             guard case .ready = store.phase else { return false }
             return store.photosBatch != nil && store.items.count == 2
                 && !store.isSessionTransitioning && !store.photosBrowser.isOpening
@@ -101,7 +101,7 @@ final class PhotosLibraryTests: XCTestCase {
         store.rate(.no, at: 0)
         assertCleanUpAvailabilityMatchesFresh(store)
         store.openFolder(fixture.ordinaryFolder)
-        try await wait { store.photosBatch == nil && store.items.count == 1 && !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(10)) { store.photosBatch == nil && store.items.count == 1 && !store.isFileOperationRunning }
         assertCleanUpAvailabilityMatchesFresh(store)
         XCTAssertEqual(store.items.first?.rating, .yes)
         XCTAssertTrue(store.canCleanUp)
@@ -109,7 +109,7 @@ final class PhotosLibraryTests: XCTestCase {
         let decisions = try await fixture.decisions.load()
         XCTAssertTrue(decisions.values.contains { $0.rating == .no })
         store.closeSession()
-        try await wait { store.sourceFolder == nil && store.items.isEmpty }
+        try await waitUntil(timeout: .seconds(10)) { store.sourceFolder == nil && store.items.isEmpty }
         assertCleanUpAvailabilityMatchesFresh(store)
         store.beginTerminationPreparation()
     }
@@ -119,21 +119,21 @@ final class PhotosLibraryTests: XCTestCase {
         defer { fixture.remove() }
         let store = fixture.store()
         store.openFolder(fixture.ordinaryFolder)
-        try await wait { if case .ready = store.phase { return true }; return false }
+        try await waitUntil(timeout: .seconds(10)) { if case .ready = store.phase { return true }; return false }
         store.rate(.yes, at: 0)
         let original = store.sourceFolder
         await store.photosBrowser.load()
         await fixture.library.setMode(.slow)
         store.openPhotosSelection()
-        try await wait { store.photosBrowser.isOpening }
+        try await waitUntil(timeout: .seconds(10)) { store.photosBrowser.isOpening }
         store.cancelPhotosOpening()
-        try await wait { !store.photosBrowser.isOpening }
+        try await waitUntil(timeout: .seconds(10)) { !store.photosBrowser.isOpening }
         XCTAssertEqual(store.sourceFolder, original)
         XCTAssertNil(store.photosBatch)
         XCTAssertEqual(store.items.first?.rating, .yes)
         await fixture.library.setMode(.failure)
         store.openPhotosSelection()
-        try await wait { !store.photosBrowser.isOpening }
+        try await waitUntil(timeout: .seconds(10)) { !store.photosBrowser.isOpening }
         XCTAssertNotNil(store.photosBrowser.error)
         XCTAssertEqual(store.sourceFolder, original)
         XCTAssertTrue(store.canRate)
@@ -146,7 +146,7 @@ final class PhotosLibraryTests: XCTestCase {
         let store = fixture.store()
         await store.photosBrowser.load()
         store.openPhotosSelection()
-        try await wait { store.items.count == 102 && !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(10)) { store.items.count == 102 && !store.isFileOperationRunning }
         let activeSnapshot = try XCTUnwrap(store.photosBatch?.snapshot)
         let activeFolder = store.sourceFolder
         // An abandoned chooser selection must not take over the retry.
@@ -154,7 +154,7 @@ final class PhotosLibraryTests: XCTestCase {
         await store.photosBrowser.load()
         await fixture.library.setMode(.cloud)
         store.rescan()
-        try await wait { !store.photosBrowser.isOpening }
+        try await waitUntil(timeout: .seconds(10)) { !store.photosBrowser.isOpening }
         XCTAssertNotNil(store.photosBrowser.failure)
         XCTAssertEqual(store.sourceFolder, activeFolder, "Failure retains the current review.")
         XCTAssertEqual(store.photosBrowser.snapshot?.id, activeSnapshot.id)
@@ -162,7 +162,7 @@ final class PhotosLibraryTests: XCTestCase {
         await fixture.library.setMode(.normal)
         store.allowPhotosDownloads()
         store.openPhotosSelection()
-        try await wait { store.sourceFolder != activeFolder && store.items.count == 102 && !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(10)) { store.sourceFolder != activeFolder && store.items.count == 102 && !store.isFileOperationRunning }
         XCTAssertEqual(store.photosBatch?.snapshot.id, activeSnapshot.id)
         let networkChoices = await fixture.library.networkChoices
         XCTAssertEqual(networkChoices, [false, false, true])
@@ -174,7 +174,7 @@ final class PhotosLibraryTests: XCTestCase {
         let store = fixture.store()
         await store.photosBrowser.load()
         store.openPhotosSelection()
-        try await wait { if case .ready = store.phase { return true }; return false }
+        try await waitUntil(timeout: .seconds(10)) { if case .ready = store.phase { return true }; return false }
         _ = await store.saveSessionForTermination()
         let json = fixture.decisionsDirectory.appendingPathComponent("decisions.json")
         let goodBytes = try Data(contentsOf: json)
@@ -182,14 +182,14 @@ final class PhotosLibraryTests: XCTestCase {
         store.rate(.no, at: 0)
         let original = store.sourceFolder
         store.openFolder(fixture.ordinaryFolder)
-        try await wait { !store.isSessionTransitioning }
+        try await waitUntil(timeout: .seconds(10)) { !store.isSessionTransitioning }
         XCTAssertEqual(store.sourceFolder, original)
         XCTAssertNotNil(store.persistenceWarning)
         XCTAssertEqual(store.items.first?.rating, .no)
         XCTAssertEqual(try Data(contentsOf: json), Data("damaged checkpoint".utf8))
         try goodBytes.write(to: json)
         store.retryPersistence()
-        try await wait { store.persistenceWarning == nil }
+        try await waitUntil(timeout: .seconds(10)) { store.persistenceWarning == nil }
         let decisions = try await fixture.decisions.load()
         XCTAssertTrue(decisions.values.contains { $0.rating == .no })
     }
@@ -226,20 +226,13 @@ final class PhotosLibraryTests: XCTestCase {
         XCTAssertEqual(saved["asset"]?.rating, .yes)
     }
 
-    private func wait(_ condition: @escaping @MainActor () -> Bool) async throws {
-        let deadline = Date().addingTimeInterval(10)
-        while !condition(), Date() < deadline { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertTrue(condition())
-        if !condition() { throw CocoaError(.userCancelled) }
-    }
-
     func testClearStarsAndLabelsSavesLocalReviewMetadataAndKeepsOtherAssets() async throws {
         let fixture = try Fixture(total: 105)
         defer { fixture.remove() }
         let store = fixture.store()
         await store.photosBrowser.load()
         store.openPhotosSelection()
-        try await wait {
+        try await waitUntil(timeout: .seconds(10)) {
             guard case .ready = store.phase else { return false }
             return store.items.count == 105 && !store.isFileOperationRunning
         }
@@ -270,7 +263,7 @@ final class PhotosLibraryTests: XCTestCase {
         let first = fixture.store()
         await first.photosBrowser.load()
         first.openPhotosSelection()
-        try await wait { if case .ready = first.phase { return true }; return false }
+        try await waitUntil(timeout: .seconds(10)) { if case .ready = first.phase { return true }; return false }
         first.rate(.yes, at: 0)
         _ = await first.saveSessionForTermination()
 
@@ -278,7 +271,7 @@ final class PhotosLibraryTests: XCTestCase {
         reopened.usageCounts.prepareForLaunch { false }
         await reopened.photosBrowser.load()
         reopened.openPhotosSelection()
-        try await wait {
+        try await waitUntil(timeout: .seconds(10)) {
             guard case .ready = reopened.phase else { return false }
             return reopened.items.count == 5 && !reopened.isFileOperationRunning
         }
@@ -294,7 +287,6 @@ final class PhotosLibraryTests: XCTestCase {
         let decisions: PhotosReviewDecisions
         let library: FakePhotosLibrary
         let defaults: UserDefaults
-        private let suite: String
         init(total: Int) throws {
             root = URL(fileURLWithPath: "/private/tmp/LouppePhotos-\(UUID().uuidString)")
             ordinaryFolder = root.appendingPathComponent("Ordinary")
@@ -303,8 +295,7 @@ final class PhotosLibraryTests: XCTestCase {
             let image = repositoryRoot
                 .appendingPathComponent("Tests/Fixtures/ModernImages/square.webp")
             library = FakePhotosLibrary(root: root, image: image, total: total, decisions: decisions)
-            suite = "LouppePhotosTests-\(UUID().uuidString)"
-            defaults = UserDefaults(suiteName: suite)!
+            defaults = temporaryDefaults()
             try FileManager.default.createDirectory(at: ordinaryFolder, withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: image, to: ordinaryFolder.appendingPathComponent("Photo.webp"))
         }
@@ -315,7 +306,6 @@ final class PhotosLibraryTests: XCTestCase {
                 operationJournalDirectory: root.appendingPathComponent("Operations"), reviewDefaults: defaults)
         }
         func remove() {
-            defaults.removePersistentDomain(forName: suite)
             try? FileManager.default.removeItem(at: root)
         }
     }

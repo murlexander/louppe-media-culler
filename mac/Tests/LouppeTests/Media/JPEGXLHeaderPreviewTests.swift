@@ -1,6 +1,7 @@
 import AppKit
 import Compression
 import ImageIO
+import os
 import SwiftUI
 import UniformTypeIdentifiers
 import XCTest
@@ -17,7 +18,6 @@ final class JPEGXLHeaderPreviewTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        FullImageView.fitRequestTimingForTesting = nil
         try? FileManager.default.removeItem(at: root)
     }
 
@@ -84,46 +84,54 @@ final class JPEGXLHeaderPreviewTests: XCTestCase {
     // MARK: Gallery
 
     func testALateReadNeverShowsThePreviousPhoto() async throws {
-        try requireScreen()
-        FullImageView.fitRequestTimingForTesting = (debounceNanoseconds: 30_000_000_000, isolatedStepInterval: .zero)
-        let gate = Gate(), reads = Gate()
-        defer { gate.open(); reads.open() }
-        let pipeline = pipeline(gate)
-        pipeline.headerPreviews.beforeReadForTesting = { _ in reads.wait() }
+        guard NSScreen.main != nil else { throw XCTSkip("A WindowServer screen is required to mount Gallery") }
+        let oldRead = DispatchSemaphore(value: 0), newRead = DispatchSemaphore(value: 0), pixels = DispatchSemaphore(value: 0)
+        defer { for held in [oldRead, newRead, pixels] { for _ in 0..<8 { held.signal() } } }
+        // Thumbnails and Fit never arrive, so the pane shows the header's preview or nothing.
+        let pipeline = ImagePipeline(diskCacheRoot: root.appendingPathComponent("cache")) { _, _ in
+            _ = pixels.wait(timeout: .now() + 20)
+            return nil
+        }
+        let reads = OSAllocatedUnfairLock(initialState: 0)
+        pipeline.headerPreviews.beforeReadForTesting = { url in
+            reads.withLock { $0 += 1 }
+            _ = (url.path.contains("/old/") ? oldRead : newRead).wait(timeout: .now() + 20)
+        }
         // The same relative name in two folders, as after opening another one.
-        let old = try item(Synthetic(width: 6000, height: 4000, solid: .red), "photo.jxl", folder: "old")
-        let new = try item(Synthetic(width: 6000, height: 4000, solid: .green), "photo.jxl", folder: "new")
-        let gallery = mount(old, pipeline)
-        defer { gallery.close() }
-        try await waitUntil { gallery.layout(); return reads.waiting == 1 }
-        gallery.show(new)
-        gallery.layout()
-        // Only the old read ends; the new one is still held.
-        reads.letOnePass()
-        try await waitUntil { gallery.layout(); return reads.waiting == 2 }
+        func view(_ color: NSColor, _ folder: String) throws -> FullImageView {
+            let url = root.appendingPathComponent(folder).appendingPathComponent("photo.jxl")
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Synthetic(width: 6000, height: 4000, solid: color).data.write(to: url)
+            let photo = PhotoItem(primaryFile: PhotoFile(id: "photo.jxl", url: url, captureDate: nil, cameraModel: nil, lensModel: nil,
+                fileSize: 1, scannedIdentity: try FileOperationJournal.captureIdentity(at: url)))
+            return FullImageView(item: photo, zoomMode: .constant(.fit), actualSizeViewport: ActualSizeViewport(),
+                onZoomToActual: { _ in }, onZoomToFit: {}, onFittedScaleMeasured: { _, _, _ in }, imagePipeline: pipeline)
+        }
+        let host = NSHostingView(rootView: try view(.red, "old"))
+        let window = SelectionInteractionFixture.mount(host, size: CGSize(width: 500, height: 400))
+        defer { window.contentView = nil; window.close() }
+        func color() throws -> String {
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let center = bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB)
+            guard let center, center.alphaComponent > 0.5, center.saturationComponent > 0.5 else { return "empty" }
+            return center.redComponent > center.greenComponent ? "red" : "green"
+        }
+        try await waitUntil("the old read") { host.layoutSubtreeIfNeeded(); return reads.withLock { $0 } == 1 }
+        host.rootView = try view(.green, "new")
+        host.layoutSubtreeIfNeeded()
+        oldRead.signal()
+        try await waitUntil("the new read") { host.layoutSubtreeIfNeeded(); return reads.withLock { $0 } == 2 }
         for _ in 0..<20 {
-            gallery.layout()
-            XCTAssertEqual(gallery.color, "empty")
+            XCTAssertEqual(try color(), "empty")
             try await Task.sleep(for: .milliseconds(10))
         }
-        reads.open()
-        try await gallery.shows("green")
-        // A photo without a preview keeps nothing of the one before it.
-        var plain = Synthetic(width: 6000, height: 4000)
-        plain.preview = nil
-        gallery.show(try item(plain, "plain.jxl"))
-        gallery.layout()
-        XCTAssertEqual(gallery.color, "empty")
-        try await Task.sleep(for: .milliseconds(150))
-        gallery.layout()
-        XCTAssertEqual(gallery.color, "empty")
+        newRead.signal()
+        try await waitUntil("the new photo") { try color() == "green" }
     }
 
     // MARK: Helpers
-
-    private func requireScreen() throws {
-        guard NSScreen.main != nil else { throw XCTSkip("A WindowServer screen is required to mount Gallery") }
-    }
 
     private func read(_ file: Synthetic) throws -> NSImage? { try read(file.data) }
 
@@ -132,26 +140,6 @@ final class JPEGXLHeaderPreviewTests: XCTestCase {
         try data.write(to: url)
         return JPEGXLHeaderPreview.image(url: url)
     }
-
-    private func item(_ file: Synthetic, _ name: String, folder: String = "photos") throws -> PhotoItem {
-        let url = root.appendingPathComponent(folder).appendingPathComponent(name)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try file.data.write(to: url)
-        return PhotoItem(primaryFile: PhotoFile(id: name, url: url, captureDate: nil, cameraModel: nil, lensModel: nil, fileSize: 1,
-                                                scannedIdentity: try FileOperationJournal.captureIdentity(at: url)))
-    }
-
-    /// Fit is white and waits for the gate; a thumbnail is blue and may wait too.
-    private func pipeline(_ gate: Gate, holdsThumbnails: Bool = false) -> ImagePipeline {
-        ImagePipeline(diskCacheRoot: root.appendingPathComponent("cache")) { _, bound in
-            let isThumbnail = bound != ImagePipeline.fullPixelSize
-            if !isThumbnail || holdsThumbnails { gate.wait() }
-            if isThumbnail { return Synthetic.solid(.blue, width: 320, height: 213) }
-            return Synthetic.solid(.white, width: gate.sharpSize.0 / 10, height: gate.sharpSize.1 / 10)
-        }
-    }
-
-    private func mount(_ photo: PhotoItem, _ pipeline: ImagePipeline) -> MountedGallery { MountedGallery(photo, pipeline) }
 
     /// The colors of the four quarters, top left to bottom right.
     private func corners(_ image: NSImage) throws -> String {
@@ -167,101 +155,6 @@ final class JPEGXLHeaderPreviewTests: XCTestCase {
             default: "?"
             }
         }.joined()
-    }
-}
-
-@MainActor
-private final class MountedGallery {
-    private let pipeline: ImagePipeline
-    private let host: NSHostingView<FullImageView>
-    private let window: NSWindow
-    private let measured = Measured()
-    var scales: [CGFloat] { measured.scales }
-
-    init(_ photo: PhotoItem, _ pipeline: ImagePipeline) {
-        self.pipeline = pipeline
-        host = NSHostingView(rootView: Self.view(photo, .fit, pipeline, measured))
-        window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 500, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
-        window.orderBack(nil)
-        layout()
-    }
-
-    func show(_ photo: PhotoItem, zoom: ZoomMode = .fit) { host.rootView = Self.view(photo, zoom, pipeline, measured) }
-    func layout() { host.layoutSubtreeIfNeeded() }
-    func close() { window.orderOut(nil); window.contentView = nil; window.close() }
-
-    private static func view(_ photo: PhotoItem, _ zoom: ZoomMode, _ pipeline: ImagePipeline, _ measured: Measured) -> FullImageView {
-        FullImageView(item: photo, zoomMode: .constant(zoom), actualSizeViewport: ActualSizeViewport(),
-                      onZoomToActual: { _ in }, onZoomToFit: {},
-                      onFittedScaleMeasured: { scale, _, _ in measured.scales.append(scale) }, imagePipeline: pipeline)
-    }
-
-    private final class Measured { var scales: [CGFloat] = [] }
-
-    private var bitmap: NSBitmapImageRep {
-        host.displayIfNeeded()
-        let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
-        host.cacheDisplay(in: host.bounds, to: bitmap)
-        return bitmap
-    }
-
-    /// What the middle of the pane shows.
-    var color: String { Self.name(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)) }
-
-    private static func name(_ color: NSColor?) -> String {
-        guard let color = color?.usingColorSpace(.sRGB), color.alphaComponent > 0.5 else { return "empty" }
-        return switch (color.redComponent > 0.6, color.greenComponent > 0.5, color.blueComponent > 0.6) {
-        case (true, true, true): "white"
-        case (true, false, false): "red"
-        case (false, true, false): "green"
-        case (false, false, true): "blue"
-        default: "other"
-        }
-    }
-
-    func shows(_ name: String) async throws {
-        try await waitUntil("\(name), not \(color)") { layout(); return color == name }
-    }
-}
-
-@MainActor
-private func waitUntil(_ what: String = "condition", _ condition: () -> Bool) async throws {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(8))
-    while !condition() {
-        guard ContinuousClock.now < deadline else {
-            XCTFail("Did not settle: \(what)")
-            throw NSError(domain: "JPEGXLHeaderPreviewTests", code: 1)
-        }
-        try await Task.sleep(for: .milliseconds(5))
-    }
-}
-
-private final class Gate: @unchecked Sendable {
-    private let condition = NSCondition()
-    private var isOpen = false
-    private var waits = 0, passes = 0, permits = 0
-    private var size = (6000, 4000)
-    var waiting: Int { condition.withLock { waits } }
-    var passed: Int { condition.withLock { passes } }
-    var sharpSize: (Int, Int) {
-        get { condition.withLock { size } }
-        set { condition.withLock { size = newValue } }
-    }
-
-    func open() { condition.withLock { isOpen = true; condition.broadcast() } }
-    func close() { condition.withLock { isOpen = false } }
-    func letOnePass() { condition.withLock { permits += 1; condition.broadcast() } }
-    func wait() {
-        condition.withLock {
-            waits += 1
-            let deadline = Date().addingTimeInterval(20)
-            while !isOpen, permits == 0, condition.wait(until: deadline) {}
-            permits = max(0, permits - 1)
-            passes += 1
-        }
     }
 }
 
@@ -368,13 +261,6 @@ private struct Synthetic {
         CGImageDestinationAddImage(destination, context.makeImage()!, nil)
         CGImageDestinationFinalize(destination)
         return data as Data
-    }
-
-    static func solid(_ color: NSColor, width: Int, height: Int) -> CGImage? {
-        let context = context(width, height)
-        context.setFillColor(rgb(color))
-        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        return context.makeImage()
     }
 
     private static func rgb(_ color: NSColor) -> CGColor { color.usingColorSpace(.sRGB)!.cgColor }

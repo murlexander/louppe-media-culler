@@ -58,7 +58,6 @@ OK. The website may go live whenever it fits; plan: right after that OK, because
 - [ ] **RAWs macOS can't decode.** 21 of 256 test files, 12 of them with a JPEG preview inside. Check whether Louppe shows that preview, and show it if not.
 - [ ] **Film simulation of JPEG XL photos.** Info says “Not recorded”, though the camera stored it and the short read finds it. Show it in Info, search and filters.
 - [ ] **JPEG XL on newer decoders.** ImageIO needs 225 ms for a 40 MP photo and about 200 s of CPU to check 1,000 of them. Two ideas: libjxl (about 100 ms, 2.4 MB more, and it would read untrusted files), or an estimate from the camera's small header picture (moves the dark and bright shares by up to 2.5 points).
-- [ ] **Tests leave settings files behind.** Many suites make a `UserDefaults` suite with a random name, and macOS writes its file even after `removePersistentDomain`. About 1,000 a day pile up in `~/Library/Preferences`. Give the tests one shared helper that also deletes the file.
 - [ ] **A speed test fails at its default size.** `LouppeSpeedInteractionMatrixTests` fails at its 10,000 photos (passes at 1,000): SwiftUI throws `InvalidTransition` (gesture phase idle → deinit) on the first long Grid jump. It fails the same on 9cfa62e0. Find out whether the app can hit it; if not, delete the test, because `Tests/run_feel_tests.sh` measures the same jumps in the whole app.
 
 ## Manual acceptance (needs hardware or Alex)

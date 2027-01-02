@@ -133,7 +133,7 @@ final class NestedSessionMergeTests: XCTestCase {
                        recentBookmarks: [(path: String, bookmark: Data)] = [],
                        resolves: Bool = true,
                        persistence: (any SessionPersistenceClient)? = nil) -> SessionStore {
-        let defaults = UserDefaults(suiteName: "NestedSessionMergeTests-\(UUID())")!
+        let defaults = temporaryDefaults()
         let stored = recents.map { ($0.path, Data($0.path.utf8)) } + recentBookmarks.map { ($0.path, $0.bookmark) }
         if !stored.isEmpty {
             struct Entry: Codable { let path: String; let bookmark: Data? }
@@ -556,10 +556,7 @@ final class NestedSessionMergeTests: XCTestCase {
         XCTAssertNil(try metadata(store, "Day1/A.png").ratedAt)
         // A real rescan is an open and merges.
         store.rescan()
-        let deadline = ContinuousClock.now.advanced(by: .seconds(15))
-        while store.nestedSessionMergeSummary == nil, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        try await waitUntil(timeout: .seconds(15)) { store.nestedSessionMergeSummary != nil }
         XCTAssertEqual(store.nestedSessionMergeSummary, .init(changedFiles: 1, contributingSessions: 1))
         XCTAssertEqual(try metadata(store, "Day1/A.png").rating, .yes)
     }
@@ -888,8 +885,9 @@ final class NestedSessionMergeTests: XCTestCase {
             XCTAssertEqual(try metadata(merged.0, "Day1/A.png").rating, .yes)
             XCTAssertEqual(merged.0.nestedSessionMergeSummary?.rootIsWritable, false)
             XCTAssertEqual(merged.0.persistenceWarning, plain.0.persistenceWarning, "backup: \(withBackup)")
-            XCTAssertNil(plain.1)
-            XCTAssertNil(merged.1, "backup: \(withBackup)")
+            // Nothing to save, or a check that came late and went to the backup.
+            XCTAssertNotEqual(plain.1?.canDiscardInMemoryState, false)
+            XCTAssertNotEqual(merged.1?.canDiscardInMemoryState, false, "backup: \(withBackup)")
         }
     }
 

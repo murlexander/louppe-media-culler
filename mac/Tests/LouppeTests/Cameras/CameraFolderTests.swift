@@ -76,18 +76,16 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
 @MainActor final class CameraFolderTests: XCTestCase {
     private var root: URL!
     private var defaults: UserDefaults!
-    private let suite = "CameraFolder.\(UUID())"
     private var open: [CameraFolder] = []
 
     override func setUp() async throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("CameraFolder-\(UUID())").standardizedFileURL
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults = temporaryDefaults()
     }
 
     override func tearDown() async throws {
         open.forEach { $0.close() }
-        UserDefaults.standard.removePersistentDomain(forName: suite)
         try FileManager.default.removeItem(at: root)
     }
 
@@ -134,10 +132,10 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
             let store = makeStore()
             store.openCamera(connected(FakeCamera([photo])), root: root)
             try await ready(store)
-            try await eventually { store.items.map(\.rating) == [expected] }
+            try await waitUntil(timeout: .seconds(15)) { store.items.map(\.rating) == [expected] }
             if expected != rating { store.rate(rating) }
             store.closeSession()
-            try await eventually { store.sourceFolder == nil }
+            try await waitUntil(timeout: .seconds(15)) { store.sourceFolder == nil }
         }
     }
 
@@ -153,11 +151,11 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
             if round == 0 {
                 for index in store.items.indices { store.rate(store.items[index].fileSize == Int64(first.data.count) ? .yes : .no, at: index) }
             }
-            try await eventually { rating(second.data.count) == .no && (photos.count == 1 || rating(first.data.count) == .yes) }
+            try await waitUntil(timeout: .seconds(15)) { rating(second.data.count) == .no && (photos.count == 1 || rating(first.data.count) == .yes) }
             // A change makes sure that the session is saved again.
             if round == 1 { store.rate(.undecided); store.rate(.no) }
             store.closeSession()
-            try await eventually { store.sourceFolder == nil }
+            try await waitUntil(timeout: .seconds(15)) { store.sourceFolder == nil }
         }
     }
 
@@ -322,13 +320,13 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         let folder = try folder([file("DSCF0001.JPG", "photo")]), url = place(folder, "DSCF0001.JPG")
         let stored = try await background { try CameraFolder.readable(url).url }
         folder.close()
-        try await eventually { !FileManager.default.fileExists(atPath: stored.path) }
+        try await waitUntil(timeout: .seconds(15)) { !FileManager.default.fileExists(atPath: stored.path) }
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "the stand-in keeps the rating's place")
         XCTAssertNil(CameraFolder.containing(url))
     }
 
     func testAClipPlaysFromTheCamera() async throws {
-        let movie = try await MapMedia.movie(root, "clip.mov", iso6709: "+55.6761+012.5683/")
+        let movie = try await MapMedia.movie(root, "clip.mov", iso6709: "+48.8584+002.2945/")
         let url = place(try folder([file("DSCF0001.MOV", data: try Data(contentsOf: movie))]), "DSCF0001.MOV")
         let asset = CameraFolder.asset(url)
         XCTAssertEqual(CameraFolder.file(of: asset), url)
@@ -336,7 +334,7 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         XCTAssertEqual(duration, own)
         let info = try await background { VideoMetadataExtractor.scanInfo(for: url) }
         XCTAssertTrue(info.isPlayable)
-        XCTAssertEqual(info.location?.latitude ?? 0, 55.6761, accuracy: 0.001)
+        XCTAssertEqual(info.location?.latitude ?? 0, 48.8584, accuracy: 0.001)
         let frame = try await AVAssetImageGenerator(asset: asset).image(at: .zero).image
         XCTAssertEqual(frame.width, 160)
     }
@@ -651,14 +649,14 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         store.openCamera(connected(camera), root: root)
         try await ready(store)
         store.setRawJPEGPairingMode(.together)
-        try await eventually { store.items.count == 2 }
+        try await waitUntil(timeout: .seconds(15)) { store.items.count == 2 }
         XCTAssertTrue(store.canCleanUp)
         store.rate(.no)
         store.cleanUpScope = .all
         store.requestCleanUp(.trashNo)
         XCTAssertEqual(store.pendingCleanUp, .trashNo)
         store.performCleanUp(.trashNo)
-        try await eventually { !store.isFileOperationRunning && store.items.count == 1 }
+        try await waitUntil(timeout: .seconds(15)) { !store.isFileOperationRunning && store.items.count == 1 }
         XCTAssertNil(store.cleanUpError)
         XCTAssertNil(store.cameraCleanUpStop)
         XCTAssertFalse(store.canUndo, "a camera takes nothing back")
@@ -668,7 +666,7 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         camera.lost?()
         XCTAssertFalse(store.canCleanUp)
         store.closeSession()
-        try await eventually { store.sourceFolder == nil }
+        try await waitUntil(timeout: .seconds(15)) { store.sourceFolder == nil }
     }
 
     // MARK: Session
@@ -692,7 +690,7 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         store.setIndex(1)
         store.rate(.yes)
         store.closeSession()
-        try await eventually { store.sourceFolder == nil }
+        try await waitUntil(timeout: .seconds(15)) { store.sourceFolder == nil }
         XCTAssertTrue(camera.isClosed)
         XCTAssertNil(store.camera)
 
@@ -702,7 +700,7 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         try await ready(again)
         XCTAssertEqual(again.items.map(\.rating), [.undecided, .yes])
         again.closeSession()
-        try await eventually { again.sourceFolder == nil }
+        try await waitUntil(timeout: .seconds(15)) { again.sourceFolder == nil }
     }
 
     func testUnpluggingKeepsTheReviewAndReconnectingGoesOn() async throws {
@@ -717,12 +715,12 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         store.cameraDidConnect(ConnectedCamera(id: UUID(), name: "X-T50", key: "other") { FakeCamera([]) })
         XCTAssertNotNil(store.cameraNotice)
         store.cameraDidConnect(connected(FakeCamera([photo, file("DSCF0002.JPG", data: try jpeg(width: 200, height: 300))])))
-        try await eventually { store.items.count == 2 }
+        try await waitUntil(timeout: .seconds(15)) { store.items.count == 2 }
         try await ready(store)
         XCTAssertNil(store.cameraNotice)
         XCTAssertEqual(store.items.map(\.rating), [.no, .undecided])
         store.closeSession()
-        try await eventually { store.sourceFolder == nil }
+        try await waitUntil(timeout: .seconds(15)) { store.sourceFolder == nil }
     }
 
     func testACameraThatStopsAnsweringIsReportedAndTriedAgainOnRescan() async throws {
@@ -734,15 +732,15 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         photo.beforeRead = { answers.add($0); throw CameraError.noAnswer }
         camera.files.append(photo)
         store.rescan()
-        try await eventually { store.cameraNotice != nil && store.items.count == 2 }
+        try await waitUntil(timeout: .seconds(15)) { store.cameraNotice != nil && store.items.count == 2 }
         XCTAssertFalse(store.canCleanUp)
         camera.files[1].beforeRead = { _ in }
         store.rescan()
-        try await eventually { store.cameraNotice == nil }
+        try await waitUntil(timeout: .seconds(15)) { store.cameraNotice == nil }
         XCTAssertEqual(store.camera?.isConnected, true)
         try await ready(store)
         store.closeSession()
-        try await eventually { store.sourceFolder == nil }
+        try await waitUntil(timeout: .seconds(15)) { store.sourceFolder == nil }
     }
 
     func testACameraUnpluggedWhileItIsListedStaysDisconnected() async throws {
@@ -754,14 +752,14 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         // A second one while the first runs changes nothing.
         store.rescan()
         guard case .ready = store.phase else { return XCTFail("the folder is scanned after the camera is listed") }
-        try await eventually { !store.isRefreshingCamera }
+        try await waitUntil(timeout: .seconds(15)) { !store.isRefreshingCamera }
         XCTAssertEqual(camera.listings, 2)
         XCTAssertEqual(store.camera?.isConnected, false)
         XCTAssertNotNil(store.cameraNotice)
         try await ready(store)
         XCTAssertEqual(store.items.count, 1)
         store.closeSession()
-        try await eventually { store.sourceFolder == nil }
+        try await waitUntil(timeout: .seconds(15)) { store.sourceFolder == nil }
     }
 
     func testACameraThatFallsSilentWhileItIsListedIsReported() async throws {
@@ -770,12 +768,12 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         try await ready(store)
         camera.whileListing = { store.camera?.folder?.failed?(.noAnswer) }
         store.rescan()
-        try await eventually { !store.isRefreshingCamera }
+        try await waitUntil(timeout: .seconds(15)) { !store.isRefreshingCamera }
         XCTAssertEqual(store.camera?.isConnected, false)
         XCTAssertTrue(store.cameraNotice?.contains("stopped answering") == true)
         try await ready(store)
         store.closeSession()
-        try await eventually { store.sourceFolder == nil }
+        try await waitUntil(timeout: .seconds(15)) { store.sourceFolder == nil }
     }
 
     func testACablePutBackWhileTheCameraIsListedGoesOn() async throws {
@@ -788,12 +786,12 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
             store.cameraDidConnect(back)
         }
         store.rescan()
-        try await eventually { store.items.count == 2 }
+        try await waitUntil(timeout: .seconds(15)) { store.items.count == 2 }
         XCTAssertNil(store.cameraNotice)
         XCTAssertEqual(store.camera?.isConnected, true)
         try await ready(store)
         store.closeSession()
-        try await eventually { store.sourceFolder == nil }
+        try await waitUntil(timeout: .seconds(15)) { store.sourceFolder == nil }
     }
 
     /// macOS may still list a camera that fell silent. It gets a new connection.
@@ -808,17 +806,17 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         let notice = store.cameraNotice
         store.rescan()
         XCTAssertTrue(store.isRefreshingCamera)
-        try await eventually { !store.isRefreshingCamera }
+        try await waitUntil(timeout: .seconds(15)) { !store.isRefreshingCamera }
         try await ready(store)
         XCTAssertEqual(store.cameraNotice, notice, "still asks for the camera")
         listed = [connected(FakeCamera([photo, file("DSCF0002.JPG", data: try jpeg(width: 200, height: 300))]))]
         store.rescan()
-        try await eventually { store.items.count == 2 }
+        try await waitUntil(timeout: .seconds(15)) { store.items.count == 2 }
         XCTAssertNil(store.cameraNotice)
         XCTAssertTrue(dead.isClosed)
         try await ready(store)
         store.closeSession()
-        try await eventually { store.sourceFolder == nil }
+        try await waitUntil(timeout: .seconds(15)) { store.sourceFolder == nil }
     }
 
     func testFilesTheCameraCannotSendAreCountedAndStayNamed() async throws {
@@ -833,13 +831,13 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         let notice = try XCTUnwrap(store.cameraNotice)
         XCTAssertTrue(notice.contains("5 files") && notice.contains("DSCF0003.MOV…"), notice)
         store.rescan()
-        try await eventually { !store.isRefreshingCamera }
+        try await waitUntil(timeout: .seconds(15)) { !store.isRefreshingCamera }
         try await ready(store)
         XCTAssertEqual(store.cameraNotice, notice)
         store.closeSession()
-        try await eventually { store.sourceFolder == nil }
+        try await waitUntil(timeout: .seconds(15)) { store.sourceFolder == nil }
         store.openCamera(connected(FakeCamera(clips)), root: root)
-        try await eventually { store.cameraOpening.notice != nil && store.progressFlow == nil }
+        try await waitUntil(timeout: .seconds(15)) { store.cameraOpening.notice != nil && store.progressFlow == nil }
         XCTAssertEqual(store.cameraOpening.notice, notice)
     }
 
@@ -867,7 +865,7 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         await store.camera?.closeAndClear()
         XCTAssertFalse(FileManager.default.fileExists(atPath: CameraStandIns.store(for: "key", root: root).path))
         store.closeSession()
-        try await eventually { store.sourceFolder == nil }
+        try await waitUntil(timeout: .seconds(15)) { store.sourceFolder == nil }
     }
 
     func testAnEmptyOrUnwillingCameraSaysWhy() async throws {
@@ -875,7 +873,7 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         unwilling.error = .unopened("Busy.")
         for camera in [FakeCamera([]), unwilling] {
             store.openCamera(connected(camera), root: root)
-            try await eventually { store.cameraOpening.notice != nil && store.progressFlow == nil }
+            try await waitUntil(timeout: .seconds(15)) { store.cameraOpening.notice != nil && store.progressFlow == nil }
             XCTAssertTrue(camera.isClosed)
             XCTAssertNil(store.camera)
             XCTAssertNil(store.sourceFolder)
@@ -889,7 +887,7 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         guard ProcessInfo.processInfo.environment["LOUPPE_REAL_CAMERA"] == "1" else { throw XCTSkip("requires a camera on USB") }
         let cameras = ConnectedCamerasStore(finder: CameraFinder())
         cameras.start()
-        try await eventually { !cameras.cameras.isEmpty }
+        try await waitUntil(timeout: .seconds(15)) { !cameras.cameras.isEmpty }
         let store = makeStore(), start = Date()
         store.openCamera(try XCTUnwrap(cameras.cameras.first), root: root)
         try await ready(store)
@@ -907,7 +905,7 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
             XCTAssertNotNil(image)
         }
         store.closeSession()
-        try await eventually { store.sourceFolder == nil }
+        try await waitUntil(timeout: .seconds(15)) { store.sourceFolder == nil }
     }
 
     // MARK: Helpers
@@ -987,18 +985,9 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
     }
 
     private func ready(_ store: SessionStore) async throws {
-        try await eventually {
+        try await waitUntil(timeout: .seconds(15)) {
             if case .ready = store.phase { return !store.isFileOperationRunning && store.progressFlow == nil }
             return false
         }
-    }
-
-    private func eventually(_ condition: () -> Bool, line: UInt = #line) async throws {
-        for _ in 0..<1500 {
-            if condition() { return }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        XCTFail("timed out", line: line)
-        throw CancellationError()
     }
 }

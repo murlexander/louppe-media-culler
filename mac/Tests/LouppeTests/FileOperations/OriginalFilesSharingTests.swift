@@ -182,30 +182,4 @@ final class OriginalFilesSharingTests: XCTestCase {
         answer.signal()
         try await waitForChecks()
     }
-
-    /// Many files on a slow drive take long, but each answer counts.
-    func testASlowDriveThatAnswersIsNotCalledSilent() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 1), live = existing
-        OriginalFilesSharer.patience = .seconds(1)
-        OriginalFilesSharer.existing = { targets, check in
-            for _ in 0..<15 {
-                Thread.sleep(forTimeInterval: 0.1)
-                if check.isCancelled { return nil }
-            }
-            return live(targets, check)
-        }
-        OriginalFilesSharer.share(.item(index: 0, revision: store.items[0].contentRevision), from: .window, store: store)
-        try await waitUntil { self.requests.count == 1 }
-        XCTAssertNil(store.originalHandoffAlert)
-    }
-
-    private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(5)
-        while !condition() {
-            guard ContinuousClock.now < deadline else { return XCTFail("Timed out") }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-    }
 }

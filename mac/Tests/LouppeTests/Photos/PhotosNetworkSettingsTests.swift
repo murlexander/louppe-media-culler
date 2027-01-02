@@ -16,9 +16,9 @@ final class PhotosNetworkSettingsTests: XCTestCase {
             for index in [0, 2, 4, 6] {
                 tasks.append(Task { try await session.image(assetID: "asset-\(index)", pixels: 384) })
             }
-            try await wait { await fixture.provider.requests.images.count == 4 }
+            try await waitUntil(timeout: .seconds(8)) { await fixture.provider.requests.images.count == 4 }
             tasks.append(Task { try await session.image(assetID: "asset-8", pixels: 384) })
-            try await wait { await session.inFlightRequestCountForTesting == 5 }
+            try await waitUntil(timeout: .seconds(8)) { await session.inFlightRequestCountForTesting == 5 }
             await session.setNetwork(false)
             await fixture.provider.releaseImageRequests()
             for task in tasks { _ = try await task.value }
@@ -48,9 +48,9 @@ final class PhotosNetworkSettingsTests: XCTestCase {
         var tasks = [Task<PhotosOriginalLease, Error>]()
         do {
             tasks.append(Task { try await session.original(for: items[0]) })
-            try await wait { await fixture.provider.originalFilenameIsHeld }
+            try await waitUntil(timeout: .seconds(8)) { await fixture.provider.originalFilenameIsHeld }
             tasks.append(Task { try await session.original(for: items[2]) })
-            try await wait { await session.inFlightRequestCountForTesting == 2 }
+            try await waitUntil(timeout: .seconds(8)) { await session.inFlightRequestCountForTesting == 2 }
             await session.setNetwork(false)
             await fixture.provider.releaseOriginalFilename()
             for task in tasks { let lease = try await task.value; await lease.close() }
@@ -146,7 +146,7 @@ final class PhotosNetworkSettingsTests: XCTestCase {
 
         await fixture.library.holdNextSelection()
         store.openPhotosSelection()
-        try await wait { await fixture.library.selectionIsHeld }
+        try await waitUntil(timeout: .seconds(8)) { await fixture.library.selectionIsHeld }
         // The held batch has already captured a yes. Settings now change
         // repeatedly while the outgoing session remains available.
         for _ in 0..<12 {
@@ -156,7 +156,7 @@ final class PhotosNetworkSettingsTests: XCTestCase {
         store.setPhotosDownloads(allowed: false)
         XCTAssertEqual(store.sourceFolder, firstFolder)
         await fixture.library.releaseSelection()
-        try await wait { ready(store) && store.sourceFolder != firstFolder }
+        try await waitUntil(timeout: .seconds(8)) { ready(store) && store.sourceFolder != firstFolder }
         await store.waitForPhotosNetworkSettingsForTesting()
         try await assertCloudBlocked(XCTUnwrap(store.photosBatch?.mediaSession), item: store.items[1])
 
@@ -166,7 +166,7 @@ final class PhotosNetworkSettingsTests: XCTestCase {
         store.allowPhotosDownloads()
         store.setPhotosDownloads(allowed: false)
         store.openPhotosSelection()
-        try await wait { ready(store) && store.sourceFolder != secondFolder }
+        try await waitUntil(timeout: .seconds(8)) { ready(store) && store.sourceFolder != secondFolder }
         await store.waitForPhotosNetworkSettingsForTesting()
         try await assertCloudBlocked(XCTUnwrap(store.photosBatch?.mediaSession), item: store.items[1])
         let beforeLateTasks = store.photosReviewGeneration
@@ -191,7 +191,7 @@ final class PhotosNetworkSettingsTests: XCTestCase {
     private func openSelection(_ store: SessionStore) async throws {
         await store.photosBrowser.load()
         store.openPhotosSelection()
-        try await wait { ready(store) }
+        try await waitUntil(timeout: .seconds(8)) { ready(store) }
     }
 
     private func ready(_ store: SessionStore) -> Bool {
@@ -201,13 +201,4 @@ final class PhotosNetworkSettingsTests: XCTestCase {
         return false
     }
 
-    private func wait(_ predicate: @MainActor () async -> Bool) async throws {
-        let deadline = Date().addingTimeInterval(8)
-        while !(await predicate()) {
-            guard Date() < deadline else { throw SettingsTestError.timedOut }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-    }
-
-    private enum SettingsTestError: Error { case timedOut }
 }

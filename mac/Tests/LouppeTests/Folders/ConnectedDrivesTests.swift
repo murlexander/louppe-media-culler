@@ -55,14 +55,14 @@ final class ConnectedDrivesTests: XCTestCase {
         model.start()
         defer { model.stop() }
         try await respond(reader, request: 0, with: [card])
-        try await eventually { model.drives == [card] }
+        try await waitUntil(timeout: .seconds(3)) { model.drives == [card] }
         model.refresh()
         try await waitForRequest(reader, 1)
         model.mountedVolumesChanged(unmountedURL: card.url)
         XCTAssertTrue(model.drives.isEmpty)
         await reader.complete(1, with: [card])
         try await respond(reader, request: 2, with: [])
-        try await eventually { model.drives.isEmpty }
+        try await waitUntil(timeout: .seconds(3)) { model.drives.isEmpty }
         let unavailable = await model.directoryForOpening(card)
         XCTAssertNil(unavailable)
     }
@@ -75,7 +75,7 @@ final class ConnectedDrivesTests: XCTestCase {
         model.start()
         defer { model.stop() }
         try await respond(reader, request: 0, with: [oldCard])
-        try await eventually { model.drives == [oldCard] }
+        try await waitUntil(timeout: .seconds(3)) { model.drives == [oldCard] }
         let open = Task { await model.directoryForOpening(oldCard) }
         try await respond(reader, request: 1, with: [replacement])
         let directory = await open.value
@@ -94,7 +94,7 @@ final class ConnectedDrivesTests: XCTestCase {
         model.start()
         defer { model.stop() }
         try await respond(reader, request: 0, with: [oldCard])
-        try await eventually { model.drives == [oldCard] }
+        try await waitUntil(timeout: .seconds(3)) { model.drives == [oldCard] }
         let open = Task { await model.directoryForOpening(oldCard) }
         try await respond(reader, request: 1, with: [replacement])
         let directory = await open.value
@@ -111,7 +111,7 @@ final class ConnectedDrivesTests: XCTestCase {
         model.start()
         defer { model.stop() }
         try await respond(reader, request: 0, with: [old])
-        try await eventually { model.drives == [old] }
+        try await waitUntil(timeout: .seconds(3)) { model.drives == [old] }
         model.refresh()
         try await waitForRequest(reader, 1)
         let open = Task { await model.directoryForOpening(old) }
@@ -131,7 +131,7 @@ final class ConnectedDrivesTests: XCTestCase {
         model.start()
         defer { model.stop() }
         try await respond(reader, request: 0, with: [card])
-        try await eventually { model.drives == [card] }
+        try await waitUntil(timeout: .seconds(3)) { model.drives == [card] }
         let open = Task { await model.directoryForOpening(card) }
         try await waitForRequest(reader, 1)
         model.mountedVolumesChanged(unmountedURL: card.url)
@@ -184,22 +184,8 @@ final class ConnectedDrivesTests: XCTestCase {
     }
 
     private func waitForRequest(_ reader: ControlledDriveReader, _ request: Int) async throws {
-        let deadline = Date().addingTimeInterval(3)
-        while await !reader.hasRequest(request) {
-            guard Date() < deadline else { throw TestFailure.timeout }
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        try await waitUntil(timeout: .seconds(3)) { await reader.hasRequest(request) }
     }
-
-    private func eventually(_ condition: () -> Bool) async throws {
-        let deadline = Date().addingTimeInterval(3)
-        while !condition() {
-            guard Date() < deadline else { throw TestFailure.timeout }
-            try await Task.sleep(for: .milliseconds(5))
-        }
-    }
-
-    private enum TestFailure: Error { case timeout }
 }
 
 private actor ControlledDriveReader {

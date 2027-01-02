@@ -22,11 +22,7 @@ final class ForegroundWorkCoordinatorTests: XCTestCase {
     }
 
     private func boundary(_ condition: () -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
-        while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(1)) }
-        XCTAssertTrue(condition(), "admission did not reach the expected boundary")
-        if !condition() { throw ForegroundAdmissionTestError.boundaryTimeout }
+        try await waitUntil("the expected admission", timeout: .seconds(2)) { condition() }
     }
 }
 
-private enum ForegroundAdmissionTestError: Error { case boundaryTimeout }

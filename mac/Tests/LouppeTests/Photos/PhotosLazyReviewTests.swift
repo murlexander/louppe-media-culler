@@ -82,7 +82,7 @@ final class PhotosLazyReviewTests: XCTestCase {
         await store.photosBrowser.load()
         let start = ProcessInfo.processInfo.systemUptime
         store.openPhotosSelection()
-        try await wait { store.items.count == 2_003 && !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(8)) { store.items.count == 2_003 && !store.isFileOperationRunning }
         let elapsed = ProcessInfo.processInfo.systemUptime - start
         print("Photos lazy 2003 mount seconds: \(elapsed)")
         XCTAssertEqual(store.visibleIndices.count, 2_003)
@@ -102,7 +102,7 @@ final class PhotosLazyReviewTests: XCTestCase {
         store.viewMode = .grid
         let firstFolder = store.sourceFolder
         store.rescan()
-        try await wait { store.sourceFolder != firstFolder && store.items.count == 2_003 && !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(8)) { store.sourceFolder != firstFolder && store.items.count == 2_003 && !store.isFileOperationRunning }
         XCTAssertEqual(store.viewMode, .grid)
         let rescanned = try XCTUnwrap(store.items.first { $0.id == id })
         XCTAssertEqual(rescanned.rating, .yes)
@@ -111,7 +111,7 @@ final class PhotosLazyReviewTests: XCTestCase {
         let reopened = fixture.store()
         await reopened.photosBrowser.load()
         reopened.openPhotosSelection()
-        try await wait { !reopened.items.isEmpty && !reopened.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(8)) { !reopened.items.isEmpty && !reopened.isFileOperationRunning }
         XCTAssertEqual(reopened.items.first { $0.id == id }?.rating, .yes)
         XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(store.sourceFolder).appendingPathComponent(SessionConstants.sidecarName).path))
     }
@@ -235,13 +235,45 @@ final class PhotosLazyReviewTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: batch.folder.appendingPathComponent("Originals").path), [])
     }
 
+    func testMovingOnWhileZoomedCancelsTheDownloadAndKeepsNoFile() async throws {
+        let fixture = try LazyPhotosFixture()
+        defer { fixture.remove() }
+        await fixture.provider.setSlowOriginals(true)
+        let store = fixture.store()
+        await store.photosBrowser.load()
+        store.openPhotosSelection()
+        try await waitUntil(timeout: .seconds(8)) { store.items.count == 2_003 && !store.isFileOperationRunning }
+        store.viewMode = .gallery
+        store.setIndex(0)
+        let size = CGSize(width: 480, height: 420)
+        let window = SelectionInteractionFixture.mount(
+            NSHostingView(rootView: CurrentPhoto(store: store).frame(width: size.width, height: size.height)), size: size)
+        defer { window.close() }
+        store.zoomToActual(at: .center)
+        try await waitUntil(timeout: .seconds(8)) { await fixture.provider.requests.originals == ["asset-0"] }
+        // A held arrow key passes photos without asking for their files.
+        for index in [2, 4, 6, 8] { store.setIndex(index); try await Task.sleep(for: .milliseconds(5)) }
+        try await waitUntil(timeout: .seconds(8)) { await fixture.provider.requests.originals.last == "asset-8" }
+        let requests = await fixture.provider.requests
+        XCTAssertEqual(requests.maximumConcurrentOriginals, 1)
+        XCTAssertLessThan(requests.originals.count, 5)
+
+        store.zoomToFit()
+        let batch = try XCTUnwrap(store.photosBatch), session = try XCTUnwrap(batch.mediaSession)
+        try await waitUntil(timeout: .seconds(8)) { await session.inFlightRequestCountForTesting == 0 }
+        let originals = batch.folder.appendingPathComponent("Originals")
+        let left = (try? FileManager.default.contentsOfDirectory(atPath: originals.path)) ?? []
+        XCTAssertEqual(left, [], "A cancelled download leaves no file")
+        await session.stop()
+    }
+
     func testSwitchCancelsSparseOriginalAndSavesOutgoingDecisions() async throws {
         let fixture = try LazyPhotosFixture()
         defer { fixture.remove() }
         let store = fixture.store()
         await store.photosBrowser.load()
         store.openPhotosSelection()
-        try await wait { store.items.count == 2_003 && !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(8)) { store.items.count == 2_003 && !store.isFileOperationRunning }
         let batch = try XCTUnwrap(store.photosBatch)
         let item = try XCTUnwrap(batch.reviewItems?.first)
         let session = try XCTUnwrap(batch.mediaSession)
@@ -251,7 +283,7 @@ final class PhotosLazyReviewTests: XCTestCase {
         store.rate(.yes, at: 0)
         let ratedID = try XCTUnwrap(store.photosBatch?.assetIDsByPath[store.items[0].primaryURL.path])
         store.rescan()
-        try await wait { store.sourceFolder != batch.folder && store.items.count == 2_003 && !store.isFileOperationRunning }
+        try await waitUntil(timeout: .seconds(8)) { store.sourceFolder != batch.folder && store.items.count == 2_003 && !store.isFileOperationRunning }
         do { _ = try await original.value; XCTFail("Outgoing sparse request must be cancelled") }
         catch is CancellationError {} catch PhotosRepresentationError.retired {}
         let saved = try await fixture.decisions.load()
@@ -287,12 +319,14 @@ final class PhotosLazyReviewTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: completed), MockPhotosMedia.originalBytes("asset-0"))
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: fixture.destination.path), ["Photo.raw"])
     }
+}
 
-    private func wait(_ predicate: () -> Bool) async throws {
-        let deadline = Date().addingTimeInterval(8)
-        while !predicate() {
-            if Date() > deadline { XCTFail("Timed out waiting for lazy Photos state"); return }
-            try await Task.sleep(for: .milliseconds(10))
+/// Gallery's current Photos item, as it follows the review.
+private struct CurrentPhoto: View {
+    @ObservedObject var store: SessionStore
+    var body: some View {
+        if let item = store.currentItem, let reference = item.primaryFile.photosMedia {
+            PhotosGalleryView(store: store, item: item, reference: reference)
         }
     }
 }
@@ -408,14 +442,13 @@ final class LazyPhotosFixture {
     let provider = MockPhotosMedia()
     let deletion = MockPhotosDeletion()
     let defaults: UserDefaults
-    private let suite = "Louppe.LazyPhotosTests.\(UUID())"
     init(inventory: any PhotosReviewInventory = GeneratedPhotosReviewInventory(count: 2_003)) throws {
         root = URL(fileURLWithPath: "/private/tmp/LouppeLazyPhotos-\(UUID())", isDirectory: true)
         destination = root.appendingPathComponent("Export")
         journals = root.appendingPathComponent("Journals")
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
         decisions = PhotosReviewDecisions(directory: root.appendingPathComponent("Decisions"))
-        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults = temporaryDefaults()
         ReviewPreferences(advancesAfterDecision: false).save(to: defaults)
         library = LazyMockPhotosLibrary(root: root, provider: provider, decisions: decisions, inventory: inventory)
     }
@@ -427,7 +460,7 @@ final class LazyPhotosFixture {
         try await library.prepareSelection(snapshot: library.select(PhotosLibraryQuery()),
             allowNetwork: false, recorder: PhotosBatchProgressRecorder())
     }
-    func remove() { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+    func remove() { try? FileManager.default.removeItem(at: root) }
 }
 
 actor LazyMockPhotosLibrary: PhotosLibraryClient {

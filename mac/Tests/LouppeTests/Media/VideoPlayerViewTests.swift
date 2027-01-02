@@ -4,62 +4,8 @@ import XCTest
 
 @MainActor
 final class VideoPlayerViewTests: XCTestCase {
-    func testControllerReplacesSameIDPhysicalVideoReplacement() throws {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent(
-                "louppe-video-replacement-\(UUID().uuidString)",
-                isDirectory: true
-            )
-        try FileManager.default.createDirectory(
-            at: folder,
-            withIntermediateDirectories: true
-        )
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let url = folder.appendingPathComponent("SAME.MOV")
-        let fixedDate = Date(timeIntervalSince1970: 1_650_000_000)
-        try Data("first".utf8).write(to: url, options: .atomic)
-        try FileManager.default.setAttributes(
-            [.modificationDate: fixedDate],
-            ofItemAtPath: url.path
-        )
-        let first = makeVideoItem(at: url, modificationDate: fixedDate)
-        let controller = VideoPlaybackController()
-        controller.prepare(first)
-        let firstPlayerItem = try XCTUnwrap(controller.player.currentItem)
-
-        try Data("other".utf8).write(to: url, options: .atomic)
-        try FileManager.default.setAttributes(
-            [.modificationDate: fixedDate],
-            ofItemAtPath: url.path
-        )
-        let replacement = makeVideoItem(
-            at: url,
-            modificationDate: fixedDate
-        )
-        XCTAssertEqual(first.id, replacement.id)
-        XCTAssertNotEqual(first.contentRevision, replacement.contentRevision)
-
-        controller.prepare(replacement)
-        let replacementPlayerItem = try XCTUnwrap(
-            controller.player.currentItem
-        )
-        XCTAssertFalse(firstPlayerItem === replacementPlayerItem)
-        XCTAssertFalse(controller.represents(first))
-        XCTAssertTrue(controller.represents(replacement))
-        controller.stop()
-    }
-
     func testDelayedFirstAFailureCannotPoisonReplacementA() async throws {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent(
-                "louppe-video-aba-\(UUID().uuidString)",
-                isDirectory: true
-            )
-        try FileManager.default.createDirectory(
-            at: folder,
-            withIntermediateDirectories: true
-        )
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder("video-aba")
         let aURL = folder.appendingPathComponent("A.wav")
         let bURL = folder.appendingPathComponent("B.wav")
         try writeSilentWAV(to: aURL)
@@ -111,17 +57,30 @@ final class VideoPlayerViewTests: XCTestCase {
         controller.stop()
     }
 
+    /// Another app saves a video under the same name, and keeps its date.
+    func testControllerReplacesSameIDPhysicalVideoReplacement() throws {
+        let url = try temporaryFolder("VideoReplacement").appendingPathComponent("SAME.MOV")
+        let date = Date(timeIntervalSince1970: 1_650_000_000)
+        func save(_ text: String) throws -> PhotoItem {
+            try Data(text.utf8).write(to: url, options: .atomic)
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+            return makeVideoItem(at: url, modificationDate: date)
+        }
+        let controller = VideoPlaybackController()
+        defer { controller.stop() }
+        let first = try save("first")
+        controller.prepare(first)
+        let playing = try XCTUnwrap(controller.player.currentItem)
+        let replacement = try save("other")
+        XCTAssertEqual(first.id, replacement.id)
+        controller.prepare(replacement)
+        XCTAssertFalse(playing === controller.player.currentItem)
+        XCTAssertFalse(controller.represents(first))
+        XCTAssertTrue(controller.represents(replacement))
+    }
+
     func testStartingFileOperationStopsActivePlayback() throws {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent(
-                "louppe-video-operation-\(UUID().uuidString)",
-                isDirectory: true
-            )
-        try FileManager.default.createDirectory(
-            at: folder,
-            withIntermediateDirectories: true
-        )
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder("video-operation")
         let url = folder.appendingPathComponent("ACTIVE.wav")
         try writeSilentWAV(to: url)
         let item = makeVideoItem(
@@ -151,8 +110,7 @@ final class VideoPlayerViewTests: XCTestCase {
 
     /// The real scanner, thumbnail and player, on a movie made here.
     func testScannedMovieShowsItsFirstFrameAndSeeksWithoutStartingOrStopping() async throws {
-        let folder = try makeFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder()
         let url = folder.appendingPathComponent("FIRST-FRAME.MOV")
         try await Self.writeRedThenGreenMovie(to: url)
         try Data("not a movie".utf8).write(to: folder.appendingPathComponent("BROKEN.MKV"))
@@ -188,8 +146,7 @@ final class VideoPlayerViewTests: XCTestCase {
     }
 
     func testScannedAudioSharesThePlayerAndMakesNoThumbnail() async throws {
-        let folder = try makeFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try temporaryFolder()
         for name in ["TRACK.WAV", "SECOND.WAV"] { try writeSilentWAV(to: folder.appendingPathComponent(name)) }
         try Data("not audio".utf8).write(to: folder.appendingPathComponent("BROKEN.MP3"))
 
@@ -214,13 +171,6 @@ final class VideoPlayerViewTests: XCTestCase {
         XCTAssertTrue(playback.isActive(second))
         XCTAssertFalse(playback.isActive(track), "two files never play at once")
         playback.stop()
-    }
-
-    private func makeFolder() throws -> URL {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("louppe-media-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
     }
 
     nonisolated private static func writeRedThenGreenMovie(to url: URL) async throws {

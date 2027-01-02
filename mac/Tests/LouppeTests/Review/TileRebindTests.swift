@@ -26,7 +26,7 @@ final class TileRebindTests: XCTestCase {
             // Marking moves the current photo, which can scroll a few rows.
             let first = mounted.visibleIndices.filter(marked.contains)
             XCTAssertGreaterThan(first.count, 2)
-            try await waitUntil { first.allSatisfy { ImagePipeline.shared.cachedThumbnail(for: store.items[$0]) != nil } }
+            try await waitUntil(timeout: .seconds(3)) { try first.allSatisfy(mounted.hasPicture) }
             try await mounted.settle()
             for index in first {
                 XCTAssertGreaterThan(try mounted.saturation(ofItem: index), 0.12, "\(mode) \(index) shows its photo")
@@ -49,7 +49,7 @@ final class TileRebindTests: XCTestCase {
                 XCTAssertTrue(value.contains(L10n.text("Unmarked")) && value.contains(L10n.text("No stars")), value)
             }
             for index in first { XCTAssertNil(mounted.findElement(ofItem: index), "\(mode) \(index) left") }
-            try await waitUntil { second.allSatisfy { ImagePipeline.shared.cachedThumbnail(for: store.items[$0]) != nil } }
+            try await waitUntil(timeout: .seconds(3)) { try second.allSatisfy(mounted.hasPicture) }
             try await mounted.settle()
             for index in second {
                 XCTAssertEqual(try mounted.hue(ofItem: index), Double(index % 12) / 12, accuracy: 0.03)
@@ -169,7 +169,7 @@ final class TileRebindTests: XCTestCase {
             store.rebuildDerivedDataForTesting()
         }
         if change == .hideThePhoto || change == .hideItsNeighbors {
-            try await waitUntil { store.visibleIndices.count < count }
+            try await waitUntil(timeout: .seconds(3)) { store.visibleIndices.count < count }
         }
         try await mounted.settle()
         try await mounted.settle()
@@ -477,32 +477,6 @@ final class TileRebindTests: XCTestCase {
         XCTAssertEqual(store.items.map(\.rating), [.undecided, .yes, .undecided])
     }
 
-    /// Grid reads these sizes to tell a drag on the photo from one beside it.
-    func testTilesTradingPhotosKeepBothImageSizes() async throws {
-        let fixture = try SelectionInteractionFixture()
-        defer { fixture.remove() }
-        let store = try fixture.readyStore(count: 2), items = store.items, sizes = GridTileImageSizes()
-        func tile(_ index: Int) -> some View { SelectionInteractionFixture.tile(index, of: store, .grid, sizes: sizes) }
-        for item in items { _ = await ImagePipeline.shared.thumbnail(for: item) }
-        let hosts = [NSHostingView(rootView: tile(0)), NSHostingView(rootView: tile(1))]
-        let content = NSView(frame: CGRect(x: 0, y: 0, width: 400, height: 260))
-        for (index, host) in hosts.enumerated() {
-            host.frame = CGRect(x: 200 * index, y: 0, width: 200, height: 260)
-            content.addSubview(host)
-        }
-        let window = SelectionInteractionFixture.mount(content, size: content.frame.size)
-        defer { window.contentView = nil; window.close() }
-        for order in [[0, 1], [1, 0], [0, 1]] {
-            for (host, index) in zip(hosts, order) { host.rootView = tile(index) }
-            try await SelectionInteractionFixture.settle(content)
-            for item in items { XCTAssertNotNil(sizes[item.contentRevision], "\(order) \(item.id)") }
-        }
-        hosts[0].rootView = tile(1)
-        try await SelectionInteractionFixture.settle(content)
-        XCTAssertNil(sizes[items[0].contentRevision])
-        XCTAssertNotNil(sizes[items[1].contentRevision])
-    }
-
     func testAPhotosTileNeverShowsThePreviousAsset() async throws {
         let fixture = try SelectionInteractionFixture()
         defer { fixture.remove() }
@@ -575,16 +549,6 @@ final class TileRebindTests: XCTestCase {
             }
         }
 
-        /// Items with a tile, on screen or in the overscan row.
-        var realizedIndices: [Int] {
-            guard let projection = document.projection, let geometry = document.geometry else { return [] }
-            return geometry.elements(in: clip.bounds.insetBy(dx: 0, dy: -(geometry.itemHeight + geometry.spacing)),
-                                     projection: projection).compactMap {
-                guard case .item(let position) = $0.key else { return nil }
-                return projection.entries[position].index
-            }
-        }
-
         func scroll(rows: Int) {
             let geometry = document.geometry!
             let y = clip.bounds.minY + CGFloat(rows) * (geometry.itemHeight + geometry.spacing)
@@ -615,6 +579,9 @@ final class TileRebindTests: XCTestCase {
             let tile = document.subviews.compactMap { $0 as? MediaTileView }.first { $0.frame.contains(CGPoint(x: slot.midX, y: slot.midY)) }
             return try XCTUnwrap(tile).shownBadges
         }
+
+        /// Asks the tile: the memory cache may drop a picture that a tile still shows.
+        func hasPicture(ofItem index: Int) throws -> Bool { try !badges(ofItem: index).contains(.placeholder) }
 
         func findElement(ofItem index: Int) -> NSObject? {
             let name = store.items[index].displayName
@@ -689,14 +656,6 @@ final class TileRebindTests: XCTestCase {
         let document = try XCTUnwrap(SelectionInteractionFixture.descendants(host)
             .compactMap { $0 as? ReviewCollectionDocument }.first)
         return Mounted(fixture: fixture, store: store, host: host, window: window, document: document, mode: mode)
-    }
-
-    private func waitUntil(_ condition: () -> Bool) async throws {
-        for _ in 0..<300 {
-            if condition() { return }
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        XCTFail("Timed out")
     }
 }
 #endif

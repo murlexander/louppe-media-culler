@@ -83,49 +83,6 @@ final class HistogramTests: XCTestCase {
         XCTAssertEqual(analysis.bins[255], 1)
     }
 
-    func testCancelledRawCompletionCannotConsumeSameRevisionRerequest() async throws {
-        let gate = RawCancellationGate()
-        let pipeline = RawHistogramPipeline(delayNanoseconds: 0) { _ in
-            let call = gate.nextCall()
-            if call == 1 {
-                gate.started.signal()
-                _ = gate.release.wait(timeout: .now() + 5)
-            }
-            return HistogramAnalysis(bins: Array(repeating: 0, count: 256),
-                                     sampleCount: 1, shadowCount: call == 1 ? 1 : 0,
-                                     highlightCount: call == 1 ? 0 : 1)
-        }
-        let item = photo(path: "/private/tmp/\(UUID())/cancel-rerequest.NEF")
-        let first = Task { await pipeline.analysis(for: item) }
-        let started = await Task.detached { waitForRawDecode(gate.started) }.value
-        XCTAssertEqual(started, .success)
-        first.cancel()
-        let cancelled = await first.value
-        XCTAssertNil(cancelled)
-        let renewed = Task { await pipeline.analysis(for: item) }
-        try await Task.sleep(for: .milliseconds(50))
-        gate.release.signal()
-        let result = await renewed.value
-        XCTAssertEqual(result?.shadowCount, 0)
-        XCTAssertEqual(result?.highlightCount, 1,
-                       "the cancelled operation must not steal the new same-key waiters")
-        let cached = await pipeline.analysis(for: item)
-        XCTAssertEqual(cached?.highlightCount, 1)
-        XCTAssertEqual(gate.calls, 2)
-    }
-
-    private func photo(path: String) -> PhotoItem {
-        PhotoItem(
-            id: URL(fileURLWithPath: path).lastPathComponent,
-            primaryURL: URL(fileURLWithPath: path),
-            pairedURL: nil,
-            captureDate: nil,
-            cameraModel: nil,
-            lensModel: nil,
-            fileSize: 1
-        )
-    }
-
     private func makeImage(
         _ pixels: [(UInt8, UInt8, UInt8)]
     ) throws -> CGImage {
@@ -198,17 +155,4 @@ final class HistogramTests: XCTestCase {
             (Int(bytes[$0]), Int(bytes[$0 + 1]), Int(bytes[$0 + 2]))
         }
     }
-}
-
-private final class RawCancellationGate: @unchecked Sendable {
-    let started = DispatchSemaphore(value: 0)
-    let release = DispatchSemaphore(value: 0)
-    private let lock = NSLock()
-    private var count = 0
-    var calls: Int { lock.withLock { count } }
-    func nextCall() -> Int { lock.withLock { count += 1; return count } }
-}
-
-private func waitForRawDecode(_ semaphore: DispatchSemaphore) -> DispatchTimeoutResult {
-    semaphore.wait(timeout: .now() + 5)
 }

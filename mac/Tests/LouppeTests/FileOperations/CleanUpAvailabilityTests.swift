@@ -363,8 +363,7 @@ final class CleanUpAvailabilityTests: XCTestCase {
     }
 
     private func makeStore(_ items: [PhotoItem], sourceFolder: URL? = nil) -> (SessionStore, () -> Void) {
-        let name = "CleanUpAvailability.\(UUID())"
-        let defaults = UserDefaults(suiteName: name)!
+        let defaults = temporaryDefaults()
         defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isHighlightClippingEnabled)
         defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isShadowClippingEnabled)
         defaults.set(false, forKey: ReviewPreferences.Keys.advancesAfterDecision)
@@ -375,7 +374,6 @@ final class CleanUpAvailabilityTests: XCTestCase {
         store.qualityCues.pause()
         return (store, {
             store.beginTerminationPreparation()
-            defaults.removePersistentDomain(forName: name)
         })
     }
 
@@ -408,8 +406,7 @@ final class CleanUpAvailabilityTests: XCTestCase {
     }
 
     private func makeDiskStore(root: URL) -> (SessionStore, () -> Void) {
-        let name = "CleanUpAvailabilityDisk.\(UUID())"
-        let defaults = UserDefaults(suiteName: name)!
+        let defaults = temporaryDefaults()
         defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isHighlightClippingEnabled)
         defaults.set(false, forKey: CameraQualityWarningPreferences.Keys.isShadowClippingEnabled)
         defaults.set(false, forKey: ReviewPreferences.Keys.advancesAfterDecision)
@@ -418,7 +415,6 @@ final class CleanUpAvailabilityTests: XCTestCase {
             operationJournalDirectory: root.appendingPathComponent("Operations"), reviewDefaults: defaults)
         return (store, {
             store.beginTerminationPreparation()
-            defaults.removePersistentDomain(forName: name)
         })
     }
 

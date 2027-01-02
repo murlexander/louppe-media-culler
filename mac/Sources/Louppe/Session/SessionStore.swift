@@ -73,24 +73,6 @@ final class SessionStore: ObservableObject {
     @Announced var openingProgress: SessionOpeningProgress?
     var openingMetrics: SessionOpeningMetrics?
     private var openingSessionChanges: AnyCancellable?
-#if LOUPPE_TEST_SEAMS
-    /// Main-queue turns in which the store published. Sends within one turn
-    /// coalesce into one SwiftUI update; each turn redraws every observer.
-    private(set) var publicationTurnsForTesting = 0
-    private var publicationTurnIsOpen = false
-    private var publicationTurnObserver: AnyCancellable?
-    private static let publicationSignposter = OSSignposter(
-        subsystem: "com.alexandermarkin.louppe", category: "Store Publication"
-    )
-
-    private func notePublicationTurn() {
-        guard !publicationTurnIsOpen else { return }
-        publicationTurnIsOpen = true
-        publicationTurnsForTesting += 1
-        Self.publicationSignposter.emitEvent("store.publish")
-        DispatchQueue.main.async { [weak self] in self?.publicationTurnIsOpen = false }
-    }
-#endif
     var openingWorkerHooksForTesting = SessionOpeningWorker.Hooks()
     /// Optional metadata-cache write after Ready. Close never waits for it;
     /// Quit cancels it. One commit runs at a time; a newer opening replaces
@@ -784,9 +766,6 @@ final class SessionStore: ObservableObject {
     var recoveryRescanTarget: RecoveryRescanTarget?
     var preparedIndex = PreparedSessionIndex()
     var itemStructureNeedsRebuild = true
-#if LOUPPE_TEST_SEAMS
-    var structuralIndexGenerationForTesting: UInt64 = 0
-#endif
     struct ScanResumeIdentity {
         let folder: URL
         let currentItemID: String?
@@ -842,12 +821,6 @@ final class SessionStore: ObservableObject {
     var makeCleanUpFileManagerForTesting: (@Sendable () -> FileManager)?
     var cleanUpJournalDirectoryForTesting: URL?
 
-    /// The reference for differential tests: every decision under a decision
-    /// filter projects the whole session again.
-    var reprojectsEveryDecisionForTesting = false
-    var keptDecisionProjectionsForTesting = 0
-    /// The reference for Undo's counts: map and re-read every changed file.
-    var undoRereadsDecisionsForTesting = false
     /// Decision publications that mapped and re-read their files.
     var generalDecisionPublicationsForTesting = 0
 #endif
@@ -1008,9 +981,6 @@ final class SessionStore: ObservableObject {
         pinnedFolderPreparation.recentPaths = { [weak self] in
             self?.recentFolders.map(\.standardizedFileURL.path) ?? []
         }
-#if LOUPPE_TEST_SEAMS
-        publicationTurnObserver = objectWillChange.sink { [weak self] _ in self?.notePublicationTurn() }
-#endif
         if automaticallyRecoversInterruptedOperations,
            FileOperationJournal.hasPendingOperations(
             directory: operationJournalDirectory
