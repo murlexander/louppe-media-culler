@@ -19,4 +19,4 @@ Alex tried the signed build in `/Applications` and approved it the same morning 
 
 ## App Store
 
-Built from a detached checkout of the tag: `store/Louppe.pkg`, 9,682,985 bytes, SHA-256 `91be79fd693f2e914c7157b5c5111007ed21683a636a2ca6f7773b239a44c0a4`. Alex delivered it in Transporter. Texts for 15 locales come from `mac/Docs/app-store-1.16/`; the release is manual.
+Built from a detached checkout of the tag: `store/Louppe.pkg`, 9,682,985 bytes, SHA-256 `91be79fd693f2e914c7157b5c5111007ed21683a636a2ca6f7773b239a44c0a4`. Alex delivered it in Transporter. Texts for 15 locales come from `mac/Docs/app-store-1.16/`; the release is manual. Submission `5cca40fd-61df-4550-9435-5405c95b992a` is waiting for review since 10:51.
