@@ -35,7 +35,7 @@ extension LouppeModel {
 }
 
 extension Decisions {
-    static func cleared(_ count: Int) -> String { "Cleared \(count == 1 ? "1 mark" : "\(count) marks")" }
+    static func cleared(_ count: Int) -> String { "Cleared \(count == 1 ? "1 mark" : "\(count.formatted()) marks")" }
 }
 
 extension Decisions.Undone {
