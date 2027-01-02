@@ -1,15 +1,14 @@
 import Foundation
 
 /// The only saved-decision restoration policy. It runs against worker-owned
-/// files before publication; a failed or cancelled opening cannot mutate a
-/// previous session's shared decision stores or write an incomplete snapshot.
+/// files before publication, so a failed opening changes nothing.
 struct SessionOpeningRestoration: Sendable {
-    let items: [PhotoItem]
+    private(set) var items: [PhotoItem]
     let sessionRecoveryEntries: [SessionRecoveryEntry]
     let sessionContentProofs: [String: SessionContentProof]
     let retainedMissingSessionEntries: [SessionEntry]
     let restoredOrganizationOrigins: [String: Data]
-    let requiresNewSessionConfirmation: Bool
+    /// Nothing can be restored here: only Open as New Session goes on.
     let relocatedLegacySessionHasNoFilenameMatch: Bool
     let unmatchedLegacyPhysicalFileCount: Int
     let legacySessionNeedsConfirmation: Bool
@@ -20,34 +19,24 @@ struct SessionOpeningRestoration: Sendable {
     /// What `NestedSessionMerge` applied on top of this restoration.
     var nestedSessionMerge = NestedSessionMerge.Summary()
 
-    /// Other folders' sidecars merge only into a session that can save
-    /// without a prompt; blocked, relocated or legacy sessions keep today's
-    /// confirmation flow untouched.
+    /// Other folders' sidecars merge only into a session that can save without a
+    /// prompt.
     func permitsNestedSessionMerge(persistenceResult: SessionPersistence.ReadResult) -> Bool {
         persistenceResult.blockingMessage == nil && persistenceResult.access != nil
-            && !requiresNewSessionConfirmation && !legacySessionNeedsConfirmation
+            && !relocatedLegacySessionHasNoFilenameMatch && !legacySessionNeedsConfirmation
     }
 
     func permitsPreview(persistenceResult: SessionPersistence.ReadResult) -> Bool {
         persistenceResult.blockingMessage == nil && persistenceResult.access != nil
-            && !items.isEmpty && !requiresNewSessionConfirmation
+            && !items.isEmpty && !relocatedLegacySessionHasNoFilenameMatch
             && !legacySessionNeedsConfirmation && !hasIdentityConflicts
     }
 
-    /// Preserve the restoration bookkeeping; enrichment preserves each physical
-    /// file's complete review metadata and does not run restoration again.
+    /// Enrichment keeps each file's review metadata, so restoration doesn't
+    /// run again.
     func replacingItems(_ items: [PhotoItem]) -> Self {
-        var replaced = Self(items: items, sessionRecoveryEntries: sessionRecoveryEntries,
-             sessionContentProofs: sessionContentProofs,
-             retainedMissingSessionEntries: retainedMissingSessionEntries,
-             restoredOrganizationOrigins: restoredOrganizationOrigins,
-             requiresNewSessionConfirmation: requiresNewSessionConfirmation,
-             relocatedLegacySessionHasNoFilenameMatch: relocatedLegacySessionHasNoFilenameMatch,
-             unmatchedLegacyPhysicalFileCount: unmatchedLegacyPhysicalFileCount,
-             legacySessionNeedsConfirmation: legacySessionNeedsConfirmation,
-             hasIdentityConflicts: hasIdentityConflicts)
-        replaced.rewrittenFileIDs = rewrittenFileIDs
-        replaced.nestedSessionMerge = nestedSessionMerge
+        var replaced = self
+        replaced.items = items
         return replaced
     }
 
@@ -65,14 +54,12 @@ struct SessionOpeningRestoration: Sendable {
         var retainedMissingSessionEntries: [SessionEntry] = []
         var sessionRecoveryEntries = replaceSavedSession ? []
             : persistenceResult.session?.recoveryEntries ?? []
-        // Restore prior ratings from the sidecar file, if present.
         // `index` is the item that now has the saved name, if it may be the same photo.
         var pendingConflictEntries: [(entry: SessionEntry, index: Int?, file: PhotoFile)] = []
         var unmatchedFiles: [PhotoFile] = []
         var rewrittenFileIDs = Set<String>()
         var consumedPersistedFileIDs = Set<SessionRatingIndex.ExactName>()
         var restoredOrganizationOrigins: [String: Data] = [:]
-        var relocatedSessionNeedsIdentityProof = false
         var relocatedLegacySessionHasNoFilenameMatch = false
         var unmatchedLegacyPhysicalFileCount = 0
         var legacySessionNeedsConfirmation = false
@@ -118,17 +105,15 @@ struct SessionOpeningRestoration: Sendable {
                                && !scannedNames.contains(persistedName) {
                             pendingConflictEntries.append((displaced, nil, file))
                         }
-                        loaded[i].restoreMetadata(
-                            PhotoFileMetadataSnapshot(
-                                fileID: file.id,
-                                rating: match.value.rating,
-                                ratedAt: match.value.ratedAt,
-                                starRating: match.value.starRating,
-                                starsChangedAt: match.value.starsChangedAt,
-                                colorLabel: match.value.colorLabel,
-                                colorChangedAt: match.value.colorChangedAt
-                            )
-                        )
+                        file.restoreMetadata(PhotoFileMetadataSnapshot(
+                            fileID: file.id,
+                            rating: match.value.rating,
+                            ratedAt: match.value.ratedAt,
+                            starRating: match.value.starRating,
+                            starsChangedAt: match.value.starsChangedAt,
+                            colorLabel: match.value.colorLabel,
+                            colorChangedAt: match.value.colorChangedAt
+                        ))
                         if let origin = match.value
                             .organizationOriginFolderPathBytes {
                             restoredOrganizationOrigins[file.id] = origin
@@ -163,12 +148,12 @@ struct SessionOpeningRestoration: Sendable {
                 where !consumedPersistedFileIDs.contains(SessionRatingIndex.ExactName(old.filename)) {
                 if isCancelled() { throw CancellationError() }
                 consumedPersistedFileIDs.insert(SessionRatingIndex.ExactName(old.filename))
-                if let index, SessionRecoveryPolicy.isSamePhotoRewritten(
+                if index != nil, SessionRecoveryPolicy.isSamePhotoRewritten(
                     from: old.fileIdentity, to: file.scannedIdentity),
                    let date = SessionRecoveryPolicy.SharedDate(filename: file.id, identity: file.scannedIdentity),
                    namesByDate[date]?.count == 1 {
                     rewrittenFileIDs.insert(file.id)
-                    loaded[index].restoreMetadata(PhotoFileMetadataSnapshot(
+                    file.restoreMetadata(PhotoFileMetadataSnapshot(
                         fileID: file.id, rating: Rating(rawValue: old.rating) ?? .undecided,
                         ratedAt: old.ratedAt, starRating: old.stars,
                         starsChangedAt: old.starsChangedAt, colorLabel: old.colorLabel,
@@ -189,7 +174,6 @@ struct SessionOpeningRestoration: Sendable {
                     )
                 }
             } else {
-                retainedMissingSessionEntries = []
                 unmatchedLegacyPhysicalFileCount = ratingIndex
                     .persistedPhysicalNames
                     .subtracting(consumedPersistedFileIDs)
@@ -198,30 +182,17 @@ struct SessionOpeningRestoration: Sendable {
             legacySessionNeedsConfirmation = session.version < 4
                 && (unmatchedLegacyPhysicalFileCount > 0
                     || persistenceResult.requiresPhysicalIdentityProof)
-            let recordedFolder = URL(fileURLWithPath: session.sourcePath)
-                .resolvingSymlinksInPath().standardizedFileURL
-            let openedFolder = url.resolvingSymlinksInPath()
-                .standardizedFileURL
-            relocatedSessionNeedsIdentityProof =
-                (recordedFolder.path != openedFolder.path
-                    || (persistenceResult.requiresPhysicalIdentityProof
-                        && session.version >= 4))
-                && !session.entries.isEmpty
-                && consumedPersistedFileIDs.isEmpty
-            relocatedLegacySessionHasNoFilenameMatch =
-                session.version < 4
-                && recordedFolder.path != openedFolder.path
-                && !session.entries.isEmpty
-                && consumedPersistedFileIDs.isEmpty
-        } else {
-            retainedMissingSessionEntries = []
-        }
-        if relocatedSessionNeedsIdentityProof, let session = persistenceResult.session,
-           session.version >= 4 {
-            sessionRecoveryEntries += retainedMissingSessionEntries
-                .map { SessionRecoveryEntry(entry: $0) }
-            retainedMissingSessionEntries = []
-            relocatedSessionNeedsIdentityProof = false
+            if !session.entries.isEmpty, consumedPersistedFileIDs.isEmpty {
+                let recordedFolder = URL(fileURLWithPath: session.sourcePath)
+                    .resolvingSymlinksInPath().standardizedFileURL
+                let isRelocated = recordedFolder.path != url.resolvingSymlinksInPath().standardizedFileURL.path
+                if session.version < 4 {
+                    relocatedLegacySessionHasNoFilenameMatch = isRelocated
+                } else if isRelocated || persistenceResult.requiresPhysicalIdentityProof {
+                    sessionRecoveryEntries += retainedMissingSessionEntries.map { SessionRecoveryEntry(entry: $0) }
+                    retainedMissingSessionEntries = []
+                }
+            }
         }
         sessionRecoveryEntries = SessionRecoveryPolicy.withoutCleared(sessionRecoveryEntries)
         if isCancelled() { throw CancellationError() }
@@ -231,7 +202,6 @@ struct SessionOpeningRestoration: Sendable {
             sessionContentProofs: sessionContentProofs,
             retainedMissingSessionEntries: retainedMissingSessionEntries,
             restoredOrganizationOrigins: restoredOrganizationOrigins,
-            requiresNewSessionConfirmation: relocatedSessionNeedsIdentityProof && sessionRecoveryEntries.isEmpty,
             relocatedLegacySessionHasNoFilenameMatch: relocatedLegacySessionHasNoFilenameMatch,
             unmatchedLegacyPhysicalFileCount: unmatchedLegacyPhysicalFileCount,
             legacySessionNeedsConfirmation: legacySessionNeedsConfirmation,

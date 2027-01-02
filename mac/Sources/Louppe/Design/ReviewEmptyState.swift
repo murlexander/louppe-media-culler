@@ -30,7 +30,7 @@ enum ReviewEmptyState: Equatable {
         guard let state = Self.resolve(
             hasItems: !store.items.isEmpty,
             hasVisibleItems: !store.visibleIndices.isEmpty,
-            isGroupedReviewActive: store.isGroupedReviewActive,
+            isGroupedReviewActive: store.groupedReview.isActive,
             isInArchiveFolder: !store.archiveSelectedFolderID.isEmpty,
             isFilterActive: store.filter.isActive,
             archiveScopeCount: store.archiveScopeCount
@@ -53,9 +53,9 @@ struct ReviewEmptyStateView: View {
                 .padding(.top, topPadding)
         case .groupedReview:
             ContentUnavailableView(
-                store.groupedReviewEmptyTitle,
+                store.groupedReview.emptyTitle,
                 systemImage: "rectangle.3.group",
-                description: Text(store.groupedReviewEmptyDescription)
+                description: Text(store.groupedReview.emptyDescription)
             )
             .padding(.top, topPadding)
         case .emptyFolder:

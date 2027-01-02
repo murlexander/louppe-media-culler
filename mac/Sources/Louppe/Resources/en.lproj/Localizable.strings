@@ -967,7 +967,6 @@
 "This media file couldn't be played." = "This media file couldn't be played.";
 "This pair spans source folders. Both sidecars stay at the source because they cannot safely share one destination name." = "This pair spans source folders. Both sidecars stay at the source because they cannot safely share one destination name.";
 "This replaces this folder’s saved decisions and opens its files as Unmarked. Photos and videos stay unchanged." = "This replaces this folder’s saved decisions and opens its files as Unmarked. Photos and videos stay unchanged.";
-"This session came from another location, and no exact originals could be verified here. Saved decisions remain untouched. Open as New Session replaces them and opens the current files as Unmarked." = "This session came from another location, and no exact originals could be verified here. Saved decisions remain untouched. Open as New Session replaces them and opens the current files as Unmarked.";
 "This storage does not support the collision-safe rename needed to move {0}." = "This storage does not support the collision-safe rename needed to move {0}.";
 "This video's format or codec isn't supported by macOS." = "This video's format or codec isn't supported by macOS.";
 "This view is already selected" = "This view is already selected";
@@ -1078,7 +1077,6 @@
 "Yellow" = "Yellow";
 "Yes" = "Yes";
 "Yes decisions, with any stars or colors, from the current filter" = "Yes decisions, with any stars or colors, from the current filter";
-"Yes decisions, with any stars or colors, from the whole folder" = "Yes decisions, with any stars or colors, from the whole folder";
 "Yes first" = "Yes first";
 "You chose to stop copying." = "You chose to stop copying.";
 "Your latest ratings are not saved because Louppe cannot write to the folder or its backup location. Fix the permissions and retry." = "Your latest ratings are not saved because Louppe cannot write to the folder or its backup location. Fix the permissions and retry.";

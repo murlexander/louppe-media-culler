@@ -11,11 +11,11 @@ final class ProgressiveOpeningMetadataTests: XCTestCase {
         let opening = OpeningSessionState(snapshot: .init(items: inventory.items), viewMode: .gallery, sourceAccess: nil)
         let prepared = try FolderScanner.prepareMetadata(in: inventory, metadataReaderForTesting: { MetadataExtractor.scanInfo(for: $0) })
         let pair = try XCTUnwrap(prepared.first)
-        XCTAssertEqual(opening.applyMetadata([.init(item: PhotoItem(primaryFile: pair.primaryFile))]), 0)
+        XCTAssertEqual(opening.applyMetadata([PhotoItem(primaryFile: pair.primaryFile)]), 0)
         try ArchiveMetadataFixture.jpeg(camera: "Changed camera").write(to: fixture.source.appendingPathComponent("PAIR.RAF"), options: .atomic)
         let fresh = try FolderScanner.prepareMetadata(in: FolderScanner.discoverInventory(fixture.source, pairingMode: .together),
             metadataReaderForTesting: { MetadataExtractor.scanInfo(for: $0) })
-        XCTAssertEqual(opening.applyMetadata(fresh.map { .init(item: $0) }), 0)
+        XCTAssertEqual(opening.applyMetadata(fresh), 0)
         XCTAssertFalse(opening.items.contains { opening.metadataIsReady(for: $0.id) })
         XCTAssertNil(opening.currentItem?.cameraModel)
     }
@@ -29,7 +29,7 @@ final class ProgressiveOpeningMetadataTests: XCTestCase {
         let prepared = try FolderScanner.prepareMetadata(in: inventory, metadataReaderForTesting: { MetadataExtractor.scanInfo(for: $0) })
         let ready = try XCTUnwrap(prepared.first)
         ready.primaryFile.rating = .no
-        XCTAssertEqual(opening.applyMetadata([.init(item: ready)]), 0)
+        XCTAssertEqual(opening.applyMetadata([ready]), 0)
         XCTAssertEqual(opening.currentItem?.rating, .yes)
         XCTAssertFalse(opening.metadataIsReady(for: "A.JPG"))
     }
@@ -64,9 +64,9 @@ final class ProgressiveOpeningMetadataTests: XCTestCase {
 
 private final class ProgressiveMetadataUpdates: @unchecked Sendable {
     private let lock = NSLock()
-    private var values: [OpeningMetadataUpdate] = []
-    var items: [OpeningMetadataUpdate] { lock.lock(); defer { lock.unlock() }; return values }
-    func append(_ value: OpeningMetadataUpdate) { lock.lock(); values.append(value); lock.unlock() }
+    private var values: [PhotoItem] = []
+    var items: [PhotoItem] { lock.lock(); defer { lock.unlock() }; return values }
+    func append(_ value: PhotoItem) { lock.lock(); values.append(value); lock.unlock() }
 }
 
 private actor ProgressiveMetadataPersistence: SessionPersistenceClient {

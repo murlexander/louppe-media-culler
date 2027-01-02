@@ -25,22 +25,19 @@ extension SessionStore {
     // MARK: - What a key may touch
 
     /// On the map a mark or a move to the Trash reaches a selection made on
-    /// purpose, or else the current photo while its whole pin is in view. This
-    /// answers menus and buttons: there is such a target, if perhaps off screen.
+    /// purpose, or else the current photo while its whole pin is in view.
     var mapHasTarget: Bool {
         mapReview.showsPhotos(of: self) && (selectedIndices.count > 1 || isOnMap(loneMapTarget))
     }
 
-    /// The one photo an action would reach without a selection of several. A
-    /// selection of one shows no count, so its pin must be in view as well.
+    /// A selection of one shows no count, so its pin must be in view as well.
     private var loneMapTarget: Int { selectedIndices.first ?? currentIndex }
 
     /// Nothing is selected, so the current photo's own pin has nothing to add.
     func isOnlyTheCurrentPhoto(_ indices: [Int]) -> Bool { selectedIndices.isEmpty && indices == [currentIndex] }
 
-    /// The gate for every such action without photos of its own. With the
-    /// current photo off screen it only brings that into view: the person sees
-    /// what the next press will reach.
+    /// The gate for every such action without photos of its own. A current photo
+    /// off screen is only brought into view, to show what the next press reaches.
     func mapAdmitsAction() -> Bool {
         guard viewMode == .map else { return true }
         guard mapHasTarget else { return false }
@@ -49,9 +46,9 @@ extension SessionStore {
 
     // MARK: - Selection
 
-    /// A click on a pin. One photo becomes current; a group is selected. ⇧
-    /// adds the pin's photos, and ⌘ adds or removes them. Nothing in between
-    /// is touched: the order of the list cannot be seen on a map.
+    /// One photo becomes current; a group is selected. ⇧ adds the pin's photos, and
+    /// ⌘ adds or removes them. Nothing in between is touched: the order of the list
+    /// cannot be seen on a map.
     func selectOnMap(_ indices: [Int], modifiers: NSEvent.ModifierFlags) {
         guard !isFileOperationRunning, let first = indices.first else { return }
         let pin = Set(indices)

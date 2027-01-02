@@ -11,15 +11,15 @@ final class DuplicateBurstAnalysisTests: XCTestCase {
                        item(id: "C.JPG", captureDate: date.addingTimeInterval(100))]
         store.phase = .ready
         store.rebuildDerivedDataForTesting()
-        store.enterGroupedReview(.captureBursts)
+        store.groupedReview.enter(.captureBursts)
         store.setIndex(2)
         try await waitForAnalysis(store)
         XCTAssertEqual(store.currentIndex, 2)
-        XCTAssertEqual(store.groupedReviewMode, .off)
+        XCTAssertEqual(store.groupedReview.mode, .off)
         XCTAssertEqual(store.visibleIndices, [0, 1, 2])
         // A later explicit request reuses the ready metadata.
-        store.enterGroupedReview(.captureBursts)
-        XCTAssertEqual(store.groupedReviewMode, .captureBursts)
+        store.groupedReview.enter(.captureBursts)
+        XCTAssertEqual(store.groupedReview.mode, .captureBursts)
         XCTAssertEqual(store.visibleIndices, [0, 1])
     }
 
@@ -33,10 +33,10 @@ final class DuplicateBurstAnalysisTests: XCTestCase {
     @MainActor
     private func waitForAnalysis(_ store: SessionStore) async throws {
         let deadline = Date().addingTimeInterval(5)
-        while store.isDuplicateBurstAnalysisRunning, Date() < deadline {
+        while store.groupedReview.isAnalyzing, Date() < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
-        XCTAssertEqual(store.duplicateBurstAnalysisState, .ready)
+        XCTAssertEqual(store.groupedReview.state, .ready)
     }
 
     func testExactDuplicateFilesMergeRAWJPEGProjectionIntoOneReviewGroup() throws {

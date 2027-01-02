@@ -28,19 +28,19 @@ final class LouppeSpeedClippingFilterTests: XCTestCase {
             prepare(store, items: fixture(count: count))
             do {
                 try await fillAcceptedEvidence(store, count: count)
-                store.pauseQualityCueAnalysis(userInitiated: true)
+                store.qualityCues.pause(userInitiated: true)
                 XCTAssertEqual(calls.value, count)
-                XCTAssertEqual(store.qualityCueCoverageCountsForTesting.measured, count)
-                XCTAssertEqual(store.qualityCueCoverageCountsForTesting.total, count)
-                XCTAssertTrue(store.qualityCueCheckingIDs.isEmpty)
+                XCTAssertEqual(store.qualityCues.coverageCountsForTesting.measured, count)
+                XCTAssertEqual(store.qualityCues.coverageCountsForTesting.total, count)
+                XCTAssertTrue(store.qualityCues.checkingIDs.isEmpty)
                 let highIndices = Array(stride(from: 0, to: count, by: 2))
                 let shadowIndices = Array(stride(from: 1, to: count, by: 2))
                 let allIndices = Array(0..<count)
-                let initialBuilds = store.qualityCueMatchBuildsForTesting
-                let initialUpdates = store.qualityCueMatchUpdatesForTesting
+                let initialBuilds = store.qualityCues.matchBuildsForTesting
+                let initialUpdates = store.qualityCues.matchUpdatesForTesting
                 store.filter.selectedQualityCues = [.highlightClipping]
                 XCTAssertEqual(store.visibleIndices, highIndices)
-                let warmBuilds = store.qualityCueMatchBuildsForTesting
+                let warmBuilds = store.qualityCues.matchBuildsForTesting
                 XCTAssertEqual(warmBuilds, initialBuilds + 1)
 
                 let workloads: [(String, Set<QualityCueKind>, Set<QualityCueKind>, [Int])] = [
@@ -56,10 +56,10 @@ final class LouppeSpeedClippingFilterTests: XCTestCase {
                     }
                     XCTAssertEqual(store.visibleIndices, expected)
                     XCTAssertEqual(store.visibleGroups.flatMap(\.indices), expected)
-                    XCTAssertEqual(store.qualityCueMatchBuildsForTesting, warmBuilds,
+                    XCTAssertEqual(store.qualityCues.matchBuildsForTesting, warmBuilds,
                                    "Warm clipping switches must reuse the accepted-evidence mask.")
                 }
-                XCTAssertEqual(store.qualityCueMatchUpdatesForTesting, initialUpdates)
+                XCTAssertEqual(store.qualityCues.matchUpdatesForTesting, initialUpdates)
 
                 // Each preparation invalidates classification through a real
                 // preference change while the neutral filter is active. Both
@@ -69,19 +69,19 @@ final class LouppeSpeedClippingFilterTests: XCTestCase {
                 try report.measure(name: "clipping.first-use.highlights.after-threshold-change", count: count, prepare: {
                     store.filter.selectedQualityCues = []
                     useFractionalThreshold.toggle()
-                    var preferences = store.qualityCuePreferences
+                    var preferences = store.qualityCues.preferences
                     preferences.highlightPercentageThreshold = useFractionalThreshold ? 10.01 : 10
                     preferences.shadowPercentageThreshold = useFractionalThreshold ? 10.01 : 10
-                    store.updateQualityCuePreferences(preferences)
+                    store.qualityCues.updatePreferences(preferences)
                     firstUses += 1
                 }) {
                     store.filter.selectedQualityCues = [.highlightClipping]
                 }
                 XCTAssertEqual(store.visibleIndices, highIndices)
                 XCTAssertEqual(store.visibleGroups.flatMap(\.indices), highIndices)
-                XCTAssertEqual(store.qualityCueMatchBuildsForTesting, warmBuilds + firstUses,
+                XCTAssertEqual(store.qualityCues.matchBuildsForTesting, warmBuilds + firstUses,
                                "Each invalidated first use must rebuild exactly once.")
-                XCTAssertEqual(store.qualityCueMatchUpdatesForTesting, initialUpdates)
+                XCTAssertEqual(store.qualityCues.matchUpdatesForTesting, initialUpdates)
                 XCTAssertEqual(calls.value, count, "Threshold changes must reuse numeric evidence without remeasurement.")
                 store.beginTerminationPreparation()
                 // All measurement functions have returned before evidence is
@@ -114,13 +114,13 @@ final class LouppeSpeedClippingFilterTests: XCTestCase {
             prepare(store, items: items)
             do {
                 let current = store.currentIndex
-                let initialBuilds = store.qualityCueMatchBuildsForTesting
-                let initialUpdates = store.qualityCueMatchUpdatesForTesting
+                let initialBuilds = store.qualityCues.matchBuildsForTesting
+                let initialUpdates = store.qualityCues.matchUpdatesForTesting
                 store.filter.selectedQualityCues = [.highlightClipping]
                 XCTAssertTrue(store.visibleIndices.isEmpty)
-                let warmedBuilds = store.qualityCueMatchBuildsForTesting
+                let warmedBuilds = store.qualityCues.matchBuildsForTesting
                 XCTAssertEqual(warmedBuilds, initialBuilds + 1)
-                store.startQualityCueAnalysis()
+                store.qualityCues.start()
                 try await waitUntil {
                     let state = await gate.snapshot
                     return state.admitted == 2 && state.active == 2 && state.waiting.count == 2
@@ -150,24 +150,24 @@ final class LouppeSpeedClippingFilterTests: XCTestCase {
                     let expected = Array(0..<accepted)
                     XCTAssertEqual(store.visibleIndices, expected)
                     XCTAssertEqual(store.visibleGroups.flatMap(\.indices), expected)
-                    XCTAssertEqual(store.qualityCueEvidence.count, accepted)
-                    XCTAssertEqual(store.qualityCueCoverageCountsForTesting.measured, accepted)
+                    XCTAssertEqual(store.qualityCues.evidenceByID.count, accepted)
+                    XCTAssertEqual(store.qualityCues.coverageCountsForTesting.measured, accepted)
                     XCTAssertEqual(store.currentIndex, current, "Background evidence must preserve the current index.")
                     XCTAssertEqual(store.currentItem?.id, items[current].id)
                     XCTAssertTrue(store.selectedIndices.isEmpty)
-                    XCTAssertEqual(store.qualityCueMatchBuildsForTesting, warmedBuilds,
+                    XCTAssertEqual(store.qualityCues.matchBuildsForTesting, warmedBuilds,
                                    "Accepted pairs must not trigger an N-item classification rebuild.")
-                    XCTAssertEqual(store.qualityCueMatchUpdatesForTesting, initialUpdates + accepted,
+                    XCTAssertEqual(store.qualityCues.matchUpdatesForTesting, initialUpdates + accepted,
                                    "Each accepted pair may update exactly two mask slots.")
                 }
                 try report.recordSamples(name: "clipping.accepted-pair.release-to-projection-next-admission.poll-1ms",
                     count: count, samplesMS: latencies)
-                let acceptedBeforePause = store.qualityCueEvidence.count
+                let acceptedBeforePause = store.qualityCues.evidenceByID.count
                 try await drain(store, gate: gate)
-                XCTAssertEqual(store.qualityCueEvidence.count, acceptedBeforePause,
+                XCTAssertEqual(store.qualityCues.evidenceByID.count, acceptedBeforePause,
                                "Released cancelled gate results must not publish across the generation boundary.")
-                XCTAssertEqual(store.qualityCueMatchBuildsForTesting, warmedBuilds)
-                XCTAssertEqual(store.qualityCueMatchUpdatesForTesting, initialUpdates + acceptedBeforePause)
+                XCTAssertEqual(store.qualityCues.matchBuildsForTesting, warmedBuilds)
+                XCTAssertEqual(store.qualityCues.matchUpdatesForTesting, initialUpdates + acceptedBeforePause)
                 XCTAssertEqual(store.currentIndex, current)
             } catch {
                 try? await drain(store, gate: gate)
@@ -206,22 +206,22 @@ final class LouppeSpeedClippingFilterTests: XCTestCase {
     }
 
     private func fillAcceptedEvidence(_ store: SessionStore, count: Int) async throws {
-        store.startQualityCueAnalysis()
+        store.qualityCues.start()
         // Untimed fill uses 5 ms polling; measured pair latencies below use 1 ms.
         try await waitUntil(timeout: .seconds(120), poll: .milliseconds(5)) {
-            store.qualityCueEvidence.count == count && store.qualityCueCheckingIDs.isEmpty
+            store.qualityCues.evidenceByID.count == count && store.qualityCues.checkingIDs.isEmpty
         }
     }
 
     private func drain(_ store: SessionStore, gate: ClippingFilterMeasurementGate) async throws {
-        store.pauseQualityCueAnalysis(userInitiated: true)
+        store.qualityCues.pause(userInitiated: true)
         await gate.close()
         try await waitUntil {
             let state = await gate.snapshot
             return state.waiting.isEmpty && state.active == 0 && state.completed == state.admitted
         }
         for _ in 0..<8 { await Task.yield() }
-        XCTAssertTrue(store.qualityCueCheckingIDs.isEmpty)
+        XCTAssertTrue(store.qualityCues.checkingIDs.isEmpty)
     }
 
     private func waitUntil(timeout: Duration = .seconds(10), poll: Duration = .milliseconds(1),

@@ -416,7 +416,7 @@ final class CaptureScenariosTests: XCTestCase {
                     cameraModel: "Synthetic camera", lensModel: "23 mm fixture lens",
                     fileSize: item.fileSize, scannedIdentity: item.primaryFile.scannedIdentity))
             }
-            XCTAssertEqual(opening.applyMetadata(ready.map { OpeningMetadataUpdate(item: $0) }), 4)
+            XCTAssertEqual(opening.applyMetadata(ready), 4)
             fixture.store.presentOpeningSessionForTesting(opening, folder: fixture.media,
                 progress: .init(stage: .metadata, completed: 4, total: inventory.count))
             return Surface(view: AnyView(SessionView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
@@ -480,7 +480,7 @@ final class CaptureScenariosTests: XCTestCase {
         },
         Scenario(name: "session-capture-bursts", description: "The line over a review of capture bursts.") { fixture in
             fixture.ready(mode: .grid)
-            fixture.store.enterGroupedReview(.captureBursts)
+            fixture.store.groupedReview.enter(.captureBursts)
             try await Task.sleep(for: .milliseconds(500))
             return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
@@ -1689,21 +1689,21 @@ final class CaptureScenariosTests: XCTestCase {
         /// half black at ISO 12,800 and 1/2 s (four cues); the video runs an hour.
         func filmstripWithCues(direction: LayoutDirection, mode: ViewMode = .gallery) async throws -> Surface {
             let surface = try filmstrip(direction: direction, mode: mode, cues: true)
-            var preferences = store.qualityCuePreferences
+            var preferences = store.qualityCues.preferences
             preferences.isEnabled = true
             preferences.isHighISOEnabled = true
             preferences.isSlowShutterEnabled = true
             preferences.isHighlightClippingEnabled = true
             preferences.isShadowClippingEnabled = true
-            store.updateQualityCuePreferences(preferences)
-            store.startQualityCueAnalysis()
+            store.qualityCues.updatePreferences(preferences)
+            store.qualityCues.start()
             let portrait = try XCTUnwrap(store.items.first { $0.id.hasSuffix("_PORTRAIT.png") })
             let deadline = ContinuousClock.now + .seconds(20)
-            while store.qualityCues(for: portrait).count < 4, ContinuousClock.now < deadline {
-                store.prioritizeQualityCues(for: portrait)
+            while store.qualityCues.warnings(for: portrait).count < 4, ContinuousClock.now < deadline {
+                store.qualityCues.prioritize(for: portrait)
                 try await Task.sleep(for: .milliseconds(50))
             }
-            XCTAssertEqual(store.qualityCues(for: portrait).count, 4)
+            XCTAssertEqual(store.qualityCues.warnings(for: portrait).count, 4)
             return surface
         }
 
@@ -1726,22 +1726,22 @@ final class CaptureScenariosTests: XCTestCase {
                     colorLabel: labels[index % labels.count])
             }
             ready(mode: .gallery)
-            var preferences = store.qualityCuePreferences
+            var preferences = store.qualityCues.preferences
             preferences.isEnabled = true
             preferences.isHighISOEnabled = true
             preferences.isSlowShutterEnabled = true
             preferences.isHighlightClippingEnabled = false
             preferences.isShadowClippingEnabled = false
-            store.updateQualityCuePreferences(preferences)
-            store.startQualityCueAnalysis()
+            store.qualityCues.updatePreferences(preferences)
+            store.qualityCues.start()
             let cued = store.items.filter { $0.iso == 12_800 }
             let deadline = ContinuousClock.now + .seconds(20)
-            while cued.contains(where: { store.qualityCues(for: $0).count < 2 }), ContinuousClock.now < deadline {
-                cued.forEach { store.prioritizeQualityCues(for: $0) }
+            while cued.contains(where: { store.qualityCues.warnings(for: $0).count < 2 }), ContinuousClock.now < deadline {
+                cued.forEach { store.qualityCues.prioritize(for: $0) }
                 try await Task.sleep(for: .milliseconds(50))
             }
-            XCTAssertTrue(cued.allSatisfy { store.qualityCues(for: $0).count == 2 })
-            XCTAssertTrue(store.items.filter { $0.iso != 12_800 }.allSatisfy { store.qualityCues(for: $0).isEmpty })
+            XCTAssertTrue(cued.allSatisfy { store.qualityCues.warnings(for: $0).count == 2 })
+            XCTAssertTrue(store.items.filter { $0.iso != 12_800 }.allSatisfy { store.qualityCues.warnings(for: $0).isEmpty })
             store.setIndex(1)
             return Surface(view: AnyView(SessionView(store: store).environment(\.layoutDirection, direction)),
                            size: CGSize(width: 1280, height: 800), requiresToolbar: true)
@@ -1813,7 +1813,7 @@ final class CaptureScenariosTests: XCTestCase {
 
         func welcome(recent: Bool, drives showsDrives: Bool, camera: Bool = false) throws -> Surface {
             if recent {
-                store.recentFolders = try ["Disposable photos", "Weekend review", "Studio selects"].map { name in
+                store.recents.folders = try ["Disposable photos", "Weekend review", "Studio selects"].map { name in
                     let url = root.appendingPathComponent(name, isDirectory: true)
                     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
                     return url

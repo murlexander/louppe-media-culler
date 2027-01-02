@@ -134,7 +134,7 @@ private struct PresetRowsFixture: View {
 
     static func picker(_ state: PresetFixtureState) -> ExportPresetPicker {
         ExportPresetPicker(configuration: Binding(get: { state.configuration }, set: { state.configuration = $0 }),
-                           hasSelection: false, keepersFromWholeFolder: false)
+                           hasSelection: false)
     }
 
     var body: some View {

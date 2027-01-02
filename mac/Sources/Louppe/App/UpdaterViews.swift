@@ -327,7 +327,7 @@ private struct CaptureBurstIntervalField: View {
             .onChange(of: isFocused) { _, focused in
                 if !focused { commit() }
             }
-            .onChange(of: store.burstGroupingInterval) { _, _ in
+            .onChange(of: store.groupedReview.burstInterval) { _, _ in
                 if !isFocused { refreshDraft() }
             }
             .onChange(of: locale) { _, _ in
@@ -337,13 +337,13 @@ private struct CaptureBurstIntervalField: View {
 
     private func commit() {
         if hasEdits, let value = CaptureBurstIntervalInput.parse(draft, locale: locale) {
-            store.setBurstGroupingInterval(value)
+            store.groupedReview.setBurstInterval(value)
         }
         refreshDraft()
     }
 
     private func refreshDraft() {
-        draft = CaptureBurstIntervalInput.format(store.burstGroupingInterval, locale: locale)
+        draft = CaptureBurstIntervalInput.format(store.groupedReview.burstInterval, locale: locale)
         hasEdits = false
     }
 }

@@ -136,10 +136,10 @@ final class MediaTileView: TileClickView {
 
     func refresh(redrawing: Bool = false) {
         guard let source, let entry, let look, let new = source.state(of: entry) else { return }
-        let store = source.store, newCues = store?.qualityCues(for: new.item) ?? []
-        if let store, cueInterest?.id != entry.id || cueInterest?.reset != store.qualityCueInterestReset {
-            cueInterest = (entry.id, store.qualityCueInterestReset)
-            store.prioritizeQualityCues(for: new.item)
+        let store = source.store, newCues = store?.qualityCues.warnings(for: new.item) ?? []
+        if let store, cueInterest?.id != entry.id || cueInterest?.reset != store.qualityCues.interestReset {
+            cueInterest = (entry.id, store.qualityCues.interestReset)
+            store.qualityCues.prioritize(for: new.item)
         }
         let old = state
         guard redrawing || new != old || newCues != cues else { return }

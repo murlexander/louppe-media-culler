@@ -62,7 +62,7 @@ final class LouppeSpeedInteractionMatrixTests: XCTestCase {
         try await pixels(store.items[0], in: host)
         for paused in [false, true] {
             if paused {
-                store.pauseQualityCueAnalysis(userInitiated: true)
+                store.qualityCues.pause(userInitiated: true)
                 store.toggleSessionContentChecks()
                 _ = await store.waitForPersistenceIdleForTesting()
             }
@@ -102,7 +102,7 @@ final class LouppeSpeedInteractionMatrixTests: XCTestCase {
                 }
             }
         }
-        store.pauseQualityCueAnalysis(userInitiated: true)
+        store.qualityCues.pause(userInitiated: true)
         store.beginTerminationPreparation()
         let result = await store.saveSessionForTermination()
         XCTAssertNotEqual(result?.canDiscardInMemoryState, false)

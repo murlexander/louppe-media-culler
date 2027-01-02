@@ -9,7 +9,7 @@ final class LouppeQualityResourceTests: XCTestCase {
     func testSameIDReplacementRejectsRetiredEvidenceBeforeRestart() async throws {
         let probe = QualityResourceProbe()
         let store = makeStore(probe: probe, count: 4)
-        store.startQualityCueAnalysis()
+        store.qualityCues.start()
         try await waitUntil { await probe.snapshot.started.count == 2 }
         let previous = store.items
         store.items = previous.map { item in
@@ -23,15 +23,15 @@ final class LouppeQualityResourceTests: XCTestCase {
         await probe.releaseAll(allowFuture: true)
         try await waitUntil { await probe.snapshot.active == 0 }
         try await Task.sleep(for: .milliseconds(40))
-        XCTAssertTrue(store.qualityCueEvidence.isEmpty)
-        XCTAssertEqual(store.qualityCueCoverageCountsForTesting.measured, 0)
-        store.startQualityCueAnalysis()
-        try await waitUntil { store.qualityCueEvidence.count == 4 }
+        XCTAssertTrue(store.qualityCues.evidenceByID.isEmpty)
+        XCTAssertEqual(store.qualityCues.coverageCountsForTesting.measured, 0)
+        store.qualityCues.start()
+        try await waitUntil { store.qualityCues.evidenceByID.count == 4 }
         for index in store.items.indices {
             XCTAssertNotEqual(store.items[index].contentRevision, previous[index].contentRevision)
-            XCTAssertEqual(store.qualityEvidence(for: store.items[index])?.revision,
+            XCTAssertEqual(store.qualityCues.evidence(for: store.items[index])?.revision,
                            store.items[index].contentRevision)
-            XCTAssertNil(store.qualityEvidence(for: previous[index]))
+            XCTAssertNil(store.qualityCues.evidence(for: previous[index]))
         }
     }
 

@@ -19,7 +19,7 @@ final class DateYearFilterTests: XCTestCase {
         XCTAssertEqual(visibleIDs(store), ["A", "B"])
 
         // Day exclusions belong to Date mode and cannot narrow Year mode.
-        edit(store) { $0.excludedDates = Set(store.availableCaptureDates) }
+        edit(store) { $0.excludedDates = Set(store.facets.availableCaptureDates) }
         XCTAssertEqual(visibleIDs(store), ["A", "B"])
     }
 
@@ -33,7 +33,7 @@ final class DateYearFilterTests: XCTestCase {
         }
         XCTAssertEqual(visibleIDs(store), [])
         try trash("C", from: store)
-        XCTAssertEqual(store.availableCaptureYears, [y(2024)])
+        XCTAssertEqual(store.facets.availableCaptureYears, [y(2024)])
         XCTAssertEqual(store.filter.excludedYears, [y(2024)], "The vanished 2022 exclusion is dropped")
         XCTAssertTrue(store.filter.dateEnabled)
 
@@ -51,7 +51,7 @@ final class DateYearFilterTests: XCTestCase {
         edit(narrowed) { $0.dateFrom = a }
         try trash("B", from: narrowed)
         XCTAssertEqual(narrowed.filter.dateFrom, a)
-        XCTAssertEqual(narrowed.filter.dateTo, narrowed.captureDateRange?.upperBound)
+        XCTAssertEqual(narrowed.filter.dateTo, narrowed.facets.captureDateRange?.upperBound)
         XCTAssertTrue(narrowed.filter.dateEnabled)
         XCTAssertEqual(visibleIDs(narrowed), ["A"])
 
@@ -59,7 +59,7 @@ final class DateYearFilterTests: XCTestCase {
             let untouched = store(try fixture())
             edit(untouched) { $0.dateMode = mode }
             try trash("C", from: untouched)
-            let refreshed = try XCTUnwrap(untouched.captureDateRange)
+            let refreshed = try XCTUnwrap(untouched.facets.captureDateRange)
             XCTAssertEqual(untouched.filter.dateFrom, refreshed.lowerBound, "\(mode)")
             XCTAssertEqual(untouched.filter.dateTo, refreshed.upperBound, "\(mode)")
             XCTAssertFalse(untouched.filter.dateRangeIsNarrowed, "\(mode)")

@@ -1,12 +1,8 @@
 import Foundation
 import OSLog
 
-/// Pure, non-observable session indexing state.
-///
-/// `SessionStore` remains the UI-facing source of truth, but delegates
-/// structure-dependent lookup work here so sorting, filtering, grouping, and
-/// navigation maps can be tested without creating a window or observable
-/// object. The item array itself stays owned by `SessionStore`.
+/// Sort, filter, group and navigation lookups, testable without a window. The
+/// item array stays owned by `SessionStore`.
 struct PreparedSessionIndex: Sendable {
     private static let signposter = OSSignposter(
         subsystem: "com.alexandermarkin.louppe",
@@ -19,16 +15,14 @@ struct PreparedSessionIndex: Sendable {
         let positionInGroup: Int
     }
 
-    /// Stable Browser identity prepared only when visibility changes. Keeping
-    /// this beside `visibleIndices` avoids rebuilding an O(N) id/index array
-    /// every time a rating or loading indicator publishes the store.
+    /// Prepared only when visibility changes, so a mark never rebuilds an O(N)
+    /// array of IDs.
     struct VisibleEntry: Identifiable, Equatable, Sendable {
         let id: String
         let index: Int
     }
 
-    /// Grid sections borrow the Browser's prepared entries. Slices preserve
-    /// stable photo identity without allocating another entry for every tile.
+    /// Slices of the Browser's prepared entries.
     struct VisibleGroup: Identifiable, Equatable, Sendable {
         let id: PhotoGroup.ID
         let title: String?
@@ -49,22 +43,20 @@ struct PreparedSessionIndex: Sendable {
             }
         }
     }
-    /// Prepared once per sort, so a small folder scope never scans the full
-    /// archive to recover its ordering.
+    /// Lets a small folder scope keep the order without scanning the archive.
     private var sortPositions: [Int] = []
     /// Immutable capture-date/name/ID order for the current item structure.
     /// Review metadata mutations share small stores and cannot change this order.
     private var chronologicalIndices: [Int]?
     /// Built at the first sort by a key, retired with the item structure.
     private var sortRanks: [PhotoSort: SortRanks] = [:]
-    /// Item-indexed bucket ranks from the latest finite metadata sort. Ranks map
-    /// one-to-one to that key's group values, so grouping compares bytes
-    /// instead of reading lock-backed metadata twice more per visible photo.
-    /// Any sort rebuild replaces them; every review-metadata change re-sorts.
+    /// Item-indexed bucket ranks from the latest finite metadata sort. They map
+    /// one-to-one to that key's group values, so grouping needs no locked reads.
+    /// Any sort rebuild replaces them; every change of a mark sorts again.
     private var metadataSortRanks: (key: PhotoSort.Key, ranks: [UInt8])?
-    /// Item-indexed IDs from the facet pass (`SessionOpeningFacets`): equal
-    /// IDs mean equal `subfolderLabel`s, so grouping compares integers instead
-    /// of bridged path strings. Retired with the item structure.
+    /// Item-indexed IDs from the facet pass (`SessionOpeningFacets`): equal IDs
+    /// mean equal `subfolderLabel`s, so grouping compares integers. Retired with
+    /// the item structure.
     private var subfolderGroupIDs: [UInt32]?
     private var hasPreparedPresentation = false
     private var preparedGroupingKey: PhotoSort.Key?
@@ -104,8 +96,7 @@ struct PreparedSessionIndex: Sendable {
         if ids.count == itemIndexByID.count { subfolderGroupIDs = ids }
     }
 
-    /// Pure entry point for arbitrary input, including a different permutation
-    /// or same-count replacement. It never trusts an earlier item's chronology.
+    /// Pure entry point for any input. It never trusts an earlier chronology.
     mutating func rebuildSort(
         _ items: [PhotoItem],
         sort: PhotoSort
@@ -114,8 +105,7 @@ struct PreparedSessionIndex: Sendable {
         rebuildPreparedSort(items, sort: sort)
     }
 
-    /// Call when immutable items change, before any sort-only projection. The
-    /// structural owner still rebuilds ID/maps through `rebuildItems` as usual.
+    /// Call when immutable items change, before any sort-only projection.
     mutating func invalidateItemOrder() {
         chronologicalIndices = nil
         sortRanks = [:]
@@ -124,9 +114,8 @@ struct PreparedSessionIndex: Sendable {
         hasPreparedPresentation = false
     }
 
-    /// Sort-only entry point for the item structure prepared by `rebuildItems`.
-    /// Callers must invalidate/rebuild after replacing, reordering or enriching
-    /// immutable items. Ratings, stars and colors do not invalidate chronology.
+    /// Callers must rebuild after replacing, reordering or enriching items.
+    /// Ratings, stars and colors do not invalidate chronology.
     mutating func rebuildPreparedSort(
         _ items: [PhotoItem],
         sort: PhotoSort
@@ -320,9 +309,8 @@ struct PreparedSessionIndex: Sendable {
         sortedIndices = result
     }
 
-    /// Scans normally arrive canonical, so verify once in O(N). Exceptional
-    /// reconstruction and pure callers may supply any permutation; normalize
-    /// those with the same comparator instead of assuming raw array order.
+    /// Scans normally arrive in this order, so verify once in O(N) and sort
+    /// only the exceptions.
     private static func chronologicalOrder(for items: [PhotoItem]) -> [Int] {
         let chronological = PhotoSort()
         let indices = Array(items.indices)
@@ -336,10 +324,9 @@ struct PreparedSessionIndex: Sendable {
         return indices
     }
 
-    /// Finite review values use a stable linear pass over canonical chronology.
-    /// Direction changes the value buckets only: equal values retain oldest,
-    /// Finder-name and exact-ID order. Missing stars/colors precede Mixed and
-    /// stay last in either direction, matching `PhotoSort`.
+    /// A stable linear pass over the canonical chronology. Direction changes the
+    /// value buckets only: missing stars and colors precede Mixed and stay last
+    /// either way, matching `PhotoSort`.
     private mutating func rebuildMetadataSort(_ items: [PhotoItem], sort: PhotoSort) {
         let chronological = preparedChronologicalOrder(for: items)
         let valueCount = sort.key == .decision ? 4 : (
@@ -396,9 +383,7 @@ struct PreparedSessionIndex: Sendable {
         return metadataSortRanks.ranks
     }
 
-    /// Compare each distinct directory only once, then sort by small ranks.
-    /// Large folders should not repeatedly split paths or perform localized
-    /// component comparisons for every pair of photos in the sort.
+    /// Compares each distinct directory only once, then sorts by small ranks.
     private static func folderRanks(for items: [PhotoItem], ascending: Bool) -> SortRanks {
         var folderIndexByIdentity: [Data: Int] = [:]
         var folders: [PhotoSort.FolderPath] = []
@@ -463,8 +448,8 @@ struct PreparedSessionIndex: Sendable {
         )
     }
 
-    /// Invalid/stale/duplicate candidates fail closed rather than indexing a
-    /// different generation. Folder membership is an input, never sort authority.
+    /// Invalid, stale or duplicate candidates are dropped rather than indexing
+    /// another generation.
     func orderedCandidates(_ candidates: [Int]) -> [Int] {
         var isCandidate = [Bool](repeating: false, count: sortPositions.count)
         var unique: [Int] = []
@@ -502,9 +487,8 @@ struct PreparedSessionIndex: Sendable {
         hasPreparedPresentation = true
     }
 
-    /// Review values can change even when sorting yields identical indices
-    /// (for example, rating every visible photo Yes). Verify their actual
-    /// values before reusing group identities, titles and position maps.
+    /// Marks can change even when sorting yields the same indices (rating every
+    /// visible photo Yes), so check their values before reusing groups.
     private func mutableGroupsAreUnchanged(for items: [PhotoItem], key: PhotoSort.Key?) -> Bool {
         guard let key, key.isReviewMetadata else {
             return true
@@ -523,18 +507,15 @@ struct PreparedSessionIndex: Sendable {
         }
     }
 
-    /// Projects one already-filtered session into a review-only group layout.
-    /// The analyzer owns stable item IDs; this index maps them back into the
-    /// current item generation. Capture bursts retain partially filtered
-    /// membership (even one remaining member) with full/visible counts; exact
-    /// and similar groups still require two visible members. The original sorted
-    /// list remains untouched, so leaving grouped review is a cheap rebuild.
+    /// Maps the analyzer's stable item IDs into the current items. Capture bursts
+    /// stay even with one remaining member, with full and visible counts; exact
+    /// and similar groups need two visible members. The sorted list is untouched,
+    /// so leaving grouped review is cheap.
     mutating func applyGroupedReview(
         _ reviewGroups: [DuplicateBurstAnalysis.Group],
         to items: [PhotoItem]
     ) {
-        // Review groups replace the normal layout, even when all items survive.
-        // The next ordinary filter/group rebuild must restore normal sections.
+        // The next ordinary rebuild must restore normal sections.
         hasPreparedPresentation = false
         guard !reviewGroups.isEmpty, !visibleIndices.isEmpty else {
             visibleIndices = []
@@ -706,12 +687,9 @@ struct PreparedSessionIndex: Sendable {
         return groups
     }
 
-    /// Same runs as `sameGroup` for keys that compare one label with `==`:
-    /// adjacent visible items with different labels split groups, and each
-    /// group's ID and title come from its first visible member. Reading one
-    /// label per item and slicing `visibleIndices` avoids copying every
-    /// `PhotoItem` and growing runs. Sort ranks can't stand in for labels:
-    /// camera ranks use localized comparison, grouping uses `==`.
+    /// Same runs as `sameGroup` for keys that compare one label with `==`. Reading
+    /// one label per item and slicing `visibleIndices` copies no `PhotoItem`. Sort
+    /// ranks can't stand in: camera ranks use localized comparison, grouping `==`.
     private func makeLabelGroups<Label: Equatable>(
         for items: [PhotoItem],
         key: PhotoSort.Key,
@@ -756,14 +734,9 @@ private extension PreparedPhotoFilter {
     /// Inspect the prepared predicate rather than UI flags: invalid ranges,
     /// whitespace-only queries and untouched specific-date/year sets are neutral.
     var isUnrestricted: Bool {
-        excludedMediaKinds.isEmpty && excludedTypes.isEmpty
-            && excludedCameras.isEmpty && excludedLenses.isEmpty
-            && excludedFilmSimulations.isEmpty && excludedVideoResolutions.isEmpty
-            && excludedVideoCodecs.isEmpty && excludedSubfolders.isEmpty
-            && excludedDecisionStates.isEmpty && excludedStarStates.isEmpty
-            && excludedColorStates.isEmpty && place == nil && dateRange == nil
-            && (!usesSpecificDates || (excludedDates.isEmpty && !excludesUnknownDate))
-            && (!usesSpecificYears || (excludedYears.isEmpty && !excludesUnknownYear))
+        !filter.excludesAnyFacet && filter.place == nil && dateRange == nil
+            && (!usesSpecificDates || (filter.excludedDates.isEmpty && !filter.excludesUnknownDate))
+            && (!usesSpecificYears || (filter.excludedYears.isEmpty && !filter.excludesUnknownYear))
             && apertureRange == nil && shutterRange == nil && isoRange == nil
             && durationRange == nil && videoFrameRateRange == nil && searchTokens.isEmpty
     }

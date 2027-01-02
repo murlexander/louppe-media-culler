@@ -39,7 +39,7 @@ struct GridView: View {
                         locale: locale,
                         onPointerCurrentChange: suppressFollowForPointerAction,
                         controller: collectionController,
-                        showsKnobMonth: store.sort.key == .captureDate && !store.isGroupedReviewActive
+                        showsKnobMonth: store.sort.key == .captureDate && !store.groupedReview.isActive
                     )
                     .equatable()
                     .environment(\.mediaReadAccess, store.mediaReadAccess)
@@ -173,7 +173,7 @@ struct GridCollectionContent: View, Equatable {
             ),
             scrollerLabel: showsKnobMonth ? ReviewCollectionScrollerLabel { entry in
                 // Read the live sort: SwiftUI may not update inside AppKit's tracking loop.
-                guard store.sort.key == .captureDate, !store.isGroupedReviewActive,
+                guard store.sort.key == .captureDate, !store.groupedReview.isActive,
                       store.items.indices.contains(entry.index), store.items[entry.index].id == entry.id
                 else { return nil }
                 return store.items[entry.index].captureDate.map(AppDateFormat.yearAndMonth) ?? L10n.text("Unknown date")

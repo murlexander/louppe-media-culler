@@ -3,14 +3,8 @@ import Foundation
 /// Immutable counts, filter facets and ranges, prepared before UI publication.
 /// The ordinary structural rebuild uses the same calculation on the main actor.
 struct SessionOpeningFacets: Sendable {
-    let ratingTally: (yes: Int, no: Int, undecided: Int)
-    let mixedRatingCount: Int
-    let starTally: [StarRating: Int]
-    let unratedStarCountStorage: Int
-    let mixedStarCountStorage: Int
-    let colorTally: [PhotoColorLabel: Int]
-    let noColorCountStorage: Int
-    let mixedColorCountStorage: Int
+    /// As counted here; the store moves its own copy along with the marks.
+    let tally: ReviewTally
     let typeCounts: [String: Int]
     let mediaKindCounts: [MediaKind: Int]
     let cameraCounts: [String: Int]
@@ -18,7 +12,9 @@ struct SessionOpeningFacets: Sendable {
     let filmSimulationCounts: [FujiFilmSimulation: Int]
     let availableFilmSimulations: [FujiFilmSimulation]
     let videoResolutionCounts: [String: Int]
+    let availableVideoResolutions: [String]
     let videoCodecCounts: [String: Int]
+    let availableVideoCodecs: [String]
     let subfolderCounts: [String: Int]
     /// Item-indexed subfolder group IDs: equal IDs mean `subfolderLabel`s
     /// equal under `==`. Shorter than `items` when preparation was cancelled.
@@ -42,14 +38,7 @@ struct SessionOpeningFacets: Sendable {
     let videoFrameRateRange: ClosedRange<Double>?
 
     init(items: [PhotoItem], isCancelled: @Sendable () -> Bool = { false }) {
-        var tally = (yes: 0, no: 0, undecided: 0)
-        var mixed = 0
-        var stars: [StarRating: Int] = [:]
-        var unratedStars = 0
-        var mixedStars = 0
-        var colors: [PhotoColorLabel: Int] = [:]
-        var noColor = 0
-        var mixedColors = 0
+        var tally = ReviewTally()
         var types: [String: Int] = [:]
         var mediaKinds: [MediaKind: Int] = [:]
         var cameras: [String: Int] = [:]
@@ -64,42 +53,14 @@ struct SessionOpeningFacets: Sendable {
         var dates: [Date: Int] = [:]
         var years: [CaptureYear: Int] = [:]
         var unknownDates = 0
-        var minimumAperture: Double?
-        var maximumAperture: Double?
-        var minimumShutter: Double?
-        var maximumShutter: Double?
-        var minimumISO: Double?
-        var maximumISO: Double?
-        var minimumDuration: Double?
-        var maximumDuration: Double?
-        var minimumVideoFrameRate: Double?
-        var maximumVideoFrameRate: Double?
+        var apertures = RunningRange()
+        var shutters = RunningRange()
+        var isos = RunningRange()
+        var durations = RunningRange()
+        var frameRates = RunningRange()
         for item in items {
             if isCancelled() { break }
-            let metadata = item.metadataState
-            // Keep the three public counts exhaustive: mixed pairs are
-            // unresolved and therefore included in `undecidedCount`.
-            switch metadata.decision {
-            case .yes:
-                tally.yes += 1
-            case .no:
-                tally.no += 1
-            case .undecided:
-                tally.undecided += 1
-            case .mixed:
-                tally.undecided += 1
-                mixed += 1
-            }
-            switch metadata.stars {
-            case .unrated: unratedStars += 1
-            case .stars(let rating): stars[rating, default: 0] += 1
-            case .mixed: mixedStars += 1
-            }
-            switch metadata.color {
-            case .none: noColor += 1
-            case .label(let label): colors[label, default: 0] += 1
-            case .mixed: mixedColors += 1
-            }
+            tally.add(item.metadataState)
             types[item.fileTypeLabel, default: 0] += 1
             mediaKinds[item.mediaKind, default: 0] += 1
             cameras[item.cameraLabel, default: 0] += 1
@@ -117,48 +78,20 @@ struct SessionOpeningFacets: Sendable {
             } else {
                 unknownDates += 1
             }
-            if let aperture = item.aperture {
-                minimumAperture = minimumAperture.map { min($0, aperture) } ?? aperture
-                maximumAperture = maximumAperture.map { max($0, aperture) } ?? aperture
-            }
-            if let shutter = item.shutterSpeed {
-                minimumShutter = minimumShutter.map { min($0, shutter) } ?? shutter
-                maximumShutter = maximumShutter.map { max($0, shutter) } ?? shutter
-            }
-            if let iso = item.iso {
-                minimumISO = minimumISO.map { min($0, iso) } ?? iso
-                maximumISO = maximumISO.map { max($0, iso) } ?? iso
-            }
-            if let duration = item.duration, duration.isFinite, duration >= 0 {
-                minimumDuration = minimumDuration.map { min($0, duration) } ?? duration
-                maximumDuration = maximumDuration.map { max($0, duration) } ?? duration
-            }
+            apertures.add(item.aperture)
+            shutters.add(item.shutterSpeed)
+            isos.add(item.iso)
+            if let duration = item.duration, duration.isFinite, duration >= 0 { durations.add(duration) }
             if item.isVideo {
                 videoResolutions[
                     item.videoResolutionLabel ?? "Unknown resolution",
                     default: 0
                 ] += 1
                 videoCodecs[item.videoCodec ?? "Unknown video codec", default: 0] += 1
-                if let frameRate = item.videoFrameRate,
-                   frameRate.isFinite,
-                   frameRate > 0 {
-                    minimumVideoFrameRate = minimumVideoFrameRate.map {
-                        min($0, frameRate)
-                    } ?? frameRate
-                    maximumVideoFrameRate = maximumVideoFrameRate.map {
-                        max($0, frameRate)
-                    } ?? frameRate
-                }
+                if let frameRate = item.videoFrameRate, frameRate.isFinite, frameRate > 0 { frameRates.add(frameRate) }
             }
         }
-        ratingTally = tally
-        mixedRatingCount = mixed
-        starTally = stars
-        unratedStarCountStorage = unratedStars
-        mixedStarCountStorage = mixedStars
-        colorTally = colors
-        noColorCountStorage = noColor
-        mixedColorCountStorage = mixedColors
+        self.tally = tally
         typeCounts = types
         mediaKindCounts = mediaKinds
         cameraCounts = cameras
@@ -170,7 +103,9 @@ struct SessionOpeningFacets: Sendable {
             return $0.label.localizedStandardCompare($1.label) == .orderedAscending
         } : []
         videoResolutionCounts = videoResolutions
+        availableVideoResolutions = videoResolutions.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         videoCodecCounts = videoCodecs
+        availableVideoCodecs = videoCodecs.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         subfolderCounts = subfolders.mapValues(\.count)
         self.subfolderGroupIDs = subfolderGroupIDs
         availableTypes = types.keys.sorted()
@@ -179,8 +114,7 @@ struct SessionOpeningFacets: Sendable {
         }
         availableCameras = cameras.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         availableLenses = lenses.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-        // "None" (the folder root) always lists last, like the date list's
-        // "Unknown date" entry.
+        // "None" (the folder root) always lists last.
         var subfolderLabels = subfolders.keys
             .filter { $0 != "None" }
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
@@ -195,14 +129,20 @@ struct SessionOpeningFacets: Sendable {
         captureDateRange = sortedDates.first.flatMap { first in
             sortedDates.last.map { first...$0 }
         }
-        apertureRange = Self.closedRange(minimum: minimumAperture, maximum: maximumAperture)
-        shutterRange = Self.closedRange(minimum: minimumShutter, maximum: maximumShutter)
-        isoRange = Self.closedRange(minimum: minimumISO, maximum: maximumISO)
-        durationRange = Self.closedRange(minimum: minimumDuration, maximum: maximumDuration)
-        videoFrameRateRange = Self.closedRange(
-            minimum: minimumVideoFrameRate,
-            maximum: maximumVideoFrameRate
-        )
+        apertureRange = apertures.range
+        shutterRange = shutters.range
+        isoRange = isos.range
+        durationRange = durations.range
+        videoFrameRateRange = frameRates.range
+    }
+
+    private struct RunningRange {
+        private(set) var range: ClosedRange<Double>?
+
+        mutating func add(_ value: Double?) {
+            guard let value else { return }
+            range = range.map { min($0.lowerBound, value)...max($0.upperBound, value) } ?? value...value
+        }
     }
 
     private struct SubfolderTally {
@@ -215,10 +155,5 @@ struct SessionOpeningFacets: Sendable {
             count += 1
             return id
         }
-    }
-
-    private static func closedRange(minimum: Double?, maximum: Double?) -> ClosedRange<Double>? {
-        guard let minimum, let maximum else { return nil }
-        return minimum...maximum
     }
 }

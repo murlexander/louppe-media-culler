@@ -11,30 +11,30 @@ final class QualityCueSchedulingTests: XCTestCase {
         let rest = CueSchedulingRestGate()
         let store = makeStore(count: 8, measurements: measurements, rest: { await rest.sleep($0) })
         registerCleanup(store: store, rest: rest)
-        store.startQualityCueAnalysis()
+        store.qualityCues.start()
         try await waitUntil { await rest.snapshot.waiting == 1 }
         let beforePause = await measurements.started
 
-        store.pauseQualityCueAnalysis(userInitiated: true)
-        var preferences = store.qualityCuePreferences
+        store.qualityCues.pause(userInitiated: true)
+        var preferences = store.qualityCues.preferences
         preferences.highlightPercentageThreshold += 1
-        store.updateQualityCuePreferences(preferences)
+        store.qualityCues.updatePreferences(preferences)
         XCTAssertTrue(store.exportWillStart(mode: .copy))
         store.finishExport(mode: .copy, movedIDs: [], requiresRecovery: false)
-        store.prioritizeQualityCues(for: store.items[7])
+        store.qualityCues.prioritize(for: store.items[7])
         store.currentIndex = 6
-        store.startQualityCueAnalysis()
+        store.qualityCues.start()
         try await waitUntil { await rest.snapshot.waiting == 0 }
         await allowScheduledTasksToRun()
         let paused = await measurements.started
         XCTAssertEqual(paused, beforePause)
-        XCTAssertTrue(store.isQualityCueAnalysisPaused)
-        XCTAssertEqual(store.qualityCueEvidence.count, 2, "Copy suspension preserves reusable evidence")
+        XCTAssertTrue(store.qualityCues.isPaused)
+        XCTAssertEqual(store.qualityCues.evidenceByID.count, 2, "Copy suspension preserves reusable evidence")
 
-        store.resumeQualityCueAnalysis()
+        store.qualityCues.resume()
         try await waitUntil { await rest.snapshot.requests == 2 }
         let resumed = await measurements.started
-        XCTAssertFalse(store.isQualityCueAnalysisPaused)
+        XCTAssertFalse(store.qualityCues.isPaused)
         XCTAssertEqual(resumed.count, 4)
         XCTAssertEqual(Set(resumed).count, 4, "Resume must reuse evidence rather than remeasure covered photos")
         XCTAssertEqual(Set(resumed.dropFirst(2)), Set([store.items[6].id, store.items[7].id]))
@@ -52,10 +52,10 @@ final class QualityCueSchedulingTests: XCTestCase {
         store.setSelection([0])
         let current = store.currentIndex
         let selected = store.selectedIndices
-        store.startQualityCueAnalysis()
+        store.qualityCues.start()
         try await waitUntil { await rest.snapshot.waiting == 1 }
-        XCTAssertEqual(store.qualityCueEvidence.count, 2)
-        XCTAssertNotNil(store.qualityEvidence(for: store.items[1]))
+        XCTAssertEqual(store.qualityCues.evidenceByID.count, 2)
+        XCTAssertNotNil(store.qualityCues.evidence(for: store.items[1]))
         XCTAssertEqual(store.visibleIndices, [0, 1],
                        "Accepted matches must become visible before adaptive rest can suspend publication")
         XCTAssertEqual(store.currentIndex, current)
@@ -64,7 +64,7 @@ final class QualityCueSchedulingTests: XCTestCase {
         // No elapsed-time threshold is asserted: the rest gate gives a stable
         // boundary after acceptance and before any following batch. Pause must
         // preserve the already-flushed projection and its explicit selection.
-        store.pauseQualityCueAnalysis(userInitiated: true)
+        store.qualityCues.pause(userInitiated: true)
         XCTAssertEqual(store.visibleIndices, [0, 1])
         XCTAssertEqual(store.currentIndex, current)
         XCTAssertEqual(store.selectedIndices, selected)

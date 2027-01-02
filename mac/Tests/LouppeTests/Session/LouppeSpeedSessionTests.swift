@@ -5,7 +5,7 @@ import XCTest
 
 @MainActor
 final class LouppeSpeedSessionTests: XCTestCase {
-    func testReviewHotPathsAndCoverage() throws {
+    func testReviewHotPathsAndCoverage() async throws {
         try SpeedBenchmark.requireEnabled()
         let report = SpeedReport(suite: "session-review")
         for count in SpeedBenchmark.sizes {
@@ -27,7 +27,7 @@ final class LouppeSpeedSessionTests: XCTestCase {
             }
             store.rebuildDerivedDataForTesting()
             store.phase = .ready
-            store.pauseQualityCueAnalysis()
+            store.qualityCues.pause()
             XCTAssertEqual(store.visibleIndices.count, count)
             var publishes = 0
             let subscription = store.objectWillChange.merge(with: store.reviewWillChange).sink { _ in publishes += 1 }
@@ -81,7 +81,7 @@ final class LouppeSpeedSessionTests: XCTestCase {
 
             var text = ""
             try report.measure(name: "quality.coverage.unmeasured-read", count: count) {
-                text = store.qualityCueCoverageSummary
+                text = store.qualityCues.coverageSummary
             }
             XCTAssertFalse(text.isEmpty)
             var highISO = false
@@ -98,6 +98,32 @@ final class LouppeSpeedSessionTests: XCTestCase {
                 current = store.currentIndex
             }
             XCTAssertTrue(store.items.indices.contains(current))
+            store.selectAllVisible()
+            try report.measure(name: "selection.command-click.everything-selected", count: count) {
+                store.toggleSelection(of: count / 2)
+            }
+            XCTAssertEqual(store.selectedIndices.count, SpeedBenchmark.repetitions.isMultiple(of: 2) ? count - 1 : count)
+            store.clearSelection()
+
+            func groupsAreReady() async throws {
+                while store.groupedReview.isAnalyzing { try await Task.sleep(for: .milliseconds(1)) }
+            }
+            store.groupedReview.setBurstInterval(1)
+            store.groupedReview.enter(.captureBursts)
+            try await groupsAreReady()
+            XCTAssertEqual(store.visibleGroups.count, 1)
+            try report.measure(name: "grouped-review.bursts.leave-and-enter", count: count) {
+                store.groupedReview.exit()
+                store.groupedReview.enter(.captureBursts)
+            }
+            var interval = 1.0
+            try await report.measureAsync(name: "grouped-review.bursts.change-interval", count: count) {
+                interval = interval == 1 ? 2 : 1
+                store.groupedReview.setBurstInterval(interval)
+                try await groupsAreReady()
+            }
+            XCTAssertEqual(store.visibleGroups.count, 1)
+            store.groupedReview.exit()
             store.beginTerminationPreparation()
         }
         try report.finish()

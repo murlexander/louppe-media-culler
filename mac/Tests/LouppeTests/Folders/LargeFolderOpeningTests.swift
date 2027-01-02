@@ -200,7 +200,6 @@ final class LargeFolderOpeningTests: XCTestCase, @unchecked Sendable {
         legacy.entries.removeFirst()
         let relocated = try SessionOpeningRestoration.prepare(scanned: scanned, url: root,
             persistenceResult: .init(session: legacy, origin: nil, problems: []), replaceSavedSession: false)
-        XCTAssertTrue(relocated.requiresNewSessionConfirmation)
         XCTAssertTrue(relocated.relocatedLegacySessionHasNoFilenameMatch)
     }
 

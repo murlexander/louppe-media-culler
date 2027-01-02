@@ -2,14 +2,12 @@ import Foundation
 import Combine
 
 struct OpeningSessionSnapshot: Sendable {
-    /// A fresh complete inventory, or provisional cached observations. Cached
-    /// snapshots contain no saved badges and can include removed files.
-    /// No metadata completion ever mutates this projection or its ordering.
+    /// A fresh complete inventory, or provisional cached observations, which
+    /// carry no saved badges and can include removed files.
     let items: [PhotoItem]
     var isCached = false
-    /// The opened folder's identity with its path chain. It keys the folder
-    /// memory, and the preview rechecks it after that read before trusting
-    /// any path below the root.
+    /// Keys the folder memory. The preview rechecks it before trusting any path
+    /// below the root.
     var rootIdentity: SessionPersistence.SourceFolderIdentity? = nil
 }
 
@@ -28,7 +26,6 @@ struct OpeningArchiveScope: Equatable, Sendable {
         return component.removingPercentEncoding ?? component
     }
 
-    /// Ready's breadcrumb help, from the same strings.
     var helpText: String {
         SessionStore.archiveScopeDescription(name: folderID.removingPercentEncoding ?? folderID,
                                              includesDescendants: includesDescendants)
@@ -98,8 +95,7 @@ struct OpeningSessionHandoff {
     var scope: OpeningArchiveScope? = nil
 }
 
-/// Read-only browse projection. It has no SessionStore reference, persistence
-/// access, rating commands, file operations, source reads or sorting API.
+/// A read-only browse projection: no decisions, saving or file operations.
 @MainActor
 final class OpeningSessionState: ObservableObject {
     private(set) var items: [PhotoItem]
@@ -110,8 +106,7 @@ final class OpeningSessionState: ObservableObject {
     let sourceAccess: MediaReadAccess?
     /// Nil shows All Media. Otherwise `items` holds only this folder's members.
     let scope: OpeningArchiveScope?
-    /// All Media, each ancestor and the scope's folder, by name only. Kept
-    /// here so metadata batches never reload the Folders pane.
+    /// All Media, each ancestor and the scope's folder, by name only.
     let scopePath: ArchiveFolderIndex?
     private var indexByID: [String: Int]
     private var readyItems: [String: PhotoItem] = [:]
@@ -174,13 +169,12 @@ final class OpeningSessionState: ObservableObject {
         return readyItems[itemID] != nil || items[index].primaryFile.metadataIsLoaded
     }
 
-    /// Immutable inventory keeps the native collection's geometry/selection
-    /// stable. Only an observation overlay changes; it cannot grant save access.
+    /// The inventory stays as it is, which keeps geometry and selection stable;
+    /// only this overlay changes.
     @discardableResult
-    func applyMetadata(_ updates: [OpeningMetadataUpdate]) -> Int {
+    func applyMetadata(_ updates: [PhotoItem]) -> Int {
         var accepted = 0
-        for update in updates {
-            let ready = update.item
+        for ready in updates {
             guard ready.primaryFile.metadataIsLoaded,
                   readyItems[ready.id] == nil, let index = indexByID[ready.id],
                   !items[index].primaryFile.metadataIsLoaded else { continue }
@@ -216,8 +210,6 @@ final class OpeningSessionState: ObservableObject {
             }
             selectedIDs = updated == [currentID] ? [] : updated
             if !selectedIDs.isEmpty, !selectedIDs.contains(currentID) {
-                // Match Ready's surviving-current rule using the existing ID
-                // map; a small selection never scans the whole inventory.
                 currentIndex = selectedIDs.contains(id) ? index
                     : selectedIDs.compactMap { indexByID[$0] }.min() ?? currentIndex
             }
@@ -241,9 +233,8 @@ final class OpeningSessionState: ObservableObject {
     func toggleViewMode() { viewMode = viewMode == .grid ? .gallery : .grid }
     func toggleMap() { viewMode = viewMode == .map ? viewBeforeMap : .map }
 
-    /// Esc first clears explicit selection or acknowledges browsing. Keep this
-    /// separate from implicit selection so a single Esc cannot discard a scan
-    /// after a plain click/arrow, while modifier selection still matches Ready.
+    /// Esc first clears an explicit selection or acknowledges browsing, so a
+    /// single Esc can't discard a scan after a plain click or arrow.
     func clearSelection() -> Bool {
         guard !selectedIDs.isEmpty || hasNavigationSinceEscape else { return false }
         selectedIDs = []
@@ -269,11 +260,9 @@ final class OpeningSessionState: ObservableObject {
         }
     }
 
-    /// Only the handed-off files are checked against `validatedItems`: the
-    /// current, the selection's files and the viewport anchors.
-    /// `validatedIndexByID` (item ID to index in `validatedItems`) is an
-    /// optional shortcut; each hit is confirmed, and misses fall back to one
-    /// pass over `validatedItems`.
+    /// Checks only the handed-off files against `validatedItems`.
+    /// `validatedIndexByID` is an optional shortcut; each hit is confirmed, and
+    /// misses fall back to one pass.
     func handoff(validatedItems: [PhotoItem]? = nil,
                  validatedIndexByID: [String: Int] = [:]) -> OpeningSessionHandoff {
         let current = hasCurrentInteraction && items.indices.contains(currentIndex)

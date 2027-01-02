@@ -116,7 +116,7 @@ struct SessionView: View {
         // Ready is to the opening, and then the whole toolbar is made again.
         ZStack { mainContent }
             // Guards Ready itself; the phase change starts it after opening.
-            .onAppear { store.startQualityCueAnalysis() }
+            .onAppear { store.qualityCues.start() }
             .toolbar { toolbarContent }
             // One inspector host for Opening and Ready, outside the Gallery/Grid switch.
             .inspector(isPresented: infoPresented) {
@@ -291,7 +291,7 @@ struct SessionView: View {
             return LeftOutText.savedDecisionsMessage(for: store.leftOut.folders)
         }
         var message = L10n.plural("Older decisions refer to %lld files missing from this folder. Louppe cannot tell whether they were deleted intentionally or are temporarily unavailable. Open Folder and Forget Missing Items discards only those old saved decisions, keeps present-file decisions, and upgrades the session. Close Folder changes nothing.", count)
-        if store.legacySessionMigrationUsesUnownedBackup {
+        if store.legacyMigration?.usesUnownedBackup == true {
             message += L10n.text(" These decisions came from an older local backup not tied to this folder. Opening binds surviving filenames to the files currently here.")
         }
         return message
@@ -461,7 +461,7 @@ struct SessionView: View {
 
     private var readyContent: some View {
         VStack(spacing: 0) {
-            if store.isGroupedReviewActive {
+            if store.groupedReview.isActive {
                 groupedReviewBanner
             }
             HStack(spacing: 0) {
@@ -504,16 +504,16 @@ struct SessionView: View {
     private var groupedReviewBanner: some View {
         StatusBanner(systemImage: groupedReviewSymbol) {
             HStack(spacing: 8) {
-                Text(store.groupedReviewMode.displayName)
+                Text(store.groupedReview.mode.displayName)
                     .fontWeight(.semibold)
-                Text(L10n.plural("%lld groups", store.groupedReviewGroupCount))
+                Text(L10n.plural("%lld groups", store.visibleGroups.count))
                     .foregroundStyle(.secondary)
             }
             .lineLimit(1)
-            .help(store.groupedReviewExplanation)
+            .help(store.groupedReview.mode.shortDescription)
         } actions: {
             Button(L10n.text("Normal Review")) {
-                store.exitGroupedReview()
+                store.groupedReview.exit()
             }
             .buttonStyle(.bordered)
             .accessibilityHint(L10n.text("Return to the normal filtered and sorted media list"))
@@ -521,7 +521,7 @@ struct SessionView: View {
     }
 
     private var groupedReviewSymbol: String {
-        switch store.groupedReviewMode {
+        switch store.groupedReview.mode {
         case .exactDuplicates: return "doc.on.doc"
         case .likelySimilarPhotos: return "photo.on.rectangle.angled"
         case .captureBursts: return "rectangle.stack"
@@ -1634,7 +1634,7 @@ struct ReviewStatus: View {
             // idle) so the status text doesn't shift when it appears.
             SessionActivitySpinner(activity: store.galleryActivity,
                                    isChangingRawJPEGPairingMode: store.isChangingRawJPEGPairingMode,
-                                   isAnalyzingDuplicateBursts: store.isDuplicateBurstAnalysisRunning)
+                                   isAnalyzingDuplicateBursts: store.groupedReview.isAnalyzing)
         }
         .contentShape(Rectangle())
         .help(subtitle)
@@ -1659,7 +1659,7 @@ struct ReviewStatus: View {
         if store.selectedIndices.count > 1 {
             text += L10n.text("  ·  \(L10n.number(store.selectedIndices.count)) selected")
         }
-        if store.isGroupedReviewActive {
+        if store.groupedReview.isActive {
             text += L10n.text("  ·  grouped review")
         }
         return text

@@ -160,7 +160,7 @@ final class LouppeSpeedPersistenceTests: XCTestCase {
         }
         store.sort.ascending = false // Builds the visible list.
         store.phase = .ready
-        store.pauseQualityCueAnalysis()
+        store.qualityCues.pause()
         store.toggleSessionContentChecks() // Paused: the decision alone.
         store.replaceArchiveFolderIndex(ArchiveFolderIndex(root: root, directories: [], items: store.items))
         XCTAssertNotNil(store.archiveFolderProgress)
@@ -189,7 +189,7 @@ final class LouppeSpeedPersistenceTests: XCTestCase {
         store.items = (0..<count).map { pair(($0 * 7_919) % count, rawFolder: "Day \($0 % 28)", jpegFolder: "Day \($0 % 28)") }
         store.sort.ascending = false // Builds the visible list.
         store.phase = .ready
-        store.pauseQualityCueAnalysis()
+        store.qualityCues.pause()
         store.toggleSessionContentChecks()
         store.selectAllVisible()
         store.rate(.yes)

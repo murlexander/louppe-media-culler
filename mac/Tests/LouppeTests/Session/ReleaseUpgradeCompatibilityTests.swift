@@ -70,7 +70,7 @@ final class ReleaseUpgradeCompatibilityTests: XCTestCase {
             scannedIdentity: fixture.fileIdentity))
         let restored = try SessionOpeningRestoration.prepare(scanned: [item], url: fixture.source,
             persistenceResult: read, replaceSavedSession: false)
-        XCTAssertFalse(restored.requiresNewSessionConfirmation)
+        XCTAssertFalse(restored.relocatedLegacySessionHasNoFilenameMatch)
         XCTAssertFalse(restored.legacySessionNeedsConfirmation)
         XCTAssertFalse(restored.hasIdentityConflicts)
         XCTAssertEqual(restored.items.first?.rating, .yes)

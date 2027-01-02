@@ -94,9 +94,9 @@ final class ArchiveNavigationSessionTests: XCTestCase {
         store.filter.searchText = "one"
         store.flushPendingFilter()
         XCTAssertEqual(store.visibleIndices, [a], "the nested item is hidden by Filter but in the folder scope")
-        let depth = store.undoStepCountForTesting
+        let depth = store.undoHistory.steps.count
         store.requestClearStarsAndLabels()
-        XCTAssertEqual(store.undoStepCountForTesting, depth + 1)
+        XCTAssertEqual(store.undoHistory.steps.count, depth + 1)
         XCTAssertNil(store.items[a].primaryFile.starRating)
         XCTAssertNil(store.items[nested].primaryFile.colorLabel)
         XCTAssertEqual(store.items[nested].rating, .yes)

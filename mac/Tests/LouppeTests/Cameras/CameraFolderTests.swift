@@ -857,8 +857,8 @@ private func background<Result: Sendable>(_ work: @escaping @Sendable () throws 
         store.openCamera(connected(camera), root: root)
         try await ready(store)
         XCTAssertFalse(store.canFindExactDuplicates)
-        store.enterGroupedReview(.exactDuplicates)
-        XCTAssertFalse(store.isGroupedReviewActive || store.isDuplicateBurstAnalysisRunning)
+        store.groupedReview.enter(.exactDuplicates)
+        XCTAssertFalse(store.groupedReview.isActive || store.groupedReview.isAnalyzing)
         XCTAssertTrue(DuplicateBurstAnalysis.inputs(from: store.items, mode: .all).allSatisfy { $0.exactFiles.isEmpty && !$0.visualFiles.isEmpty })
         let silent = store.cameraCleanUpReason
         XCTAssertNotNil(silent)

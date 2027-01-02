@@ -1,8 +1,8 @@
 import Darwin
 import Foundation
 
-/// Optional browsing memory. It never contains decisions, bookmarks or permission
-/// authority, and is stored separately from both session sidecars and caches.
+/// Optional browsing memory, stored apart from sidecars and caches. It never
+/// contains decisions, bookmarks or permission authority.
 struct ArchiveNavigationMemory: Codable, Equatable, Sendable {
     static let maximumEntries = 128
     static let maximumExpandedFolders = 512
@@ -36,8 +36,8 @@ struct ArchiveNavigationMemory: Codable, Equatable, Sendable {
          includesDescendants: Bool = true, expandedFolderIDs: Set<String> = [""],
          entries: [Entry] = []) {
         let requested = index.node(for: selectedFolderID) == nil ? "" : selectedFolderID
-        // Every remembered ancestor needs its own identity. Extremely deep
-        // paths simply reopen at the root rather than retaining unbounded state.
+        // Every remembered ancestor needs its own identity, so an extremely deep
+        // path reopens at the root.
         let ancestry = index.breadcrumbs(to: requested)
         let selected = ancestry.count <= Self.maximumDirectoryEvidence
             && (requested.isEmpty || index.node(for: requested)?.identity?.birthTime != nil)
@@ -45,9 +45,8 @@ struct ArchiveNavigationMemory: Codable, Equatable, Sendable {
         var seenEntries: Set<String> = []
         var acceptedEntries: [Entry] = []
         acceptedEntries.reserveCapacity(min(entries.count, Self.maximumEntries))
-        // Lazy collection predicates may run again while materializing a prefix.
-        // Keep deduplication in one explicit pass; revisiting a stateful predicate
-        // could otherwise discard every valid position on its second traversal.
+        // One explicit pass: a lazy predicate with state could run twice and discard
+        // every valid position.
         for entry in entries {
             if acceptedEntries.count == Self.maximumEntries { break }
             guard Self.validID(entry.folderID), entry.position.isValid,
@@ -61,8 +60,7 @@ struct ArchiveNavigationMemory: Codable, Equatable, Sendable {
             acceptedEntries.append(entry)
         }
 
-        // Keep the shallowest structure when an Expand All exceeds the bound,
-        // so a relaunch restores the visible top levels deterministically.
+        // Keep the shallowest structure when an Expand All exceeds the bound.
         let expansions = expandedFolderIDs.filter { id in
             id.isEmpty || (Self.validID(id) && index.node(for: id)?.identity?.birthTime != nil)
         }.sorted(by: Self.shallowerFirst)
@@ -100,9 +98,8 @@ struct ArchiveNavigationMemory: Codable, Equatable, Sendable {
             entries: [fresh] + entries.filter { $0.folderID != folderID })
     }
 
-    /// No I/O: compare saved evidence with the complete freshly validated scan.
-    /// A replacement at the same path never inherits navigation state. Search
-    /// only actual path ancestors; a prefix sibling is never a fallback.
+    /// No I/O: compares saved evidence with the freshly validated scan. A
+    /// replacement at the same path never inherits navigation state.
     func reconciled(with index: ArchiveFolderIndex) -> ArchiveNavigationMemory {
         guard isValid else { return ArchiveNavigationMemory(index: index) }
         let evidence = Dictionary(uniqueKeysWithValues: directoryEvidence.map { ($0.folderID, $0.identity) })
@@ -235,8 +232,8 @@ actor ArchiveNavigationPersistence {
             let data = try encoder.encode(Document(version: 1, records: proposed))
             guard data.count <= Self.maximumBytes else { throw ArchiveNavigationError.capacity }
             if let revision { try write(revision, previousURL) }
-            // Keep this exact attempted snapshot independently of the next
-            // request. A rename may succeed before its directory flush fails.
+            // Kept apart from the next request: a rename may succeed before its
+            // directory flush fails.
             interruptedWrite = .init(data: data, previous: revision, records: proposed)
             try write(data, fileURL)
             records = proposed
@@ -245,16 +242,16 @@ actor ArchiveNavigationPersistence {
         }
     }
 
-    /// Called under the transaction lock. Adopt only our exact interrupted
-    /// bytes with their exact prior copy, after securing the directory entry.
-    /// A new request can then advance without replaying the older primary write.
+    /// Called under the transaction lock. Adopts only our exact interrupted bytes
+    /// with their exact prior copy, after securing the directory entry, so a new
+    /// request can advance without replaying the older write.
     private func recoverInterruptedWrite() throws {
         guard let attempt = interruptedWrite else { return }
         let current = try readBytes(fileURL)
         guard try readBytes(previousURL) == attempt.previous else { throw ArchiveNavigationError.changedStorage }
         if current == revision {
-            // The failed attempt never replaced the primary. Normal CAS still
-            // owns the original revision and the next request may retry it.
+            // The failed attempt never replaced the primary; the next request may
+            // retry it.
             interruptedWrite = nil
             return
         }
@@ -267,9 +264,8 @@ actor ArchiveNavigationPersistence {
         interruptedWrite = nil
     }
 
-    /// Explicit recovery for optional UI memory. Never follows a state-file
-    /// symlink or replaces its target; preserve both leaves before starting over.
-    /// Partial failures leave every moved file intact in the recovery directory.
+    /// Never follows a state-file symlink or replaces its target. A partial
+    /// failure leaves every moved file intact in the recovery directory.
     func resetPreservingEvidence() throws {
         let manager = FileManager.default
         let candidates = [fileURL, previousURL]
@@ -304,8 +300,7 @@ actor ArchiveNavigationPersistence {
         do {
             let data = try readBytes(fileURL)
             guard let data else {
-                // A prior copy means that losing the primary was not a clean
-                // first launch. Preserve evidence rather than overwrite it.
+                // A prior copy means this was not a clean first launch.
                 guard try readBytes(previousURL) == nil else { throw ArchiveNavigationError.invalidStorage }
                 loaded = true
                 return

@@ -5,13 +5,11 @@ import Foundation
 /// opened folder's files: sidecars of descendant folders found by discovery,
 /// and of ancestors an existing pin or recent bookmark already grants.
 ///
-/// Each field (decision, stars, color) independently takes the value with the
-/// latest change date. The opened folder's restored value wins an exact tie;
-/// among other copies the folder closest to the file wins. Undated foreign
-/// fields are skipped. A value applies only to the same verified physical file
-/// (exact rebased path plus schema ≥4 identity); recovery history never
-/// applies. Foreign sidecars are only read; nothing here writes, prompts or
-/// creates save authority. Runs on the opening worker before any preview.
+/// Decision, stars and color each take the value with the latest change date.
+/// The opened folder's restored value wins an exact tie, then the folder closest
+/// to the file. Undated foreign fields are skipped. A value applies only to the
+/// same verified physical file (exact rebased path plus schema ≥4 identity);
+/// recovery history never applies. Runs on the opening worker before any preview.
 enum NestedSessionMerge {
     struct Summary: Equatable, Sendable {
         /// Physical files whose decision, stars or color, or its date,
@@ -24,16 +22,14 @@ enum NestedSessionMerge {
         var rootIsWritable = true
     }
 
-    /// Ancestor bookmark resolution and scope. Injectable for tests.
-    /// Pin and recent bookmarks always carry a security scope; in both builds
-    /// a grant whose scope does not start confers nothing. Reading without
-    /// it could raise a macOS privacy prompt in the Developer ID build.
+    /// Injectable for tests. A grant whose scope does not start confers nothing:
+    /// reading without it could raise a macOS privacy prompt in the Developer ID
+    /// build.
     struct GrantAccess: Sendable {
         var resolve: @Sendable (Data) throws -> URL
         var access: SecurityScopedResourceAccess
-        /// The volume a bookmark recorded, read from the bookmark bytes alone
-        /// (no disk or network lookup). Only bookmarks on the opened folder's
-        /// volume are resolved at all.
+        /// Read from the bookmark bytes alone (no disk or network lookup). Only
+        /// bookmarks on the opened folder's volume are resolved at all.
         var bookmarkVolume: @Sendable (Data) -> Volume? = { data in
             URL.resourceValues(forKeys: [.volumeUUIDStringKey, .volumeURLKey], fromBookmarkData: data)
                 .flatMap { Volume(uuid: $0.volumeUUIDString, path: $0.volume?.standardizedFileURL.path) }
@@ -68,8 +64,7 @@ enum NestedSessionMerge {
             self.init(uuid: values?.volumeUUIDString, path: values?.volume?.standardizedFileURL.path)
         }
 
-        /// Unknown never matches: a bookmark on a different or unknown volume
-        /// is skipped rather than resolved.
+        /// Unknown never matches, so that bookmark is skipped.
         func isSame(as other: Volume) -> Bool {
             if let uuid, let otherUUID = other.uuid { return uuid == otherUUID }
             if let path, let otherPath = other.path { return path == otherPath }
@@ -154,12 +149,10 @@ enum NestedSessionMerge {
         }
     }
 
-    /// Sidecars read but not yet decoded. JSON decoding dominates nested
-    /// merging; a batch decodes on four workers (more add contention, not
-    /// speed) and each worker folds its document as soon as it is decoded, so
-    /// decoded copies never accumulate. A batch flushes before a sidecar would
-    /// take it past 64 MiB of raw bytes; an oversized valid sidecar goes alone.
-    /// Descendant and ancestor sidecars both enter as they are read.
+    /// Sidecars read but not yet decoded. Four workers decode a batch (more add
+    /// contention, not speed), and each folds its document at once, so decoded
+    /// copies never accumulate. A batch flushes before it would pass 64 MiB of raw
+    /// bytes; an oversized valid sidecar goes alone.
     fileprivate struct Batch {
         static let maximumCount = 32
         static let decodeWorkers = 4
@@ -466,15 +459,13 @@ enum NestedSessionMerge {
         let distance: Int
     }
 
-    /// Reads sidecars on the opened folder's physical ancestor chain, only
-    /// from each granted folder down, and hands each one to `accept` as soon
-    /// as it is read, so ancestors stay within the decode batch bound. A
-    /// grant counts only after it resolves silently, starts its security
-    /// scope, and a no-follow descent from it that reads nothing reaches the
-    /// opened folder's own identity; a second descent then reads each level,
-    /// stopping at the first directory whose identity differs from the
-    /// first. Nothing above the highest such grant, and no sibling, is ever
-    /// opened.
+    /// Reads sidecars on the opened folder's physical ancestor chain, only from
+    /// each granted folder down, and hands each one to `accept` at once. A grant
+    /// counts only after it resolves silently, starts its security scope, and a
+    /// no-follow descent that reads nothing reaches the opened folder's own
+    /// identity. A second descent reads each level and stops at the first directory
+    /// whose identity differs. Nothing above the highest such grant, and no
+    /// sibling, is ever opened.
     private static func readAncestorSidecars(
         root: URL,
         rootIdentity: SessionPersistence.SourceFolderIdentity,
@@ -490,14 +481,10 @@ enum NestedSessionMerge {
             let prefix = path.hasSuffix("/") ? path : path + "/"
             return path.hasPrefix("/") && rootSpellings.contains { $0.hasPrefix(prefix) }
         }
-        // A pinned or recent parent may have been renamed since its path was
-        // stored, so its bookmark is resolved rather than its path trusted.
-        // Only bookmarks that record the opened folder's own volume are
-        // resolved (read from the bookmark bytes, no disk lookup): another
-        // or an unknown volume, such as an unreachable network mount, is
-        // never touched. Resolution is silent and never mounts or refreshes;
-        // only a resolved location that can hold the opened folder is scoped
-        // and verified below.
+        // A pinned or recent parent may have been renamed, so its bookmark is
+        // resolved rather than its path trusted. Only bookmarks that record
+        // the opened folder's own volume are resolved, so an unreachable
+        // network mount is never touched.
         guard let rootVolume = Volume(of: root) else { return }
         var candidates: [URL] = []
         for grant in grants {

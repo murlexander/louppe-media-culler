@@ -33,11 +33,11 @@ final class NumericFilterDraftTests: XCTestCase {
                        makeItem("max", duration: 30, aperture: 16, shutter: 2, iso: 10_000, fps: 120)]
         store.rebuildDerivedDataForTesting()
         var filter = store.filter
-        filter.durationEnabled = true; filter.durationFrom = 10.2; filter.durationTo = 20.8
-        filter.apertureEnabled = true; filter.apertureFrom = 2.1234; filter.apertureTo = 8.789
-        filter.shutterEnabled = true; filter.shutterFrom = 0.003123; filter.shutterTo = 0.008765
-        filter.isoEnabled = true; filter.isoFrom = 123; filter.isoTo = 321
-        filter.videoFrameRateEnabled = true; filter.videoFrameRateFrom = 29.970029; filter.videoFrameRateTo = 59.940059
+        filter.duration.isEnabled = true; filter.duration.from = 10.2; filter.duration.to = 20.8
+        filter.aperture.isEnabled = true; filter.aperture.from = 2.1234; filter.aperture.to = 8.789
+        filter.shutter.isEnabled = true; filter.shutter.from = 0.003123; filter.shutter.to = 0.008765
+        filter.iso.isEnabled = true; filter.iso.from = 123; filter.iso.to = 321
+        filter.videoFrameRate.isEnabled = true; filter.videoFrameRate.from = 29.970029; filter.videoFrameRate.to = 59.940059
         store.filter = filter
         let expected = store.filter
         let host = NSHostingView(rootView: AnyView(FilterView(store: store)))

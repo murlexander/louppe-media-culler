@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// All external folder and file requests share validation and the session's
-/// safe save-before-switch path. Errors stay visible without interrupting review.
+/// Every external folder and file request shares one validation and the
+/// session's safe save-before-switch path.
 @MainActor
 final class FolderOpening: ObservableObject {
     @Published var error: String?
@@ -114,7 +114,7 @@ final class FolderOpening: ObservableObject {
             // that list loading after launch.
             if case .files(let selection, let canOpenFolder) = target, let store,
                Self.needsGrant(for: selection.folder, canOpenFolder: canOpenFolder, in: store) {
-                await store.waitForRecents()
+                await store.recents.waitUntilResolved()
             }
             guard let self, let store, !Task.isCancelled,
                   self.requestID == requestID, self.store === store,
@@ -214,23 +214,20 @@ final class FolderOpening: ObservableObject {
 
     private func openingGateError() -> String? {
         guard let store else { return nil }
-        // Startup recovery already owns a deferred-open slot. Let it keep the
-        // requested folder until recovery reaches its safe boundary.
+        // Startup recovery already owns a deferred-open slot and keeps the folder.
         let canDeferForLaunchRecovery = store.isRecoveringInterruptedOperations
             && store.sourceFolder == nil
         let application = NSApplication.shared
-        let message: String?
         // A job's progress panel (`progressFlow`) counts as the operation.
         if (store.isFileOperationRunning || store.isProgressFlowLocking) && !canDeferForLaunchRecovery {
-            message = L10n.text("Wait for Louppe to finish its current operation, then try again.")
-        } else if !canDeferForLaunchRecovery && (store.isSessionCommandPresentationActive
+            return L10n.text("Wait for Louppe to finish its current operation, then try again.")
+        }
+        if !canDeferForLaunchRecovery && (store.isSessionCommandPresentationActive
             || application.modalWindow != nil
             || application.mainWindow?.attachedSheet != nil) {
-            message = L10n.text("Close the current dialog or popover, then open the folder.")
-        } else {
-            message = nil
+            return L10n.text("Close the current dialog or popover, then open the folder.")
         }
-        return message
+        return nil
     }
 
     func openDroppedFolder(_ providers: [NSItemProvider]) -> Bool {
@@ -239,7 +236,7 @@ final class FolderOpening: ObservableObject {
             return false
         }
         // Refuse before loading: a drop made while Louppe is busy must not
-        // open its folder later, once the provider resolves.
+        // open its folder later.
         let closesLetter = store?.supportLetter != nil
         if !closesLetter, let message = openingGateError() {
             error = message

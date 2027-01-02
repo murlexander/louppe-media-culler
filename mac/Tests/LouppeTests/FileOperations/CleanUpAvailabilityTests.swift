@@ -372,7 +372,7 @@ final class CleanUpAvailabilityTests: XCTestCase {
         store.items = items
         store.rebuildDerivedDataForTesting(sourceFolder: sourceFolder)
         store.phase = .ready
-        store.pauseQualityCueAnalysis()
+        store.qualityCues.pause()
         return (store, {
             store.beginTerminationPreparation()
             defaults.removePersistentDomain(forName: name)

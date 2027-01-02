@@ -21,9 +21,8 @@ struct SessionOpeningPreparation: Sendable {
 
 /// The optional `ArchiveMetadataIndex` update from one validated opening.
 /// Its entries carry the identities the final barrier verified, so a file
-/// replaced afterwards can never hit them; no source barrier follows. Run it
-/// off the main actor after Ready: it compares, encodes and writes the cache,
-/// and never affects decisions, saving or file operations.
+/// replaced afterwards can never hit them. Run it off the main actor after
+/// Ready; it never affects decisions, saving or file operations.
 struct SessionOpeningMetadataCommit: Sendable {
     let index: ArchiveMetadataIndex
     let items: [PhotoItem]
@@ -87,8 +86,8 @@ struct SessionOpeningMetadataRecheck: Sendable {
                 }
             }
         }
-        // A changed/missing file costs only its own next-opening cache miss.
-        // Keep the complete directory and opened-root barriers fatal below.
+        // A changed or missing file costs only its own next-opening cache miss.
+        // The directory and opened-root barriers below stay fatal.
         let volumes = FileOperationJournal.VolumeLookup()
         func validated(_ file: PhotoFile) throws -> PhotoFile? {
             guard !skipped.contains(file.id) else { return nil }
@@ -164,7 +163,7 @@ enum SessionOpeningWorker {
         photosBatch: PhotosReviewBatch? = nil,
         selection: FileSelection? = nil,
         preview: (@Sendable (OpeningSessionSnapshot) async -> Void)? = nil,
-        metadataReady: (@Sendable (OpeningMetadataUpdate) -> Void)? = nil,
+        metadataReady: (@Sendable (PhotoItem) -> Void)? = nil,
         metadataInterest: OpeningMetadataInterest? = nil,
         nestedSessions: NestedSessionMerge.Environment? = NestedSessionMerge.Environment(),
         /// The caller reads more first and then runs `finalBarrier` itself.
@@ -237,18 +236,17 @@ enum SessionOpeningWorker {
             /// One complete identity pass: every physical file, every folder
             /// (empty ones included) and a fresh check of the opened folder.
             /// Each pass looks volumes up afresh, once per device number.
-            func identityBarrier(_ items: [PhotoItem]) throws {
-                let isCancelled: @Sendable () -> Bool = { cancelFlag.isSet }
+            let identityBarrier: @Sendable ([PhotoItem], @Sendable () -> Bool) throws -> Void = {
+                [resolver = hooks.volumeResolver] items, isCancelled in
                 try FolderScanner.validateScannedIdentities(items, isCancelled: isCancelled,
-                    volumes: .init(resolver: hooks.volumeResolver))
+                    volumes: .init(resolver: resolver))
                 try FolderScanner.validateDirectories(in: inventory, isCancelled: isCancelled,
-                    volumes: .init(resolver: hooks.volumeResolver))
+                    volumes: .init(resolver: resolver))
                 guard identity.matches(folder: folder) else {
                     throw FolderScanner.ScanError.filesChangedDuringScan
                 }
             }
-            // Files and folders were captured during discovery; the preview
-            // and final barriers recheck them. The opened folder itself is
+            // Discovery captured files and folders. The opened folder itself is
             // rechecked here, before its sidecar is read.
             guard identity.matches(folder: folder) else {
                 throw FolderScanner.ScanError.filesChangedDuringScan
@@ -271,9 +269,7 @@ enum SessionOpeningWorker {
                 )
             }
             try selection?.validate(pendingRestoration, saved: saved)
-            // Other folders' saved decisions join the worker-owned files
-            // before any preview exposes them. Photos and Open as New Session
-            // never merge.
+            // Before any preview. Photos and Open as New Session never merge.
             if photosBatch == nil { try checkpoint(.nestedSessionMerge) }
             if photosBatch == nil, !replaceSavedSession, let nestedSessions,
                pendingRestoration.permitsNestedSessionMerge(persistenceResult: saved) {
@@ -297,7 +293,7 @@ enum SessionOpeningWorker {
                     // Read-only badges, folders and pixels must match the disk.
                     try checkpoint(.previewIdentityValidation)
                     try recorder.measure(.previewIdentityValidation) {
-                        try identityBarrier(pendingRestoration.items)
+                        try identityBarrier(pendingRestoration.items, { cancelFlag.isSet })
                     }
                     try checkpoint(.previewPublication)
                     let started = ProcessInfo.processInfo.systemUptime
@@ -356,12 +352,13 @@ enum SessionOpeningWorker {
                 }
                 return (results.pairs, results.facets!, results.index, results.folders)
             }
-            // This is deliberately last: replacements during discovery,
-            // metadata, persistence, restoration or derived preparation
-            // cannot reach publication. Nothing slow follows it.
+            // Deliberately last: no earlier replacement can reach publication.
+            // Nothing slow follows it.
             try checkpoint(.finalIdentityValidation)
             if !leavesFinalBarrier {
-                try recorder.measure(.finalIdentityValidation) { try identityBarrier(restoration.items) }
+                try recorder.measure(.finalIdentityValidation) {
+                    try identityBarrier(restoration.items, { cancelFlag.isSet })
+                }
             }
             if cancelFlag.isSet { throw CancellationError() }
             try Task.checkCancellation()
@@ -377,15 +374,8 @@ enum SessionOpeningWorker {
                                                          foregroundWork: hooks.foregroundWork) : nil,
                                                      willCommitForTesting: hooks.willCommitMetadataIndex)
                                              },
-                                             finalBarrier: { [inventory, identity, items = restoration.items,
-                                                                    resolver = hooks.volumeResolver] isCancelled in
-                                                 try FolderScanner.validateScannedIdentities(items, isCancelled: isCancelled,
-                                                     volumes: .init(resolver: resolver))
-                                                 try FolderScanner.validateDirectories(in: inventory, isCancelled: isCancelled,
-                                                     volumes: .init(resolver: resolver))
-                                                 guard identity.matches(folder: folder) else {
-                                                     throw FolderScanner.ScanError.filesChangedDuringScan
-                                                 }
+                                             finalBarrier: { [items = restoration.items] isCancelled in
+                                                 try identityBarrier(items, isCancelled)
                                              },
                                              leftOut: inventory.leftOut)
         } onCancel: {

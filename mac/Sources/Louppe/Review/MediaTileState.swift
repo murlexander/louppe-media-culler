@@ -37,7 +37,7 @@ struct MediaTileState: Equatable {
         isCurrent = index == store.currentIndex
         isSelected = store.selectedIndices.contains(index)
         canRate = store.canRate
-        reservesCueRow = item.mediaKind == .photo && store.qualityCuePreferences.hasEnabledRules
+        reservesCueRow = item.mediaKind == .photo && store.qualityCues.preferences.hasEnabledRules
         isInPlayer = store.videoPlayback.isActive(item)
         isPlaying = isInPlayer && store.videoPlayback.isPlaying
     }

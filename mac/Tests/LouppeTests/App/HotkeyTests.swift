@@ -948,7 +948,7 @@ final class HotkeyTests: XCTestCase {
         sendKeyEvent(code: 3, characters: "f", in: window)
         XCTAssertEqual(store.items[0].rating, .yes)
         XCTAssertEqual(store.currentIndex, 1)
-        let undoDepth = store.undoStepCountForTesting
+        let undoDepth = store.undoHistory.steps.count
         let markedAt = store.items[0].primaryFile.ratedAt
         for _ in 0..<3 {
             sendKeyEvent(code: 3, characters: "f", isARepeat: true, in: window)
@@ -957,7 +957,7 @@ final class HotkeyTests: XCTestCase {
         }
         XCTAssertEqual(store.items.map(\.rating), [.yes, .undecided, .undecided])
         XCTAssertEqual(store.currentIndex, 1)
-        XCTAssertEqual(store.undoStepCountForTesting, undoDepth)
+        XCTAssertEqual(store.undoHistory.steps.count, undoDepth)
         XCTAssertEqual(store.items[0].primaryFile.ratedAt, markedAt)
         XCTAssertNil(store.items[1].primaryFile.ratedAt)
 
@@ -988,7 +988,7 @@ final class HotkeyTests: XCTestCase {
         sendKeyEvent(code: 3, characters: "f", isARepeat: true, in: window)
         sendKeyEvent(code: 3, characters: "f", in: window)
         XCTAssertEqual(store.items[2].rating, .no)
-        XCTAssertEqual(store.undoStepCountForTesting, undoDepth + 2, "Y, D and the toggle, less one Undo")
+        XCTAssertEqual(store.undoHistory.steps.count, undoDepth + 2, "Y, D and the toggle, less one Undo")
     }
 #endif
 

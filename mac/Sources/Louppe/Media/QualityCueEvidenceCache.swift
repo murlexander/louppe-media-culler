@@ -191,7 +191,7 @@ final class QualityCueEvidenceCache: @unchecked Sendable {
     /// file produced an entry. A UUID replaces the device number and mount root.
     static func identityDigest(of revision: PhotoContentRevision) -> (high: UInt64, low: UInt64)? {
         guard let file = revision.stableFileIdentity else { return nil }
-        func time(_ value: PhotoContentRevision.Timestamp?) -> String {
+        func time(_ value: FileOperationJournal.FileIdentity.Timestamp?) -> String {
             value.map { "\($0.seconds):\($0.nanoseconds)" } ?? "-"
         }
         let volume = file.volumeUUIDString.map { "uuid\n\($0)" }

@@ -103,7 +103,7 @@ final class LouppeSpeedOpeningSessionViewTests: XCTestCase {
         var deferred: [Double] = []
         for batch in 0..<batches {
             let lower = batch * batchSize
-            let updates = fixture.ready[lower..<min(count, lower + batchSize)].map { OpeningMetadataUpdate(item: $0) }
+            let updates = Array(fixture.ready[lower..<min(count, lower + batchSize)])
             let start = ContinuousClock.now
             let accepted = opening.applyMetadata(updates)
             applies.append(SpeedBenchmark.milliseconds(start))

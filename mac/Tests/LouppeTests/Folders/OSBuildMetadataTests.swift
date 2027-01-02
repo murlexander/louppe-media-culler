@@ -40,7 +40,7 @@ final class OSBuildMetadataTests: XCTestCase {
         XCTAssertEqual(store.items.last?.primaryFile.metadataSnapshot, decisions)
         XCTAssertEqual(store.currentItem?.id, "A.JPG")
         XCTAssertEqual(store.visibleIndices.map { store.items[$0].id }, ["B.JPG", "A.JPG"])
-        XCTAssertTrue(store.availableCaptureDates.contains(try XCTUnwrap(store.items.last?.captureDay)))
+        XCTAssertTrue(store.facets.availableCaptureDates.contains(try XCTUnwrap(store.items.last?.captureDay)))
         XCTAssertEqual(try? Data(contentsOf: sidecar), before, "recheck cannot save decisions or sidecars")
         XCTAssertEqual(index.storedEntriesForTesting()?.first { $0.path.hasSuffix("A.JPG") }?.metadata.capture?.date,
                        probe.changedDate)

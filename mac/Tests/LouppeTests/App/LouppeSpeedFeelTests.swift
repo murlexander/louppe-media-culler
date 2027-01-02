@@ -1132,6 +1132,13 @@ private final class FeelRun {
             try take("mark", "Select All", tail: 200, goals: [("shown", { self.store.selectedIndices.count == all })]) {
                 self.key("a", 0, .command)
             }
+            // ⌘-click takes one photo out of the large selection, then puts it back.
+            let clicked = store.visibleIndices[1]
+            for isSelected in [false, true, false, true, false, true] {
+                try take("mark", "⌘-click with everything selected", tail: 200, goals: [("shown", {
+                    self.store.selectedIndices.contains(clicked) == isSelected && self.isFilled(self.grid)
+                })]) { self.store.toggleSelection(of: clicked) }
+            }
             try take("mark", "Yes to all", tail: 1_500, goals: [("shown", {
                 self.store.items.allSatisfy { $0.rating == .yes } && self.isFilled(self.grid)
             })]) { self.key("f", 3) }

@@ -26,17 +26,17 @@ struct FilterDateSection: View {
                     rangeControls
                 case .specificYears:
                     checklist(
-                        values: store.availableCaptureYears,
+                        values: store.facets.availableCaptureYears,
                         label: AppDateFormat.year,
-                        count: { store.captureYearCounts[$0, default: 0] },
+                        count: { store.facets.captureYearCounts[$0, default: 0] },
                         excluded: \.excludedYears,
                         excludesUnknown: \.excludesUnknownYear
                     )
                 case .specificDates:
                     checklist(
-                        values: store.availableCaptureDates,
+                        values: store.facets.availableCaptureDates,
                         label: AppDateFormat.day,
-                        count: { store.captureDateCounts[$0, default: 0] },
+                        count: { store.facets.captureDateCounts[$0, default: 0] },
                         excluded: \.excludedDates,
                         excludesUnknown: \.excludesUnknownDate
                     )
@@ -47,7 +47,7 @@ struct FilterDateSection: View {
 
     @ViewBuilder
     private var rangeControls: some View {
-        if store.captureDateRange != nil {
+        if store.facets.captureDateRange != nil {
             DatePicker(
                 L10n.text("From"),
                 selection: endpointBinding(\.dateFrom),
@@ -97,9 +97,9 @@ struct FilterDateSection: View {
                     }
                 }
 
-                if store.unknownDateCount > 0 {
+                if store.facets.unknownDateCount > 0 {
                     Toggle(isOn: unknownBinding(excludesUnknown)) {
-                        FilterCountLabel(label: L10n.text("Unknown date"), count: store.unknownDateCount)
+                        FilterCountLabel(label: L10n.text("Unknown date"), count: store.facets.unknownDateCount)
                     }
                 }
             }
@@ -133,7 +133,7 @@ struct FilterDateSection: View {
     }
 
     private var fromLimits: ClosedRange<Date> {
-        guard let available = store.captureDateRange else {
+        guard let available = store.facets.captureDateRange else {
             return store.filter.dateFrom...store.filter.dateFrom
         }
         let upper = min(max(store.filter.dateTo, available.lowerBound), available.upperBound)
@@ -141,7 +141,7 @@ struct FilterDateSection: View {
     }
 
     private var toLimits: ClosedRange<Date> {
-        guard let available = store.captureDateRange else {
+        guard let available = store.facets.captureDateRange else {
             return store.filter.dateTo...store.filter.dateTo
         }
         let lower = max(min(store.filter.dateFrom, available.upperBound), available.lowerBound)

@@ -1,13 +1,6 @@
 import Foundation
 
-/// One independently validated observation. Parent coalesces these on its
-/// existing publication timer and rejects obsolete scan generations first.
-struct OpeningMetadataUpdate: Sendable {
-    let item: PhotoItem
-}
-
-/// One per opening. A distant current-photo jump can promote its unclaimed
-/// metadata slot without changing inventory order or creating another worker.
+/// Lets a distant current photo's unread metadata go first.
 final class OpeningMetadataInterest: @unchecked Sendable {
     private let lock = NSLock()
     private var current: String?
@@ -25,18 +18,17 @@ final class OpeningMetadataInterest: @unchecked Sendable {
     }
 }
 
-
-/// One coalescing buffer per opening generation. Scanner workers never enqueue
-/// a UI task per file. Each complete inventory item contributes at most one slot.
+/// One coalescing buffer per opening, so workers never enqueue a UI task per
+/// file.
 final class SessionOpeningMetadataBuffer: @unchecked Sendable {
     private let lock = NSLock()
-    private var pending: [String: OpeningMetadataUpdate] = [:]
+    private var pending: [String: PhotoItem] = [:]
 
-    func append(_ update: OpeningMetadataUpdate) {
-        lock.withLock { pending[update.item.id] = update }
+    func append(_ item: PhotoItem) {
+        lock.withLock { pending[item.id] = item }
     }
 
-    func take() -> [OpeningMetadataUpdate] {
+    func take() -> [PhotoItem] {
         lock.withLock {
             let result = Array(pending.values)
             pending.removeAll(keepingCapacity: true)

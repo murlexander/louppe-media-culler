@@ -967,7 +967,6 @@
 "This media file couldn't be played." = "Não foi possível reproduzir este arquivo de mídia.";
 "This pair spans source folders. Both sidecars stay at the source because they cannot safely share one destination name." = "Este par está em pastas de origem diferentes. Os dois arquivos auxiliares ficam na origem porque não podem compartilhar um nome de destino com segurança.";
 "This replaces this folder’s saved decisions and opens its files as Unmarked. Photos and videos stay unchanged." = "Isso substitui as decisões salvas desta pasta e abre seus arquivos sem marcação. Fotos e vídeos não são alterados.";
-"This session came from another location, and no exact originals could be verified here. Saved decisions remain untouched. Open as New Session replaces them and opens the current files as Unmarked." = "Esta sessão vem de outro local, e não foi possível verificar aqui os originais exatos. As decisões salvas não foram alteradas. Abrir como nova sessão as substitui e abre os arquivos atuais sem marcação.";
 "This storage does not support the collision-safe rename needed to move {0}." = "Esta unidade não permite a renomeação sem colisões necessária para mover {0}.";
 "This video's format or codec isn't supported by macOS." = "O macOS não oferece suporte ao formato ou codec deste vídeo.";
 "This view is already selected" = "Esta visão já está selecionada";
@@ -1078,7 +1077,6 @@
 "Yellow" = "Amarelo";
 "Yes" = "Sim";
 "Yes decisions, with any stars or colors, from the current filter" = "Itens marcados Sim do filtro atual, com quaisquer estrelas ou cores";
-"Yes decisions, with any stars or colors, from the whole folder" = "Itens marcados Sim de toda a pasta, com quaisquer estrelas ou cores";
 "Yes first" = "Sim primeiro";
 "You chose to stop copying." = "Você escolheu parar a cópia.";
 "Your latest ratings are not saved because Louppe cannot write to the folder or its backup location. Fix the permissions and retry." = "Suas avaliações recentes não foram salvas: o Louppe não consegue gravar na pasta nem no local do backup. Corrija as permissões e tente novamente.";

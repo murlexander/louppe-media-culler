@@ -25,7 +25,7 @@ final class LouppeSpeedCueFilterTests: XCTestCase {
             store.items = items
             store.rebuildDerivedDataForTesting()
             store.phase = .ready
-            store.pauseQualityCueAnalysis(userInitiated: true)
+            store.qualityCues.pause(userInitiated: true)
             let rows: [(String, Set<QualityCueKind>, Int)] = [
                 ("high-iso", [.highISO], (count + 1) / 2),
                 ("slow-shutter", [.slowShutter], (count + 4) / 5),
@@ -42,7 +42,7 @@ final class LouppeSpeedCueFilterTests: XCTestCase {
                 XCTAssertEqual(store.visibleIndices.count, expected)
                 let reference = items.indices.filter { index in
                     cues.isEmpty || CameraQualityWarning.warnings(for: items[index], analysis: nil,
-                        preferences: store.qualityCuePreferences).contains { cues.contains($0.kind) }
+                        preferences: store.qualityCues.preferences).contains { cues.contains($0.kind) }
                 }
                 XCTAssertEqual(store.visibleIndices, reference)
             }

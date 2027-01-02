@@ -44,7 +44,7 @@ final class NextPhotoSpeedTests: XCTestCase {
                 }
                 let what = "\(type), \(bytes), \(farthest)"
                 _ = await pipeline.source(for: photos[10])
-                let neighbours = SessionStore.actualSizeOffsets(direction: 1).map { photos[10 + $0] }
+                let neighbours = NeighbourPrefetch.actualSizeOffsets(direction: 1).map { photos[10 + $0] }
                 // The window restarts on every mark, zoom and filter change.
                 for _ in 0..<3 {
                     await pipeline.prefetchSources(items: neighbours, around: photos[10], decoder: .appleDefault).value

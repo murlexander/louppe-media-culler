@@ -148,7 +148,7 @@ final class SourceOperationPanelTests: XCTestCase {
             return false
         }
         let notice = try XCTUnwrap(store.sourceOperationNotice)
-        XCTAssertGreaterThan(store.undoStepCountForTesting, 0)
+        XCTAssertGreaterThan(store.undoHistory.steps.count, 0)
 
         store.rescan()
         try await waitUntil("reloaded") {
@@ -156,7 +156,7 @@ final class SourceOperationPanelTests: XCTestCase {
             return false
         }
         XCTAssertEqual(store.sourceOperationNotice?.id, notice.id, "The panel stays")
-        XCTAssertEqual(store.undoStepCountForTesting, 0, "Reload removed the rename's undo record")
+        XCTAssertEqual(store.undoHistory.steps.count, 0, "Reload removed the rename's undo record")
         store.rate(.yes, at: 0)
         XCTAssertTrue(store.canUndo)
         XCTAssertFalse(store.isNextUndo(of: notice))

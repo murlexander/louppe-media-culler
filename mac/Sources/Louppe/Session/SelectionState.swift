@@ -1,27 +1,16 @@
 import Foundation
 
-/// Pure selection authority behind `SessionStore`.
-///
-/// Numeric indices are the fast render-facing projection for the current item
-/// generation. Item IDs are the durable authority used when a rescan or
-/// structural operation rebuilds that generation.
+/// Indices are for drawing the current items. IDs survive a rescan or a
+/// structural rebuild.
 struct SelectionState: Equatable {
     private(set) var indices: Set<Int> = []
     private(set) var itemIDs: Set<String> = []
 
-    /// Replaces the selection, drops indices outside the current generation,
-    /// and refreshes the stable-ID projection. Returns whether views need a
-    /// selection publication.
-    @discardableResult
-    mutating func replace(
-        with candidates: Set<Int>,
-        items: [PhotoItem]
-    ) -> Bool {
-        let valid = Set(candidates.filter { items.indices.contains($0) })
+    /// Drops indices outside the current items.
+    mutating func replace(with candidates: Set<Int>, items: [PhotoItem]) {
+        let valid = candidates.filter { items.indices.contains($0) }
         itemIDs = Set(valid.map { items[$0].id })
-        guard indices != valid else { return false }
-        indices = valid
-        return true
+        if indices != valid { indices = valid }
     }
 
     func effectiveSelection(
@@ -35,23 +24,12 @@ struct SelectionState: Equatable {
         return [currentIndex]
     }
 
-    @discardableResult
-    mutating func retainVisible(
-        items: [PhotoItem],
-        preparedIndex: PreparedSessionIndex
-    ) -> Bool {
-        replace(
-            with: Set(indices.filter {
-                preparedIndex.location(forItemIndex: $0) != nil
-            }),
-            items: items
-        )
+    mutating func retainVisible(items: [PhotoItem], preparedIndex: PreparedSessionIndex) {
+        replace(with: indices.filter { preparedIndex.location(forItemIndex: $0) != nil }, items: items)
     }
 
-    /// Remaps a stable selection into a newly scanned/reordered item
-    /// generation. Returns a replacement current index when the old current
-    /// photo no longer lies inside the restored explicit selection.
-    @discardableResult
+    /// Returns a replacement current index when the old current photo is no
+    /// longer in the restored selection.
     mutating func restore(
         itemIDs desiredItemIDs: Set<String>,
         items: [PhotoItem],
@@ -82,30 +60,15 @@ struct SelectionState: Equatable {
         }
     }
 
-    @discardableResult
-    mutating func selectRange(
-        from anchorIndex: Int,
-        to targetIndex: Int,
-        visibleIndices: [Int],
-        items: [PhotoItem],
-        preparedIndex: PreparedSessionIndex
-    ) -> Bool {
-        guard let target =
-                preparedIndex.location(forItemIndex: targetIndex)?.position
-        else { return false }
-        let anchor =
-            preparedIndex.location(forItemIndex: anchorIndex)?.position
-            ?? target
-        return replace(
-            with: Set(
-                visibleIndices[min(anchor, target)...max(anchor, target)]
-            ),
-            items: items
-        )
+    mutating func selectRange(from anchorIndex: Int, to targetIndex: Int,
+                              items: [PhotoItem], preparedIndex: PreparedSessionIndex) {
+        guard let target = preparedIndex.location(forItemIndex: targetIndex)?.position else { return }
+        let anchor = preparedIndex.location(forItemIndex: anchorIndex)?.position ?? target
+        replace(with: Set(preparedIndex.visibleIndices[min(anchor, target)...max(anchor, target)]), items: items)
     }
 
-    /// Toggles one item and returns a replacement current index when the
-    /// former current item has just left the explicit selection.
+    /// Returns a replacement current index when the current item just left
+    /// the selection.
     mutating func toggle(
         _ index: Int,
         currentIndex: Int,
@@ -133,45 +96,15 @@ struct SelectionState: Equatable {
         return indices.contains(index) ? index : indices.min()
     }
 
-    @discardableResult
-    mutating func selectToEdge(
-        from currentIndex: Int,
-        forward: Bool,
-        visibleIndices: [Int],
-        items: [PhotoItem],
-        preparedIndex: PreparedSessionIndex
-    ) -> Bool {
-        guard let position =
-                preparedIndex.location(forItemIndex: currentIndex)?.position
-        else { return false }
-        return replace(
-            with: Set(
-                forward
-                    ? visibleIndices[position...]
-                    : visibleIndices[...position]
-            ),
-            items: items
-        )
+    mutating func selectToEdge(from currentIndex: Int, forward: Bool,
+                               items: [PhotoItem], preparedIndex: PreparedSessionIndex) {
+        guard let position = preparedIndex.location(forItemIndex: currentIndex)?.position else { return }
+        let visible = preparedIndex.visibleIndices
+        replace(with: Set(forward ? visible[position...] : visible[...position]), items: items)
     }
 
-    @discardableResult
-    mutating func selectAllVisible(
-        _ visibleIndices: [Int],
-        items: [PhotoItem]
-    ) -> Bool {
-        replace(with: Set(visibleIndices), items: items)
-    }
-
-    @discardableResult
-    mutating func updateRubberBand(
-        _ candidates: Set<Int>,
-        items: [PhotoItem]
-    ) -> Bool {
-        replace(with: candidates, items: items)
-    }
-
-    /// The Grid deliberately leaves current alone during a drag so it cannot
-    /// auto-scroll beneath the pointer. This returns the post-drag anchor.
+    /// Grid leaves current alone during a drag, so it can't auto-scroll beneath
+    /// the pointer. This is the anchor after it.
     func committedAnchor(currentIndex: Int) -> Int? {
         guard !indices.isEmpty,
               !indices.contains(currentIndex) else { return nil }

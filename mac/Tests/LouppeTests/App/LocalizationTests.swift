@@ -287,10 +287,10 @@ final class LocalizationTests: XCTestCase {
         ))]
         store.phase = .ready
         store.rebuildDerivedDataForTesting()
-        XCTAssertEqual(store.availableSubfolders, ["None"])
-        XCTAssertEqual(store.subfolderCounts["None"], 1)
-        XCTAssertEqual(store.availableCameras, ["Unknown"])
-        XCTAssertEqual(store.availableLenses, ["Unknown"])
+        XCTAssertEqual(store.facets.availableSubfolders, ["None"])
+        XCTAssertEqual(store.facets.subfolderCounts["None"], 1)
+        XCTAssertEqual(store.facets.availableCameras, ["Unknown"])
+        XCTAssertEqual(store.facets.availableLenses, ["Unknown"])
         store.filter.excludedSubfolders = ["None"]
         XCTAssertTrue(store.visibleIndices.isEmpty)
     }

@@ -26,8 +26,7 @@ extension SessionStore {
         return targets
     }
 
-    /// `directories` is the index's prepared natural-sibling DFS order. These
-    /// queries touch folders only, including when the current node has no media.
+    /// Folders only, including when the current node has no media.
     func archiveNextFolderID(after id: String) -> String? {
         // Ordinals are the same pre-order as `directories`: O(1) lookup.
         guard let index = archiveFolderIndex, let position = index.ordinal(for: id) else { return nil }
