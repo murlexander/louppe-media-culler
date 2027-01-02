@@ -97,8 +97,7 @@ final class KeyView: UIView {
         var next: UIResponder? = self
         while let one = next, !(one is UIViewController) { next = one.next }
         guard let above = (next as? UIViewController)?.presentedViewController else { return false }
-        // The panel of the grid lets touches through, and the keys with them.
-        return !above.isBeingDismissed && above.popoverPresentationController?.passthroughViews?.isEmpty != false
+        return !above.isBeingDismissed
     }
 
     override var keyCommands: [UIKeyCommand]? {

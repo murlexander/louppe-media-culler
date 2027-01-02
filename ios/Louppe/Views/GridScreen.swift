@@ -10,99 +10,7 @@ import SwiftUI
     /// A photo is held, with Yes, No and Delete above it. Only the keys read it, so that the first frame of a
     /// hold does not draw the grid's screen again.
     var isHolding = false
-    @ObservationIgnored let panel = PanelWay()
-}
-
-/// The filter panel's way out. iOS says that it is gone only when the last of it stands still, more than a second
-/// after the tap beside it, and keeps every touch and every other page off the screen until then.
-@MainActor final class PanelWay {
-    fileprivate(set) var isLeaving = false
-    private var next: (() -> Void)?
-
-    /// Does this now, or as soon as the panel is gone.
-    func whenGone(_ then: @escaping () -> Void) { if isLeaving { next = then } else { then() } }
-
-    fileprivate func leaves(_ panel: UIViewController) {
-        isLeaving = true
-        var view: UIView? = panel.viewIfLoaded
-        while let above = view?.superview, !(above is UIWindow) { view = above }
-        view?.isUserInteractionEnabled = false
-    }
-
-    fileprivate func left() {
-        // SwiftUI hears of it after this, and would take a panel that is opened now for the old one.
-        DispatchQueue.main.async { [self] in
-            isLeaving = false
-            let then = next
-            next = nil
-            then?()
-        }
-    }
-}
-
-/// Closes the panel at a tap beside it while it still opens, for a second. iOS hears such a tap only after that.
-private final class TapBeside: UIGestureRecognizer {
-    weak var panel: UIView?
-    var close: () -> Void = {}
-
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        if let touch = touches.first, let panel, !panel.bounds.contains(touch.location(in: panel)) { close() }
-        state = .failed
-    }
-}
-
-/// Lies in the panel, because UIKit tells only a controller that the panel begins to go.
-private final class PanelMark: UIViewController {
-    var way: PanelWay?, leaves: () -> Void = {}
-    private weak var panel: UIViewController?
-    private let beside = TapBeside()
-
-    override func viewIsAppearing(_ animated: Bool) {
-        super.viewIsAppearing(animated)
-        var top: UIViewController = self
-        while let above = top.parent { top = above }
-        panel = top
-        (beside.panel, beside.close, beside.cancelsTouchesInView) = (top.view, leaves, false)
-        view.window?.addGestureRecognizer(beside)
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        beside.view?.removeGestureRecognizer(beside)
-        // A tap on the bar beside the panel closes it too. iOS lets those through to the bar.
-        panel?.popoverPresentationController?.passthroughViews = nil
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        beside.view?.removeGestureRecognizer(beside)
-        guard let panel, panel.isBeingDismissed else { return }
-        let goes = { [weak self] in
-            self?.way?.leaves(panel)
-            self?.leaves()
-        }
-        // The system's own pull can still be let go too early, and then the panel stays.
-        guard let pull = transitionCoordinator, pull.isInteractive else { return goes() }
-        pull.notifyWhenInteractionChanges { if !$0.isCancelled { goes() } }
-    }
-
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
-        way?.left()
-    }
-}
-
-private struct PanelMarkView: UIViewControllerRepresentable {
-    let way: PanelWay
-    let leaves: () -> Void
-
-    func makeUIViewController(context: Context) -> PanelMark {
-        let mark = PanelMark()
-        (mark.way, mark.leaves, mark.view.isUserInteractionEnabled) = (way, leaves, false)
-        return mark
-    }
-
-    func updateUIViewController(_ mark: PanelMark, context: Context) {}
+    @ObservationIgnored let filterButton = PanelButton()
 }
 
 struct GridView: UIViewControllerRepresentable {
@@ -121,7 +29,7 @@ struct GridView: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> GridController {
         let controller = GridController(density: density, start: start)
-        proxy.controller = controller
+        (proxy.controller, proxy.filterButton.grid) = (controller, controller)
         (controller.flight, proxy.flight.grid) = (proxy.flight, controller)
         return controller
     }
@@ -155,6 +63,8 @@ struct GridScreen: View {
     /// Unmarked, where the grid showed those before one of the two sets in the bar.
     @State private var before: GridFilter.Mark?
     @State private var showsPanel = false
+    /// It is made before the first tap on its button, while the grid stands still.
+    @State private var isMakingPanel = false
     /// Counted as the panel opens, and again a moment after the last change: it goes over every photo.
     @State private var cleanup: [FilterPanel.Cleanup] = []
     @State private var showsAlbums = false
@@ -214,7 +124,11 @@ struct GridScreen: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        .background { GridKeys(proxy: proxy, isCovered: isCovered, keys: keys) }
+        .background {
+            GridKeys(proxy: proxy, isCovered: isCovered, keys: keys)
+            PanelStage(isOpen: showsPanel, button: proxy.filterButton, content: showsPanel || isMakingPanel ? panel : nil, close: closePanel)
+        }
+        .task { await makePanel() }
     }
 
     var body: some View {
@@ -239,7 +153,11 @@ struct GridScreen: View {
         // The bar goes, and the panel with it.
         .onChange(of: source.photos.isEmpty) { if source.photos.isEmpty { showsPanel = false } }
         // A sheet, an import or iOS's question about deleting: the held photo goes back, and nothing is chosen.
-        .onChange(of: isCovered) { if isCovered { proxy.controller?.closeHold(.now) } }
+        .onChange(of: isCovered) {
+            guard isCovered else { return }
+            proxy.controller?.closeHold(.now)
+            showsPanel = false
+        }
         .onChange(of: model.revision) { Task { await follow() } }
         .fullScreenCover(item: $viewing) { start in
             OpenViewer(scan: scan, start: start, flight: proxy.flight) { close(at: $0) }
@@ -434,8 +352,8 @@ struct GridScreen: View {
     }
 
     private var bar: some ToolbarContent {
-        let rows = cleanup, isOpen = Binding { showsPanel } set: { $0 ? openPanel() : closePanel() }
-        return GridBar(counts: scan.counts, filter: scan.filter, actions: actions, isOpen: isOpen, show: show) { panel(rows) }
+        let isOpen = Binding { showsPanel } set: { $0 ? openPanel() : closePanel() }
+        return GridBar(counts: scan.counts, filter: scan.filter, actions: actions, isOpen: isOpen, show: show)
     }
 
     private var actions: GridActions {
@@ -446,43 +364,35 @@ struct GridScreen: View {
                            onShare: share, onAlbum: { leavePanel { showsAlbums = true } }, onImport: { leavePanel { showsImport = true } }, onDelete: deleteNo)
     }
 
-    /// It stays open while he tries one choice after the other. A tap beside it closes it. It is as high as what it
-    /// holds, and scrolls only where the screen has no room for that, from the bottom, where the thumb is.
-    private func panel(_ cleanup: [FilterPanel.Cleanup]) -> some View {
+    /// It stays open while he tries one choice after the other. A tap beside it closes it.
+    private var panel: some View {
         let pull = DragGesture(minimumDistance: 24).onEnded { if $0.translation.height > max(40, 2 * abs($0.translation.width)) { showsPanel = false } }
-        return ScrollView {
-            FilterPanel(counts: scan.counts, filter: Bindable(scan).filter, isGrouped: $isGrouped, pairs: pairs, isOnCard: isOnCard, isListing: isListing, cleanup: cleanup,
-                        hasMarks: scan.filter.mark != nil || !model.decisions.marked(in: scan.ids).isEmpty, show: show)
-                .padding(.vertical, 16)
-                .contentShape(.rect).simultaneousGesture(pull)
-        }
-        .defaultScrollAnchor(.bottom)
-        .scrollBounceBehavior(.basedOnSize)
-        .background(PanelMarkView(way: proxy.panel, leaves: closePanel))
-        .frame(idealWidth: 372)
-        .presentationCompactAdaptation(.popover)
+        return FilterPanel(counts: scan.counts, filter: Bindable(scan).filter, isGrouped: $isGrouped, pairs: pairs, isOnCard: isOnCard, isListing: isListing, cleanup: cleanup,
+                           hasMarks: scan.filter.mark != nil || !model.decisions.marked(in: scan.ids).isEmpty, show: show)
+            .padding(.vertical, 16)
+            .contentShape(.rect).simultaneousGesture(pull)
+    }
+
+    private func makePanel() async {
+        repeat { try? await Task.sleep(for: .milliseconds(500)) } while !Task.isCancelled && proxy.controller?.isHeld != false
+        guard !Task.isCancelled, !showsPanel else { return }
+        cleanup = ways
+        isMakingPanel = true
+        // SwiftUI would take both changes together.
+        try? await Task.sleep(for: .milliseconds(100))
+        isMakingPanel = false
     }
 
     private func openPanel() {
-        proxy.panel.whenGone {
-            cleanup = ways
-            showsPanel = true
-        }
+        cleanup = ways
+        showsPanel = true
     }
 
     private func closePanel() { showsPanel = false }
 
-    /// Nothing can be shown over the panel, so it goes first, and at once: of an animated way out UIKit says only
-    /// a second later that it has ended.
-    private func leavePanel(_ then: @escaping () -> Void) {
-        guard showsPanel, let panel = proxy.controller?.presentedViewController else {
-            showsPanel = false
-            return proxy.panel.whenGone(then)
-        }
-        panel.dismiss(animated: false) {
-            showsPanel = false
-            then()
-        }
+    private func leavePanel(_ then: () -> Void) {
+        showsPanel = false
+        then()
     }
 
     /// The ways to clean up, in the panel. Delete No stands in the bar, and here only when it can't be done, to say why.
@@ -670,7 +580,7 @@ struct GridScreen: View {
             Key("Open", " ", repeats: false, isOn: focus != nil) { open() },
             Key("Undo", "z", isOn: canUndo) { undo() },
             Key("Undo", "z", .command, isOn: canUndo) { undo() },
-            Key("Share…", "s", .command, repeats: false, isOn: hasMarkedYes) { share() },
+            Key("Share…", "s", .command, repeats: false, isOn: hasMarkedYes) { leavePanel(share) },
             isOnCard ? Key("Import…", "e", .command, repeats: false, isOn: hasMarkedYes) { leavePanel { showsImport = true } }
                 : Key("Add to Album…", "e", .command, repeats: false, isOn: hasMarkedYes) { leavePanel { showsAlbums = true } },
             Key("Left", UIKeyCommand.inputLeftArrow) { move(.keyboardLeftArrow) },

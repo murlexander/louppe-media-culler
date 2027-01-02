@@ -2,29 +2,29 @@ import SwiftUI
 
 /// The system's bar at the bottom, within reach of the thumb. At the left what the grid shows, and at the right
 /// what can be done with the photos it shows.
-struct GridBar<Panel: View>: ToolbarContent {
+struct GridBar: ToolbarContent {
     let counts: FilterCounts
     let filter: GridFilter
     let actions: GridActions
     @Binding var isOpen: Bool
     let show: (GridFilter.Mark) -> Void
-    @ViewBuilder let panel: () -> Panel
 
     /// Only the sign, as in Louppe on the Mac. It is in colour while it hides something, and the title says what.
     private var isFiltering: Bool { filter.what != .all || filter.mark == .unmarked }
 
     var body: some ToolbarContent {
-        ToolbarItem(placement: .bottomBar) {
-            Button { isOpen.toggle() } label: {
-                Label(filter.spoken(counts), systemImage: "line.3.horizontal.decrease")
+        // The button becomes the panel, and the rest of the bar goes with it. Without anything in it the bar would
+        // give its room to the grid, and the photos would jump.
+        if isOpen {
+            ToolbarItem(placement: .bottomBar) { Color.clear.frame(width: 24, height: 24).accessibilityHidden(true) }.sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .bottomBar) {
+                Button { isOpen = true } label: {
+                    Label(filter.spoken(counts), systemImage: "line.3.horizontal.decrease")
+                }
+                .tint(isFiltering ? .louppeAccent : .primary)
+                .accessibilityIdentifier("filter type")
             }
-            .tint(isFiltering ? .louppeAccent : .primary)
-            .popover(isPresented: $isOpen, content: panel)
-            .accessibilityIdentifier("filter type")
-        }
-        // The button becomes the panel, and the rest of the bar goes with it. Were another button to come or go
-        // under the open panel, iOS would draw the round one again, and its edge would show at the panel's corner.
-        if !isOpen {
             set(.yes, "Marked Yes", "checkmark", .yesFill, id: "post")
             set(.no, "Marked No", "xmark", .noFill, id: "marked no")
         }
@@ -52,7 +52,8 @@ struct GridBar<Panel: View>: ToolbarContent {
                         if actions.toImport == nil || mark != .yes { Text("\(count)").rolls(with: count) }
                     }
                 }
-                .tint(color)
+                // The fill lies under white. By itself on the glass it is too dark to read.
+                .tint(isOn ? color : mark == .yes ? .yes : .no)
                 .accessibilityLabel("\(name), \(CardWords.count(count))")
                 .accessibilityIdentifier(id)
             }

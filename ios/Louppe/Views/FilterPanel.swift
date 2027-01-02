@@ -186,7 +186,7 @@ private struct Growing: ViewModifier {
     }
 }
 
-/// Laid out anew for each frame. A popover takes only the final size of an animated frame, and jumps to it.
+/// Laid out anew for each frame. The glass around it is UIKit's, which hears only the final size of an animated frame, and jumps to it.
 private struct Room: ViewModifier, Animatable {
     var height: CGFloat?
     let edge: VerticalAlignment
@@ -217,7 +217,7 @@ private struct ChipStyle: ToggleStyle {
         Button { configuration.isOn.toggle() } label: {
             configuration.label
                 .foregroundStyle(configuration.isOn ? Color.white : .primary)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, fillsWidth ? 10 : 16)
                 .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 44)
                 .background(configuration.isOn ? Color.louppeFilledAccent : Color.primary.opacity(0.1), in: .capsule)
                 .overlay { if contrast == .increased { Capsule().strokeBorder(.primary) } }

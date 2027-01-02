@@ -237,7 +237,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     /// A finger is on the grid, the grid still runs, or a tap has just marked and the next one may follow.
     /// Photos that arrive now would end the flight or put another photo under the finger.
-    private var isHeld: Bool {
+    var isHeld: Bool {
         hold != nil || isPinching || zoom != nil || collectionView.isTracking || collectionView.isDragging || collectionView.isDecelerating || collectionView.isScrollAnimating || marked.map { .now - $0 < Scan.markingPause } == true
     }
     private var marked: ContinuousClock.Instant?
