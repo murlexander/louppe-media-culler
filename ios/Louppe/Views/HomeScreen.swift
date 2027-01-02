@@ -186,6 +186,8 @@ struct HomeScreen: View {
     /// Photos has said how many trips there are, or at least that there are more than Home ever shows.
     private var knowsTrips: Bool { model.isWhole || model.isLoaded && model.trips.count > HomeCount.mostTrips }
 
+    private var isBare: Bool { model.isWhole && model.shelves != nil && model.homeTrips.isEmpty && model.recentAlbums.isEmpty && model.mediaTypes.isEmpty }
+
     /// He is not looking at Home.
     private var isAway: Bool { isCovered || phase == .background }
 
@@ -234,6 +236,9 @@ struct HomeScreen: View {
             .onGeometryChange(for: CGFloat.self) { max(0, $0.containerCornerInsets.topLeading.height) } action: { windowButtons = $0 }
         }
         .task { if held == nil { held = first } }
+        // With only a few photos there may be no trip, album or media type. Nothing is there to move then, and the
+        // rooms would leave most of the page blank.
+        .onChange(of: isBare) { if $1 { held = [:] } }
         // Another access empties the lists, and the page is laid out anew.
         .onChange(of: model.access) { held = first }
     }
