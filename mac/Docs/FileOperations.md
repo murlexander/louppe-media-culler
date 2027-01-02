@@ -94,9 +94,14 @@ The commands that may are listed in [AGENTS.md](../AGENTS.md#invariants). Their 
 - Copy checks the opened file against the journal before and after reading. A check by
   path doesn't prove which bytes were read.
 - Record the identity of a partial copy before removing it, and remove only that inode,
-  at the journal's two reserved paths. Never delete an unrecorded partial by name. A
-  complete staged copy is published only after its source was checked again and every
-  byte compared.
+  always under the journal's temporary name. A copy that already has its final name
+  moves back there first. Never delete an unrecorded partial by name. A complete copy
+  without a `staged` record is published only after its source was checked again and
+  every byte compared.
+- Another app can take a final name before Louppe's rename. A file there with a
+  different inode is that app's and is never touched. Without a recorded identity or a
+  temporary to compare with, the file stays unresolved. So does a file that replaced a
+  completed one.
 - Undo of Rename and Organize uses the identities the worker confirmed. Reading them
   again later could adopt a stranger's file.
 - `captureIdentity(at:)` looks up the volume on each call. Only opening may use the
@@ -158,9 +163,13 @@ The commands that may are listed in [AGENTS.md](../AGENTS.md#invariants). Their 
   never see a photographer's operations.
 - Recovery goes by identity. What it can't prove stays as it is, with the journal kept
   for a retry.
-- Completed Copy and Move items stay at the destination. Incomplete pairs roll back as
-  one. Verified copies stay even when the source drive is gone, and are published only
-  by an exclusive rename to the planned path.
+- Completed Copy and Move items stay at the destination. An incomplete pair of a Move
+  rolls back as one. Recovery of a Copy settles each file on its own, so after a crash
+  one half of a pair can be there without the other. Verified copies stay even when the
+  source drive is gone, and are published only by an exclusive rename to the planned
+  path.
+- If another app has the final name, a moved original goes home, and a finished copy is
+  removed only while its original is exact. Otherwise both files stay, with the journal.
 - A move already taken back still flushes both folders before its journal goes. If the
   destination folder is gone, flush the nearest one that exists.
 - Trash recovery goes forward: only Undo in the session restores. macOS owns the Trash's

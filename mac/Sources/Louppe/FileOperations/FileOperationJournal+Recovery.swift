@@ -20,10 +20,11 @@ extension FileOperationJournal {
     }
 
     /// Reconciles every *active* operation without overwriting an existing
-    /// path. Move restores its conservative source state, Copy keeps every
-    /// identity-verified staged or completed destination, and an intentional
-    /// Clean Up accepts the files exactly where they are. Only explicit Trash
-    /// undo recovery moves a trashed file back to its source path.
+    /// path. Move restores its conservative source state. Copy keeps every
+    /// identity-verified staged or completed file, except a staged one whose final
+    /// name another app took: that one goes if its original is still exact. An
+    /// intentional Clean Up accepts the files exactly where they are. Only explicit
+    /// Trash undo recovery moves a trashed file back to its source path.
     static func recoverPendingOperations(
         directory rootOverride: URL? = nil
     ) -> RecoveryReport {
