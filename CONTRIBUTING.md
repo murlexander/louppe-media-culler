@@ -14,7 +14,7 @@ Each app has its own folder and shares no code with the other.
 4. Run `Scripts/test.sh --filter <regex>` for the suites you affected, then `Scripts/test.sh --gates`.
 
 The [developer docs](mac/Docs/DEVELOPMENT.md) explain the scripts, the checks and
-the architecture. Open work is in the [backlog](mac/BACKLOG.md).
+the architecture. Open work is in the [backlog](BACKLOG.md).
 
 ## iPhone and iPad
 

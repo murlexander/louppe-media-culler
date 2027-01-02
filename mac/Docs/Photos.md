@@ -116,5 +116,5 @@ Read this before changing `Sources/Louppe/Photos/`.
 
 ## Check
 
-`Scripts/test.sh --filter Photos`. Real library checks belong to Alex; they are in the
-[backlog](../BACKLOG.md).
+`Scripts/test.sh --filter Photos`. Real library checks belong to Alex; they are under
+[checks by hand](RELEASE_CHECKS.md).

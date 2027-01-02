@@ -40,7 +40,7 @@ tests also cover DOCTYPE/entity rejection and bounded hostile packets.
 Scripts/test.sh --filter 'XMP(PacketWrite|Publication|Export|Security)Tests'
 ```
 
-Trying the packets in real editors remains in the [backlog](../BACKLOG.md).
+Trying the packets in real editors remains in the [backlog](../../BACKLOG.md#needs-alex-or-hardware).
 
 ## Rules
 
