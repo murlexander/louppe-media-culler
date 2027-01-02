@@ -201,7 +201,7 @@ final class FollowedValues {
             ("toolbar", { "\($0.drawWindowFrame())" }),
             ("the filter", { "\($0.isFilterActive) \($0.filterCanReset) \($0.filter.searchText)" }),
             ("its result", { "\($0.visibleIndices) \($0.gridGroups.map(\.entries.count)) \($0.visibleGroups.count)" }),
-            ("the strip", { "\($0.browserEntries.map(\.id)) \($0.currentVisiblePosition ?? -1)" }),
+            ("the strip", { "\($0.gridGroups.flatMap(\.entries).map(\.id)) \($0.currentVisiblePosition ?? -1)" }),
             ("Clear Stars and Labels", { "\($0.canClearArchiveStarsAndLabels)" }),
         ]
         for mode in [CleanUpMode.selection, .trashNo, .keepOnlyYes] {
