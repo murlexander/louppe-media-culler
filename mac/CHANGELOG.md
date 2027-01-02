@@ -31,6 +31,9 @@ Hey, Alex here. Louppe 1.16 gets you to your best photos faster. You wait less i
 - Keep your place in a pinned archive when a folder was renamed only in letter case, such as day1 to Day1. Before, Louppe switched to All Media.
 - Keep choosing in folders that iCloud syncs, such as Desktop or Documents. iCloud can slightly change a folder's date, and Louppe then took it for another folder. It could stop saving, miss ratings kept in its backup, stop an export, or refuse to open a pinned folder or a folder with such a subfolder.
 - Undo a Clean Up or Organize with ⌘Z after pressing it too early. Before, pressing it while Louppe was writing ratings to XMP files could lose that step.
+- Undo a Clean Up even if one of its photos is gone from the Trash. All others come back. Before, none did.
+- Keep your picks when a card disconnects while Louppe saves. Louppe saves them once the card is back, even if its own backup can't be read.
+- Keep a video or audio file muted. Before, the sound came back when you opened the next one.
 - See photos saved at almost the same moment in one steady order. Before, they could swap places just after a folder opened.
 - Copy photos that are locked in Finder. The copies are locked too. Before, Copy failed on such a photo and could block later file jobs. This version also clears that block.
 - Clean Up without another rescan when only a file's tags, permissions or iCloud status changed. Edited or replaced files still stop it.
@@ -44,6 +47,7 @@ Hey, Alex here. Louppe 1.16 gets you to your best photos faster. You wait less i
 - See the whole window while a notice is showing. A notice at the top used to cover the Browser/Folders switch and the file name in Info.
 - Read text over photos more easily. The words on the zoom control, video controls and progress panels are stronger in light and dark.
 - Type right after launch. The first letter in the Command Palette could jump to the end, so “airdrop” became “irdropa” and found nothing.
+- Restore the default keys of one action without losing a shortcut you are recording for another.
 - Read everything in your language. Color names in Copy and errors about Photos albums could appear in English, and so could “none” on the folder button. Audio levels now use your language's decimal sign. In Arabic, the Filter, Sort and Review tips panels now run right to left, also when the Mac uses another language.
 - Help me see what is useful, if you like. A small panel on the start screen asks whether to share six anonymous counts: that you chose Share, your first Yes or No, a Yes or No on a later day within 30 days, your first finished job, your first use of a camera or card, and your first use of Apple Photos. Each is sent once, with only the week and whether Louppe came from the App Store or as a download. If you used Louppe before 1.16, it sends “existing” instead of the week. Nothing is sent unless you choose Share, Louppe works the same either way, and you can change your mind in Settings → Permissions.
 - Read a short letter from me on the start screen now and then, with who makes Louppe and how to help. If you update to 1.16, you get one at the first launch. After that it comes only if you sort photos regularly, at most every six weeks, and never beside a job's result. Don’t Ask Again ends it, and so does a tip in the App Store version. In the direct download, opening the tip page pauses it for a year. Louppe stays free, and a tip unlocks nothing.
