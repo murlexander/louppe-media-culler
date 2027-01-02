@@ -48,8 +48,18 @@ private final class PhotoFileMetadataStorage: Equatable, @unchecked Sendable {
     init(_ value: PhotoFileMetadataSnapshot) { self.value = value }
 
     var snapshot: PhotoFileMetadataSnapshot { lock.withLock { value } }
-    /// The decision alone: one lock, no snapshot.
-    var rating: Rating { lock.withLock { value.rating } }
+    /// Lists read these two for every item, so they leave out the file's ID:
+    /// copying that string costs more than the rest of the read.
+    var rating: Rating {
+        lock.lock()
+        defer { lock.unlock() }
+        return value.rating
+    }
+    var marks: PhotoFileMarks {
+        lock.lock()
+        defer { lock.unlock() }
+        return PhotoFileMarks(rating: value.rating, starRating: value.starRating, colorLabel: value.colorLabel)
+    }
 
     func update(_ change: (inout PhotoFileMetadataSnapshot) -> Void) { lock.withLock { change(&value) } }
 }
@@ -177,6 +187,7 @@ struct PhotoFile: Identifiable, Equatable, Sendable {
     var colorChangedAt: Date? { metadataSnapshot.colorChangedAt }
 
     var metadataSnapshot: PhotoFileMetadataSnapshot { metadataStorage.snapshot }
+    var marks: PhotoFileMarks { metadataStorage.marks }
 
     init(
         id: String,

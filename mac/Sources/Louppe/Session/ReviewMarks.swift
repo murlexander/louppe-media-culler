@@ -62,6 +62,13 @@ struct MetadataDimension: OptionSet {
     static let all: MetadataDimension = [.decision, .stars, .color]
 }
 
+/// A file's marks without its ID and dates.
+struct PhotoFileMarks {
+    let rating: Rating
+    let starRating: StarRating?
+    let colorLabel: PhotoColorLabel?
+}
+
 struct PhotoFileMetadataSnapshot: Equatable, Sendable {
     let fileID: String
     var rating: Rating
@@ -140,15 +147,15 @@ enum PhotoItemColorLabelState: Equatable, Hashable, Sendable {
 }
 
 /// One coherent read of every mutable mark of an item: each physical file gives
-/// one complete snapshot, so no fields from different moments are combined.
+/// one complete read, so no fields from different moments are combined.
 struct PhotoItemMetadataState: Equatable, Sendable {
     let decision: PhotoItemRatingState
     let stars: PhotoItemStarRatingState
     let color: PhotoItemColorLabelState
 
     init(
-        primary: PhotoFileMetadataSnapshot,
-        paired: PhotoFileMetadataSnapshot?
+        primary: PhotoFileMarks,
+        paired: PhotoFileMarks?
     ) {
         decision = PhotoItemRatingState(primary: primary.rating, paired: paired?.rating)
 

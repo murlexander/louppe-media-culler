@@ -65,10 +65,7 @@ struct PhotoItem: Identifiable, Equatable, Sendable {
     let searchableText: String
 
     var metadataState: PhotoItemMetadataState {
-        PhotoItemMetadataState(
-            primary: primaryFile.metadataSnapshot,
-            paired: pairedFile?.metadataSnapshot
-        )
+        PhotoItemMetadataState(primary: primaryFile.marks, paired: pairedFile?.marks)
     }
 
     /// One narrow locked read per physical file, without dates, stars or color.
