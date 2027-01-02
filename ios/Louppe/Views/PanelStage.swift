@@ -54,7 +54,7 @@ struct PanelStage<Content: View>: UIViewRepresentable {
     private let host: UIHostingController<Sized>, button: PanelButton
     /// Measures what the panel holds. The one on the screen counts in the safe area of the place where it stood last.
     private let ruler: UIHostingController<Sized>
-    private let glass = UIVisualEffectView(), scroll = UIScrollView()
+    private let glass = UIVisualEffectView(), scroll = PanelScroll()
     /// As large as in the bar, where it doesn't grow with the text.
     private let sign = UIImageView(image: UIImage(systemName: "line.3.horizontal.decrease", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .regular, scale: .large)))
     private var width: CGFloat = 372, height: CGFloat = 0
@@ -124,7 +124,7 @@ struct PanelStage<Content: View>: UIViewRepresentable {
     private func stand(_ frame: CGRect) {
         let size = place.size
         glass.frame = frame
-        let isNew = scroll.contentSize.height != height || scroll.bounds.height != size.height
+        let isNew = scroll.contentSize != CGSize(width: width, height: height) || scroll.bounds.height != size.height
         scroll.frame = CGRect(x: 0, y: frame.height - size.height, width: size.width, height: size.height)
         if isNew {
             host.view.frame = CGRect(x: 0, y: 0, width: width, height: height)
@@ -153,6 +153,7 @@ struct PanelStage<Content: View>: UIViewRepresentable {
             glass.effect = isCalm ? nil : UIGlassEffect(style: .regular)
         }
         isOpening = true
+        scroll.wakes = CACurrentMediaTime() + 0.25
         grow()
         UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]) { (self.scroll.alpha, self.sign.alpha) = (1, 0) }
         UIAccessibility.post(notification: .screenChanged, argument: host.view)
@@ -183,7 +184,8 @@ struct PanelStage<Content: View>: UIViewRepresentable {
         } completion: { _ in
             guard mine == self.moves else { return }
             self.view.isHidden = true
-            UIAccessibility.post(notification: .screenChanged, argument: nil)
+            // A question or a sheet that he opened from it has VoiceOver by now.
+            if self.view.window?.rootViewController?.presentedViewController == nil { UIAccessibility.post(notification: .screenChanged, argument: nil) }
         }
     }
 
@@ -214,4 +216,14 @@ struct PanelStage<Content: View>: UIViewRepresentable {
         UIView.performWithoutAnimation { stand(place) }
     }
     private var seen = CGSize.zero
+}
+
+/// A choice of the panel stands where the button was, so the second of two quick taps on the button must not choose it.
+private final class PanelScroll: UIScrollView {
+    var wakes: CFTimeInterval = 0
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        return hit != nil && CACurrentMediaTime() < wakes ? self : hit
+    }
 }

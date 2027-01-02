@@ -414,7 +414,8 @@ enum PhotoLibrary {
         }
     }
 
-    /// Those the library still has. One that was hidden meanwhile, as on another device, is not deleted.
+    /// Those the library still has. One that was hidden meanwhile, as on another device, is not deleted, but iOS names it
+    /// only where the Hidden album opens without Face ID.
     @concurrent static func remaining(_ ids: [String]) async -> Set<String> {
         let options = PHFetchOptions()
         options.includeAllBurstAssets = true

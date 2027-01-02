@@ -568,21 +568,16 @@ struct GridScreen: View {
         act(stack, model.decisions.isWhole(stack.cover(model.decisions).id, decision) ? .clear : decision == .yes ? .yes : .no)
     }
 
-    private var keys: [Key] {
-        // Something to share or to put into an album. An import says itself what is left for it. A pick on a card
-        // is either left to import or in the library, so one of them is enough to know.
-        let hasMarkedYes = isOnCard ? session.map { model.decisions.hasPick(of: $0.shots) } == true : scan.counts.marks[.yes] != nil
-        return [
+    /// Those for the photo in the frame rest while the panel is open: it covers the photo.
+    private var keys: [Key] { screenKeys + (showsPanel ? [] : photoKeys) }
+
+    private var photoKeys: [Key] {
+        [
             // Held down, they would mark and clear the same photo in turn.
             Key("Mark Yes", "f", repeats: false, isOn: focus != nil) { toggle(.yes) },
             Key("Mark No", "d", repeats: false, isOn: focus != nil) { toggle(.no) },
             Key("Open", "\r", repeats: false, isOn: focus != nil) { open() },
             Key("Open", " ", repeats: false, isOn: focus != nil) { open() },
-            Key("Undo", "z", isOn: canUndo) { undo() },
-            Key("Undo", "z", .command, isOn: canUndo) { undo() },
-            Key("Share…", "s", .command, repeats: false, isOn: hasMarkedYes) { leavePanel(share) },
-            isOnCard ? Key("Import…", "e", .command, repeats: false, isOn: hasMarkedYes) { leavePanel { showsImport = true } }
-                : Key("Add to Album…", "e", .command, repeats: false, isOn: hasMarkedYes) { leavePanel { showsAlbums = true } },
             Key("Left", UIKeyCommand.inputLeftArrow) { move(.keyboardLeftArrow) },
             Key("Right", UIKeyCommand.inputRightArrow) { move(.keyboardRightArrow) },
             Key("Up", UIKeyCommand.inputUpArrow) { move(.keyboardUpArrow) },
@@ -596,6 +591,19 @@ struct GridScreen: View {
             Key("Last Photo", UIKeyCommand.inputEnd) { move(.keyboardEnd) },
             Key("First Photo", UIKeyCommand.inputUpArrow, .command) { move(.keyboardHome) },
             Key("Last Photo", UIKeyCommand.inputDownArrow, .command) { move(.keyboardEnd) },
+        ]
+    }
+
+    private var screenKeys: [Key] {
+        // Something to share or to put into an album. An import says itself what is left for it. A pick on a card
+        // is either left to import or in the library, so one of them is enough to know.
+        let hasMarkedYes = isOnCard ? session.map { model.decisions.hasPick(of: $0.shots) } == true : scan.counts.marks[.yes] != nil
+        return [
+            Key("Undo", "z", isOn: canUndo) { undo() },
+            Key("Undo", "z", .command, isOn: canUndo) { undo() },
+            Key("Share…", "s", .command, repeats: false, isOn: hasMarkedYes) { leavePanel(share) },
+            isOnCard ? Key("Import…", "e", .command, repeats: false, isOn: hasMarkedYes) { leavePanel { showsImport = true } }
+                : Key("Add to Album…", "e", .command, repeats: false, isOn: hasMarkedYes) { leavePanel { showsAlbums = true } },
             Key("All", "a", isChosen: !scan.filter.isOn) { scan.filter = GridFilter() },
             Key("Photos", "p", isOn: scan.counts.photos > 0 || scan.filter.what == .photos, isChosen: scan.filter.what == .photos) { if scan.counts.photos > 0 || scan.filter.what == .photos { scan.filter.toggle(.photos) } },
             Key("Videos", "v", isOn: scan.counts.videos > 0 || scan.filter.what == .videos, isChosen: scan.filter.what == .videos) { if scan.counts.videos > 0 || scan.filter.what == .videos { scan.filter.toggle(.videos) } },
@@ -607,7 +615,7 @@ struct GridScreen: View {
             Key("Smaller Tiles", "-", .command) { proxy.controller?.step(larger: false) },
             // Held down, the one that closed the viewer would go on and leave the grid.
             Key("Back", UIKeyCommand.inputEscape, repeats: false) { if showsPanel { showsPanel = false } else { back() } },
-            Key("Back", "[", .command, repeats: false, action: back),
+            Key("Back", "[", .command, repeats: false) { leavePanel(back) },
         ]
     }
 }
