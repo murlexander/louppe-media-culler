@@ -897,8 +897,18 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     override func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "tile", for: indexPath) as! GridCell
+        lookUpAround(indexPath.item)
         configure(cell, at: indexPath)
         return cell
+    }
+
+    /// A grid that has just opened makes tiles under its bars too, before all its photos are looked up. The first of
+    /// them asks for those around it as well, or each would hold up the main thread with a question of its own.
+    private func lookUpAround(_ index: Int) {
+        let id = stacks[index].cover(decisions).id
+        guard !CardPhoto.isOnCard(id), !ImageLoader.shared.isKnown(id) else { return }
+        let count = max(12, tilesInView.count)
+        ImageLoader.shared.lookUp(stacks[max(0, index - count)..<min(stacks.count, index + count)].map { $0.cover(decisions).id })
     }
 
     private func covers(_ indexPaths: [IndexPath]) -> [String] {
