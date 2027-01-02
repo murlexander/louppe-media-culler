@@ -5,24 +5,7 @@ struct XMPConflictResolverView: View {
     let onCancel: () -> Void
     let onApply: ([XMPConflictResolutionRequest]) -> Void
 
-    @State private var choices: [String: XMPConflictResolutionChoice]
-
-    init(
-        conflicts: [XMPSameStemConflictDescriptor],
-        onCancel: @escaping () -> Void,
-        onApply: @escaping ([XMPConflictResolutionRequest]) -> Void
-    ) {
-        self.conflicts = conflicts
-        self.onCancel = onCancel
-        self.onApply = onApply
-        // A real plan emits one row per sidecar family, but this must not be
-        // the place a malformed internal list becomes a crash — SessionStore's
-        // mutation boundary already rejects duplicate and overlapping rows.
-        _choices = State(initialValue: Dictionary(
-            conflicts.map { ($0.id, .skip) },
-            uniquingKeysWith: { first, _ in first }
-        ))
-    }
+    @State private var choices: [String: XMPConflictResolutionChoice] = [:]
 
     var body: some View {
         SheetForm(title: L10n.text("Resolve RAW + JPEG Metadata")) {
@@ -215,7 +198,7 @@ struct XMPConflictResolverView: View {
     }
 
     private func metadataDescription(_ member: XMPSameStemConflictDescriptor.Member) -> String {
-        L10n.text("\(member.role == .raw ? "RAW" : "JPEG"), \(member.filename), decision \(decisionLabel(member.metadata.rating)), \(starsLabel(member.metadata.starRating)), color \(colorLabel(member.metadata.colorLabel))")
+        L10n.text("\(member.role == .raw ? "RAW" : "JPEG"), \(member.filename), decision \(member.metadata.rating.displayName), \(starsLabel(member.metadata.starRating)), color \(colorLabel(member.metadata.colorLabel))")
     }
 
     private func decisionValue(_ rating: Rating, differs: Bool) -> some View {
@@ -223,10 +206,9 @@ struct XMPConflictResolverView: View {
             RatingBadge(rating: rating, size: 13)
                 .frame(width: 16, height: 16)
                 .accessibilityHidden(true)
-            Text(decisionLabel(rating))
+            Text(rating.displayName)
         }
-        .fontWeight(differs ? .semibold : .regular)
-        .foregroundStyle(differs ? Color.primary : Color.secondary)
+        .emphasized(differs)
     }
 
     private func starValue(
@@ -241,8 +223,7 @@ struct XMPConflictResolverView: View {
                 .accessibilityHidden(true)
             Text(starsLabel(rating))
         }
-        .fontWeight(differs ? .semibold : .regular)
-        .foregroundStyle(differs ? Color.primary : Color.secondary)
+        .emphasized(differs)
     }
 
     private func colorValue(
@@ -253,8 +234,7 @@ struct XMPConflictResolverView: View {
             ColorLabelMark(state: label.map(PhotoItemColorLabelState.label) ?? .none)
             Text(colorLabel(label))
         }
-        .fontWeight(differs ? .semibold : .regular)
-        .foregroundStyle(differs ? Color.primary : Color.secondary)
+        .emphasized(differs)
     }
 
     private func choiceBinding(
@@ -283,20 +263,19 @@ struct XMPConflictResolverView: View {
         return (name as NSString).deletingPathExtension
     }
 
-    private func decisionLabel(_ rating: Rating) -> String {
-        switch rating {
-        case .yes: return L10n.text("Yes")
-        case .no: return L10n.text("No")
-        case .undecided: return L10n.text("Unmarked")
-        }
-    }
-
     private func starsLabel(_ rating: StarRating?) -> String {
-        guard let rating else { return L10n.text("Unrated") }
-        return L10n.plural("%lld stars", rating.count)
+        (rating.map(PhotoItemStarRatingState.stars) ?? .unrated).displayName
     }
 
     private func colorLabel(_ label: PhotoColorLabel?) -> String {
-        label?.localizedDisplayName ?? L10n.text("None")
+        (label.map(PhotoItemColorLabelState.label) ?? .none).displayName
+    }
+}
+
+private extension View {
+    /// Values that differ between the two files stand out.
+    func emphasized(_ differs: Bool) -> some View {
+        fontWeight(differs ? .semibold : .regular)
+            .foregroundStyle(differs ? Color.primary : Color.secondary)
     }
 }

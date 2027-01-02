@@ -1,8 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Embedded native search with live binding updates and optional palette commands.
-/// Focus requests are consumed once, only in the field's attached key window.
+/// Focus requests are consumed once, only in the key window.
 struct NativeSearchField: NSViewRepresentable {
     @Binding var text: String
     var placeholder: String

@@ -31,9 +31,8 @@ struct ArchiveLeadingPaneView: View {
                 .disabled(store.isFileOperationRunning || store.isSessionTransitioning || store.isPreparingForTermination || store.isSessionCommandPresentationActive)
             } else {
                 BrowserView(store: store,
-                    initialViewportReceipt: store.pendingOpeningViewportReceipt(for: .browser).map {
-                        ReviewCollectionViewportReceipt(physicalFileID: $0.physicalFileID, topOffset: CGFloat($0.topOffset))
-                    },
+                    initialViewportReceipt: store.pendingOpeningViewportReceipt(for: .browser)
+                        .map(ReviewCollectionViewportReceipt.init),
                     onViewportRestored: { _ in store.consumeOpeningViewportReceipt(for: .browser) })
                     .id(store.archiveViewportGeneration)
             }
@@ -43,106 +42,6 @@ struct ArchiveLeadingPaneView: View {
     }
 
     private var showsFolders: Bool { store.archiveLeadingPane == .folders && store.hasArchiveFolders }
-}
-
-/// Lays the folder splitter over the pane's trailing edge. It sits above the
-/// whole row, so neither the outline nor the media view below takes its clicks.
-struct ArchivePaneResizeOverlay: View {
-    @ObservedObject var store: SessionStore
-
-    var body: some View {
-        HStack(spacing: 0) {
-            Color.clear
-                .frame(width: max(0, store.archiveFolderPaneWidth - 3))
-                .allowsHitTesting(false)
-            ArchivePaneSplitter(store: store)
-                .frame(width: 7)
-            Spacer(minLength: 0)
-                .allowsHitTesting(false)
-        }
-    }
-}
-
-/// Drag to fit long or deeply nested folder names, like a Finder sidebar;
-/// double-click restores the standard width. VoiceOver adjusts it as a splitter.
-struct ArchivePaneSplitter: NSViewRepresentable {
-    @ObservedObject var store: SessionStore
-    @Environment(\.layoutDirection) private var layoutDirection
-
-    func makeNSView(context: Context) -> SplitterView {
-        let view = SplitterView()
-        update(view)
-        return view
-    }
-
-    func updateNSView(_ view: SplitterView, context: Context) { update(view) }
-
-    private func update(_ view: SplitterView) {
-        view.isRightToLeft = layoutDirection == .rightToLeft
-        view.width = { [weak store] in store?.archiveFolderPaneWidth ?? ArchiveFolderPaneWidth.standard }
-        view.setWidth = { [weak store] in store?.archiveFolderPaneWidth = ArchiveFolderPaneWidth.clamped($0.rounded()) }
-        view.commit = { [weak store] in store?.commitArchiveFolderPaneWidth() }
-    }
-
-    @MainActor
-    final class SplitterView: NSView {
-        var isRightToLeft = false
-        var width: () -> CGFloat = { ArchiveFolderPaneWidth.standard }
-        var setWidth: (CGFloat) -> Void = { _ in }
-        var commit: () -> Void = {}
-        private var dragStart: (x: CGFloat, width: CGFloat)?
-
-        override func resetCursorRects() {
-            if #available(macOS 15.0, *) {
-                addCursorRect(bounds, cursor: .columnResize)
-            } else {
-                addCursorRect(bounds, cursor: .resizeLeftRight)
-            }
-        }
-
-        override func setFrameSize(_ newSize: NSSize) {
-            super.setFrameSize(newSize)
-            window?.invalidateCursorRects(for: self)
-        }
-
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-        override var mouseDownCanMoveWindow: Bool { false }
-
-        override func mouseDown(with event: NSEvent) {
-            if event.clickCount == 2 {
-                dragStart = nil
-                setWidth(ArchiveFolderPaneWidth.standard)
-                commit()
-                return
-            }
-            dragStart = (event.locationInWindow.x, width())
-        }
-
-        override func mouseDragged(with event: NSEvent) {
-            guard let start = dragStart else { return }
-            let delta = (event.locationInWindow.x - start.x) * (isRightToLeft ? -1 : 1)
-            setWidth(ArchiveFolderPaneWidth.clamped(start.width + delta))
-        }
-
-        override func mouseUp(with event: NSEvent) {
-            guard dragStart != nil else { return }
-            dragStart = nil
-            commit()
-        }
-
-        override func isAccessibilityElement() -> Bool { true }
-        override func accessibilityRole() -> NSAccessibility.Role? { .splitter }
-        override func accessibilityLabel() -> String? { L10n.text("Folders width") }
-        override func accessibilityValue() -> Any? { NSNumber(value: Double(width())) }
-        override func accessibilityPerformIncrement() -> Bool { step(by: 20) }
-        override func accessibilityPerformDecrement() -> Bool { step(by: -20) }
-
-        private func step(by amount: CGFloat) -> Bool {
-            setWidth(ArchiveFolderPaneWidth.clamped(width() + amount))
-            commit()
-            return true
-        }
-    }
 }
 
 /// One click switches the pane's content. Grid has no Browser, so choosing it
@@ -220,8 +119,8 @@ struct ArchivePanePicker: View, Equatable {
     }
 }
 
-/// Obsidian-style single toggle: Collapse All while any folder is open,
-/// otherwise Expand All. The current folder's path always stays visible.
+/// Collapse All while any folder is open, otherwise Expand All. The current
+/// folder's path always stays visible.
 struct ArchiveExpandAllButton: View {
     @ObservedObject var store: SessionStore
 
@@ -272,8 +171,6 @@ struct CollapseAllGlyph: View {
     }
 }
 
-/// Both pane headers share native control space so their divider is continuous.
-/// The minimum leaves room for regular controls without forcing an older bezel size.
 struct ArchiveNavigationHeader<Content: View>: View {
     @ViewBuilder var content: Content
 
@@ -363,23 +260,6 @@ struct ArchiveFolderEmptyView: View {
                 Button(L10n.text("Include Subfolders")) { store.setArchiveIncludesDescendants(true) }
             }
             Button(L10n.text("All Media")) { store.selectArchiveFolder("") }
-        }
-    }
-}
-
-struct ArchiveActionScopeNote: View {
-    @ObservedObject var store: SessionStore
-    var body: some View {
-        if let context = store.archiveScopeDescription {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: context)
-                if store.rawJPEGPairingMode == .together {
-                    Text(L10n.text("RAW + JPEG pairs stay together, even across folders."))
-                }
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

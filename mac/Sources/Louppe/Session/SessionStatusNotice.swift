@@ -1,5 +1,47 @@
 import Foundation
 
+/// One spoken form for a result, joined as VoiceOver reads a list. A status
+/// panel announces its title with the detail (`announcement`). A result
+/// sheet's heading already reads its title, so the summary VoiceOver lands
+/// on below it starts after the title (`belowHeading`).
+enum SpokenSummary {
+    static func announcement(title: String, _ parts: String?...) -> String {
+        join([title] + parts)
+    }
+
+    static func belowHeading(_ parts: String?...) -> String {
+        join(parts)
+    }
+
+    private static func join(_ parts: [String?]) -> String {
+        parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+}
+
+/// A clean Copy or Move result, shown on the status panel after the Export
+/// sheet closes. Problems, and an XMP export with its sidecar counts, stay
+/// in the sheet, which has room for them.
+struct ExportCompletionNotice: Equatable, Identifiable {
+    let id = UUID()
+    let title: String
+    let detail: String
+    /// The folder Show in Finder reveals: the first one for a routed Copy.
+    let revealURL: URL
+    let revealTitle: String
+
+    init?(outcome: ExportManager.Outcome) {
+        guard outcome.isClean, outcome.xmpSummary == nil,
+              outcome.mode == .copy || outcome.mode == .move else { return nil }
+        title = outcome.resultTitle
+        detail = outcome.resultMessage
+        revealURL = outcome.destination
+        revealTitle = outcome.revealTitle
+    }
+
+    /// Spoken once when the panel appears.
+    var announcement: String { SpokenSummary.announcement(title: title, detail) }
+}
+
 /// A clean Rename, Organize or restore result in the status panel. It stays
 /// through the session refresh, then closes itself. Undo stays on ⌘Z.
 struct SourceOperationNotice: Equatable, Identifiable {

@@ -279,7 +279,6 @@ final class MediaTileView: TileClickView {
         arrangeParts(state, look, playsVideo: playsVideo)
     }
 
-    /// The drawing that stands for media without a picture.
     private func drawing(for item: PhotoItem, size: CGSize) -> MediaTilePictures.Badge? {
         if item.primaryFile.photosMedia != nil { return nil }
         if item.isText { return .text(item.fileTypeLabel, size) }
@@ -338,7 +337,6 @@ final class MediaTileView: TileClickView {
         return part
     }
 
-    /// Stars and color label, each in its full and its compact form.
     private func metadata(_ state: MediaTileState) -> [[MediaTilePictures.Badge]] {
         (state.marks.stars == .unrated ? [] : [[.stars(state.marks.stars, vertical: false), .stars(state.marks.stars, vertical: true)]])
             + (state.marks.color == .none ? [] : [[.label(state.marks.color, compact: false), .label(state.marks.color, compact: true)]])
@@ -568,9 +566,9 @@ final class MediaTileView: TileClickView {
         }
         return found ?? super.accessibilityHitTest(point)
     }
-    fileprivate var decisionElement: MediaTileElement? { madeElements().first { $0.part == .decision } }
+    var decisionElement: MediaTileElement? { madeElements().first { $0.part == .decision } }
 
-    fileprivate func frame(of part: MediaTileElement.Part) -> CGRect {
+    func frame(of part: MediaTileElement.Part) -> CGRect {
         switch part {
         case .media: source?.opening == nil ? slot : bounds
         case .decision: decision?.frame ?? .zero
@@ -578,11 +576,11 @@ final class MediaTileView: TileClickView {
         }
     }
 
-    fileprivate func isEnabled(_ part: MediaTileElement.Part) -> Bool {
+    func isEnabled(_ part: MediaTileElement.Part) -> Bool {
         part == .decision ? decision?.isEnabled == true : look?.isEnabled == true
     }
 
-    fileprivate func press(_ part: MediaTileElement.Part) -> Bool {
+    func press(_ part: MediaTileElement.Part) -> Bool {
         if let opening = source?.opening, let state {
             opening.select(state.item.id)
             return true
@@ -592,19 +590,19 @@ final class MediaTileView: TileClickView {
         return true
     }
 
-    fileprivate func showMenu(at frame: CGRect?) -> Bool {
+    func showMenu(at frame: CGRect?) -> Bool {
         guard let frame, let event = NSApp.currentEvent, let menu = menu(for: event) else { return false }
         return menu.popUp(positioning: nil, at: CGPoint(x: frame.midX, y: frame.midY), in: self)
     }
 
-    fileprivate var hasDecisionButton: Bool { decision != nil }
-    fileprivate var decisionHasFocus: Bool { decision != nil && window?.firstResponder === decision }
-    fileprivate func focusDecision(_ isFocused: Bool) {
+    var hasDecisionButton: Bool { decision != nil }
+    var decisionHasFocus: Bool { decision != nil && window?.firstResponder === decision }
+    func focusDecision(_ isFocused: Bool) {
         if isFocused { window?.makeFirstResponder(decision) } else if decisionHasFocus { window?.makeFirstResponder(nil) }
     }
 
     /// What VoiceOver offers besides a press, only as long as the list holds the photo there.
-    fileprivate func namedActions() -> [(title: String, run: @MainActor () -> Bool)] {
+    func namedActions() -> [(title: String, run: @MainActor () -> Bool)] {
         guard let state, let source, look?.isEnabled == true else { return [] }
         let index = state.index, item = state.item
         let selection = state.isSelected ? L10n.text("Remove from Selection") : L10n.text("Add to Selection")
@@ -639,7 +637,6 @@ final class MediaTileView: TileClickView {
     }
 }
 
-/// The filename under a Grid tile.
 private final class MediaTileCaption: StillLayer {
     /// The tile's width. The layer itself covers whole pixels, or Grid's
     /// uneven widths would blur the name.
@@ -673,145 +670,5 @@ private final class MediaTileCaption: StillLayer {
         context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
         context.textPosition = CGPoint(x: pictures.rightToLeft ? x + used - length : x, y: (font.ascender * scale).rounded(.up) / scale)
         CTLineDraw(line, context)
-    }
-}
-
-/// Grid's decision target: a button that draws nothing. The tile can take
-/// another photo during a press, or while the button has the keyboard, and that
-/// ends both. An `NSButton` tracks a press in a loop of its own, which nothing
-/// can end.
-final class MediaTileDecisionButton: NSView {
-    private let action: () -> Void
-    private var isPressed = false
-    private let touchActions = DirectTouchClickActions()
-    var isEnabled = true
-    var photoID: String? {
-        didSet {
-            guard photoID != oldValue else { return }
-            isPressed = false
-            if window?.firstResponder === self { window?.makeFirstResponder(nil) }
-        }
-    }
-
-    init(action: @escaping () -> Void) {
-        self.action = action
-        super.init(frame: .zero)
-        toolTip = L10n.text("Change Yes/No decision")
-        touchActions.singleTap = { [weak self] _, _ in self?.press() }
-        touchActions.install(on: self, includesSingleTap: true, includesDoubleTap: false)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    func press() { if isEnabled { action() } }
-
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with event: NSEvent) { isPressed = isEnabled }
-    override func mouseDragged(with event: NSEvent) {}
-    override func mouseUp(with event: NSEvent) {
-        if isPressed, bounds.contains(convert(event.locationInWindow, from: nil)) { press() }
-        isPressed = false
-    }
-
-    // The keyboard reaches it with Full Keyboard Access; a click leaves the
-    // keyboard where it is.
-    override var acceptsFirstResponder: Bool {
-        isEnabled && NSApp.isFullKeyboardAccessEnabled && NSApp.currentEvent?.type != .leftMouseDown
-    }
-    override var focusRingMaskBounds: NSRect { bounds }
-    override func drawFocusRingMask() { bounds.fill() }
-    override func keyDown(with event: NSEvent) {
-        if event.charactersIgnoringModifiers == " " { press() } else { super.keyDown(with: event) }
-    }
-
-    override func menu(for event: NSEvent) -> NSMenu? { superview?.menu(for: event) }
-    override func accessibilityHitTest(_ point: NSPoint) -> Any? { superview?.accessibilityHitTest(point) }
-    override var accessibilityFocusedUIElement: Any? { (superview as? MediaTileView)?.decisionElement }
-}
-
-/// One of the things VoiceOver finds in a tile. It belongs to one photo: when
-/// the tile lets that photo go, the element loses its tile and does nothing
-/// more, however long a client keeps it.
-@MainActor
-final class MediaTileElement: NSAccessibilityElement {
-    enum Part: CaseIterable { case media, decision, cues }
-    let part: Part
-    fileprivate(set) weak var tile: MediaTileView?
-    private var lastValue: String?
-
-    init(_ part: Part, of tile: MediaTileView) {
-        self.part = part
-        self.tile = tile
-        super.init()
-        lastValue = value
-    }
-
-    var isShown: Bool {
-        switch part {
-        case .media: true
-        case .decision: tile?.hasDecisionButton == true
-        case .cues: tile?.hasDecisionButton == true && tile?.cues.isEmpty == false
-        }
-    }
-
-    func noteChange() {
-        guard value != lastValue else { return }
-        lastValue = value
-        NSAccessibility.post(element: self, notification: .valueChanged)
-    }
-
-    private var state: MediaTileState? { tile?.state }
-    private var value: String? {
-        guard let state else { return nil }
-        return switch part {
-        case .media: MediaTileAccessibility.value(for: state.item, marks: state.marks, areMarksKnown: state.areMarksKnown,
-                                                   isCurrent: state.isCurrent, isSelected: state.isSelected)
-        case .decision: MediaTileAccessibility.decisionDescription(for: state.marks.decision)
-        case .cues: tile?.cues.map { "\($0.title): \($0.compactValue)" }.joined(separator: ", ")
-        }
-    }
-
-    override func isAccessibilityElement() -> Bool { true }
-    override func accessibilityRole() -> NSAccessibility.Role? { part == .cues ? .image : .button }
-    override func accessibilityRoleDescription() -> String? { accessibilityRole()?.description(with: nil) }
-    override func accessibilityLabel() -> String? {
-        guard let name = state?.item.displayName else { return nil }
-        return switch part {
-        case .media: name
-        case .decision: L10n.text("Change decision for \(name)")
-        case .cues: L10n.text("Quality cues for \(name)")
-        }
-    }
-    override func accessibilityValue() -> Any? { value }
-    override func accessibilityHelp() -> String? {
-        switch part {
-        case .media: state.map { MediaTileAccessibility.actionHint(canRate: $0.canRate) }
-        case .decision: L10n.text("Change Yes/No decision")
-        case .cues: nil
-        }
-    }
-    override func isAccessibilitySelected() -> Bool { part == .media && (state?.isCurrent == true || state?.isSelected == true) }
-    override func isAccessibilityEnabled() -> Bool { tile?.isEnabled(part) == true }
-    override func accessibilityParent() -> Any? { tile.flatMap { NSAccessibility.unignoredAncestor(of: $0) } }
-    override func accessibilityFrame() -> NSRect {
-        tile.map { NSAccessibility.screenRect(fromView: $0, rect: $0.frame(of: part)) } ?? .zero
-    }
-    override func accessibilityWindow() -> Any? { tile?.window }
-    override func accessibilityTopLevelUIElement() -> Any? { tile?.window }
-    override func isAccessibilityFocused() -> Bool { part == .decision && tile?.decisionHasFocus == true }
-    override func setAccessibilityFocused(_ isFocused: Bool) { if part == .decision { tile?.focusDecision(isFocused) } }
-
-    override func accessibilityPerformPress() -> Bool {
-        guard part != .cues, isAccessibilityEnabled() else { return false }
-        return tile?.press(part) == true
-    }
-    override func accessibilityPerformShowMenu() -> Bool { tile?.showMenu(at: tile?.frame(of: part)) == true }
-
-    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
-        guard part == .media else { return nil }
-        return tile?.namedActions().map { action in
-            NSAccessibilityCustomAction(name: action.title) { MainActor.assumeIsolated { action.run() } }
-        }
     }
 }

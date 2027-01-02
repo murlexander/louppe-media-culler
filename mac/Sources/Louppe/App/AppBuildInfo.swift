@@ -4,6 +4,7 @@ enum AppBuildInfo {
     static let sourceCodeURL = URL(string: "https://github.com/murlexander/louppe-media-culler")!
     static let userGuideURL = sourceCodeURL.appendingPathComponent("blob/main/mac/Docs/USER_GUIDE.md")
     static let releaseHistoryURL = sourceCodeURL.appendingPathComponent("releases")
+    static let contactURL = URL(string: "mailto:alex@louppe.eu")!
     static let privacyPolicyURL = URL(string: "https://louppe.eu/privacy/")!
 
     /// The privacy page's usage-counts block, in the

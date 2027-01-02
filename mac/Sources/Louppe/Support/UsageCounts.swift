@@ -128,12 +128,8 @@ struct UsageCountsState: Codable, Equatable {
             && calendar.startOfDay(for: date) > calendar.startOfDay(for: first)
     }
 
-    /// The next event to send: `opted_in` before all others, then what has
-    /// happened, in the order of the cases. `second_day` always has a
-    /// `first_mark` before it.
-    /// Milestones recorded while sharing was off go once it is on, however
-    /// long ago they happened; `second_day` was already bounded when it was
-    /// recorded.
+    /// `opted_in` before all others, then the order of the cases. Milestones
+    /// recorded while sharing was off go once it is on, however old.
     func nextEventToSend() -> UsageCountsEvent? {
         guard consent == .share, isExistingInstall != nil, optIn != nil else { return nil }
         return UsageCountsEvent.allCases.first { isRecorded($0) && !isFinished($0) }
@@ -143,7 +139,6 @@ struct UsageCountsState: Codable, Equatable {
         event == .secondDay ? secondDay != nil : milestone(for: event) != nil
     }
 
-    /// The milestone whose week and channel the event carries.
     private func milestone(for event: UsageCountsEvent) -> Milestone? {
         switch event {
         case .optedIn: optIn
@@ -154,7 +149,6 @@ struct UsageCountsState: Codable, Equatable {
         }
     }
 
-    /// Delivered, or refused for good.
     private func isFinished(_ event: UsageCountsEvent) -> Bool {
         sent.contains(event) || refused.contains(event)
     }
@@ -228,7 +222,7 @@ enum UsageCountsTransmission {
 }
 
 enum UsageCountsDelivery: Equatable, Sendable {
-    /// HTTP 2xx: counted.
+    /// HTTP 2xx.
     case delivered
     /// HTTP 400 (bad body) or 405 (wrong method): this request will never
     /// be accepted.
@@ -366,7 +360,6 @@ final class UsageCounts: ObservableObject {
         sendPending()
     }
 
-    /// The first finished job, camera or card, or Apple Photos.
     func recordFirst(_ milestone: WritableKeyPath<UsageCountsState, UsageCountsState.Milestone?>) {
         var updated = state
         guard isPrepared, updated.recordFirst(milestone, at: now(), channel: channel) else { return }
@@ -417,7 +410,6 @@ final class UsageCounts: ObservableObject {
     }
 
     #if LOUPPE_TEST_SEAMS
-    /// Waits for the send in flight, if any.
     func waitForSendingForTesting() async {
         await sendTask?.value
     }

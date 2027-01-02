@@ -1,12 +1,10 @@
 import SwiftUI
 
-/// Round bordered 24-point icon button for panels, sheets and popovers —
-/// Reset, Remove, Help, Add — so a row keeps the height of its checkboxes and
-/// pickers. Buttons over a photo or video are not this button: on macOS 26+
-/// they are native glass circles the system sizes, earlier bordered circles. The bezel is the hit area unless `hitTarget` asks
-/// for a larger, invisible one around it.
+/// Round bordered 24-point icon button for panels, sheets and popovers: a row
+/// keeps the height of its checkboxes and pickers. Buttons over a photo or
+/// video are native glass circles instead. The bezel is the hit area unless
+/// `hitTarget` asks for a larger, invisible one.
 struct RoundAccessoryButton: View {
-    /// Outer diameter of the native bordered circle.
     static let diameter: CGFloat = 24
 
     let symbol: String

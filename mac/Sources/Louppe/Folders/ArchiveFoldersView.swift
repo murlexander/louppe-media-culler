@@ -31,7 +31,7 @@ struct ArchiveFoldersView: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
-        coordinator.dismantle(scroll)
+        coordinator.dismantle()
     }
 
     @MainActor
@@ -154,9 +154,8 @@ struct ArchiveFoldersView: NSViewRepresentable {
             }
         }
 
-        /// Applies the store's expansion set. Returns true for bulk changes
-        /// (Expand/Collapse All), which use one recursive native call instead
-        /// of thousands of individual row insertions.
+        /// True for bulk changes (Expand/Collapse All), which use one recursive
+        /// native call instead of thousands of row insertions.
         private func applyExpansion(_ source: Set<String>, to outline: OutlineView) -> Bool {
             var desired = source.filter { items[$0] != nil }
             // A restored selection remains reachable, without expanding its
@@ -200,7 +199,7 @@ struct ArchiveFoldersView: NSViewRepresentable {
             id.isEmpty ? 0 : id.utf8.reduce(1) { $1 == UInt8(ascii: "/") ? $0 + 1 : $0 }
         }
 
-        func dismantle(_ scroll: NSScrollView) {
+        func dismantle() {
             applying = true
             outline?.contextMenu = nil
             outline?.onExpansionBatchEnd = nil
@@ -275,9 +274,8 @@ struct ArchiveFoldersView: NSViewRepresentable {
             if outline?.expansionBatchDepth ?? 0 == 0 { reportExpansion() }
         }
 
-        /// Reports the final expansion set. When a user collapse hid the
-        /// current folder, selection moves once to the nearest visible
-        /// ancestor (the native outline rule), never through each level.
+        /// When a collapse hid the current folder, selection moves once to the
+        /// nearest visible ancestor, never through each level.
         private func reportExpansion() {
             guard pendingExpansionReport else { return }
             pendingExpansionReport = false
@@ -311,7 +309,7 @@ struct ArchiveFoldersView: NSViewRepresentable {
                 menu.addItem(include)
                 menu.addItem(.separator())
             }
-            // Read-only: Finder shows the folder; nothing in it changes. A camera's folders aren't in Finder.
+            // A camera's folders aren't in Finder.
             let reveal = NSMenuItem(title: L10n.text("Show in Finder"),
                                     action: #selector(showInFinder(_:)), keyEquivalent: "")
             reveal.target = self
@@ -364,9 +362,8 @@ struct ArchiveFoldersView: NSViewRepresentable {
             if expansionBatchDepth == 0 { onExpansionBatchEnd?() }
         }
 
-        /// A click chooses a folder but leaves review keys with the media, as
-        /// after a thumbnail click (like a Finder sidebar). Tab, Full Keyboard
-        /// Access and VoiceOver can still focus the tree for native arrows.
+        /// A click leaves the review keys with the media, as after a thumbnail
+        /// click. Tab, Full Keyboard Access and VoiceOver can focus the tree.
         override var acceptsFirstResponder: Bool {
             guard super.acceptsFirstResponder else { return false }
             return window?.firstResponder === self || !Self.isPointerEvent(NSApp.currentEvent)
@@ -444,9 +441,8 @@ struct ArchiveFoldersView: NSViewRepresentable {
                 nameField.centerYAnchor.constraint(equalTo: centerYAnchor),
                 countField.centerYAnchor.constraint(equalTo: centerYAnchor)
             ])
-            // Extreme nesting can leave less room than the fixed parts need.
-            // Yield the trailing pin instead of breaking layout; widening the
-            // pane restores the count.
+            // Deep nesting can leave less room than the fixed parts need; the
+            // trailing pin yields then.
             let trailing = countField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4)
             trailing.priority = .defaultHigh
             trailing.isActive = true

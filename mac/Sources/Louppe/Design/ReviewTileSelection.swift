@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Media corner radius shared by Browser, Grid and opening tiles.
 enum ReviewTileMetrics {
     static let mediaCornerRadius: CGFloat = 6
     static let selectionLineWidth: CGFloat = 3

@@ -5,10 +5,8 @@ enum CompactToolbarPopoverMetrics {
     static let margin: CGFloat = 14
 }
 
-/// Use for compact toolbar configuration popovers. Choices apply at once, so
-/// there is no Done button: Esc or a click outside closes it. Reset sits beside
-/// the title. Callers own section dividers and scrolling; omit height to fit
-/// content, or set it to keep the footer fixed.
+/// Choices apply at once, so there is no Done button. Callers own section
+/// dividers and scrolling; a height keeps the footer fixed.
 struct CompactToolbarPopover<Content: View, Footer: View>: View {
     let title: String
     let height: CGFloat?
@@ -51,7 +49,6 @@ struct CompactToolbarPopover<Content: View, Footer: View>: View {
                 footer
             }
         }
-        // Esc closes even while a field inside has focus.
         .background {
             Button("", action: done)
                 .keyboardShortcut(.cancelAction)

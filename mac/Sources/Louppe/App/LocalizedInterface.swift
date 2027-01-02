@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// One locale and layout rule shared by the main window, Help, and Settings.
-/// Media timelines and shortcut glyphs retain explicit left-to-right ordering.
+/// For every window. Media timelines and shortcut keys stay left to right.
 struct LocalizedInterfaceModifier: ViewModifier {
     var language: String = L10n.language
 

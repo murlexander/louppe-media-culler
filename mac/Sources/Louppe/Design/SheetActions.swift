@@ -9,14 +9,6 @@ struct SheetActions<Leading: View, Trailing: View>: View {
     @ViewBuilder var leading: () -> Leading
     @ViewBuilder var trailing: () -> Trailing
 
-    init(
-        @ViewBuilder leading: @escaping () -> Leading,
-        @ViewBuilder trailing: @escaping () -> Trailing
-    ) {
-        self.leading = leading
-        self.trailing = trailing
-    }
-
     var body: some View {
         AdaptiveControlLayout(separatesGroups: true) {
             HStack(spacing: 8) { leading() }

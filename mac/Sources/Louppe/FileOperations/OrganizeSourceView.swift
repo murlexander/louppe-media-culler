@@ -6,12 +6,8 @@ struct OrganizeSourceView: View {
 
     @State private var scope: SourceOrganizationScope = .all
     @State private var configuration: SourceOrganizationConfiguration
-    @State private var plan: SourceOrganizationPlan?
-    @State private var planningError: String?
-    @State private var isPlanning = false
+    @StateObject private var planner = SourceOperationPlanner()
     @State private var isReviewingMove = false
-    @State private var planningTask: Task<Void, Never>?
-    @State private var planningCancelFlag: CancelFlag?
     @State private var levelDrag = ReorderDragState<SourceOrganizationLevelKind>()
 
     init(store: SessionStore) {
@@ -29,7 +25,7 @@ struct OrganizeSourceView: View {
         Group {
             // Setup only: the running move shows in the glass progress panel
             // and a result with problems in its own sheet (RootView).
-            if isReviewingMove, let plan {
+            if isReviewingMove, let plan = planner.plan {
                 confirmationView(plan)
             } else {
                 setupView
@@ -43,12 +39,7 @@ struct OrganizeSourceView: View {
         .controlSize(.regular)
         .interactiveDismissDisabled(store.isFileOperationRunning)
         .onAppear { refreshPlan() }
-        .onDisappear {
-            planningCancelFlag?.set()
-            planningCancelFlag = nil
-            planningTask?.cancel()
-            planningTask = nil
-        }
+        .onDisappear { planner.cancel() }
         .onChange(of: scope) { refreshPlan() }
         .onChange(of: configuration) { refreshPlan() }
     }
@@ -104,7 +95,7 @@ struct OrganizeSourceView: View {
             previewSection
         } actions: {
             SheetActions {
-                if isPlanning {
+                if planner.isPlanning {
                     ProgressView()
                         .controlSize(.small)
                     Text(L10n.text("Checking paths and sidecars…"))
@@ -245,10 +236,10 @@ struct OrganizeSourceView: View {
         Section(L10n.text("Preview")) {
             if let operationError = store.organizationError {
                 SourceOperationSaveError(store: store, message: operationError)
-            } else if let planningError {
+            } else if let planningError = planner.error {
                 Label(planningError, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.secondary)
-            } else if let plan {
+            } else if let plan = planner.plan {
                 if let example = plan.previewGroups.first {
                     Text(example.path)
                         .font(.body.monospaced())
@@ -336,8 +327,7 @@ struct OrganizeSourceView: View {
     func confirmationView(
         _ plan: SourceOrganizationPlan
     ) -> some View {
-
-        return SheetForm(
+        SheetForm(
             title: L10n.plural("Move %lld files?", plan.movingFileCount),
             subtitle: L10n.plural("Into %lld folders inside “%@”", plan.previewGroups.count, arguments: [plan.configuration.containerName])
         ) {
@@ -382,7 +372,7 @@ struct OrganizeSourceView: View {
 
     /// Setup and the move review keep fixed heights.
     private var confirmationSheetHeight: CGFloat {
-        if isReviewingMove, let plan {
+        if isReviewingMove, let plan = planner.plan {
             return plan.storageSafety.usesReducedDirectoryDurability ? 410 : 330
         }
         return 650
@@ -415,7 +405,7 @@ struct OrganizeSourceView: View {
     private func dateGranularityLabel(
         _ value: SourceOrganizationDateGranularity
     ) -> String {
-        let date = plan?.sourceItems.compactMap(\.captureDate).first ?? Date()
+        let date = planner.plan?.sourceItems.compactMap(\.captureDate).first ?? Date()
         let example = SourceOrganizationPlanner.dateFolderLabel(
             date,
             granularity: value
@@ -424,67 +414,21 @@ struct OrganizeSourceView: View {
     }
 
     private var canReviewMove: Bool {
-        !isPlanning && plan?.canExecute == true
+        !planner.isPlanning && planner.plan?.canExecute == true
     }
 
     private var reviewButtonTitle: String {
-        if let plan, plan.alreadyOrganizedItemCount == plan.itemCount {
+        if let plan = planner.plan, plan.alreadyOrganizedItemCount == plan.itemCount {
             return L10n.text("Already Organized")
         }
         return L10n.text("Review Move…")
     }
 
     private func refreshPlan() {
-        planningCancelFlag?.set()
-        planningCancelFlag = nil
-        planningTask?.cancel()
         isReviewingMove = false
-        planningError = nil
-        guard !configuration.enabledLevels.isEmpty else {
-            plan = nil
-            isPlanning = false
-            return
-        }
-        guard let snapshot = store.sourceOrganizationPlanningSnapshot(
-            scope: scope
-        ) else {
-            plan = nil
-            isPlanning = false
-            return
-        }
-        let requestedConfiguration = configuration
-        let cancelFlag = CancelFlag()
-        planningCancelFlag = cancelFlag
-        isPlanning = true
-        planningTask = Task {
-            let result = await Task.detached(priority: .userInitiated) {
-                Result {
-                    try SourceOrganizationPlanner.makePlan(
-                        sourceFolder: snapshot.sourceFolder,
-                        selectedItems: snapshot.selectedItems,
-                        familyContextItems: snapshot.familyContextItems,
-                        configuration: requestedConfiguration,
-                        knownOriginFolderPathBytesByFileID:
-                            snapshot.knownOriginFolderPathBytesByFileID,
-                        pairedFiles: snapshot.pairedFiles,
-                        isCancelled: { cancelFlag.isSet }
-                    )
-                }
-            }.value
-            guard !Task.isCancelled,
-                  !cancelFlag.isSet,
-                  configuration == requestedConfiguration else { return }
-            planningCancelFlag = nil
-            isPlanning = false
-            switch result {
-            case .success(let prepared):
-                plan = prepared
-                planningError = nil
-            case .failure(let error):
-                plan = nil
-                planningError = error.localizedDescription
-            }
-        }
+        let requested = configuration
+        planner.start(requested.enabledLevels.isEmpty ? nil : store.sourceOrganizationPlanningSnapshot(scope: scope),
+                      configuration: requested, isCurrent: { configuration == requested })
     }
 }
 

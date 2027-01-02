@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Keep the native toggle presentation and behavior while using a fill that
-/// contrasts with its white checkmark or switch thumb.
+/// The native toggles with a fill that contrasts with their white ink.
 struct LouppeToggleStyle: ToggleStyle {
     enum Kind { case automatic, checkbox, switchControl }
     let kind: Kind

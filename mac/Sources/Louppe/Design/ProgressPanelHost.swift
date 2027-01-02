@@ -1,25 +1,15 @@
 import AppKit
 import SwiftUI
 
-private struct CoveredByProgressPanelKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
 extension EnvironmentValues {
     /// True while the progress panel shows over this content. SwiftUI hides
     /// covered SwiftUI views itself; AppKit-hosted ones (the review
     /// collection, the inspector's own hosting view) read this.
-    var isCoveredByProgressPanel: Bool {
-        get { self[CoveredByProgressPanelKey.self] }
-        set { self[CoveredByProgressPanelKey.self] = newValue }
-    }
+    @Entry var isCoveredByProgressPanel = false
 }
 
-/// A running job's glass panel over the window (`SessionStore.progressFlow`),
-/// in Clean Up's layout (`OperationProgressContent` in `FloatingStatusPanel`).
 struct ProgressPanel: View {
     let state: ProgressPanelState
-    /// The host's keyboard focus on the ✕, if it tracks one.
     var stopKeyboardFocus: FocusState<Bool>.Binding?
 
     var body: some View {
@@ -57,7 +47,6 @@ struct ProgressPanelLayer: View {
     @ObservedObject private var albums: PhotosOrganizationReviewModel
     @ObservedObject private var photos: PhotosLibraryBrowser
     @ObservedObject private var camera: CameraOpening
-    /// The handed-off Export flow's worker changes.
     @ObservedObject private var exports: ObservableRelay
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var delayedJob: UUID?
@@ -196,11 +185,10 @@ private struct ProgressLockKeyMonitor: NSViewRepresentable {
     }
 }
 
-/// "Stop copying?" for the panel's Copy: attached at Root, since the Export
-/// sheet has closed. Only its Stop Copying sets the worker's cancel flag.
+/// Attached at Root, since the Export sheet has closed. Only its Stop
+/// Copying sets the worker's cancel flag.
 struct CopyStopConfirmation: View {
     @ObservedObject var store: SessionStore
-    /// Fires when the handed-off Export flow's worker changes.
     @ObservedObject var relay: ObservableRelay
 
     var body: some View {
@@ -209,9 +197,8 @@ struct CopyStopConfirmation: View {
             .accessibilityHidden(true)
             .confirmationDialog(
                 L10n.text("Stop copying?"),
-                isPresented: Binding(
-                    get: { exporter?.isCopyStopConfirmationPresented == true },
-                    set: { if !$0 { exporter?.dismissCopyStopConfirmation() } }),
+                isPresented: .presence({ exporter?.isCopyStopConfirmationPresented == true },
+                                       onDismiss: { exporter?.dismissCopyStopConfirmation() }),
                 titleVisibility: .visible
             ) {
                 Button(L10n.text("Stop Copying")) { exporter?.confirmCopyStop() }

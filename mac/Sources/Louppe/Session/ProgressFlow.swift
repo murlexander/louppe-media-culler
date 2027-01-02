@@ -1,9 +1,7 @@
 import Foundation
 
-/// A job reported by the glass progress panel (`ProgressPanelLayer`) that
-/// locks the window while it runs: no clicks, review keys, menus or toolbar
-/// reach the session until it ends. Sheets set a job up; the panel reports
-/// it. The store holds at most one (`SessionStore.progressFlow`).
+/// The one job on the progress panel (`ProgressPanelLayer`), which locks the
+/// window while it runs (`SessionStore.progressFlow`).
 struct ProgressFlow: Equatable {
     enum Kind: Equatable {
         case cleanUp

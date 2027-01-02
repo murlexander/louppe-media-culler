@@ -32,8 +32,6 @@ final class ReviewCollectionKnobLabel {
     /// The scroller's own value description, restored when the drag ends.
     private var priorValueDescription: String??
     private(set) var text: String?
-    var isShowing: Bool { !overlay.isHidden }
-    var frame: CGRect { overlay.frame }
 
     init(scroll: ReviewCollectionScrollView) {
         self.scroll = scroll
@@ -128,8 +126,7 @@ final class ReviewCollectionKnobLabel {
 
     @objc private func didLiveScroll(_ notification: Notification) {
         guard let start = trackingStartY, let scroll else { return }
-        // Show on the first real vertical movement, then follow the knob even
-        // if it returns to the starting offset.
+        // Once shown, it stays even at the starting offset.
         if overlay.isHidden, scroll.contentView.bounds.minY == start { return }
         present()
     }
@@ -148,7 +145,7 @@ final class ReviewCollectionKnobLabel {
     }
 
     #if LOUPPE_TEST_SEAMS
-    /// Presents at the current offset without a drag, for static captures.
+    /// Without a drag, for static captures.
     func presentForCapture() {
         guard let scroll else { return }
         begin(scroll)
@@ -251,8 +248,6 @@ final class ReviewCollectionKnobLabelOverlay: NSView {
 }
 
 struct ReviewCollectionKnobLabelContent: View {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
     let text: String
 
     var body: some View {
@@ -263,8 +258,7 @@ struct ReviewCollectionKnobLabelContent: View {
             .truncationMode(.middle)
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
-            .modifier(FloatingControlSurface(shape: Capsule(), reduceTransparency: reduceTransparency,
-                                             contrast: contrast, role: .panel))
+            .modifier(FloatingControlSurface(shape: Capsule(), role: .panel))
             .accessibilityHidden(true)
     }
 }

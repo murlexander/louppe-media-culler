@@ -65,9 +65,4 @@ extension SessionStore {
         sort = preferences.defaultSort
         isGroupingEnabled = preferences.isGroupingEnabled
     }
-
-    var browserEntries: [PreparedSessionIndex.VisibleEntry] {
-        _ = visibleIndices
-        return preparedIndex.visibleEntries
-    }
 }

@@ -416,9 +416,7 @@
 "Longest first" = "时长由长到短";
 "Look closer and find similar photos" = "查看细节，查找相似照片";
 "Looking for media…" = "寻找媒体...";
-"Louppe ExFAT move probe" = "Louppe ExFAT 移动测试";
 "Louppe Help" = "Louppe 帮助";
-"Louppe collision guard" = "Louppe 冲突保护";
 "Louppe could not advance its durable file-safety record: {0}" = "Louppe 无法推进持久化的文件安全记录：{0}";
 "Louppe could not associate {0} with exactly one media file. Nothing was changed." = "Louppe 无法将 {0} 匹配到唯一的媒体文件。未更改任何内容。";
 "Louppe could not complete its ExFAT safety check: {0}" = "Louppe 无法完成 ExFAT 安全检查：{0}";
@@ -795,7 +793,6 @@
 "Show Browser" = "显示浏览器";
 "Show Details" = "显示详情";
 "Show First Folder" = "显示第一个文件夹";
-"Show Item" = "显示项目";
 "Show Info" = "显示信息";
 "Show Preview Clipping Overlay" = "显示预览剪切叠层";
 "Show Videos Only" = "只显示视频";
@@ -1136,7 +1133,6 @@
 "identical files" = "相同的文件";
 "increase grid size" = "增加网格大小";
 "independent files" = "独立文件";
-"item" = "项目";
 "keep jpeg" = "保留 JPEG";
 "keep only yes" = "仅保留标为是的项目";
 "keep photo" = "保留照片";
@@ -1240,7 +1236,6 @@
 "{0} available · Capacity unknown" = "可用 {0} · 总容量未知";
 "{0} changed after it was scanned. Rescan the folder before changing files." = "{0} 在扫描后发生了变化。更改文件前，请重新扫描文件夹。";
 "{0} color label" = "{0} 颜色标签";
-"{0} duration: {1}" = "{0} 时长：{1}";
 "{0} exists in both locations; Louppe left both untouched." = "{0} 同时存在于两个位置；Louppe 未修改任何一个。";
 "{0} failed for {1} ({2}: {3})." = "{0} 处理 {1} 时失败（{2}：{3}）。";
 "{0} fps" = "{0} fps";
@@ -1272,7 +1267,6 @@
 "Show capture bursts" = "显示连拍组";
 "inferred dates" = "推断的时间";
 
-/* Quality cues, capture bursts, and date evidence. */
 "Checks found matching photos. Select one to continue reviewing." = "检查发现了匹配的照片。请选择一张以继续审阅。";
 "Choose a matching item" = "选择匹配的项目";
 
@@ -1458,10 +1452,8 @@
 "Seek video by five seconds in Gallery" = "在画廊视频中跳转五秒";
 "Clear selection" = "清除选择";
 
-/* Multiple keyboard shortcuts and context-specific assignments. */
 "Open folder" = "打开文件夹";
 
-/* Multiple keyboard shortcuts and context-specific assignments. */
 "Settings" = "设置";
 
 /* Help: renaming keepers. */
@@ -1561,7 +1553,6 @@
 "This photo couldn’t be loaded." = "无法载入此照片。";
 "This video couldn’t be loaded." = "无法载入此视频。";
 "This file is too large to open here. The limit is 5 GB." = "此文件太大，无法在这里打开。上限为 5 GB。";
-"Availability" = "可用性";
 /* Settings pages. */
 "General" = "通用";
 
@@ -1756,9 +1747,9 @@
 "reset stars" = "重置星级";
 "remove color labels" = "清除颜色标签";
 
-/* 1.15 scroller date label */
+/* Scroller date label */
 
-/* 1.15 drag-out, Open With, Maps */
+/* Drag-out, Open With, Maps */
 "Share…" = "共享…";
 "Send the selected originals with AirDrop, Messages or another app" = "通过隔空投送、信息或其他应用发送所选原始文件";
 "Send these originals with AirDrop, Messages or another app instead of copying them to a folder." = "通过隔空投送、信息或其他应用发送这些原始文件，而不是拷贝到文件夹。";

@@ -11,9 +11,7 @@ final class ExportSelectionConfigurationTests: XCTestCase {
             item("UNRATED.JPG", decision: .yes),
             item("OUTSIDE.JPG", decision: .yes),
         ]
-        let configuration = ExportSelectionConfiguration.initial(
-            hasExplicitSelection: true
-        )
+        let configuration = ExportSelectionConfiguration.initial(hasExplicitSelection: true)
 
         XCTAssertEqual(configuration.scope, .selected)
         XCTAssertEqual(
@@ -52,9 +50,7 @@ final class ExportSelectionConfigurationTests: XCTestCase {
             item("HIDDEN_KEEPER.JPG", decision: .yes),
             item("VISIBLE_NO.JPG", decision: .no),
         ]
-        let configuration = ExportSelectionConfiguration.initial(
-            hasExplicitSelection: false
-        )
+        let configuration = ExportSelectionConfiguration.initial(hasExplicitSelection: false)
 
         XCTAssertEqual(configuration.scope, .filtered)
         XCTAssertEqual(

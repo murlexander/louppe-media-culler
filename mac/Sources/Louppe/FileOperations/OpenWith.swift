@@ -58,7 +58,7 @@ protocol OpenWithWorkspace: Sendable {
     func displayName(ofApplicationAt url: URL) -> String
     func version(ofApplicationAt url: URL) -> String?
     func defaultApplicationURL(toOpen fileURL: URL) -> URL?
-    /// The app's Finder icon. Called only off-main, by the catalog refresh.
+    /// Called only off-main, by the catalog refresh.
     func icon(ofApplicationAt url: URL) -> NSImage
     func open(_ urls: [URL], withApplicationAt applicationURL: URL,
               completion: @escaping @Sendable ((any Error)?) -> Void)
@@ -138,7 +138,6 @@ final class PhotoEditorCatalog: ObservableObject {
         if refreshTask != nil { staleDuringRefresh = true }
     }
 
-    /// Called by every Open With menu and the palette when they are built.
     func refreshIfStale() {
         guard refreshTask == nil else { return }
         if let refreshedAt, ContinuousClock.now - refreshedAt < Self.refreshInterval { return }
@@ -174,7 +173,6 @@ final class PhotoEditorCatalog: ObservableObject {
         return Snapshot(editors: editors, icons: icons)
     }
 
-    /// Icons and rows change together, so a row never shows another copy's icon.
     private func publish(_ snapshot: Snapshot) {
         icons = snapshot.icons
         if editors != snapshot.editors { editors = snapshot.editors }
@@ -243,7 +241,7 @@ struct OpenWithPlan: Equatable, Sendable {
     /// More originals than this in one action ask first; this many open directly.
     static let confirmationLimit = 50
 
-    /// Physical files that will be sent: a RAW+JPEG pair counts as two.
+    /// A RAW+JPEG pair counts as two.
     var openingFileCount: Int { requests.reduce(0) { $0 + $1.urls.count } }
     var requiresConfirmation: Bool { openingFileCount > Self.confirmationLimit }
 
