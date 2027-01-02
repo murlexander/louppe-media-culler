@@ -277,11 +277,11 @@ struct LibraryOriginals: PhotoOriginals {
 
 /// The words.
 extension SharedFiles {
-    private static func are(_ count: Int, _ one: String, _ more: String) -> String { count == 1 ? "1 " + one : "\(count.formatted()) " + more }
+    private static func are(_ count: Int, _ one: String, _ more: String) -> String { count == 1 ? "1 " + one : "\(count.written) " + more }
 
     var title: String {
         if total == 1 { return "Can’t Share It" }
-        return files.isEmpty ? "None of the \(total.formatted()) Can Be Shared" : "\((total - files.count).formatted()) of \(total.formatted()) Can’t Be Shared"
+        return files.isEmpty ? "None of the \(total.written) Can Be Shared" : "\((total - files.count).written) of \(total.written) Can’t Be Shared"
     }
 
     var reasons: String {

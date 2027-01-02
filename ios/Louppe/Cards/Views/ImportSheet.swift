@@ -228,7 +228,7 @@ struct ImportSheet: View {
     static func second(_ count: Int, of total: Int) -> String? {
         if count == 0 { return nil }
         if total == 1 { return "Its other file was imported before, so this one becomes a second photo." }
-        return count == 1 ? "The other file of 1 of them was imported before, so it becomes a second photo." : "The other files of \(count.formatted()) of them were imported before, so they become second photos."
+        return count == 1 ? "The other file of 1 of them was imported before, so it becomes a second photo." : "The other files of \(count.written) of them were imported before, so they become second photos."
     }
 
     /// What the guess can do for these photos, or nil if that is nothing.

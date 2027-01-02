@@ -300,7 +300,7 @@ final class GridCell: UICollectionViewCell {
         get {
             guard let face else { return nil }
             let when = face.cover.when(.dateTime.day().month(.wide).hour().minute())
-            guard face.stack.count == 1 else { return "Group of \(face.stack.count.formatted()) photos, \(when)" }
+            guard face.stack.count == 1 else { return "Group of \(face.stack.count.written) photos, \(when)" }
             return face.cover.isVideo ? "Video, \(when)" : CardPhoto.kind(of: face.cover.id) == nil ? "Photo, \(when)" : "\(Self.fileName(face)!) photo, \(when)"
         }
         set {}

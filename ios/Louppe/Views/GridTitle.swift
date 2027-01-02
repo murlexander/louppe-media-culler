@@ -17,22 +17,22 @@ struct GridTitle {
         guard filter.isOn else {
             if isListing { return [CardWords.state(.listing, counts.total)] }
             let all = CardWords.count(counts.total)
-            if let grouped { return ["Grouping \(grouped.formatted()) of \((toGroup ?? counts.total).formatted())"] }
-            let tail = scenes.map { " in \($0.formatted()) \($0 == 1 ? "group" : "groups")" } ?? ""
+            if let grouped { return ["Grouping \(grouped.written) of \((toGroup ?? counts.total).written)"] }
+            let tail = scenes.map { " in \($0.written) \($0 == 1 ? "group" : "groups")" } ?? ""
             return [all + tail, all]
         }
         let going = isListing ? ", still reading" : grouped != nil ? ", grouping" : ""
         switch (filter.what, filter.mark) {
         case (.everything, nil):
             let all = CardWords.count(counts.matching)
-            return ["\(all), \(counts.hiddenCount.formatted()) of them usually hidden\(going)", "\(all), \(counts.hiddenCount.formatted()) usually hidden\(going)", all + going]
+            return ["\(all), \(counts.hiddenCount.written) of them usually hidden\(going)", "\(all), \(counts.hiddenCount.written) usually hidden\(going)", all + going]
         default:
             let whole = filter.what == .everything ? counts.total + counts.hiddenCount : counts.total
             let name = filter.name(besidePairs: counts.hasPairs)
-            return ["\(name), \(counts.matching.formatted()) of \(whole.formatted())\(going)", "\(name), \(counts.matching.formatted())\(going)"]
-                + (filter.chosen.count > 1 ? ["\(filter.chosen.count) types, \(counts.matching.formatted())\(going)"] : [])
+            return ["\(name), \(counts.matching.written) of \(whole.written)\(going)", "\(name), \(counts.matching.written)\(going)"]
+                + (filter.chosen.count > 1 ? ["\(filter.chosen.count) types, \(counts.matching.written)\(going)"] : [])
                 // Nothing else in the bar says which mark it is.
-                + (filter.mark.map { ["\(GridFilter.name($0)), \(counts.matching.formatted())\(going)"] } ?? [])
+                + (filter.mark.map { ["\(GridFilter.name($0)), \(counts.matching.written)\(going)"] } ?? [])
         }
     }
 

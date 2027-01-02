@@ -130,7 +130,7 @@ final class LouppeModel {
         if decisions.isUntouched { decisions.adopt(loaded.decisions) } else { decisions.adopt(loaded.decisions); isDirty = true }
         switch loaded.state {
         case .good: return
-        case .partial(let count): problem = count == 1 ? "One mark could not be read. All the others are here." : "\(count.formatted()) marks could not be read. All the others are here."
+        case .partial(let count): problem = count == 1 ? "One mark could not be read. All the others are here." : "\(count.written) marks could not be read. All the others are here."
         case .restored: problem = "The saved marks were damaged. They have been restored from the second copy."
         case .lost: problem = "Your earlier marks were damaged and could not be restored. The damaged file is kept."
         }
