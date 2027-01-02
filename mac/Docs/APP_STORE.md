@@ -259,7 +259,7 @@ processing; the first delivery is unaffected.
 ## Screenshots
 
 Store and website screenshots come from a committed SHA after UI work has
-stopped (`git log <sha>..origin/main -- Sources/Louppe/Views` is empty), and
+stopped (`git log <sha>..origin/main -- Sources/Louppe` is empty), and
 they must show the **active** window: colored traffic lights, accent-colored
 selection, live Liquid Glass. Offscreen captures (`Scripts/capture_ui.sh`)
 always render inactive, so they are for layout review only. Active captures need
@@ -294,7 +294,5 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer ./build_app.sh --app-st
 Packaging requires the correct team’s Store certificates. App Store Connect
 requires an authorized account and complete listing/review fields.
 
-See [7 October readiness](Archive/2026-10-07/APP_STORE_READINESS_2026-10-07.md) for fixes,
-validation, review notes, and remaining acceptance gates. Developer ID signing
-can test sandbox permissions locally; upload requires Apple Distribution and
+Developer ID signing can test sandbox permissions locally; upload requires Apple Distribution and
 installer signatures.

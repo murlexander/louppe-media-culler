@@ -18,9 +18,11 @@ Every source/binary distribution must include complete
 
 ## 4 November 2026 dependency review (1.13)
 
+This review covered Expat 2.9.0. Louppe now uses 2.11.0, as listed above.
+
 - Sparkle 2.10.1 archive SHA-256 matches `Package.swift`; it is the latest
   release. All GitHub advisories affect 2.9.5 or earlier.
-- All 39 vendored Expat files, and Adobe's include-layout copy, are
+- All 39 Expat files vendored then, and Adobe's include-layout copy, were
   byte-identical to the official `expat-2.9.0.tar.xz` (recorded SHA-256). `COPYING` and Adobe's
   `LICENSE` match `Packaging/ThirdPartyLicenses/`.
 - 275 of 278 vendored XMP Toolkit files match the pinned revision. The other
@@ -33,7 +35,7 @@ Every source/binary distribution must include complete
   XMPCore never calls `XML_ParserReset` or creates external-entity subparsers;
   `XML_GE=0` plus the DOCTYPE ban prevent entity expansion; and the
   `storeAtts` overflow needs over a billion attributes, beyond the 64 MiB input
-  limit. Update during the next scheduled dependency refresh.
+  limit.
 - Fixed one exposure: XMPCore's process-wide namespace table grew without bound
   (see the [vendor README](../Sources/XMPBridge/Vendor/README.md)).
   `XMPSecurityTests` now covers entity expansion, external DTDs, undeclared

@@ -11,88 +11,88 @@ in `SessionStoreOwner`, which never publishes, and passes it to every view.
 
 | File | Responsibility |
 |---|---|
-| `Sources/Louppe/LouppeApp.swift` | `@main`, window scene, menu-bar commands |
-| `Sources/Louppe/SessionStore.swift` | Main-actor ratings/counts, undo, navigation, selection, prepared filters/sort/day groups, file operations, save snapshots, recents |
-| `Sources/Louppe/ReviewPreferences.swift` | App-domain review defaults; independent of folder session snapshots |
-| `Sources/Louppe/PhotoPlaces.swift`, `MapClustering.swift` | Pure coordinates, areas (date line and poles), the place filter, and grouping per zoom step |
-| `Sources/Louppe/MapReviewState.swift` | The map view's consent, located items and canvas while one folder is open |
-| `Sources/Louppe/SessionStore+Map.swift` | What clicks, ⌘A, arrows and Return reach on the map: visible items with a location |
-| `Sources/Louppe/Views/MapCanvas.swift` | Every MapKit call: pins, clicks, Shift-drag, fitting and following |
-| `Sources/Louppe/ConnectedDrives.swift` | Read-only physical-drive discovery, capacity snapshots, mounted-device identity, and welcome-screen refresh lifecycle |
-| `Sources/Louppe/ConnectedCameras.swift` | The only ImageCaptureCore code: finds PTP cameras; one session that lists, reads and deletes |
-| `Sources/Louppe/CameraFolder.swift` | An open camera: `readable(url, need)` gives readers a local file with the parts they need; one queue to the camera, urgent photos first |
-| `Sources/Louppe/CameraStandIns.swift` | The folder of empty files that stands for the camera's list, so scanning, ratings and filters work unchanged |
-| `Sources/Louppe/CameraFileLayout.swift` | Where a RAW format keeps its details and preview |
-| `Sources/Louppe/RAWEngine.swift` | The lock around the system RAW engine |
-| `Sources/Louppe/CameraMovies.swift` | Clips played from the camera through an asset resource loader |
-| `Sources/Louppe/CameraSession.swift` | The open camera's connection: refresh, reconnection, and the opening shown in the panel |
-| `Sources/Louppe/SessionStore+Camera.swift`, `CameraCleanUp.swift` | A camera's place in the session; Clean Up through the Mac's Trash |
-| `Sources/Louppe/PhotosLibraryDeletion.swift`, `SessionStore+PhotosDeletion.swift` | Clean Up in an Apple Photos review: what can go, the confirmation, and the one request to PhotoKit |
-| `Sources/Louppe/ConnectionSpeed.swift` | Whether a USB camera, drive or folder's drive runs below its own speed: a pure decision and read-only IORegistry lookups |
-| `Sources/Louppe/PreparedSessionIndex.swift` | Pure item-ID/sort/filter/group/header/location maps projected by `SessionStore`; owns stable Grid group identity and performance signposts |
-| `Sources/Louppe/SelectionState.swift` | Pure stable-ID/index selection authority: range, edge, toggle, rubber-band, filter intersection, and generation remapping; projected by `SessionStore` |
-| `Sources/Louppe/SessionRatingRecovery.swift` | Bounded full-content fingerprints, fresh descriptor/identity validation, and saved-decision recovery policy |
-| `Sources/Louppe/SessionPersistence.swift` | Folder identity, typed sidecar/backup outcomes, process locks, raw-byte CAS, generations, schema validation, durable actor writes |
-| `Sources/Louppe/DurableFileIO.swift` | POSIX write/sync/rename/directory-sync boundary shared by sessions and file-operation journals |
-| `Sources/Louppe/FileOperationJournal.swift` | Per-file durable Copy/Move/Rename/Organize/Trash/undo checkpoints, stable file identity, and launch recovery |
-| `Sources/Louppe/CleanUpWorker.swift` | Background Trash/restore file loops, progress throttling, pair rollback, O(n+k) restoration merge |
-| `Sources/Louppe/FolderScanner.swift` | Recursive scans, deterministic volume-aware RAW+companion pairing, lazy JPEG metadata, pairing projection, chronological sort |
-| `Sources/Louppe/PinnedFolders.swift` | Durable identity-bound pins/bookmarks and bounded independent current/viewport positions, separate from decisions/caches |
-| `Sources/Louppe/PinnedFolderPreparation.swift` | Serial, cancellable background cache warm-up for pinned folders while Welcome is idle |
-| `Sources/Louppe/ArchiveFolderIndex.swift` | Exact directory manifest, deterministic native-tree nodes, pair-aware counts and subtree membership postings |
-| `Sources/Louppe/ArchiveNavigationMemory.swift` | Bounded identity-bound per-folder UI positions and separate durable persistence |
-| `Sources/Louppe/SessionStore+ArchiveNavigation.swift` | Folder scope, leading pane, position restore and independent UI-state save checkpoints |
-| `Sources/Louppe/ArchiveMetadataIndex.swift` | Disposable revision-bound metadata observations with bounded per-folder/aggregate storage |
-| `Sources/Louppe/QualityCueEvidenceCache.swift` | Rebuildable per-folder clipping evidence (estimate or exact counts) under the caches root |
-| `Sources/Louppe/ForegroundWorkCoordinator.swift` | Shared cancellable interaction admission between existing bounded worker units |
-| `Sources/Louppe/SessionOpeningWorker.swift` and `SessionOpening*` helpers | Cancellable complete inventory/metadata preparation, saved-decision restoration, facets/index preparation, and opening-stage measurements before session publication |
-| `Sources/Louppe/ImagePipeline.swift` | ImageIO decoding, AVFoundation first frames, thumbnail memory/disk caches, prefetch |
-| `Sources/Louppe/JPEGDecoder.swift` | Ordinary JPEGs through the Mac's JPEG decoder and the GPU; nil means ImageIO |
-| `Sources/Louppe/FitPreviewCache.swift` | Decoded Fit previews within a count and byte limit; the photo used longest ago leaves first |
-| `Sources/Louppe/HistogramPipeline.swift` | Bounded photo-only luminance analysis plus cached Fit/phone-size clipping-warning previews |
-| `Sources/Louppe/CameraQualityWarnings.swift` | Pure independent ISO/shutter/near-white/near-black rules and exact evidence text |
-| `Sources/Louppe/QualityCueAnalysis.swift` | Small revision-bound numeric cue summaries and honest coverage states; reuses histogram workers |
-| `Sources/Louppe/DuplicateBurstAnalysis.swift` | Local, bounded exact-duplicate, likely-similar-preview, and capture-burst analysis for review-only groups |
-| `Sources/Louppe/HighResolutionImagePipeline.swift` | Lazy Core Image regions and bounded 100% tiles |
-| `Sources/Louppe/ZoomViewport.swift` | Pure backing-scale/normalized-position geometry and persistent non-published 100% viewport state |
-| `Sources/Louppe/TextPreviewLoader.swift` | Bounded actor-based Unicode text loading and native Markdown parsing for the current document |
-| `Sources/Louppe/Views/TextPreviewView.swift` | Read-only serif NSTextView with selection, scrolling, and web/email links |
-| `Sources/Louppe/VideoSupport.swift` | Native movie metadata loading, Info's movie details, duration formatting |
-| `Sources/Louppe/MovieCameraDetails.swift` | What a camera wrote into a movie: model, lens, exposure, film simulation, profile |
-| `Sources/Louppe/VideoPlaybackController.swift` | One shared AVPlayer for Gallery/Grid playback |
-| `Sources/Louppe/MetadataExtractor.swift` | EXIF reading for capture dates + info panel |
-| `Sources/Louppe/ExportManager.swift` | Export dialog state machine: destination prompt, copy/move orchestration |
-| `Sources/Louppe/ExportWorker.swift` | Background copy/move loops, pair-wide collision planning and rollback |
-| `Sources/Louppe/ExportDestinationValidator.swift` | Export preflight: source-tree exclusion, destination permission and capacity |
-| `Sources/Louppe/SourceOrganization.swift` | Pure source-folder hierarchy/rename, exact-path collision/XMP-family preflight, and preview planning |
-| `Sources/Louppe/SourceOrganizationWorker.swift` | Journaled source-folder moves/renames, exact directory creation, and in-session undo restoration |
-| `Sources/Louppe/FileRenaming.swift` | Pure filename recipes, preferred-date/fixed-time rendering, sanitization, sequencing, conflict numbering, and source-rename configuration |
-| `Sources/Louppe/Models.swift` | Physical `PhotoFile` records, projected `PhotoItem` groups, ratings/filter models, sidecar codables |
-| `Sources/Louppe/Views/RootView.swift` | Phase switch (welcome/scanning/session), `Color.appBackground` |
-| `Sources/Louppe/Views/WelcomeView.swift` | Start screen + cancellable scanning progress |
-| `Sources/Louppe/Views/SessionView.swift` | Toolbar (incl. sort menu), export sheet, the shared Info inspector (native `.inspector`, 260–380 pt, default 280, hosted outside the Gallery/Grid switch so its tasks survive mode changes), **all single-key hotkeys** (`handleKey`) |
-| `Sources/Louppe/Views/FilterView.swift` | Toolbar filter popover: metadata search, subfolder / file-type / camera / lens toggles |
-| `Sources/Louppe/Views/FilterDateSection.swift` | Filter's Date taken section: range, year, or individual-date modes with independent choices |
-| `Sources/Louppe/Views/GalleryView.swift` | Gallery media layout: Browser / photo |
-| `Sources/Louppe/Views/BrowserView.swift` | Optional vertical thumbnail Browser with day separators |
-| `Sources/Louppe/Views/GridView.swift` | Grid view, day-grouped rows, click-to-rate, rubber-band selection |
-| `Sources/Louppe/Views/MetadataPanel.swift` | Info panel (filename header, photo histogram, camera, exposure row, fields) |
-| `Sources/Louppe/Views/HistogramView.swift` | Photo-only histogram, RAW source tag, and the Gallery focus-peaking and clipping toggles |
-| `Sources/Louppe/Views/CameraQualityWarningsView.swift` | Shared cue evidence in Info/tile popovers, accessible tile glyphs, and independent settings |
-| `Sources/Louppe/Views/MediaTileView.swift` | One Browser/Grid tile: picture, badges, caption, pointer, VoiceOver |
-| `Sources/Louppe/Views/MediaTileLook.swift` | A tile's colors, and the pictures of its badges |
-| `Sources/Louppe/Views/MediaTileMenu.swift` | A tile's context menu |
-| `Sources/Louppe/Views/ThumbnailView.swift` | Badge placement, rating badge, and the drawings for audio, text and unsupported files |
-| `Sources/Louppe/Views/MediaTileAccessibility.swift` | Shared VoiceOver descriptions for Browser/Grid tiles |
-| `Sources/Louppe/Views/FullImageView.swift` | Large photo with fit / 100% / phone-size zoom |
-| `Sources/Louppe/Views/ActualSizeImageView.swift` | Persistent AppKit scroll view that displays source-pixel tiles and carries pan position across photos |
-| `Sources/Louppe/Views/VideoPlayerView.swift` | Native AVPlayerView bridge for Gallery/Grid playback |
-| `Sources/Louppe/Views/ExportView.swift` | Export dialog: setup with inline checks, confirmations, and a result with problems; the job itself runs on the progress panel |
-| `Sources/Louppe/ExportFlowOwner.swift` | One Export flow's owner (`SessionStore.exportFlow`): the `ExportManager`, the sidecar check and the mode a reopened sheet starts in; `presentExport` starts it and Root's sheet dismissal (`endExportFlow()`) ends it |
-| `Sources/Louppe/Views/OrganizeSourceView.swift` | Source-folder scope, draggable folder levels, preview and confirmation sheet |
-| `Sources/Louppe/Views/RenameFilesView.swift` | Single-family and metadata-batch source rename preview and confirmation sheet |
-| `Sources/Louppe/Views/ReorderableRows.swift` | Shared drag-to-reorder for form rows: accent insertion line at the target gap and the matching move |
-| `Tests/LouppeTests/CrashBoundaryTests.swift` | Kills a real process before each flush of Copy, Organize and Move, then recovers; opt-in |
+| `Sources/Louppe/App/LouppeApp.swift` | `@main`, window scene, menu-bar commands |
+| `Sources/Louppe/Session/SessionStore.swift` | Main-actor ratings/counts, undo, navigation, selection, prepared filters/sort/day groups, file operations, save snapshots, recents |
+| `Sources/Louppe/App/ReviewPreferences.swift` | App-domain review defaults; independent of folder session snapshots |
+| `Sources/Louppe/Map/PhotoPlaces.swift`, `MapClustering.swift` | Pure coordinates, areas (date line and poles), the place filter, and grouping per zoom step |
+| `Sources/Louppe/Map/MapReviewState.swift` | The map view's consent, located items and canvas while one folder is open |
+| `Sources/Louppe/Map/SessionStore+Map.swift` | What clicks, ⌘A, arrows and Return reach on the map: visible items with a location |
+| `Sources/Louppe/Map/MapCanvas.swift` | Every MapKit call: pins, clicks, Shift-drag, fitting and following |
+| `Sources/Louppe/Folders/ConnectedDrives.swift` | Read-only physical-drive discovery, capacity snapshots, mounted-device identity, and welcome-screen refresh lifecycle |
+| `Sources/Louppe/Cameras/ConnectedCameras.swift` | The only ImageCaptureCore code: finds PTP cameras; one session that lists, reads and deletes |
+| `Sources/Louppe/Cameras/CameraFolder.swift` | An open camera: `readable(url, need)` gives readers a local file with the parts they need; one queue to the camera, urgent photos first |
+| `Sources/Louppe/Cameras/CameraStandIns.swift` | The folder of empty files that stands for the camera's list, so scanning, ratings and filters work unchanged |
+| `Sources/Louppe/Cameras/CameraFileLayout.swift` | Where a RAW format keeps its details and preview |
+| `Sources/Louppe/Media/RAWEngine.swift` | The lock around the system RAW engine |
+| `Sources/Louppe/Cameras/CameraMovies.swift` | Clips played from the camera through an asset resource loader |
+| `Sources/Louppe/Cameras/CameraSession.swift` | The open camera's connection: refresh, reconnection, and the opening shown in the panel |
+| `Sources/Louppe/Cameras/SessionStore+Camera.swift`, `CameraCleanUp.swift` | A camera's place in the session; Clean Up through the Mac's Trash |
+| `Sources/Louppe/Photos/PhotosLibraryDeletion.swift`, `SessionStore+PhotosDeletion.swift` | Clean Up in an Apple Photos review: what can go, the confirmation, and the one request to PhotoKit |
+| `Sources/Louppe/Folders/ConnectionSpeed.swift` | Whether a USB camera, drive or folder's drive runs below its own speed: a pure decision and read-only IORegistry lookups |
+| `Sources/Louppe/Session/PreparedSessionIndex.swift` | Pure item-ID/sort/filter/group/header/location maps projected by `SessionStore`; owns stable Grid group identity and performance signposts |
+| `Sources/Louppe/Session/SelectionState.swift` | Pure stable-ID/index selection authority: range, edge, toggle, rubber-band, filter intersection, and generation remapping; projected by `SessionStore` |
+| `Sources/Louppe/Session/SessionRatingRecovery.swift` | Bounded full-content fingerprints, fresh descriptor/identity validation, and saved-decision recovery policy |
+| `Sources/Louppe/Session/SessionPersistence.swift` | Folder identity, typed sidecar/backup outcomes, process locks, raw-byte CAS, generations, schema validation, durable actor writes |
+| `Sources/Louppe/FileOperations/DurableFileIO.swift` | POSIX write/sync/rename/directory-sync boundary shared by sessions and file-operation journals |
+| `Sources/Louppe/FileOperations/FileOperationJournal.swift` | Per-file durable Copy/Move/Rename/Organize/Trash/undo checkpoints, stable file identity, and launch recovery |
+| `Sources/Louppe/FileOperations/CleanUpWorker.swift` | Background Trash/restore file loops, progress throttling, pair rollback, O(n+k) restoration merge |
+| `Sources/Louppe/Folders/FolderScanner.swift` | Recursive scans, deterministic volume-aware RAW+companion pairing, lazy JPEG metadata, pairing projection, chronological sort |
+| `Sources/Louppe/Folders/PinnedFolders.swift` | Durable identity-bound pins/bookmarks and bounded independent current/viewport positions, separate from decisions/caches |
+| `Sources/Louppe/Folders/PinnedFolderPreparation.swift` | Serial, cancellable background cache warm-up for pinned folders while Welcome is idle |
+| `Sources/Louppe/Folders/ArchiveFolderIndex.swift` | Exact directory manifest, deterministic native-tree nodes, pair-aware counts and subtree membership postings |
+| `Sources/Louppe/Folders/ArchiveNavigationMemory.swift` | Bounded identity-bound per-folder UI positions and separate durable persistence |
+| `Sources/Louppe/Folders/SessionStore+ArchiveNavigation.swift` | Folder scope, leading pane, position restore and independent UI-state save checkpoints |
+| `Sources/Louppe/Folders/ArchiveMetadataIndex.swift` | Disposable revision-bound metadata observations with bounded per-folder/aggregate storage |
+| `Sources/Louppe/Media/QualityCueEvidenceCache.swift` | Rebuildable per-folder clipping evidence (estimate or exact counts) under the caches root |
+| `Sources/Louppe/App/ForegroundWorkCoordinator.swift` | Shared cancellable interaction admission between existing bounded worker units |
+| `Sources/Louppe/Folders/SessionOpeningWorker.swift` and `SessionOpening*` helpers | Cancellable complete inventory/metadata preparation, saved-decision restoration, facets/index preparation, and opening-stage measurements before session publication |
+| `Sources/Louppe/Media/ImagePipeline.swift` | ImageIO decoding, AVFoundation first frames, thumbnail memory/disk caches, prefetch |
+| `Sources/Louppe/Media/JPEGDecoder.swift` | Ordinary JPEGs through the Mac's JPEG decoder and the GPU; nil means ImageIO |
+| `Sources/Louppe/Media/FitPreviewCache.swift` | Decoded Fit previews within a count and byte limit; the photo used longest ago leaves first |
+| `Sources/Louppe/Media/HistogramPipeline.swift` | Bounded photo-only luminance analysis plus cached Fit/phone-size clipping-warning previews |
+| `Sources/Louppe/Media/CameraQualityWarnings.swift` | Pure independent ISO/shutter/near-white/near-black rules and exact evidence text |
+| `Sources/Louppe/Media/QualityCueAnalysis.swift` | Small revision-bound numeric cue summaries and honest coverage states; reuses histogram workers |
+| `Sources/Louppe/Media/DuplicateBurstAnalysis.swift` | Local, bounded exact-duplicate, likely-similar-preview, and capture-burst analysis for review-only groups |
+| `Sources/Louppe/Media/HighResolutionImagePipeline.swift` | Lazy Core Image regions and bounded 100% tiles |
+| `Sources/Louppe/Media/ZoomViewport.swift` | Pure backing-scale/normalized-position geometry and persistent non-published 100% viewport state |
+| `Sources/Louppe/Media/TextPreviewLoader.swift` | Bounded actor-based Unicode text loading and native Markdown parsing for the current document |
+| `Sources/Louppe/Review/TextPreviewView.swift` | Read-only serif NSTextView with selection, scrolling, and web/email links |
+| `Sources/Louppe/Media/VideoSupport.swift` | Native movie metadata loading, Info's movie details, duration formatting |
+| `Sources/Louppe/Media/MovieCameraDetails.swift` | What a camera wrote into a movie: model, lens, exposure, film simulation, profile |
+| `Sources/Louppe/Media/VideoPlaybackController.swift` | One shared AVPlayer for Gallery/Grid playback |
+| `Sources/Louppe/Media/MetadataExtractor.swift` | EXIF reading for capture dates + info panel |
+| `Sources/Louppe/Export/ExportManager.swift` | Export dialog state machine: destination prompt, copy/move orchestration |
+| `Sources/Louppe/Export/ExportWorker.swift` | Background copy/move loops, pair-wide collision planning and rollback |
+| `Sources/Louppe/Export/ExportDestinationValidator.swift` | Export preflight: source-tree exclusion, destination permission and capacity |
+| `Sources/Louppe/FileOperations/SourceOrganization.swift` | Pure source-folder hierarchy/rename, exact-path collision/XMP-family preflight, and preview planning |
+| `Sources/Louppe/FileOperations/SourceOrganizationWorker.swift` | Journaled source-folder moves/renames, exact directory creation, and in-session undo restoration |
+| `Sources/Louppe/FileOperations/FileRenaming.swift` | Pure filename recipes, preferred-date/fixed-time rendering, sanitization, sequencing, conflict numbering, and source-rename configuration |
+| `Sources/Louppe/Session/Models.swift` | Physical `PhotoFile` records, projected `PhotoItem` groups, ratings/filter models, sidecar codables |
+| `Sources/Louppe/App/RootView.swift` | Phase switch (welcome/scanning/session), `Color.appBackground` |
+| `Sources/Louppe/App/WelcomeView.swift` | Start screen + cancellable scanning progress |
+| `Sources/Louppe/Review/SessionView.swift` | Toolbar (incl. sort menu), export sheet, the shared Info inspector (native `.inspector`, 260–380 pt, default 280, hosted outside the Gallery/Grid switch so its tasks survive mode changes), **all single-key hotkeys** (`handleKey`) |
+| `Sources/Louppe/Review/FilterView.swift` | Toolbar filter popover: metadata search, subfolder / file-type / camera / lens toggles |
+| `Sources/Louppe/Review/FilterDateSection.swift` | Filter's Date taken section: range, year, or individual-date modes with independent choices |
+| `Sources/Louppe/Review/GalleryView.swift` | Gallery media layout: Browser / photo |
+| `Sources/Louppe/Review/BrowserView.swift` | Optional vertical thumbnail Browser with day separators |
+| `Sources/Louppe/Review/GridView.swift` | Grid view, day-grouped rows, click-to-rate, rubber-band selection |
+| `Sources/Louppe/Review/MetadataPanel.swift` | Info panel (filename header, photo histogram, camera, exposure row, fields) |
+| `Sources/Louppe/Review/HistogramView.swift` | Photo-only histogram, RAW source tag, and the Gallery focus-peaking and clipping toggles |
+| `Sources/Louppe/Review/CameraQualityWarningsView.swift` | Shared cue evidence in Info/tile popovers, accessible tile glyphs, and independent settings |
+| `Sources/Louppe/Review/MediaTileView.swift` | One Browser/Grid tile: picture, badges, caption, pointer, VoiceOver |
+| `Sources/Louppe/Review/MediaTileLook.swift` | A tile's colors, and the pictures of its badges |
+| `Sources/Louppe/Review/MediaTileMenu.swift` | A tile's context menu |
+| `Sources/Louppe/Review/ThumbnailView.swift` | Badge placement, rating badge, and the drawings for audio, text and unsupported files |
+| `Sources/Louppe/Review/MediaTileAccessibility.swift` | Shared VoiceOver descriptions for Browser/Grid tiles |
+| `Sources/Louppe/Review/FullImageView.swift` | Large photo with fit / 100% / phone-size zoom |
+| `Sources/Louppe/Review/ActualSizeImageView.swift` | Persistent AppKit scroll view that displays source-pixel tiles and carries pan position across photos |
+| `Sources/Louppe/Review/VideoPlayerView.swift` | Native AVPlayerView bridge for Gallery/Grid playback |
+| `Sources/Louppe/Export/ExportView.swift` | Export dialog: setup with inline checks, confirmations, and a result with problems; the job itself runs on the progress panel |
+| `Sources/Louppe/Export/ExportFlowOwner.swift` | One Export flow's owner (`SessionStore.exportFlow`): the `ExportManager`, the sidecar check and the mode a reopened sheet starts in; `presentExport` starts it and Root's sheet dismissal (`endExportFlow()`) ends it |
+| `Sources/Louppe/FileOperations/OrganizeSourceView.swift` | Source-folder scope, draggable folder levels, preview and confirmation sheet |
+| `Sources/Louppe/FileOperations/RenameFilesView.swift` | Single-family and metadata-batch source rename preview and confirmation sheet |
+| `Sources/Louppe/Design/ReorderableRows.swift` | Shared drag-to-reorder for form rows: accent insertion line at the target gap and the matching move |
+| `Tests/LouppeTests/FileOperations/CrashBoundaryTests.swift` | Kills a real process before each flush of Copy, Organize and Move, then recovers; opt-in |
 
 Read `Docs/PERFORMANCE.md` before changing concurrency, caches, filtering, or Clean Up.
 
@@ -316,7 +316,8 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
   is off (reserving shortened names and extension-qualified XMP too), remaining
   collisions and `.acr` companions block the plan, and ⌘Z
   restores the prior names during the open session. No other code path may
-  move originals; nothing ever hard-deletes.
+  move originals. Nothing hard-deletes, except Clean Up on a camera, which puts a
+  copy in the Mac's Trash first (`CameraCleanUp`).
 - Export preflight and worker preparation read exclusive-rename capability from
   the bound parent descriptor. Valid unsupported capability refuses Copy/Export
   Move before media or journals exist; unknown capability keeps the checked
@@ -783,7 +784,7 @@ are independent; XCTest defaults use disposable storage.
   steps are never dropped for memory; they follow only the 500-step limit.
 - Reset/recompute `visibleIndices` in the same turn as replacing/emptying
   `items` (see `openFolder`). Stale indices previously crashed rescan; retain
-  `visibleItems` bounds checks.
+  the bounds check in `visibleItem(at:)`.
 - Sort-only changes retain ID, physical-file and recovery maps; finite metadata
   sorts reuse a validated chronological permutation. Item replacement invalidates
   that permutation before another sort can run. Quality coverage counts update
@@ -823,8 +824,8 @@ are independent; XCTest defaults use disposable storage.
   `SelectionState.itemIDs` owns stable selection; `selectedIndices` projects the
   current generation. Structural changes clear both with `setSelectionIndices`
   or snapshot/remap IDs as same-folder rescan does. `applyFilter` removes hidden
-  IDs from both. Grid rubber-band hit testing uses `PreferenceKey` frames and
-  catches only rendered tiles; keep the grid lazy.
+  IDs from both. `ReviewCollection` owns Grid's rubber band and catches only
+  visible tiles; keep the grid lazy.
 - Review defaults belong to app `UserDefaults`, not sidecars. Apply layout
   defaults only on a new folder or closed session. Same-folder rescan preserves
   view, sort, and dividers. Fixed Yes/No intents (keys, palette, tile menu,
@@ -905,7 +906,7 @@ precedence over the remembered position; it keeps the opening's verified folder.
   dwell (JPEG XL only once 100% has been used in this process). Executing workers retain their lanes; unpromoted neighbour work holds
   at most one lane per pipeline.
   Matching-revision thumbnail pixels survive shared-cache eviction while retained
-  by a cell. Optional disk writes coalesce keys and retain at most 8 MiB/32 entries,
+  by a cell. Optional disk writes coalesce keys and retain at most 24 MiB/96 entries,
   including the active write; saturation drops optional writes without delaying pixels.
 - Fitted photo representation distinguishes a thumbnail stand-in from a ready
   full preview. The revision-bound loading state shows a small progress indicator
@@ -961,7 +962,8 @@ precedence over the remembered position; it keeps the opening's verified folder.
   speaks either overlay's new state.
 - Keep `GalleryView`'s `FullImageView` persistent; do not add `.id(item.id)`.
   Its AppKit viewport preserves normalized inspection position across photos.
-  `FullImageView.loadedItemID` prevents stale preview display.
+  `FullImageView` shows a picture only for the photo's current `contentRevision`,
+  display mode and decoder, so a stale preview never appears.
 - `RawImageRendering` supplies bounded Fit/Phone renders and lazy tiles.
   `RawDisplayMode` changes presentation keys, leaving thumbnails and linear RAW
   analysis unchanged. Labels follow completed visible pixels; fallback requires
@@ -1336,10 +1338,8 @@ precedence over the remembered position; it keeps the opening's verified folder.
 - `Scripts/localize_services.sh` derives Finder service labels from the same
   catalogs during packaging. It changes only staged display labels, preserving
   the service selector, folder types, port, and keyboard routing.
-- Native fixture coverage and remaining linguistic/layout gaps are recorded in
-  [the localization audit](Archive/2026-10-14/LOCALIZATION_AUDIT_2026-10-14.md). Alex
-  accepted manual release review on 15 October; no separate native-speaker
-  certification is recorded. See the current release-preparation record.
+- No native speaker has reviewed the translations. Errors and operation names
+  from macOS can stay in the system's language inside a translated message.
 
 - `RootView` shows Alex's support letter (`SupportLetterHosting`) only
   on a quiet Welcome and never beside a result;
@@ -1619,7 +1619,7 @@ precedence over the remembered position; it keeps the opening's verified folder.
   immediately and opens only on the second click; exclusive SwiftUI single/double
   gestures delay selection.
 - Share… (`OriginalFilesSharing.swift`) uses the same targets and off-main
-  existence check as Open With, minus the RAW of a pair (`forSharing`), then `NSSharingServicePicker`. File and palette
+  existence check as Open With, then `NSSharingServicePicker`. For a RAW+JPEG pair the person chooses whether the RAW goes along (`withoutPairedRAWs`). File and palette
   anchor below the toolbar's trailing end, context menus at the pointer. Export's
   button passes its snapshot's indices to `originalFileTargets(forItems:)`, which
   ignores the current view. `SharePresentation` holds read access until the
@@ -1817,45 +1817,45 @@ or font token scale. `SourceConventionsTests` guards these conventions.
 
 | Use | For |
 | --- | --- |
-| [`Palette.swift`](../Sources/Louppe/Views/Design/Palette.swift) | App background, foreground accent and filled-control accent, including the hand-tuned purple's appearance/contrast variants. |
-| [`AccentPalette` / `AccentDerivation`](../Sources/Louppe/Views/Design/AccentPalette.swift) | The four variants of the accent; pure OKLCH derivation for a custom color, with its contrast targets and clamps. |
-| [`LouppeAccentStore`](../Sources/Louppe/Views/Design/LouppeAccentStore.swift) | The one owner of the accent choice (`appearance.accent`). `Color.louppeAccent` reads it, so view bodies re-run on a change; nothing else observes the preference. |
-| [`LouppeToggleStyle`](../Sources/Louppe/Views/Design/LouppeToggleStyle.swift) | Native automatic, checkbox or switch toggles with readable white ink. |
-| [`CompactToolbarPopover`](../Sources/Louppe/Views/Design/CompactToolbarPopover.swift) | Sort/Filter heading with Reset icon, compact margins and width; no Done button, Esc closes. |
-| [`louppePopoverSurface()`](../Sources/Louppe/Views/Design/PopoverSurface.swift) | Every popover's background (thick material filling the popover, arrow included) and accent; applied last, after padding and frame; 14-point margins. |
-| [`PopoverScrollView`](../Sources/Louppe/Views/Design/PopoverScrollView.swift) | Scrolling rows in a toolbar popover: rows end on the content edge, and a small native scroller sits in the physical-right margin (LTR and RTL, overlay and always-shown scroll bars). |
-| [`FullWidthDisclosureStyle`](../Sources/Louppe/Views/Design/FullWidthDisclosureStyle.swift) | Native `DisclosureGroup` rows (Filter, Keyboard shortcuts) whose whole header row toggles, in LTR and RTL. |
-| [`RoundAccessoryButton`](../Sources/Louppe/Views/Design/AccessoryButton.swift) | Round bordered 24-point icon button inside panels, sheets and popovers (Reset, Remove, Help, Add). Buttons over photos and video are not this one: native glass circles the system sizes on macOS 26+, bordered circles earlier. `hitTarget` adds an invisible larger hit area without growing the row (Organize Remove: 36 pt); `roundAccessoryBezel` makes a round `Menu` match. |
-| [`settingsNumericFieldAppearance()`](../Sources/Louppe/Views/Design/NumericFieldAppearance.swift) | Trailing 76-point rounded numeric fields in Settings; callers own their drafts and commits. |
-| [`ShortcutHint`](../Sources/Louppe/Views/Design/ShortcutHint.swift) | Read-only, left-to-right monospaced shortcut hints for the palette and Help. |
-| [`ValueMenu`](../Sources/Louppe/Views/Design/ValueMenu.swift) | Borderless current-value picker with primary ink and a 22-point minimum label target. |
-| [`LabeledReadout`](../Sources/Louppe/Views/Design/LabeledReadout.swift) | Caption/value pairs read as one accessibility element. |
-| [`MediaBadgeBackdrop`](../Sources/Louppe/Views/Design/MediaBadgeBackdrop.swift) | Dark media-overlay badge surfaces respecting contrast and transparency preferences. |
-| [`ReviewCollectionMetrics`](../Sources/Louppe/Views/Design/ReviewCollectionMetrics.swift) | Browser/Grid geometry shared by rendering, measurement and keyboard navigation. |
-| [`ReviewEmptyState` / `ReviewEmptyStateView`](../Sources/Louppe/Views/Design/ReviewEmptyState.swift) | Session, grouped-review, folder and filter empty states with their remedies. |
-| [`ReviewTileMetrics` / `reviewTileSelectionOutline`](../Sources/Louppe/Views/Design/ReviewTileSelection.swift) | Ready/opening media corners and current/selected outlines; active purple and the system's neutral inactive-selection color. |
-| [`AdaptiveControlLayout`](../Sources/Louppe/Views/Design/AdaptiveControlLayout.swift) | Native-width rows or one aligned action column, without replacing children. Wide layouts keep trailing actions together; narrow layouts put each action on its own row, using equal-width native buttons on macOS 26+ and fitted native buttons on older systems. Banners reserve readable message space. |
-| [`SheetActions` / `SheetCancelButton` / `SheetPrimaryButton`](../Sources/Louppe/Views/Design/SheetActions.swift) | Adaptive leading/trailing actions, cancel-role Escape, and primary actions with explicit `runsOnReturn` and caller-owned gates. |
-| [`ExportPresetPicker` / `ExportDecisionsRow`](../Sources/Louppe/Views/ExportSelectionRows.swift) | Export's Preset row (matching preset or Custom) and its Decisions row of checkboxes. |
-| [`OperationProgressContent` / `RoundCloseButton`](../Sources/Louppe/Views/Design/OperationProgressContent.swift) | Every running job's panel content, shown by `ProgressPanel` on panel glass: centered headline that is the VoiceOver heading, bar with the stop ✕ beside it, count, centered notes. Escape runs every ✕ unless a confirmation owns it (`handlesEscape`); Copy's asks first. A step without a known total shows a moving bar. `RoundCloseButton` is that ✕ and every status panel's Close: a 24-point bezel with a 36-point hit square; `RoundCloseButton.glyphTint` switches its color in one place. |
-| [`SourceOperationProblemSheet`](../Sources/Louppe/Views/Design/SourceOperationProblemSheet.swift) | A Rename, Organize or restore result with problems, in its own RootView sheet; `KeepOpenNote` names each job's keep-open line. |
-| [`SourceFileOperationOutcomeView`](../Sources/Louppe/Views/Design/SourceFileOperationOutcomeView.swift) | Rename/Organize results with problems: errors, and Undo bound to the change's own undo record. |
-| [`StatusBanner`](../Sources/Louppe/Views/Design/StatusBanner.swift) | Notice/warning strips with remedies alongside or below the message, paired dismissal label/action, optional VoiceOver label and explicit focus on appear; `.inline` for a notice under pane content (no divider; actions in one trailing row, or an equal-width column); `.column` for a strip inside an already padded column (no side margin, e.g. Welcome). |
-| [`SessionPrincipalStatus`](../Sources/Louppe/Views/OpeningSessionContent.swift) | Toolbar status shared by opening and Ready sessions. |
-| [`SheetForm`](../Sources/Louppe/Views/SheetForm.swift) | Dialog title/subtitle, body and fixed action area, with a hairline at the header or the actions only while content is scrolled under it; grouped setup, scrolling reading content, or `.fitted` result steps that `operationSheetFrame` sizes to their content (body up to 420 points, then it scrolls above the fixed actions). `SheetCountRow` is the review and result sheets' one count row; `voiceOverFocusOnAppear` moves VoiceOver to a result's summary, which leaves out the title the heading reads (`SpokenSummary.belowHeading`). |
-| [`LouppeSettingsForm`](../Sources/Louppe/Views/LouppeSettingsForm.swift) | One native grouped form for Settings and setup sheets. `marginEdges` drops the top and bottom margin inside `SheetForm`, so rows leave at its hairlines. |
-| [`SessionStatusPanel`](../Sources/Louppe/Views/Design/SessionStatusPanel.swift) | Finished-operation panel over the session (Export, Rename, Organize, restore): title, detail, extra lines, a refreshing line, one action and the Close ✕; optional self-close. |
-| [`FloatingControlSurface`](../Sources/Louppe/Views/FloatingControlSurface.swift) | Interactive control glass, passive panel glass (Clean Up progress, `SessionStatusPanel`, recovery, folder drop, the Grid scroller's month label), an opaque hairline card for text-heavy messages over photos (`.message`). Before macOS 26 controls use regular material; panels use the opaque bordered card, as under Reduce Transparency. |
-| [`FloatingStatusPanel`](../Sources/Louppe/Views/Design/FloatingStatusPanel.swift) | The status panels' one container (280-point width, 8-point spacing, 18-point padding, 12-point corners) and their heading title, shared by Clean Up progress and `SessionStatusPanel`. `ProgressPanel` uses it too. |
-| [`NativeSearchField`](../Sources/Louppe/Views/NativeSearchField.swift) | Native search editing, IME and scoped focus without another key monitor. |
-| [`ArchiveNavigationHeader`](../Sources/Louppe/Views/ArchiveNavigationViews.swift) | Folder navigation and breadcrumb header. |
-| [`ReviewCollection`](../Sources/Louppe/Views/ReviewCollection.swift) / [`PersistentVerticalScroller`](../Sources/Louppe/Views/PersistentVerticalScroller.swift) | Reused native review cells and vertical scrolling with a stable gutter. |
-| [`PhotoPinView`](../Sources/Louppe/Views/PhotoPinView.swift) | A photo or group on the map: a pointer to the spot, an accent outline when current or selected, a count, decisions as a small bar on a group or a badge on one photo. |
-| [`TileBadgeLayout` / `RatingBadge`](../Sources/Louppe/Views/ThumbnailView.swift) / [`ReviewGridCaption`](../Sources/Louppe/Views/ReviewCollectionGeometry.swift) | Media badge geometry, decisions and Grid filenames. |
-| [`WelcomeSourceRow`](../Sources/Louppe/Views/WelcomeView.swift) | Aligned Welcome source buttons and supporting details. |
-| [`MediaTileAccessibility`](../Sources/Louppe/Views/MediaTileAccessibility.swift) | Shared spoken media/rating descriptions and review actions. |
-| [`DirectTouchClickActions`](../Sources/Louppe/Views/DirectTouchClickActions.swift) | Touch-only single/double taps that yield to native scrolling. |
-| [`LocalizedInterface`](../Sources/Louppe/Views/LocalizedInterface.swift) / [`L10n`](../Sources/Louppe/Localization.swift) | Interface language/direction and complete localized presentation messages. `L10n.paragraph` keeps a standalone Arabic sentence that starts with a Latin name (“Louppe …”) right-to-left. |
+| [`Palette.swift`](../Sources/Louppe/Design/Palette.swift) | App background, foreground accent and filled-control accent, including the hand-tuned purple's appearance/contrast variants. |
+| [`AccentPalette` / `AccentDerivation`](../Sources/Louppe/Design/AccentPalette.swift) | The four variants of the accent; pure OKLCH derivation for a custom color, with its contrast targets and clamps. |
+| [`LouppeAccentStore`](../Sources/Louppe/Design/LouppeAccentStore.swift) | The one owner of the accent choice (`appearance.accent`). `Color.louppeAccent` reads it, so view bodies re-run on a change; nothing else observes the preference. |
+| [`LouppeToggleStyle`](../Sources/Louppe/Design/LouppeToggleStyle.swift) | Native automatic, checkbox or switch toggles with readable white ink. |
+| [`CompactToolbarPopover`](../Sources/Louppe/Design/CompactToolbarPopover.swift) | Sort/Filter heading with Reset icon, compact margins and width; no Done button, Esc closes. |
+| [`louppePopoverSurface()`](../Sources/Louppe/Design/PopoverSurface.swift) | Every popover's background (thick material filling the popover, arrow included) and accent; applied last, after padding and frame; 14-point margins. |
+| [`PopoverScrollView`](../Sources/Louppe/Design/PopoverScrollView.swift) | Scrolling rows in a toolbar popover: rows end on the content edge, and a small native scroller sits in the physical-right margin (LTR and RTL, overlay and always-shown scroll bars). |
+| [`FullWidthDisclosureStyle`](../Sources/Louppe/Design/FullWidthDisclosureStyle.swift) | Native `DisclosureGroup` rows (Filter, Keyboard shortcuts) whose whole header row toggles, in LTR and RTL. |
+| [`RoundAccessoryButton`](../Sources/Louppe/Design/AccessoryButton.swift) | Round bordered 24-point icon button inside panels, sheets and popovers (Reset, Remove, Help, Add). Buttons over photos and video are not this one: native glass circles the system sizes on macOS 26+, bordered circles earlier. `hitTarget` adds an invisible larger hit area without growing the row (Organize Remove: 36 pt); `roundAccessoryBezel` makes a round `Menu` match. |
+| [`settingsNumericFieldAppearance()`](../Sources/Louppe/Design/NumericFieldAppearance.swift) | Trailing 76-point rounded numeric fields in Settings; callers own their drafts and commits. |
+| [`ShortcutHint`](../Sources/Louppe/Design/ShortcutHint.swift) | Read-only, left-to-right monospaced shortcut hints for the palette and Help. |
+| [`ValueMenu`](../Sources/Louppe/Design/ValueMenu.swift) | Borderless current-value picker with primary ink and a 22-point minimum label target. |
+| [`LabeledReadout`](../Sources/Louppe/Design/LabeledReadout.swift) | Caption/value pairs read as one accessibility element. |
+| [`MediaBadgeBackdrop`](../Sources/Louppe/Design/MediaBadgeBackdrop.swift) | Dark media-overlay badge surfaces respecting contrast and transparency preferences. |
+| [`ReviewCollectionMetrics`](../Sources/Louppe/Design/ReviewCollectionMetrics.swift) | Browser/Grid geometry shared by rendering, measurement and keyboard navigation. |
+| [`ReviewEmptyState` / `ReviewEmptyStateView`](../Sources/Louppe/Design/ReviewEmptyState.swift) | Session, grouped-review, folder and filter empty states with their remedies. |
+| [`ReviewTileMetrics` / `reviewTileSelectionOutline`](../Sources/Louppe/Design/ReviewTileSelection.swift) | Ready/opening media corners and current/selected outlines; active purple and the system's neutral inactive-selection color. |
+| [`AdaptiveControlLayout`](../Sources/Louppe/Design/AdaptiveControlLayout.swift) | Native-width rows or one aligned action column, without replacing children. Wide layouts keep trailing actions together; narrow layouts put each action on its own row, using equal-width native buttons on macOS 26+ and fitted native buttons on older systems. Banners reserve readable message space. |
+| [`SheetActions` / `SheetCancelButton` / `SheetPrimaryButton`](../Sources/Louppe/Design/SheetActions.swift) | Adaptive leading/trailing actions, cancel-role Escape, and primary actions with explicit `runsOnReturn` and caller-owned gates. |
+| [`ExportPresetPicker` / `ExportDecisionsRow`](../Sources/Louppe/Export/ExportSelectionRows.swift) | Export's Preset row (matching preset or Custom) and its Decisions row of checkboxes. |
+| [`OperationProgressContent` / `RoundCloseButton`](../Sources/Louppe/Design/OperationProgressContent.swift) | Every running job's panel content, shown by `ProgressPanel` on panel glass: centered headline that is the VoiceOver heading, bar with the stop ✕ beside it, count, centered notes. Escape runs every ✕ unless a confirmation owns it (`handlesEscape`); Copy's asks first. A step without a known total shows a moving bar. `RoundCloseButton` is that ✕ and every status panel's Close: a 24-point bezel with a 36-point hit square; `RoundCloseButton.glyphTint` switches its color in one place. |
+| [`SourceOperationProblemSheet`](../Sources/Louppe/Design/SourceOperationProblemSheet.swift) | A Rename, Organize or restore result with problems, in its own RootView sheet; `KeepOpenNote` names each job's keep-open line. |
+| [`SourceFileOperationOutcomeView`](../Sources/Louppe/Design/SourceFileOperationOutcomeView.swift) | Rename/Organize results with problems: errors, and Undo bound to the change's own undo record. |
+| [`StatusBanner`](../Sources/Louppe/Design/StatusBanner.swift) | Notice/warning strips with remedies alongside or below the message, paired dismissal label/action, optional VoiceOver label and explicit focus on appear; `.inline` for a notice under pane content (no divider; actions in one trailing row, or an equal-width column); `.column` for a strip inside an already padded column (no side margin, e.g. Welcome). |
+| [`SessionPrincipalStatus`](../Sources/Louppe/Folders/OpeningSessionContent.swift) | Toolbar status shared by opening and Ready sessions. |
+| [`SheetForm`](../Sources/Louppe/Design/SheetForm.swift) | Dialog title/subtitle, body and fixed action area, with a hairline at the header or the actions only while content is scrolled under it; grouped setup, scrolling reading content, or `.fitted` result steps that `operationSheetFrame` sizes to their content (body up to 420 points, then it scrolls above the fixed actions). `SheetCountRow` is the review and result sheets' one count row; `voiceOverFocusOnAppear` moves VoiceOver to a result's summary, which leaves out the title the heading reads (`SpokenSummary.belowHeading`). |
+| [`LouppeSettingsForm`](../Sources/Louppe/Design/LouppeSettingsForm.swift) | One native grouped form for Settings and setup sheets. `marginEdges` drops the top and bottom margin inside `SheetForm`, so rows leave at its hairlines. |
+| [`SessionStatusPanel`](../Sources/Louppe/Design/SessionStatusPanel.swift) | Finished-operation panel over the session (Export, Rename, Organize, restore): title, detail, extra lines, a refreshing line, one action and the Close ✕; optional self-close. |
+| [`FloatingControlSurface`](../Sources/Louppe/Design/FloatingControlSurface.swift) | Interactive control glass, passive panel glass (Clean Up progress, `SessionStatusPanel`, recovery, folder drop, the Grid scroller's month label), an opaque hairline card for text-heavy messages over photos (`.message`). Before macOS 26 controls use regular material; panels use the opaque bordered card, as under Reduce Transparency. |
+| [`FloatingStatusPanel`](../Sources/Louppe/Design/FloatingStatusPanel.swift) | The status panels' one container (280-point width, 8-point spacing, 18-point padding, 12-point corners) and their heading title, shared by Clean Up progress and `SessionStatusPanel`. `ProgressPanel` uses it too. |
+| [`NativeSearchField`](../Sources/Louppe/Design/NativeSearchField.swift) | Native search editing, IME and scoped focus without another key monitor. |
+| [`ArchiveNavigationHeader`](../Sources/Louppe/Folders/ArchiveNavigationViews.swift) | Folder navigation and breadcrumb header. |
+| [`ReviewCollection`](../Sources/Louppe/Review/ReviewCollection.swift) / [`PersistentVerticalScroller`](../Sources/Louppe/Review/PersistentVerticalScroller.swift) | Reused native review cells and vertical scrolling with a stable gutter. |
+| [`PhotoPinView`](../Sources/Louppe/Map/PhotoPinView.swift) | A photo or group on the map: a pointer to the spot, an accent outline when current or selected, a count, decisions as a small bar on a group or a badge on one photo. |
+| [`TileBadgeLayout` / `RatingBadge`](../Sources/Louppe/Review/ThumbnailView.swift) / [`ReviewGridCaption`](../Sources/Louppe/Review/ReviewCollectionGeometry.swift) | Media badge geometry, decisions and Grid filenames. |
+| [`WelcomeSourceRow`](../Sources/Louppe/App/WelcomeView.swift) | Aligned Welcome source buttons and supporting details. |
+| [`MediaTileAccessibility`](../Sources/Louppe/Review/MediaTileAccessibility.swift) | Shared spoken media/rating descriptions and review actions. |
+| [`DirectTouchClickActions`](../Sources/Louppe/Review/DirectTouchClickActions.swift) | Touch-only single/double taps that yield to native scrolling. |
+| [`LocalizedInterface`](../Sources/Louppe/App/LocalizedInterface.swift) / [`L10n`](../Sources/Louppe/App/Localization.swift) | Interface language/direction and complete localized presentation messages. `L10n.paragraph` keeps a standalone Arabic sentence that starts with a Latin name (“Louppe …”) right-to-left. |
 
 ## Agent environment
 

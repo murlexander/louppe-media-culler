@@ -7,11 +7,7 @@ and Clean Up. Read the relevant sections before editing.
 
 Run `./Tests/run_speed_tests.sh` for optimized statistical baselines, candidate
 equivalence, real JPEG I/O and optional RAW measurements. See
-[the runner guide](SPEED_TESTS.md) and
-[the 12 October 2026 inspection](Archive/2026-10-12/PERFORMANCE_REVIEW_2026-10-12.md) and
-[implemented results](Archive/2026-10-12/PERFORMANCE_IMPLEMENTATION_2026-10-12.md) for evidence,
-limits and the implementation acceptance list. These complement the
-file-safety suites.
+[the runner guide](SPEED_TESTS.md). These complement the file-safety suites.
 
 For checkpoint capture alone, run
 `LOUPPE_SPEED_FILTER=testSnapshotCaptureAndDetachedConstruction LOUPPE_SPEED_SIZES=100000 Tests/run_speed_tests.sh`.
@@ -173,7 +169,7 @@ persistence reads and final identity checks.
 - The menus follow `SessionMenus`, not the store. It publishes once per turn, and
   only when `SessionMenuState` changed; when the menu bar opens, it publishes once
   for anything since. A new menu item adds what it shows to the state; only its
-  action reads the store. A picker or toggle calls `noteClick()`.
+  action reads the store.
   Building them on every step took 6 % of a held step's instructions.
 - `HistogramPipeline` runs two 1,024-pixel photo decodes, coalesces requests,
   and retains 256 numeric results. Background operations use utility/low priority;
@@ -238,8 +234,9 @@ persistence reads and final identity checks.
   that duration, critical seven times. Pending current/selection/uncovered-tile
   interest interrupts rest; covered interests and Select All cannot bypass every
   batch. System state is sampled per batch with no idle polling. Admission pacing
-  is not a hard CPU/GPU/framework-memory cap. See the
-  [resource review](Archive/2026-10-12/QUALITY_CUE_RESOURCES_2026-10-12.md).
+  is not a hard CPU/GPU/framework-memory cap. Don't skip unpremultiplying for
+  opaque pixels: it made opaque images faster (3.9 to 2.5 ms) but images with
+  transparency 10 to 13% slower.
 - `VideoPlaybackController.clock` publishes the time 20 times a second. Only the
   timeline, the audio meters and the waveform observe it. The time and the slider
   are overlays on placeholders of their size, because a change in the row itself
@@ -333,8 +330,7 @@ restoration succeeds. Automatic preview positioning does not override the final
 default sort's initial photo. Native user scroll receipts are distinct from
 programmatic follow/layout; a manual viewport can survive without selecting a photo.
 Each executing media read holds independent source access
-through worker exit, including cancelled waiters. See the
-[large-folder record](Archive/2026-10-22/LARGE_FOLDERS_2026-10-22.md).
+through worker exit, including cancelled waiters.
 
 `LouppeSpeedOpeningSessionViewTests` mounts the full `SessionView` (bridged toolbar,
 Browser, Info) offscreen over a synthetic 1k/10k/100k opening and times each
@@ -541,7 +537,7 @@ selected native PHAsset materialization is limited to one batch. Progress uses
 one replaceable value sampled at 100 ms. Album/folder options prepare off-main
 once per hierarchy revision, with cached UI arrays/ID lookups, at most 50,000
 collections and 8 MiB of derived paths. Native Picker realization at extreme
-collection counts is unmeasured. See [acceptance](Archive/2026-10-25/PHOTOS_ORGANIZATION_2026-10-25.md).
+collection counts is unmeasured.
 
 ## Portable saved decisions
 
@@ -801,7 +797,6 @@ The inventory/order/geometry remain immutable while a separate ready-details ove
 accepts exact matching membership, revisions and restored decisions. A locked current
 interest promotes the next unclaimed metadata slot after already-running units.
 Only the final prepared session owns ratings, save and mutation capabilities.
-See [archive acceptance](Archive/2026-10-25/ARCHIVES_2026-10-25.md) for current evidence and limits.
 
 ## Archive folder navigation
 
@@ -839,8 +834,7 @@ only on request, then clears in one pass with one Undo step, publication and sav
 schedule a coalesced capture rather than rebuilding bounded UI memory per input.
 Position restoration checks at most three physical IDs through existing maps rather
 than scanning all files. Bounded UI memory coalesces writes at 500 ms; Close/Open/
-Quit take a finite checkpoint independently of decision durability. See
-[implementation evidence](Archive/2026-10-29/ARCHIVE_FOLDER_NAVIGATION_2026-10-29.md).
+Quit take a finite checkpoint independently of decision durability.
 
 ## Image cache budgets
 
@@ -1742,16 +1736,8 @@ Accepted revision-bound evidence adjusts measured count once; ordinary pause,
 Quit cancellation and Copy keep completed evidence. The getter performs no folder
 scan. Cue matches reuse the accepted generation without rebuilding filename sets
 or file revisions; visibility/group/presentation projection still traverses the
-session. See the 14 October cue-filter review for measurements.
+session: at 100k photos a cue switch takes 16 to 43 ms, and clearing the last cue 68 to 94 ms.
 
 Persistence emits compact JSON with sorted keys and ISO8601 dates through the
 same encoder used by durable saves. Exact-byte CAS, schema/history validation,
 512 MiB ceilings, generation ordering and sidecar/backup durability remain in force.
-
-## Historical evidence
-
-Dated measurements, failed attempts, and validation records are under
-[Docs/Archive](Archive/). See the [development guide](DEVELOPMENT.md#historical-records) for
-the layout and the [backlog](../BACKLOG.md) for open work.
-Machine-specific usernames in archived paths are redacted for publication;
-unredacted originals stay outside Git in the owner’s local media library.
