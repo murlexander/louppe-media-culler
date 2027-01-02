@@ -73,7 +73,7 @@ final class CameraCard: Card, @unchecked Sendable {
     private var readsParts: Bool?
     /// Whole files of a camera that does not, the newest last.
     private var copies: [(file: CardFile, place: URL)] = []
-    private let folder = URL.temporaryDirectory.appending(path: "camera-" + UUID().uuidString)
+    private let folder = CameraCopies.place("camera")
     private var addresses: [String: URL] = [:]
     private var asked: Set<ObjectIdentifier> = []
 

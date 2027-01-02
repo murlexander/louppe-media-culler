@@ -11,7 +11,7 @@ struct Decisions: Equatable, Sendable {
     /// Everything marked Yes, in the order it was marked. A saved file may hold another one, from when he could
     /// arrange the picks. The screens show them by date.
     private(set) var order: [String] = []
-    /// Stacks made by splitting or joining: the group of each photo in one.
+    /// Stacks he made by hand, when the app could still split and join them: the group of each photo in one. They stay as they are.
     private(set) var groups: [String: String] = [:]
     /// Photos' own names for marked photos, which stay the same on another phone.
     private(set) var cloud: [String: String] = [:]
@@ -19,7 +19,7 @@ struct Decisions: Equatable, Sendable {
     /// The files of each shot, as its card showed them last. Not saved: a card tells it anew.
     private(set) var files: [String: Set<CardFile.Kind>] = [:]
 
-    enum Act: Equatable, Sendable { case yes, no, clear, split, join }
+    enum Act: Equatable, Sendable { case yes, no, clear }
 
     struct Step: Equatable, Sendable {
         var act: Act
@@ -29,19 +29,17 @@ struct Decisions: Equatable, Sendable {
         var marks: [String: Decision?] = [:]
         /// The picks before, so that one that comes back finds its place.
         var order: [String]
-        var groups: [String: String?] = [:]
         /// Photos in the library that lost their mark along with the ones on a card they came from.
         var copies: Set<String> = []
         var at = ContinuousClock.now
 
         /// The same change, whenever it was made.
         static func == (one: Step, other: Step) -> Bool {
-            one.act == other.act && one.asked == other.asked && one.marks == other.marks && one.order == other.order && one.groups == other.groups
+            one.act == other.act && one.asked == other.asked && one.marks == other.marks && one.order == other.order
         }
 
         func touches(_ ids: Set<String>) -> Bool {
-            func isHere(_ id: String) -> Bool { Decisions.isAmong(id, ids) }
-            return marks.keys.contains(where: isHere) || groups.keys.contains(where: isHere)
+            marks.keys.contains { Decisions.isAmong($0, ids) }
         }
     }
 
@@ -159,11 +157,6 @@ struct Decisions: Equatable, Sendable {
     /// Those of these photos that have a mark, also a pair with only one file marked.
     func marked(in ids: Set<String>) -> [String] { Self.names(Array(marks.keys), in: ids) }
 
-    /// The same as whether there is one, which the first of them answers.
-    func hasMarks(in ids: Set<String>) -> Bool {
-        marks.keys.contains { ids.contains($0) || CardPhoto.isOnCard($0) && !Self.names([$0], in: ids).isEmpty }
-    }
-
     func canUndo(in ids: Set<String>) -> Bool { history.reversed().contains { $0.touches(ids) } }
 
     /// Whether Undo has something to take back here that he did after this moment.
@@ -240,20 +233,6 @@ struct Decisions: Equatable, Sendable {
         mark([id], isWhole(id, decision) ? nil : decision)
     }
 
-    // MARK: Stacks by hand
-
-    /// Makes each list a stack of its own, whatever the photos look like.
-    /// The files of a shot stay together, in the first list that has one of them.
-    mutating func group(_ lists: [[String]], as act: Act) {
-        var seen = Set<String>()
-        let asked = lists.flatMap(\.self), lists = lists.map { $0.map(CardPhoto.shot(of:)).filter { seen.insert($0).inserted } }
-        remember(Step(act: act, asked: asked, order: order, groups: Dictionary(lists.flatMap(\.self).map { ($0, groups[$0]) }) { first, _ in first }))
-        for list in lists {
-            let name = UUID().uuidString
-            for id in list { groups[id] = name }
-        }
-    }
-
     // MARK: Undo
 
     /// Takes back the last step made on these photos. Steps on other photos stay.
@@ -263,9 +242,8 @@ struct Decisions: Equatable, Sendable {
         let step = history[index]
         let isOnCard = step.marks.keys.contains { !step.copies.contains($0) && Self.isAmong($0, ids) }
         func isHere(_ id: String) -> Bool { Self.isAmong(id, ids) || isOnCard && step.copies.contains(id) }
-        let marked = step.marks.filter { isHere($0.key) }, grouped = step.groups.filter { isHere($0.key) }
+        let marked = step.marks.filter { isHere($0.key) }
         for (id, decision) in marked { marks[id] = decision }
-        for (id, group) in grouped { groups[id] = group }
         order.removeAll { marks[$0] != .yes }
         let kept = Set(order)
         for id in step.order where marked[id] == .some(.some(.yes)) && !kept.contains(id) { restore(id, from: step.order) }
@@ -273,8 +251,7 @@ struct Decisions: Equatable, Sendable {
         // A step may reach photos of another source that shares some with this one. That part waits.
         history[index].asked = step.asked.filter { !isHere($0) }
         history[index].marks = step.marks.filter { !isHere($0.key) }
-        history[index].groups = step.groups.filter { !isHere($0.key) }
-        if history[index].marks.isEmpty, history[index].groups.isEmpty { history.remove(at: index) }
+        if history[index].marks.isEmpty { history.remove(at: index) }
 
         // Picks first, in their order.
         let places = Dictionary(step.order.enumerated().map { (CardPhoto.shot(of: $1), $0) }) { first, _ in first }
@@ -286,17 +263,14 @@ struct Decisions: Equatable, Sendable {
     }
 
     /// Nothing can bring deleted photos back, so no step is about them any more. A step that also marked others
-    /// goes on for those. A stack that had one of them in it cannot be told as it was, so it is not undone,
-    /// and neither are the ones it was built on. The marks stay.
+    /// goes on for those. The marks stay.
     mutating func forgetSteps(of deleted: Set<String>) {
-        var stacked = deleted
-        history = history.reversed().compactMap { step in
+        history = history.compactMap { step in
             var step = step
             step.asked.removeAll(where: deleted.contains)
             step.marks = step.marks.filter { !deleted.contains($0.key) }
-            if !stacked.isDisjoint(with: step.groups.keys) { stacked.formUnion(step.groups.keys); step.groups = [:] }
-            return step.marks.isEmpty && step.groups.isEmpty ? nil : step
-        }.reversed()
+            return step.marks.isEmpty ? nil : step
+        }
     }
 
     /// Puts a pick back beside the ones it lay between.
@@ -323,11 +297,14 @@ struct Decisions: Equatable, Sendable {
     /// Photos known here under other names, as after moving to a new phone.
     mutating func rename(_ names: [String: String]) {
         func new(_ id: String) -> String { names[id] ?? id }
-        marks = Dictionary(marks.map { (new($0.key), $0.value) }) { $1 }
-        cloud = Dictionary(cloud.map { (new($0.key), $0.value) }) { $1 }
-        groups = Dictionary(groups.map { (new($0.key), $0.value) }) { $1 }
+        // What stands under the new name already was decided here, and stays.
+        func moved<Value>(_ all: [String: Value]) -> [String: Value] {
+            let coming = all.filter { names[$0.key] != nil }.sorted { $0.key < $1.key }.map { (new($0.key), $0.value) }
+            return all.filter { names[$0.key] == nil }.merging(coming) { first, _ in first }
+        }
+        (marks, cloud, groups) = (moved(marks), moved(cloud), moved(groups))
         var seen = Set<String>()
-        order = order.map(new).filter { seen.insert($0).inserted }
+        order = order.map(new).filter { marks[$0] == .yes && seen.insert($0).inserted }
         history = []
     }
 

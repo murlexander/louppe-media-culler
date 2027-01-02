@@ -46,6 +46,7 @@ struct ImportSheet: View {
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.keyboardShortcut(.cancelAction) } }
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { heights[.header] = $0 }
         }
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .frame(idealHeight: height)
         .moves(with: stage).moves(with: again).moves(with: rest).moves(with: search.found.places.isEmpty)
         // On glass they are plain fills, not glass again.
@@ -135,7 +136,7 @@ struct ImportSheet: View {
         }
     }
 
-    /// Counted as the menu of the grid counts them. The photos in the library lose their Yes as well.
+    /// Counted as the grid counts them. The photos in the library lose their Yes as well.
     /// Without marks there is nothing left to say here, so the sheet closes.
     private func clear(_ marks: [String]) -> some View {
         let count = Decisions.names(marks, in: Set(session.photos.map(\.id))).count
@@ -227,7 +228,7 @@ struct ImportSheet: View {
     static func second(_ count: Int, of total: Int) -> String? {
         if count == 0 { return nil }
         if total == 1 { return "Its other file was imported before, so this one becomes a second photo." }
-        return count == 1 ? "The other file of 1 of them was imported before, so it becomes a second photo." : "The other files of \(count) of them were imported before, so they become second photos."
+        return count == 1 ? "The other file of 1 of them was imported before, so it becomes a second photo." : "The other files of \(count.written) of them were imported before, so they become second photos."
     }
 
     /// What the guess can do for these photos, or nil if that is nothing.

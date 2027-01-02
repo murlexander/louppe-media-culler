@@ -12,10 +12,9 @@ struct CardsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            HStack(spacing: 0) {
                 Text("Card or Camera").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-                Button { isHelping = true } label: { Image(systemName: "questionmark.circle").font(.title3).frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(.rect).pointed(.rect(cornerRadius: 10, style: .continuous)) }
+                Button { isHelping = true } label: { Image(systemName: "questionmark.circle").font(.title3).frame(minWidth: 44, minHeight: 44).contentShape(.rect).pointed(.rect(cornerRadius: 10, style: .continuous)) }
                     .foregroundStyle(Color.quiet)
                     .accessibilityLabel("Camera Not Showing")
             }

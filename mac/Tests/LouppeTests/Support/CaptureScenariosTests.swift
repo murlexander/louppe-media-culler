@@ -16,7 +16,6 @@ final class CaptureScenariosTests: XCTestCase {
         let view: AnyView
         let size: CGSize
         var requiresToolbar = false
-        var settingsTab: Int?
         /// Live only: the content is a sheet over the session
         /// (`Fixture.sheet`), presented once the window is up.
         var presentsSheet = false
@@ -171,6 +170,9 @@ final class CaptureScenariosTests: XCTestCase {
         },
         Scenario(name: "session-gallery-video", description: "Landscape video in Gallery, paused at 0.5 s on a white frame: corner buttons and transport over a bright frame.") { fixture in
             try fixture.brightVideo()
+        },
+        Scenario(name: "session-gallery-video-info", description: "Info for a camera's movie with every row filled.") { fixture in
+            try fixture.cameraMovie()
         },
         Scenario(name: "session-gallery-video-accessibility", description: "The paused white video with Reduce Transparency and Increase Contrast: opaque, outlined corner and transport surfaces.") { fixture in
             let surface = try fixture.brightVideo()
@@ -348,10 +350,10 @@ final class CaptureScenariosTests: XCTestCase {
                     size: CGSize(width: 620, height: 220))
         },
         Scenario(name: "settings-general", description: "Native Settings window on its General page (scrollable content starts at top).") { fixture in
-            Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 0)
+            Surface(view: fixture.settings(.general), size: CGSize(width: 620, height: 600))
         },
         Scenario(name: "settings-general-appearance", description: "General scrolled to Appearance: the accent color well and its Reset.") { fixture in
-            Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 0)
+            Surface(view: fixture.settings(.general), size: CGSize(width: 620, height: 600))
         },
         Scenario(name: "settings-review", description: "General's review settings on their own.") { _ in
             Surface(view: AnyView(LouppeSettingsForm { ReviewPreferencesSettingsView() }), size: CGSize(width: 620, height: 600))
@@ -363,15 +365,15 @@ final class CaptureScenariosTests: XCTestCase {
             }), size: CGSize(width: 620, height: 600))
         },
         Scenario(name: "settings-shortcuts", description: "Native Settings window on its Keyboard shortcuts page.") { fixture in
-            Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 1)
+            Surface(view: fixture.settings(.shortcuts), size: CGSize(width: 620, height: 600))
         },
         Scenario(name: "settings-permissions", description: "Native Settings window on its Permissions page.") { fixture in
             fixture.store.allowPhotosDownloads()
-            return Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 2)
+            return Surface(view: fixture.settings(.permissions), size: CGSize(width: 620, height: 600))
         },
         Scenario(name: "settings-permissions-not-allowed", description: "Permissions without access to Photos and with iCloud downloads off.") { fixture in
             await fixture.denyPhotos()
-            return Surface(view: fixture.settings(), size: CGSize(width: 620, height: 600), settingsTab: 2)
+            return Surface(view: fixture.settings(.permissions), size: CGSize(width: 620, height: 600))
         },
         Scenario(name: "settings-shortcuts-free-key", description: "Keyboard shortcuts with a free key chosen: its row offers Assign.") { _ in
             Surface(view: AnyView(LouppeSettingsForm { ReviewShortcutsSettingsView(selectedKey: 16) }),
@@ -476,9 +478,10 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.isRefreshingCamera = true
             return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
-        Scenario(name: "session-nested-merge-notice", description: "Decisions included from earlier folder sessions, over a disposable Gallery session.") { fixture in
-            fixture.ready(mode: .gallery)
-            fixture.store.nestedSessionMergeSummary = .init(changedFiles: 12, contributingSessions: 3)
+        Scenario(name: "session-capture-bursts", description: "The line over a review of capture bursts.") { fixture in
+            fixture.ready(mode: .grid)
+            fixture.store.groupedReview.enter(.captureBursts)
+            try await Task.sleep(for: .milliseconds(500))
             return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
         },
         Scenario(name: "session-left-out-folder", description: "A folder whose name macOS can't read, named over the rest of the opened card.") { fixture in
@@ -556,7 +559,7 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "panel-export-complete", description: "Clean Copy result in the floating status panel over the Gallery, after the Export sheet closes.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.announce = { _ in }
-            fixture.store.exportCompletionVisibleDuration = .seconds(600)
+            fixture.store.resultPanelVisibleDuration = .seconds(600)
             fixture.store.isExportPresented = true
             fixture.store.simulateCopyLifecycleForTesting()
             fixture.store.presentExportCompletion(.init(mode: .copy, files: 2, failedPhotos: 0,
@@ -586,7 +589,7 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "panel-xmp-complete", description: "Clean Metadata (XMP) result in the status panel: its title and one count line, zero counts left out.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.announce = { _ in }
-            fixture.store.exportCompletionVisibleDuration = .seconds(600)
+            fixture.store.resultPanelVisibleDuration = .seconds(600)
             if let notice = CountReportNotice(xmp: XMPPublicationResult(created: 3, updated: 2, alreadyCurrent: 1,
                     skipped: 0, conflicts: 0, failed: 0, cancelled: false, details: [])) {
                 fixture.store.presentCountReportForTesting(notice)
@@ -596,7 +599,7 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "panel-photos-organize-complete", description: "Clean Add to Album result in the status panel: its title and the count added to the album.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.announce = { _ in }
-            fixture.store.exportCompletionVisibleDuration = .seconds(600)
+            fixture.store.resultPanelVisibleDuration = .seconds(600)
             if let notice = CountReportNotice(album: PhotosOrganizationReport(disposition: .completed, requested: 12,
                     verified: 12, alreadyPresent: 0, missing: 0, uncertain: 0, unprocessed: 0,
                     destinationPath: "Photos Library › Keepers")) {
@@ -609,6 +612,7 @@ final class CaptureScenariosTests: XCTestCase {
             fixture.store.announce = { _ in }
             fixture.store.rate(.yes, at: 0) // ⌘Z can run, as after a real Rename's refresh.
             fixture.store.treatsNoticeAsNextUndoForTesting = true
+            fixture.store.resultPanelVisibleDuration = .seconds(600)
             fixture.store.presentSourceFileOperationNoticeForTesting(kind: .rename,
                 outcome: .init(movedFiles: 10, failedItems: 0, message: nil, wasUndo: false), undoRecordID: UUID())
             return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
@@ -616,6 +620,7 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "panel-organize-refreshing", description: "Clean Organize result in the status panel while the session refreshes.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.announce = { _ in }
+            fixture.store.resultPanelVisibleDuration = .seconds(600)
             fixture.store.presentSourceFileOperationNoticeForTesting(kind: .organization,
                 outcome: .init(movedFiles: 10, failedItems: 0, message: nil, wasUndo: false))
             fixture.store.phase = .scanning(found: 9)
@@ -624,6 +629,7 @@ final class CaptureScenariosTests: XCTestCase {
         Scenario(name: "panel-restore-complete", description: "Clean restore after Undo in the status panel: Close only.") { fixture in
             fixture.ready(mode: .gallery)
             fixture.store.announce = { _ in }
+            fixture.store.resultPanelVisibleDuration = .seconds(600)
             fixture.store.presentSourceFileOperationNoticeForTesting(kind: .rename,
                 outcome: .init(movedFiles: 10, failedItems: 0, message: nil, wasUndo: true))
             return Surface(view: AnyView(RootView(store: fixture.store)), size: CGSize(width: 1280, height: 800), requiresToolbar: true)
@@ -1035,10 +1041,9 @@ final class CaptureScenariosTests: XCTestCase {
                     surface = try await scenario.builder(fixture)
                 }
                 let controller = OffscreenCapture.host(surface.view, defaults: fixture.defaults,
-                    appearance: appearance, bridgesScene: surface.settingsTab == nil)
+                    appearance: appearance)
                 let file = "\(scenario.name)\(suffix)-\(appearance.rawValue)\(live ? "-live-active" : "").png"
                 let prepare: (NSViewController) throws -> Void = { controller in
-                    try self.selectSettingsTab(surface.settingsTab, in: controller)
                     if scenario.name == "session-photos-portrait" {
                         for surface in OffscreenCapture.descendants(of: controller.view).compactMap({ $0 as? GalleryVideoSurfaceView }) {
                             print("CAPTURE PHOTOS portrait metadata=\(String(describing: fixture.items.first?.videoDimensions)) presentation=\(surface.presentationSize) bounds=\(surface.bounds) layer=\(surface.playerLayer.frame)")
@@ -1097,7 +1102,8 @@ final class CaptureScenariosTests: XCTestCase {
                 } else {
                     try await OffscreenCapture.capture(controller, size: surface.size, title: scenario.name,
                         appearance: appearance, to: output.appendingPathComponent(file), requiresToolbar: surface.requiresToolbar,
-                        usesWindowServer: scenario.name.hasPrefix("session-map-") || scenario.name.hasPrefix("session-photos-item-")) { controller in
+                        usesWindowServer: scenario.name.hasPrefix("session-map-") || scenario.name.hasPrefix("session-photos-item-")
+                            || scenario.name == "session-gallery-video-info") { controller in
                         try prepare(controller)
                         // A download shows its progress only when it is slow.
                         if scenario.name.hasPrefix("session-photos-item-") { try await Task.sleep(for: .seconds(1)) }
@@ -1146,23 +1152,6 @@ final class CaptureScenariosTests: XCTestCase {
         <h1>Louppe layout captures</h1><p>\(warning)</p><pre>\(metadata)</pre><p>\(notes)</p><main>\(cards)</main></html>
         """
         try html.write(to: output.appendingPathComponent("index.html"), atomically: true, encoding: .utf8)
-    }
-
-    private func selectSettingsTab(_ tab: Int?, in controller: NSViewController) throws {
-        guard let tab, tab != 0 else { return }
-        let root = controller.view.window?.contentView?.superview ?? controller.view
-        let views = OffscreenCapture.descendants(of: root)
-        if let tabs = views.compactMap({ $0 as? NSTabView }).first {
-            XCTAssertEqual(tabs.tabViewItems.count, 3)
-            tabs.selectTabViewItem(at: tab)
-        } else {
-            // Newer macOS hosts TabView pages in a native title-bar segmented control.
-            let selector = try XCTUnwrap(views.compactMap { $0 as? NSSegmentedControl }
-                .first { $0.segmentCount == 3 })
-            selector.selectedSegment = tab
-            XCTAssertTrue(selector.sendAction(selector.action, to: selector.target),
-                          "Settings tab selection action did not reach SwiftUI")
-        }
     }
 
     private static func matches(_ name: String, pattern: String) -> Bool {
@@ -1436,6 +1425,32 @@ final class CaptureScenariosTests: XCTestCase {
             store.setIndex(0)
             return Surface(view: AnyView(SessionView(store: store)),
                 size: CGSize(width: 1280, height: 800), requiresToolbar: true)
+        }
+
+        /// A made-up X-T50 movie. Its file is a white stand-in, so its facts are given.
+        func cameraMovie() throws -> Surface {
+            let url = media.appendingPathComponent("DSCF0042.MOV")
+            try Self.writeWhiteMovie(to: url, size: CGSize(width: 640, height: 360))
+            let video = PhotoItem(id: url.lastPathComponent, primaryURL: url, pairedURL: nil,
+                captureDate: Date(timeIntervalSince1970: 1_792_439_000), cameraModel: "X-T50", lensModel: "XF23mmF2 R WR",
+                filmSimulation: .classicChrome, aperture: 2.8, shutterSpeed: 1.0 / 50, iso: 640,
+                mediaKind: .video, duration: 42, videoDimensions: CGSize(width: 6240, height: 3510), videoCodec: "HEVC",
+                videoFrameRate: 29.97, videoIsPlayable: true, fileSize: 1_048_000_000,
+                location: PhotoGPSCoordinate(latitude: 55.676, latitudeRef: nil, longitude: 12.568, longitudeRef: nil))
+            VideoMetadataExtractor.detailsForTesting.withLock {
+                $0[url] = VideoDetails(
+                    camera: MovieCameraDetails(cameraModel: "X-T50", lensModel: "XF23mmF2 R WR", aperture: 2.8,
+                        shutterSpeed: 1.0 / 50, iso: 640, focalLength: 23, exposureCompensation: 1.0 / 3,
+                        isWhiteBalanceAutomatic: true, filmSimulation: .classicChrome,
+                        pictureProfile: "F-Log2"),
+                    color: "Rec. 2020", bitRate: 200_000_000,
+                    audio: .init(codec: "Linear PCM", sampleRate: 48_000, bitDepth: 16, channels: 4, tracks: 1))
+            }
+            items = [video] + items.prefix(items.count - 1)
+            ready(mode: .gallery)
+            store.setIndex(0)
+            return Surface(view: AnyView(SessionView(store: store)),
+                size: CGSize(width: 1280, height: 1100), requiresToolbar: true)
         }
 
         func videoTransport(width: CGFloat) throws -> Surface {
@@ -1820,11 +1835,11 @@ final class CaptureScenariosTests: XCTestCase {
 
         func denyPhotos() async { await photosLibrary.setAuthorizationDenied(true) }
 
-        func settings() -> AnyView {
+        func settings(_ page: SettingsPage) -> AnyView {
             #if APP_STORE
-            AnyView(LouppeSettingsView(store: store))
+            AnyView(LouppeSettingsView(store: store, selectedPage: page))
             #else
-            AnyView(LouppeSettingsView(store: store, updates: CheckForUpdatesViewModel(updater: updater.updater)))
+            AnyView(LouppeSettingsView(store: store, updates: CheckForUpdatesViewModel(updater: updater.updater), selectedPage: page))
             #endif
         }
 

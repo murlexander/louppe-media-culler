@@ -31,6 +31,13 @@ exit code, and never take the user's focus.
   Move, Organize or their journal, also run
   `LOUPPE_CRASH_CHECK=1 Scripts/test.sh --filter CrashBoundaryTests`; after
   Clean Up, `LOUPPE_REAL_TRASH=1 Scripts/test.sh --filter CleanUpWorkerSafetyTests`.
+- After these changes, run the suites that would notice a break:
+  - scanning or pairing: `FolderScanner|SessionRatingRecoveryTests|ArchiveNavigationSessionTests`
+  - filtering or selection: `SelectionStateTests|CleanUpAvailabilityTests|ProjectionEquivalenceTests|SearchMatchEquivalenceTests|DateYearFilterTests`
+  - concurrency, caching or decoding: `ImagePipelineCacheTests|ForegroundWorkPipelineTests|DecodeBudgetTests|VolumeStableCacheIdentityTests|ArchiveMetadataCacheStorageTests|ShortJPEGHeaderTests`
+  - persistence: `SessionDurabilityTests|DurableFileIOTests|ReleaseUpgradeCompatibilityTests`
+  - speed of grouping, search, content checks or batch undo:
+    `LOUPPE_SPEED_FILTER='LouppeSpeed(Scan|Persistence)Tests' Tests/run_speed_tests.sh`
 - Tests that activate the app or make windows key call `requireForegroundUI()`
   and run only with `Scripts/test.sh --foreground` (CI sets
   `LOUPPE_FOREGROUND_UI=1`). Use it only while the owner has handed over the
@@ -130,6 +137,13 @@ exit code, and never take the user's focus.
   preferences in Settings; narrowing the Photos selection in Filter; library
   mutations in the File menu behind a confirmation. The review surface gets a
   permanent control only for an action used on most photos.
+- No notice for something that went well or needs nothing from the person (Alex,
+  1 January 2027). A bar over the session is only for missing or unsaved photos. A
+  finished job shows one short panel that closes by itself or with Esc.
+- No notices or bars above the photo in Gallery (Alex, 1 January 2027). A problem
+  gets one line or one button above the zoom control. Ask for one permission per
+  purpose, when it is first needed, and show it in Settings → Permissions, where it
+  can be taken back. Apple Photos items look and zoom like files.
 - Every new bar, row or button on the review surface is on trial: name the
   information or action lost if it were removed (keeping keyboard and VoiceOver
   paths). If nothing, remove it. Don't repeat what a visible sidebar shows, and

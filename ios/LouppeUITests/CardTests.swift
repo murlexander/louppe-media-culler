@@ -119,7 +119,9 @@ import XCTest
         shot("11-imported-tiles")
         // Nothing is left to import, and what was imported can go into an album.
         XCTAssertFalse(app.buttons["import picks"].exists)
-        app.buttons["imported picks"].firstMatch.tap()
+        app.control("post").tap()
+        XCTAssertTrue(app.buttons["add to album"].waitForExistence(timeout: 5))
+        app.buttons["add to album"].tap()
         XCTAssertTrue(app.textFields["album name"].waitForExistence(timeout: 5))
         sleep(1); shot("11-album")
         button("Cancel").tap(); sleep(1)

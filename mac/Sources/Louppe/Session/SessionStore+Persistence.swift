@@ -29,6 +29,7 @@ extension SessionStore {
             return durability.isDurable ? L10n.text("Saved · see notice") : L10n.text("Not saved")
         }
         if activePersistenceSaveCount > 0 { return L10n.text("Saving…") }
+        if isRefreshingCamera { return L10n.text("Reading the camera…") }
         if durability.changeGeneration == 0 { return L10n.text("Saved") }
         return durability.isDurable ? L10n.text("Saved") : L10n.text("Saving…")
     }

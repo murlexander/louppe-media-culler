@@ -47,15 +47,19 @@ struct Photo: Identifiable, Hashable, Sendable {
 }
 
 extension Photo {
+    /// Some saved pictures have no date at all.
+    var isDated: Bool { date > .distantPast }
+
     /// The date as clocks showed it where the photo was taken.
     func when(_ style: Date.FormatStyle) -> String {
+        guard isDated else { return "No Date" }
         var style = style
         if let zone { style.timeZone = zone }
         return date.formatted(style)
     }
 
     /// Its day in the date format of the device: “2026.12.04”.
-    var writtenDay: String { DayWords.write(date, in: zone ?? .current) }
+    var writtenDay: String { !isDated ? "No Date" : DayWords.write(date, in: zone ?? .current) }
 
     /// The day on the calendar where the photo was taken, as a running number.
     var day: Int {

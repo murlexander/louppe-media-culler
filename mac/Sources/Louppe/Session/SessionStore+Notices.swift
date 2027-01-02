@@ -52,7 +52,7 @@ extension SessionStore {
         guard case .welcome = phase else { return false }
         return statusNotice == nil && scanError == nil && persistenceWarning == nil
             && cameraOpening.notice == nil && pinnedFolders.statusMessage == nil
-            && nestedSessionMergeNotice == nil && operationRecoveryReport == nil
+            && operationRecoveryReport == nil
             && !recoveryNeedsAttention && !isRecoveringInterruptedOperations
             && !isFileOperationRunning && !isXMPPublicationRunning && !isProgressFlowLocking
             && !isSessionCommandPresentationActive

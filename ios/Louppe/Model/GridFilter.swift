@@ -93,11 +93,12 @@ struct FilterCounts: Equatable, Sendable {
 
     /// A choice between photos and videos needs both.
     var offersMedia: Bool { hasPhotos && hasVideos }
-    /// Types of photo, and types of video, where there is more than one. The chosen ones are always among
-    /// them, or there would be no way back from one.
+    /// The file types, photos and videos together, so that JPEG can be chosen with MOV. Not where each of the two
+    /// has one type, which Photos and Videos already name. The chosen ones are always among them, or there would
+    /// be no way back from one.
     var offeredKinds: [FileKind] {
-        let photos = allKinds.filter { $0.video == nil }, videos = allKinds.filter { $0.video != nil }
-        return Set((photos.count > 1 ? Array(photos) : []) + (videos.count > 1 ? Array(videos) : []) + chosen).sorted(by: FileKind.comesFirst)
+        let videos = allKinds.count { $0.video != nil }, photos = allKinds.count - videos
+        return (photos > 1 || videos > 1 ? allKinds.union(chosen) : chosen).sorted(by: FileKind.comesFirst)
     }
     var hasPairs: Bool { allKinds.contains(where: \.isPair) }
 }

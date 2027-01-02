@@ -28,8 +28,8 @@ struct SessionOpeningMetadataCommit: Sendable {
     let items: [PhotoItem]
     var recheck: SessionOpeningMetadataRecheck? = nil
     var willCommitForTesting: (@Sendable () -> Void)? = nil
-    /// The folder was remembered by a schema that may lack locations.
-    var checksLocations: Bool { recheck != nil && index.snapshotReason == .priorSchema }
+    /// The folder was remembered before locations were read.
+    var checksLocations: Bool { recheck != nil && index.snapshotReason == .noLocations }
 
     /// Returns true when cache I/O was attempted.
     @discardableResult

@@ -100,8 +100,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         collectionView.prefetchDataSource = self
         collectionView.alwaysBounceVertical = true
         collectionView.accessibilityIdentifier = "grid"
-        // The title must stay readable over dark photos.
-        collectionView.topEdgeEffect.style = .hard
+        fadeTop()
         // One recognizer decides between the corner and the rest of a tile.
         collectionView.allowsSelection = false
         collectionView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
@@ -238,7 +237,7 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     /// A finger is on the grid, the grid still runs, or a tap has just marked and the next one may follow.
     /// Photos that arrive now would end the flight or put another photo under the finger.
-    private var isHeld: Bool {
+    var isHeld: Bool {
         hold != nil || isPinching || zoom != nil || collectionView.isTracking || collectionView.isDragging || collectionView.isDecelerating || collectionView.isScrollAnimating || marked.map { .now - $0 < Scan.markingPause } == true
     }
     private var marked: ContinuousClock.Instant?
@@ -498,10 +497,6 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
         return index(ofPhoto: id, near: date).map { stacks[$0].id }
     }
 
-    func frameOnScreen(of id: String) -> CGRect? {
-        index(of: id).map { collectionView.convert(layout.frame(at: $0), to: nil) }
-    }
-
     // MARK: For the flight between a tile and the viewer
 
     private func cell(of id: String) -> GridCell? { index(of: id).flatMap { collectionView.cellForItem(at: IndexPath(item: $0, section: 0)) as? GridCell } }
@@ -603,11 +598,14 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     // MARK: Holding a photo
 
+    /// In the window. Without naming it, iOS answers for the upright device: on a turned iPad up would be left.
+    private func place(of press: UIGestureRecognizer) -> CGPoint { press.location(in: view.window) }
+
     /// A finger that rests on a photo lifts it and gets Yes, No and Delete, to slide to in the same touch.
     @objc private func held(_ press: UILongPressGestureRecognizer) {
         switch press.state {
-        case .began: if let pressed { open(pressed, finger: press.location(in: nil)) }
-        case .changed: hold?.moved(to: press.location(in: nil))
+        case .began: if let pressed { open(pressed, finger: place(of: press)) }
+        case .changed: hold?.moved(to: place(of: press))
         case .ended:
             guard let hold else { return }
             switch hold.lifted() {
@@ -899,8 +897,18 @@ final class GridController: UICollectionViewController, UICollectionViewDataSour
 
     override func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "tile", for: indexPath) as! GridCell
+        lookUpAround(indexPath.item)
         configure(cell, at: indexPath)
         return cell
+    }
+
+    /// A grid that has just opened makes tiles under its bars too, before all its photos are looked up. The first of
+    /// them asks for those around it as well, or each would hold up the main thread with a question of its own.
+    private func lookUpAround(_ index: Int) {
+        let id = stacks[index].cover(decisions).id
+        guard !CardPhoto.isOnCard(id), !ImageLoader.shared.isKnown(id) else { return }
+        let count = max(12, tilesInView.count)
+        ImageLoader.shared.lookUp(stacks[max(0, index - count)..<min(stacks.count, index + count)].map { $0.cover(decisions).id })
     }
 
     private func covers(_ indexPaths: [IndexPath]) -> [String] {

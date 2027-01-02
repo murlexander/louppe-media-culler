@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Finished tips stay readable, so that the letter never asks someone who tipped. -->
+	<!-- Finished tips stay readable, so that the letter never asks someone who tipped, and the colors stay unlocked. -->
 	<key>SKIncludeConsumableInAppPurchaseHistory</key>
 	<true/>
 	<!-- The wheel under a photo turns at the full rate of the screen. -->

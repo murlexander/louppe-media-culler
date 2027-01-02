@@ -7,7 +7,6 @@ import UIKit
 @MainActor final class GridZoom {
     /// The grid as it was: pictures of its tiles, which take no touches.
     private let before = UIView()
-    private let grid: UICollectionView
     let layout: GridLayout
     private let index: Int
     /// The middle of that photo in both grids, and how much larger it gets.
@@ -21,7 +20,7 @@ import UIKit
     /// `grid` shows the tiles before. `change` gives it the layout after, with that photo as near to its place as it can stand.
     init(_ grid: UICollectionView, around index: Int, to layout: GridLayout, change: () -> Void) {
         let old = grid.collectionViewLayout as! GridLayout
-        (self.grid, self.layout, self.index) = (grid, layout, index)
+        (self.layout, self.index) = (layout, index)
         let start = grid.contentOffset.y, frame = old.frame(at: index), height = old.pictureHeight(at: index)
         before.isUserInteractionEnabled = false
         before.layer.allowsGroupOpacity = false

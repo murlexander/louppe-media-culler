@@ -940,6 +940,9 @@ actor SessionPersistence: SessionPersistenceClient {
             return .sidecarChanged
         } catch {
             var sidecarFailure = Self.failureReason(for: error)
+            // Read before the folder check: if the card vanishes in between, a
+            // missing sidecar must not pass for one that was really inspected.
+            let observedRevision = self.sidecarRevision(at: sidecar)
             switch Self.sourceFolderState(
                 expected: access.folderIdentity,
                 at: sourceFolder
@@ -965,7 +968,6 @@ actor SessionPersistence: SessionPersistenceClient {
             case .changed:
                 return .sourceFolderChanged
             }
-            let observedRevision = self.sidecarRevision(at: sidecar)
             if observedRevision == desiredRevision {
                 // Visible bytes advance our CAS/generation lineage, but do
                 // not prove durability. Retry the missing directory flush;
@@ -1151,22 +1153,23 @@ actor SessionPersistence: SessionPersistenceClient {
         assignedGeneration: UInt64?,
         sidecarMayContainDesiredRevision: Bool = false
     ) -> SaveResult {
-        guard expectedBackupRevision != .unavailable else {
-            return .failed(SaveFailure(
-                sidecar: .volumeUnavailable,
-                backup: .other
-            ))
-        }
         let desiredRevision = SidecarRevision.content(Self.digest(data))
         var validatedSidecarRevision = expectedSidecarRevision
         if sidecarMayContainDesiredRevision {
-            // Preserve a possible interrupted sidecar even if the backup also
-            // fails, so reconnect/Retry can adopt only our own exact bytes.
+            // Preserve a possible interrupted sidecar even if the backup is
+            // unreadable or also fails, so reconnect/Retry can adopt only our
+            // own exact bytes.
             possibleCommittedSidecarRevisionByAccessID[access.id] =
                 desiredRevision
             if let assignedGeneration {
                 snapshotGenerationByAccessID[access.id] = assignedGeneration
             }
+        }
+        guard expectedBackupRevision != .unavailable else {
+            return .failed(SaveFailure(
+                sidecar: .volumeUnavailable,
+                backup: .other
+            ))
         }
         do {
             try writeBackup(

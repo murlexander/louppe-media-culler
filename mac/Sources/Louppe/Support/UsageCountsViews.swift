@@ -1,16 +1,19 @@
 import SwiftUI
 
 enum UsageCountsText {
-    /// Settings' footer: everything that is sent, and what is not.
-    static var description: String {
-        L10n.paragraph(L10n.text("Sharing sends six anonymous counts to Louppe, once each: that you chose Share, your first Yes or No, a Yes or No on a later day within 30 days, your first finished job, such as Copy or Clean Up, and your first use of a camera or card and of Apple Photos. Each includes only the week and whether you got Louppe from the App Store or as a download. Louppe sends no files or IDs."))
+    /// Settings' footer. The bracketed phrase links to the privacy page, which
+    /// lists each count.
+    static var description: AttributedString {
+        withPrivacyLink(L10n.text("Six counts, each sent once, with no files or IDs. [What’s sent]"))
     }
 
-    /// Under the question in Welcome's panel. Its bracketed phrase links to the
-    /// privacy page, which lists each count; Settings' footer says the same.
+    /// The same under the question in Welcome's panel.
     static var detail: AttributedString {
-        linked(L10n.paragraph(L10n.text("Six counts, each sent once, with no files or IDs. You can change this in Settings. [What’s sent]")),
-               to: AppBuildInfo.usageCountsPrivacyURL(language: L10n.language))
+        withPrivacyLink(L10n.text("Six counts, each sent once, with no files or IDs. You can change this in Settings. [What’s sent]"))
+    }
+
+    private static func withPrivacyLink(_ text: String) -> AttributedString {
+        linked(L10n.paragraph(text), to: AppBuildInfo.usageCountsPrivacyURL(language: L10n.language))
     }
 
     /// `"Text [label] text"` with `label` as an underlined link in the text
@@ -82,8 +85,6 @@ struct UsageCountsSettingsSection: View {
                 get: { usageCounts.consent == .share },
                 set: { usageCounts.choose($0 ? .share : .dontShare) }))
                 .accessibilityIdentifier("louppe.settings.usageCounts")
-        } header: {
-            Text(L10n.text("Usage stats"))
         } footer: {
             Text(UsageCountsText.description)
                 .fixedSize(horizontal: false, vertical: true)

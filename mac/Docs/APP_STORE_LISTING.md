@@ -1,39 +1,38 @@
 # App Store listing and search (ASO) — 4 November 2026
 
-## 1.16.0: text ready, not submitted (27 December 2026)
+## 1.16.0: text ready, not submitted (2 January 2027)
 
 [metadata.json](app-store-1.16/metadata.json) holds the name, subtitle, keywords,
 promotional text, description and What’s New for 15 locales: the 11 live ones and
 Polish, Korean, Italian and Dutch, which go out with 1.16. It replaces the text of
-24 December. Names, subtitles and keywords of the 11 live locales are unchanged.
+24 December. Names and keywords of the 11 live locales are unchanged. So are their
+subtitles, except the Japanese, Chinese and Arabic ones, which promise no stars
+any more: the mobile app shares them and has only Yes and No. The Korean subtitle
+follows the same rule since 2 January.
 Since 31 December the promotional text, the description and What’s New open with
 the task, choosing the good photos quickly, in Alex’s own voice.
 
-- What’s New leads with getting to the best photos faster, then cameras on a cable, speed and the map. The description
-  names cameras and the map, and says that six anonymous counts are sent only
+- What’s New leads with getting to the best photos faster, then cameras on a cable,
+  speed, the map, deleting from Apple Photos and finding videos by camera. Since
+  2 January it no longer mentions the darkened controls, which are gone, or the
+  check of saved decisions, which the app doesn't have any more.
+- The description names cameras and the map. It says that Clean Up moves Apple
+  Photos items to Recently Deleted, that Louppe shows and copies them without
+  edits, and that six anonymous counts are sent only
   after Share. The old “no app analytics” sentence is gone, because it would be false.
 - The speed line gives one absolute figure from the changelog (Yes or No in Gallery,
-  17,000 photos, M2 Pro: 15 ms) and no multiple, because the comparison build was
+  17,000 photos, M2 Pro: less than 35 ms; nine samples on 2 January, 14 to 34 ms, median 23) and no multiple, because the comparison build was
   1.16 before the speed work and not 1.15.
 - Paste it only with a build that has the six counts, and check it against the
   final changelog first. If Share fails in the signed Store build, remove its What’s
-  New line and the last part of the description’s third paragraph.
+  New line, the count sentence in the description and the counts in the review notes.
 - A second agent checked every language on 27 December against the app’s own names.
-  No native speaker has. Hindi, Arabic and Korean need one most.
+  The lines of 2 January were checked by script only: lengths, and the app's labels
+  in each language. No native speaker has read any of it. Hindi, Arabic and Korean
+  need one most.
 
-Add this to the review notes, after the usage-counts paragraph of
-[APP_STORE.md](APP_STORE.md#usage-counts), and attach sample photos with GPS data:
-
-> New in 1.16: cameras on a USB cable. Connect a camera that offers its photos over
-> USB (PTP or MTP) and choose it on the start screen. Louppe uses ImageCaptureCore
-> and the com.apple.security.device.usb entitlement. It shows the photos without
-> copying them. Export copies the chosen ones to a folder. If the camera
-> lets a computer delete photos, Clean Up deletes them only after the person confirms, and first puts a copy in the Mac’s
-> Trash. No camera is needed to review the rest of the app.
->
-> New in 1.16: the map. Open a folder of photos that contain GPS data and choose
-> Map in the toolbar, or press M. Nothing loads until the person chooses Show Map.
-> Louppe does not use Location Services and never asks for the Mac’s location.
+Review notes: [review-notes.txt](app-store-1.16/review-notes.txt). How to use them:
+[APP_STORE.md](APP_STORE.md#review-notes).
 
 Current Store state: **1.15.0 (20) is live**, released automatically on 8 December after review; its What's New covers all 11 locales, and the metadata and screenshots are inherited.
 

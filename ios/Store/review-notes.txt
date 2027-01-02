@@ -1,16 +1,21 @@
-Louppe helps people choose which of their photos and videos to keep, and which to import from a camera or card. It shares its App Store record with Louppe for Mac. No account or sign-in. Everything is free.
+Louppe helps people choose which of their photos and videos to keep, and which to import from a camera or card. It shares its App Store record with Louppe for Mac. No account or sign-in. Every function is free.
 
 NO CAMERA NEEDED
 1. Tap Continue and allow access to all photos.
-2. Home lists dates, trips and albums. Trips come from the dates and places of the photos, worked out on the device. If the test library has no trip, tap Custom under Dates or open an album.
-3. In the grid, tap a photo. Slide sideways to go through the photos, then up for Yes or down for No in the same touch, or press Yes and No. Undo takes a mark back. A video has a Play button and plays in place.
-4. Tap the row of Yes photos at the bottom (on a wide iPad they stand beside the grid), then Add to Album. Share opens the iOS share sheet.
-5. To try the import: put some photos in a folder in the Files app, tap Choose Folder on Home and choose it. It behaves like a card. Mark photos, then tap Import.
-6. If trips have places, the Trips heading opens a map of them.
+2. Home lists dates, trips and albums. Trips come from the dates and places of the photos, worked out on the device. If the test library has no trip, tap the heading Dates and then a day in the calendar, or open an album.
+3. Tap a photo. Slide sideways to go through the photos, then up for Yes or down for No in the same touch, or press Yes and No. Undo takes a mark back. A video has a Play button and plays in place.
+4. Go back to the grid and hold a photo: slide to Yes, No or Delete, or let go and tap one.
+5. The button at the left end of the bar opens the filter: marks, photos or videos, and file types when there are several. Beside it, the check mark with a number shows the photos marked Yes. Then the bar has Add to Album and Share.
+6. If trips have places, the heading Trips opens a page with a map of them.
+7. To try the import without a camera: in the Photos app, share some photos with Save to Files into a folder. In Louppe, tap Choose Folder on Home and choose that folder. It behaves like a card: mark photos Yes, tap Import, then Import again in the sheet. The photos are added to Photos as new ones. If they have no place and the library has photos with places from around the same time, the sheet also offers Guess Location. It is off at first and works on the device.
 On iPad a trackpad, a mouse, a keyboard and the menu bar work too.
 
 DELETING
-The bin in the viewer deletes the photo in view. Hold it to collect several and be asked once when the viewer closes. "Delete" with a number under the grid deletes the photos marked No. The menu at the top right can also delete the unmarked ones, after a question of its own. Every deletion goes through PhotoKit, so iOS always asks first, and the photos stay in Recently Deleted for 30 days. Nothing on a card or camera is ever written or deleted.
+iOS asks before every deletion, and the photos stay in Recently Deleted for 30 days.
+- The bin in the viewer deletes the photo in view. Hold the bin to collect several. iOS then asks once, when the viewer closes.
+- In the grid, tap the cross with a number to see the photos marked No, then "Delete" with a number.
+- Once a photo is marked Yes, the filter can also delete the unmarked ones. Here Louppe asks first, and then iOS.
+Nothing on a card, a camera or in a chosen folder is ever changed or deleted.
 
 PERMISSIONS
 Photos, full access: the app finds trips across the library, shows albums, adds to albums and deletes what the user chooses. The system picker cannot do this. With selected photos only, the app works, but iOS does not let it make albums.
@@ -20,7 +25,7 @@ NETWORK
 - Apple's in-app purchases, for the tips.
 - Apple's map (MapKit), when Trips is opened.
 - iCloud Photos, through PhotoKit: the original of a photo or video the user shares, or of a video after a tap on Play. Browsing downloads nothing.
-- Five anonymous usage counts, only after the user taps Share. Home asks once, on the visit after the first mark. Each count is sent once and holds its name, "ios" and a week: no photos, IDs or device details. The switch is under About and Support. In App Review and TestFlight the question appears, but nothing is sent.
+- Five anonymous counts, only after Share. Home asks once, on a visit after the first mark. Each count is sent once, with its name, "ios" and a week: no photos or IDs. The switch is under About and Support. In App Review nothing is sent.
 
 TIPS
-At the end of Home, tap About and Support. The three consumable tips are the ones in the Mac app. They unlock nothing. After at least two weeks of use, a short letter from the developer may mention them. The same page has the privacy policy, a contact address and the licenses.
+At the end of Home, tap About and Support. The three consumable tips are the ones in the Mac app. A tip of any size unlocks a choice of colors for the buttons, for fun, and nothing else. An earlier tip is found again without a button, because Transaction.all includes finished consumables (SKIncludeConsumableInAppPurchaseHistory). After two weeks of use, a short letter from the developer may mention the tips.

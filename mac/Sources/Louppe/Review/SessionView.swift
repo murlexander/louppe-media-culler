@@ -14,7 +14,7 @@ import AppKit
 ///   Tab/G switch view · M map · Z/⌘Z undo · ⌘+/⌘− grid size or map zoom
 ///   ⌘←/→ slower/faster media (photo: prev/next) · ⌘A select all
 ///   ⌘⇧←/→ select to first/last
-///   Esc clear selection
+///   Esc close a result panel, then clear selection
 ///   ⌘F Filter search · ⌘K Command Palette
 ///   ⌘⌫ trash selection (no confirmation — ⌘Z restores; a camera or Apple Photos asks first)
 ///   (⇧-click range and ⌘-click add/remove live in the thumbnail views)
@@ -503,23 +503,14 @@ struct SessionView: View {
 
     private var groupedReviewBanner: some View {
         StatusBanner(systemImage: groupedReviewSymbol) {
-            VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
                 Text(store.groupedReview.mode.displayName)
-                    .font(.subheadline.weight(.semibold))
-                Group {
-                    if store.groupedReview.mode == .captureBursts {
-                        Text(L10n.plural("%lld groups", store.visibleGroups.count))
-                            .help(store.groupedReview.mode.shortDescription)
-                    } else {
-                        Text(
-                            L10n.plural("%@ %lld groups are visible. Review only — nothing is changed automatically.", store.visibleGroups.count, arguments: [store.groupedReview.mode.shortDescription])
-                        )
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
+                    .fontWeight(.semibold)
+                Text(L10n.plural("%lld groups", store.visibleGroups.count))
+                    .foregroundStyle(.secondary)
             }
+            .lineLimit(1)
+            .help(store.groupedReview.mode.shortDescription)
         } actions: {
             Button(L10n.text("Normal Review")) {
                 store.groupedReview.exit()
@@ -853,6 +844,13 @@ struct SessionView: View {
         let shortcut = (shortcutPreferences ?? shortcuts).match(
             for: event, context: reviewShortcutContext
         )
+
+        // Esc closes a result panel before it means anything else.
+        if event.keyCode == 53, store.hasStatusNotice, !store.isProgressFlowLocking,
+           context.acceptsReviewShortcuts, acceptsNavigationModifiers {
+            store.dismissStatusNotice()
+            return true
+        }
 
         if let openingState {
             return handleOpeningKey(

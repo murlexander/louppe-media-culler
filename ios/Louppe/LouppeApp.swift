@@ -6,10 +6,11 @@ struct LouppeApp: App {
     @State private var support: Support
     @State private var tips: Tips
     @State private var counts: Counts
+    @State private var colors: Colors
 
     init() {
         LaunchLog.mark(.app)
-        let support = Self.support, counts = Self.counts, tips = Tips(shop: Self.shop, tipped: support.end)
+        let support = Self.support, counts = Self.counts, colors = Colors(defaults: Self.defaults), tips = Tips(shop: Self.shop, defaults: Self.defaults, tipped: support.end)
         // Nothing is read up to here, because iOS may do this much before the device is unlocked for the first time.
         let model = LouppeModel(file: Self.file, cards: Self.cards, isEarly: true)
         model.gaveMark = { support.sorted(); counts.happened(.firstMark) }
@@ -17,6 +18,7 @@ struct LouppeApp: App {
         Launch.whenOpened {
             // At once, while iOS still puts up the first screen. That screen would begin it more than a tenth of a second later.
             model.begin()
+            colors.recall()
             LaunchLog.mark(.model)
             Task {
                 // What the first frame does not show would only hold it up: cards and cameras, then the letter and the counts.
@@ -28,12 +30,14 @@ struct LouppeApp: App {
                 await model.opening?.value
                 tips.begin()
                 counts.sendNext()
+                await CameraCopies.removeOld()
             }
         }
         _model = State(initialValue: model)
         _support = State(initialValue: support)
         _counts = State(initialValue: counts)
         _tips = State(initialValue: tips)
+        _colors = State(initialValue: colors)
     }
 
     /// Tests get no letter unless `POCKET_LETTER` asks for one: `first` or `again`.
@@ -67,6 +71,14 @@ struct LouppeApp: App {
         #endif
     }
 
+    /// Tests start without a tip, and in lavender.
+    private static var defaults: UserDefaults? {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["POCKET_STORE"] != nil { return nil }
+        #endif
+        return .standard
+    }
+
     private static var shop: any TipShop {
         #if DEBUG
         if let shop = ScriptedShop() { return shop }
@@ -78,6 +90,7 @@ struct LouppeApp: App {
     /// `POCKET_GROUP` is 1 for a start with grouping, and `keep` to find it as the last run left it.
     /// `POCKET_SEPARATE` is 0 for RAW and JPEG as one photo, 1 for two, and `keep`. Without it nothing was chosen yet.
     private static var file: DecisionFile {
+        #if DEBUG
         guard let name = ProcessInfo.processInfo.environment["POCKET_STORE"] else { return .standard }
         UserDefaults.standard.removeObject(forKey: "tile size")
         let group = ProcessInfo.processInfo.environment["POCKET_GROUP"]
@@ -85,6 +98,9 @@ struct LouppeApp: App {
         let separate = ProcessInfo.processInfo.environment["POCKET_SEPARATE"]
         if separate != "keep" { UserDefaults.standard.set(separate.map { $0 == "1" }, forKey: CardCenter.separateKey) }
         return DecisionFile(url: URL.applicationSupportDirectory.appending(path: name))
+        #else
+        return .standard
+        #endif
     }
 
     private static var cards: CardCenter {
@@ -106,6 +122,7 @@ struct LouppeApp: App {
                 .environment(support)
                 .environment(tips)
                 .environment(counts)
+                .environment(colors)
                 .tint(.louppeAccent)
                 .onAppear { Launch.drew() }
         }

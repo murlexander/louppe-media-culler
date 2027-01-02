@@ -120,6 +120,7 @@ import XCTest
 
     // MARK: Tips, with Apple's test shop
 
+    /// On the first start of a new simulator Apple's test shop is not ready, and every purchase fails. The next run is right.
     private func session() throws -> SKTestSession {
         guard #available(iOS 27, *) else { throw XCTSkip("The iOS 26.4 simulator answers notEntitled to every test shop") }
         let session = try SKTestSession(configurationFileNamed: "Tips")
@@ -133,8 +134,10 @@ import XCTest
         let session = try session()
         defer { session.clearTransactions() }
         var tipped = 0
-        let tips = Tips { tipped += 1 }
+        let tips = Tips(defaults: defaults) { tipped += 1 }
         await tips.load()
+        await tips.asked()
+        XCTAssertFalse(tips.hasTipped, "the colors stay locked without a tip")
         guard case .ready(let offered) = tips.offer else { return XCTFail("\(tips.offer)") }
         XCTAssertEqual(offered.map(\.id), Tip.ids, "smallest first")
         await tips.buy(offered[0])
@@ -142,8 +145,13 @@ import XCTest
         XCTAssertGreaterThanOrEqual(tipped, 1)
         tips.closed()
         XCTAssertEqual(tips.purchase, .none)
-        let remembers = await AppleShop().hasTipped()
-        XCTAssertTrue(remembers, "a finished tip stays in the history")
+        let reinstalled = Tips {}
+        await reinstalled.asked()
+        XCTAssertTrue(reinstalled.hasTipped, "a finished tip stays in the history")
+        session.clearTransactions()
+        let restarted = Tips(defaults: defaults) {}
+        restarted.begin()
+        XCTAssertTrue(restarted.hasTipped, "known before Apple answers")
     }
 
     func testAFailedTipSaysSoAndAsksAgain() async throws {

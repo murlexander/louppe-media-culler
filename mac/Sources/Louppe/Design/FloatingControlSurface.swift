@@ -1,6 +1,8 @@
 import SwiftUI
 
 /// One adaptive surface for controls floating above photo or video content.
+/// The system's own glass, never tinted (Alex, 1 January 2027): it takes on the
+/// photo behind it, so text on it is primary ink, not gray or purple.
 /// Input remains owned by the native buttons and sliders inside the surface.
 /// `.panel` is for passive status floating over the window (Clean Up and
 /// result panels, recovery, folder drop, the Grid scroller's month label):
@@ -17,7 +19,6 @@ struct FloatingControlSurface<Surface: InsettableShape>: ViewModifier {
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
     let shape: Surface
     let reduceTransparency: Bool
     let contrast: ColorSchemeContrast
@@ -29,7 +30,7 @@ struct FloatingControlSurface<Surface: InsettableShape>: ViewModifier {
             content.background(Color.appBackground, in: shape)
                 .overlay { border }
         } else if #available(macOS 26.0, *) {
-            content.glassEffect(.regular.tint(darkTint).interactive(role == .controls && !reduceMotion), in: shape)
+            content.glassEffect(.regular.interactive(role == .controls && !reduceMotion), in: shape)
                 .overlay {
                     if contrast == .increased { border }
                 }
@@ -41,13 +42,6 @@ struct FloatingControlSurface<Surface: InsettableShape>: ViewModifier {
             content.background(.regularMaterial, in: shape)
                 .overlay { border }
         }
-    }
-
-    /// Untinted dark glass over a mid-tone photo left captions near 2:1 and
-    /// purple labels near 1.4:1. Light glass reads well, and a tint would
-    /// turn it into a white card.
-    private var darkTint: Color? {
-        colorScheme == .dark ? Color.appBackground.opacity(0.6) : nil
     }
 
     private var border: some View {

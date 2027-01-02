@@ -87,43 +87,29 @@ struct LouppeSettingsView: View {
     let updates: CheckForUpdatesViewModel
     #endif
 
-    @State private var selectedPage: SettingsPage = .general
+    @State var selectedPage: SettingsPage = .general
 
     var body: some View {
-        pages
-            .frame(width: 620, height: 600)
-            .tint(Color.louppeAccent)
-            .toggleStyle(LouppeToggleStyle())
-            .navigationTitle(selectedPage.title)
-    }
-
-    @ViewBuilder
-    private var pages: some View {
-        if #available(macOS 15.0, *) {
-            TabView(selection: $selectedPage) {
-                Tab(L10n.text("General"), systemImage: "gearshape", value: SettingsPage.general) {
-                    generalSettings
-                }
-                Tab(L10n.text("Keyboard shortcuts"), systemImage: "keyboard", value: SettingsPage.shortcuts) {
-                    shortcutSettings
-                }
-                Tab(L10n.text("Permissions"), systemImage: "hand.raised", value: SettingsPage.permissions) {
-                    PermissionsSettingsView(store: store)
-                }
-            }
-        } else {
-            TabView(selection: $selectedPage) {
-                generalSettings
-                    .tabItem { Label(L10n.text("General"), systemImage: "gearshape") }
-                    .tag(SettingsPage.general)
-                shortcutSettings
-                    .tabItem { Label(L10n.text("Keyboard shortcuts"), systemImage: "keyboard") }
-                    .tag(SettingsPage.shortcuts)
-                PermissionsSettingsView(store: store)
-                    .tabItem { Label(L10n.text("Permissions"), systemImage: "hand.raised") }
-                    .tag(SettingsPage.permissions)
+        Group {
+            switch selectedPage {
+            case .general: generalSettings
+            case .shortcuts: shortcutSettings
+            case .permissions: PermissionsSettingsView(store: store)
             }
         }
+        .frame(width: 620, height: 600)
+        .background(SettingsWindowStyle())
+        .toolbar {
+            if #available(macOS 26.0, *) {
+                ToolbarItem(placement: .principal) { SettingsTabs(selection: $selectedPage) }
+                    .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .principal) { SettingsTabs(selection: $selectedPage) }
+            }
+        }
+        .tint(Color.louppeAccent)
+        .toggleStyle(LouppeToggleStyle())
+        .navigationTitle(selectedPage.title)
     }
 
     private var shortcutSettings: some View {
@@ -224,7 +210,7 @@ struct LouppeSettingsView: View {
     }
 }
 
-private enum SettingsPage: Hashable {
+enum SettingsPage: CaseIterable {
     case general, shortcuts, permissions
 
     var title: String {
@@ -233,6 +219,64 @@ private enum SettingsPage: Hashable {
         case .shortcuts: L10n.text("Keyboard shortcuts")
         case .permissions: L10n.text("Permissions")
         }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: "gearshape"
+        case .shortcuts: "keyboard"
+        case .permissions: "hand.raised"
+        }
+    }
+}
+
+/// The native settings look, with a centered title; SwiftUI has no name for it.
+private struct SettingsWindowStyle: NSViewRepresentable {
+    final class Configurator: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window?.toolbarStyle = .preference
+        }
+    }
+
+    func makeNSView(context: Context) -> NSView { Configurator() }
+    func updateNSView(_ view: NSView, context: Context) { view.window?.toolbarStyle = .preference }
+}
+
+/// The pages' tabs in the window's toolbar, shaped like the native ones. macOS colors
+/// those with the accent it read when Louppe opened, never with the user's own.
+private struct SettingsTabs: View {
+    @Binding var selection: SettingsPage
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(SettingsPage.allCases, id: \.self) { page in
+                let isSelected = page == selection
+                Button { selection = page } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: page.symbol)
+                            .font(.system(size: 18))
+                            .frame(height: 22)
+                        Text(page.title).font(.system(size: 11))
+                    }
+                    .foregroundStyle(isSelected ? AnyShapeStyle(Color.louppeAccent) : AnyShapeStyle(.secondary))
+                    .padding(.horizontal, 6)
+                    .frame(minWidth: 54, minHeight: 48)
+                    .background {
+                        if isSelected {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(.quaternary)
+                                .strokeBorder(.quaternary)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isTabBar)
     }
 }
 

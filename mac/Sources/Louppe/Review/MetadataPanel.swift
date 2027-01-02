@@ -208,7 +208,15 @@ struct MetadataPanel: View {
             if let reference = item.primaryFile.photosMedia {
                 loaded = MetadataExtractor.photosFields(for: item, details: await reference.session.details(assetID: reference.assetID))
             } else {
+                // A slow drive or camera doesn't hold back what the scan already knows.
+                let known = item.isVideo ? Task {
+                    try? await Task.sleep(for: .milliseconds(200))
+                    guard !Task.isCancelled else { return }
+                    fields = MetadataExtractor.openingFields(for: item)
+                    fieldsRevision = requestedRevision
+                } : nil
                 loaded = await MetadataDetailPipeline.shared.fields(for: item, sourceAccess: sourceAccess)
+                known?.cancel()
             }
             guard !Task.isCancelled else { return }
             fields = loaded ?? []

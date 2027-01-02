@@ -594,6 +594,46 @@ final class CleanUpWorkerSafetyTests: XCTestCase {
         XCTAssertFalse(message.contains("179"))
     }
 
+    func testRestoreBringsBackEveryPhotoStillInTheTrash() throws {
+        let root = try makeTemporaryDirectory(named: "RestoreMissing")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let journals = root.appendingPathComponent("Journals", isDirectory: true)
+        func trashed(_ name: String) throws -> TrashedFile {
+            let trash = root.appendingPathComponent("TRASH-\(name)")
+            try Data(name.utf8).write(to: trash)
+            return TrashedFile(original: root.appendingPathComponent(name), trash: trash,
+                               identity: try FileOperationJournal.captureIdentity(at: trash))
+        }
+        let gone = try trashed("GONE.JPG")
+        let raw = try trashed("PAIR.RAW"), jpeg = try trashed("PAIR.JPG")
+        let keptRAW = try trashed("KEPT.RAW"), keptJPEG = try trashed("KEPT.JPG")
+        try FileManager.default.removeItem(at: gone.trash)
+        try FileManager.default.removeItem(at: jpeg.trash)
+        // Someone else's photo now has the missing one's name.
+        try Data("new".utf8).write(to: gone.original)
+
+        let result = CleanUpWorker.restore([
+            TrashedPhotoSnapshot(index: 0, item: makeItem(id: "GONE.JPG", primaryURL: gone.original), files: [gone]),
+            TrashedPhotoSnapshot(index: 1, item: makeItem(id: "PAIR.RAW", primaryURL: raw.original, pairedURL: jpeg.original),
+                                 files: [raw, jpeg]),
+            TrashedPhotoSnapshot(index: 2, item: makeItem(id: "KEPT.RAW", primaryURL: keptRAW.original, pairedURL: keptJPEG.original),
+                                 files: [keptRAW, keptJPEG]),
+        ], journalDirectory: journals) { _, _ in }
+
+        XCTAssertEqual(result.restored.map(\.index), [2])
+        XCTAssertEqual(result.lostPhotos, 2)
+        XCTAssertEqual(result.inconsistentPhotos, 0)
+        XCTAssertFalse(result.journalFailure)
+        XCTAssertFalse(result.requiresRecovery)
+        XCTAssertEqual(try Data(contentsOf: keptRAW.original), Data("KEPT.RAW".utf8))
+        XCTAssertEqual(try Data(contentsOf: keptJPEG.original), Data("KEPT.JPG".utf8))
+        XCTAssertEqual(try Data(contentsOf: gone.original), Data("new".utf8))
+        // Half a pair stays where it is, untouched.
+        XCTAssertEqual(try Data(contentsOf: raw.trash), Data("PAIR.RAW".utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: raw.original.path))
+        XCTAssertFalse(FileOperationJournal.hasPendingOperations(directory: journals))
+    }
+
     func testRestoreCollisionLeavesBothFilesAndFinishesConsistently() throws {
         let root = try makeTemporaryDirectory(named: "RestoreCollision")
         defer { try? FileManager.default.removeItem(at: root) }

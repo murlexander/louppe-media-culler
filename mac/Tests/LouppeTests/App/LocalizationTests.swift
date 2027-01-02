@@ -121,13 +121,16 @@ final class LocalizationTests: XCTestCase {
             at: repositoryRoot.appendingPathComponent("Sources/Louppe"), includingPropertiesForKeys: nil))
         let expression = try NSRegularExpression(pattern: #"L10n\.plural\(\s*"([^"]+)""#)
         let catalog = try pluralCatalog("en")
+        var keys = 0
         for case let file as URL in files where file.pathExtension == "swift" {
             let source = try String(contentsOf: file, encoding: .utf8)
             for match in expression.matches(in: source, range: NSRange(source.startIndex..., in: source)) {
+                keys += 1
                 let range = try XCTUnwrap(Range(match.range(at: 1), in: source))
                 XCTAssertNotNil(catalog[String(source[range])], "\(file.lastPathComponent): \(source[range])")
             }
         }
+        XCTAssertGreaterThan(keys, 0, "no plural keys found in the sources")
     }
 
     private func pluralCategory(_ count: Int, language: String) -> String {

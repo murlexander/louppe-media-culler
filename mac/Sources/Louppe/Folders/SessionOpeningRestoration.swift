@@ -63,12 +63,19 @@ struct SessionOpeningRestoration: Sendable {
         var relocatedLegacySessionHasNoFilenameMatch = false
         var unmatchedLegacyPhysicalFileCount = 0
         var legacySessionNeedsConfirmation = false
-        if !replaceSavedSession, let session = persistenceResult.session {
-            let ratingIndex = SessionRatingIndex(session: session)
+        if !replaceSavedSession, var session = persistenceResult.session {
+            var ratingIndex = SessionRatingIndex(session: session)
+            if ratingIndex.mayNameFilesInAnotherUnicodeForm(loaded),
+               let respelled = session.respellingNames(toMatch: loaded) {
+                session = respelled
+                ratingIndex = SessionRatingIndex(session: session)
+                sessionRecoveryEntries = session.recoveryEntries ?? []
+            }
             let isOnCamera = loaded.first.map { CameraFolder.containing($0.primaryFile.url) != nil } ?? false
             let savedEntries = Dictionary(uniqueKeysWithValues: session.entries.map {
                 (SessionRatingIndex.ExactName($0.filename), $0)
             })
+            lazy var scannedNames = Set(scanned.flatMap(\.individualFiles).map { SessionRatingIndex.ExactName($0.id) })
             for i in loaded.indices {
                 if isCancelled() { throw CancellationError() }
                 for file in loaded[i].individualFiles {
@@ -90,9 +97,12 @@ struct SessionOpeningRestoration: Sendable {
                         consumedPersistedFileIDs.insert(
                             persistedName
                         )
+                        let place = SessionRatingIndex.ExactName(file.id)
                         // With one of two cards out, a photo can take the place of one that comes back later.
-                        if isOnCamera, case let place = SessionRatingIndex.ExactName(file.id),
-                           place != persistedName, let displaced = savedEntries[place] {
+                        // Earlier versions could save one file under both Unicode forms of its name.
+                        if place != persistedName, let displaced = savedEntries[place],
+                           isOnCamera || session.version >= 4 && place.isSameText(as: persistedName)
+                               && !scannedNames.contains(persistedName) {
                             pendingConflictEntries.append((displaced, nil, file))
                         }
                         file.restoreMetadata(PhotoFileMetadataSnapshot(
@@ -199,5 +209,57 @@ struct SessionOpeningRestoration: Sendable {
         )
         restoration.rewrittenFileIDs = rewrittenFileIDs
         return restoration
+    }
+}
+
+extension SessionFile {
+    /// This session with names that differ from the scanned ones only in Unicode
+    /// form respelled as scanned, or nil when there are none. The same file can
+    /// get either form: é as one character, or as e and an accent, depending on
+    /// how its folder was opened or copied. A name that the folder or the session
+    /// holds in both forms stays as it is, because some volumes keep two files.
+    func respellingNames(toMatch items: [PhotoItem]) -> SessionFile? {
+        guard version >= 4, fileIDEncoding == .percentEncodedFileSystemPath else { return nil }
+        let isAccented = SessionRatingIndex.ExactName.hasNonASCIIEscape
+        let scanned = Set(items.lazy.flatMap(\.individualFiles).map(\.id).filter(isAccented))
+        let saved = Set(entries.lazy.map(\.filename).filter(isAccented))
+        let missing = saved.subtracting(scanned)
+        let history = Set((recoveryEntries ?? []).lazy.map(\.entry.filename).filter(isAccented)).subtracting(scanned)
+        guard !missing.isEmpty || !history.isEmpty else { return nil }
+
+        // String equality ignores the Unicode form. A nil value means several names.
+        func text(_ id: String) -> String { id.removingPercentEncoding ?? id }
+        func index(_ ids: Set<String>, into index: inout [String: String?]) {
+            for id in ids {
+                let text = text(id)
+                index.updateValue(index[text] == nil ? id : nil, forKey: text)
+            }
+        }
+        var scannedByText: [String: String?] = [:], savedByText: [String: String?] = [:]
+        index(scanned.subtracting(saved), into: &scannedByText)
+        // New files beside deleted ones are common; only a likely match reads every name.
+        guard !history.isSubset(of: saved)
+                || (!scannedByText.isEmpty && missing.contains { scannedByText[text($0)] != nil }) else { return nil }
+        index(missing, into: &savedByText)
+        let found = scanned.intersection(saved)
+        index(found, into: &scannedByText)
+        index(found, into: &savedByText)
+
+        var scannedIDs: [String: String] = [:]
+        for id in missing.union(history) {
+            let text = text(id)
+            if let scannedID = scannedByText[text] ?? nil, savedByText[text] ?? nil != nil { scannedIDs[id] = scannedID }
+        }
+        guard !scannedIDs.isEmpty else { return nil }
+        var result = self
+        for index in result.entries.indices {
+            if let id = scannedIDs[result.entries[index].filename] { result.entries[index].filename = id }
+        }
+        result.recoveryEntries = recoveryEntries?.map { record in
+            var record = record
+            if let id = scannedIDs[record.entry.filename] { record.entry.filename = id }
+            return record
+        }
+        return result
     }
 }

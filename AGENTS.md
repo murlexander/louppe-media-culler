@@ -73,7 +73,8 @@ quickly? Say that first, name the feature second, and leave out what doesn't hel
 
 - Write as Alex, in the first person, never “we”. Greet once (“Hey, Alex here”).
 - Ask for support only after naming the help: “If it saves you time, you can
-  support my work”. Louppe stays free; a tip unlocks nothing.
+  support my work”. Louppe stays free. On iPhone and iPad a tip of any
+  size unlocks colors, for fun, and nothing else. On the Mac it unlocks nothing.
 - Never claim a speed or a saving that wasn't measured, and invent nothing about Alex.
 - Requirements, limits, file safety and privacy stay plain, complete and exact.
 - Store names, subtitles and keywords keep the words people search for.

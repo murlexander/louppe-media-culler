@@ -88,9 +88,9 @@ private struct LetterSheet: View {
             switch letter {
             case .first:
                 Text("I’m a photographer, and I made Louppe to pick the good photos quickly when there are too many.")
-                Text("It’s free, and it will stay that way. If it saves you time, you can support my work.")
+                Text("It’s free, and it will stay that way. If it saves you time, you can support my work. A tip unlocks colors, for fun, and nothing else.")
             case .again:
-                Text("I hope Louppe saves you time. If it does, you can support my work with a tip.")
+                Text("I hope Louppe saves you time. If it does, you can support my work with a tip. It unlocks colors, for fun, and nothing else.")
             }
         } actions: {
             Button(action: tip) { wide("Leave a Tip") }.buttonStyle(.borderedProminent).tint(.louppeFilledAccent)
@@ -143,7 +143,7 @@ struct AboutSheet: View {
                             Text("Hey, Alex here").font(.title2.bold()).accessibilityAddTraits(.isHeader)
                             Text("I’m a photographer, and I made Louppe to pick the good photos quickly when there are too many.")
                         }
-                        Text("Louppe is free. If it saves you time, you can support my work. A tip is paid once and unlocks nothing.")
+                        Text("Louppe is free. If it saves you time, you can support my work. A tip is paid once. It unlocks colors, for fun, and nothing else.")
                     }
                     switch tips.purchase {
                     case .none, .running: EmptyView()
@@ -169,6 +169,9 @@ struct AboutSheet: View {
                         }
                     }
                 }
+                Section {
+                    ColorRow().disabled(!tips.hasTipped)
+                } header: { Text("Color") } footer: { if !tips.hasTipped { Text("Any tip unlocks colors.").foregroundStyle(Color.quiet) } }
                 // Apple asks for the privacy policy in the app.
                 Section {
                     link("Website", "globe", "https://louppe.eu/")
@@ -187,8 +190,10 @@ struct AboutSheet: View {
                 Section { Text("Louppe \(Self.version)") }
             }
             .navigationTitle("About and Support").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() }.keyboardShortcut(.cancelAction) } }
+            // White on the accent of the dark look is hard to read.
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() }.keyboardShortcut(.cancelAction).tint(.louppeFilledAccent) } }
         }
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .presentationDetents([.medium, .large])
         .task { await tips.load() }
         .onDisappear { tips.closed() }
@@ -244,6 +249,7 @@ private struct SupportPage<Words: View, Actions: View>: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.keyboardShortcut(.cancelAction) } }
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { heights[0] = $0 }
         }
+        .scrollEdgeEffectStyle(.soft, for: .top)
         .frame(idealHeight: height)
         .buttonBorderShape(.capsule)
         .presentationDetents([.height(height)])

@@ -404,9 +404,7 @@ enum CleanUpWorker {
         progress: @escaping Progress
     ) -> RestoreBatchResult {
         let fm = FileManager()
-        let orderedPhotos = photos.sorted(by: { $0.index < $1.index })
-        let total = orderedPhotos.reduce(0) { $0 + $1.files.count }
-        guard orderedPhotos.allSatisfy({ photo in
+        guard photos.allSatisfy({ photo in
             photo.files.allSatisfy { $0.identity != nil }
         }) else {
             return RestoreBatchResult(
@@ -417,6 +415,23 @@ enum CleanUpWorker {
                 requiresRecovery: false
             )
         }
+        // The journal refuses the whole plan over one missing file. A photo that
+        // isn't completely in the Trash any more stays out of the plan, so the
+        // others come back. What is left of a RAW+JPEG pair stays in the Trash.
+        let orderedPhotos = photos
+            .filter { $0.files.allSatisfy(isStillInTrash) }
+            .sorted(by: { $0.index < $1.index })
+        let missingPhotos = photos.count - orderedPhotos.count
+        guard !orderedPhotos.isEmpty else {
+            return RestoreBatchResult(
+                restored: [],
+                lostPhotos: missingPhotos,
+                inconsistentPhotos: 0,
+                journalFailure: false,
+                requiresRecovery: false
+            )
+        }
+        let total = orderedPhotos.reduce(0) { $0 + $1.files.count }
         let writer: FileOperationJournal.Writer
         do {
             writer = try FileOperationJournal.start(
@@ -446,7 +461,7 @@ enum CleanUpWorker {
         }
         var reporter = ThrottledProgress(total: total, callback: progress)
         var restoredPhotos: [CleanUpPhotoSnapshot] = []
-        var lostPhotos = 0
+        var lostPhotos = missingPhotos
         var inconsistentPhotos = 0
         var journalFailure = false
         var globalFileIndex = 0
@@ -577,6 +592,16 @@ enum CleanUpWorker {
             journalFailure: journalFailure,
             requiresRecovery: inconsistentPhotos > 0 || !journalFinalized
         )
+    }
+
+    /// The same exact check that the journal makes while it builds its plan.
+    private static func isStillInTrash(_ file: TrashedFile) -> Bool {
+        guard let identity = file.identity else { return false }
+        return (try? FileOperationJournal.requireIdentity(
+            identity,
+            at: file.trash,
+            includeStatusChange: true
+        )) != nil
     }
 
     private struct JournaledTrashedFile {

@@ -36,19 +36,25 @@ final class CrashBoundaryTests: XCTestCase {
             return XCTFail("refusing a folder that isn't disposable: \(parent)")
         }
         if operation == .copy {
-            XCTAssertTrue(try killAndRecover(operation, at: "data", in: parent), "Copy was not killed during its data write")
+            XCTAssertNotNil(try killAndRecover(operation, at: "data", in: parent), "Copy was not killed during its data write")
         }
         var step = 1
-        while try killAndRecover(operation, at: String(step), in: parent) {
+        var journals: [String] = []
+        while let journal = try killAndRecover(operation, at: String(step), in: parent) {
+            if journals.last != journal { journals.append(journal) }
             step += 1
             guard step <= 200 else { return XCTFail("\(operation) never finished") }
         }
-        XCTAssertGreaterThan(step, 1, "\(operation) finished without being killed once")
-        print("CRASH_BOUNDARY_RESULT operation=\(operation) killed=\(step - 1) parent=\(parent)")
+        // Recovery depends on these checkpoints, so a kill must have met each, in this order.
+        var missing = operation.journals[...]
+        for journal in journals where journal == missing.first { missing.removeFirst() }
+        XCTAssertEqual(missing, [], "\(operation) was only killed with its journal at \(journals)")
+        print("CRASH_BOUNDARY_RESULT operation=\(operation) killed=\(step - 1) journals=\(journals) parent=\(parent)")
     }
 
-    /// Returns false when the operation finished before reaching `step`.
-    private func killAndRecover(_ operation: FileWork, at step: String, in parent: String) throws -> Bool {
+    /// Returns what the journal said at the kill, or nil when the operation
+    /// finished before reaching `step`.
+    private func killAndRecover(_ operation: FileWork, at step: String, in parent: String) throws -> String? {
         let root = URL(fileURLWithPath: parent, isDirectory: true)
             .appendingPathComponent("LouppeCrashBoundary-\(UUID().uuidString)", isDirectory: true)
         let fixture = Fixture(operation: operation, root: root)
@@ -77,12 +83,27 @@ final class CrashBoundaryTests: XCTestCase {
             XCTAssertTrue(log.contains("Executed 1 test, with 0 failures"), log)
         }
 
+        let journal = try fixture.journalAtDeath()
         for problem in fixture.recover() { XCTFail("\(operation) killed at \(step): \(problem)") }
-        return killed
+        return killed ? journal : nil
     }
 }
 
-private enum FileWork: String { case copy, organize, move }
+private enum FileWork: String {
+    case copy, organize, move
+
+    /// What the journal must say at some kill, in order. Change these lists
+    /// when the checkpoints change on purpose.
+    var journals: [String] {
+        switch self {
+        case .copy, .move: ["planned", "started", "staged", "completed", "committed"]
+        // Organize takes its three files one at a time.
+        case .organize: ["planned", "started", "staged", "completed",
+                         "completed+started", "completed+staged", "completed",
+                         "completed+started", "completed+staged", "completed", "committed"]
+        }
+    }
+}
 
 private struct Fixture {
     private static let foreignBytes = Data("someone else's file".utf8)
@@ -157,6 +178,20 @@ private struct Fixture {
             knownOriginFolderPathBytesByFileID: [:])
         XCTAssertTrue(plan.canExecute)
         return plan
+    }
+
+    /// How far the journal had come: its files' states without repeats, or
+    /// `planned` before the first and `committed` once the operation is sealed.
+    func journalAtDeath() throws -> String {
+        let found = (try? FileManager.default.contentsOfDirectory(at: journals, includingPropertiesForKeys: nil)) ?? []
+        guard let operation = found.first(where: { $0.pathExtension == "operation" }) else { return "none" }
+        if FileManager.default.fileExists(atPath: operation.appendingPathComponent("committed").path) { return "committed" }
+        let steps = try FileManager.default.contentsOfDirectory(
+            at: operation.appendingPathComponent("steps"), includingPropertiesForKeys: nil)
+        struct Step: Decodable { let state: FileOperationJournal.StepState }
+        let states = try steps.filter { $0.pathExtension == "json" && !$0.lastPathComponent.hasPrefix(".") }
+            .map { try JSONDecoder().decode(Step.self, from: Data(contentsOf: $0)).state.rawValue }
+        return states.isEmpty ? "planned" : Set(states).sorted().joined(separator: "+")
     }
 
     /// Runs launch recovery twice and returns everything that is wrong afterwards.

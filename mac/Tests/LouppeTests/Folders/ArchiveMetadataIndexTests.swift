@@ -98,7 +98,7 @@ final class ArchiveMetadataIndexTests: XCTestCase {
     /// whatever the index knows, down to a pair's location from its JPEG.
     func testOpeningWithTheIndexEqualsBareDiscoveryWithLocations() async throws {
         enum Cache: CaseIterable { case cold, everyFile, primariesOnly, partly, priorSchema }
-        let old = "2|Europe/Copenhagen|27.1.0|26A1", current = "4|Europe/Copenhagen|27.1.0|26A1"
+        let old = "2|Europe/Copenhagen|27.1.0|26A1", current = "5|Europe/Copenhagen|27.1.0|26A1"
         for cache in Cache.allCases {
             for mode in [RawJPEGPairingMode.separate, .together] {
                 let fixture = try ArchiveMetadataFixture(names: ["Plain.JPG", "note.txt"])

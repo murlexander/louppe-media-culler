@@ -281,17 +281,26 @@ struct GalleryMediaTransportView: View {
                 playback.player.isMuted.toggle()
                 isMuted = playback.player.isMuted
             }
-            Slider(value: $volume, in: 0...1)
+            Slider(value: chosenVolume, in: 0...1)
                 .frame(width: compact ? 74 : 82)
                 .accessibilityLabel(L10n.text("Volume"))
-                .onChange(of: volume) {
-                    playback.player.volume = Float(volume)
-                    if volume > 0, playback.player.isMuted {
-                        playback.player.isMuted = false
-                        isMuted = false
-                    }
-                }
         }
+    }
+
+    /// Only the slider writes here. A new player view copies the player's volume
+    /// into `volume`, and that must not turn muted sound back on.
+    private var chosenVolume: Binding<Double> {
+        Binding(
+            get: { volume },
+            set: { value in
+                volume = value
+                playback.player.volume = Float(value)
+                if value > 0, playback.player.isMuted {
+                    playback.player.isMuted = false
+                    isMuted = false
+                }
+            }
+        )
     }
 
     private func controlButton(
@@ -362,7 +371,6 @@ private struct MediaTimeline: View {
                 .hidden()
                 .overlay(alignment: .trailing) {
                     Text(MediaDurationFormat.display(displayedTime))
-                        .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
                 }
                 .font(.caption.monospacedDigit())
@@ -390,7 +398,6 @@ private struct MediaTimeline: View {
             }
             Text(MediaDurationFormat.display(playback.duration(of: item)))
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
                 .frame(minWidth: 42, alignment: .leading)
                 .accessibilityHidden(true)
         }

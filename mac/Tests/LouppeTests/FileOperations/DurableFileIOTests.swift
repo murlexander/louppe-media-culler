@@ -346,6 +346,8 @@ final class DurableFileIOTests: XCTestCase {
         ))
         XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
         XCTAssertEqual(try Data(contentsOf: destination), sourceContents)
+        XCTAssertFalse(ExportWorker.restoreMovedFile(from: root.appendingPathComponent("missing.partial"), to: source),
+                       "a moved file that can't be found was not put back")
     }
 
     func testRegularFileUnlinkNeverRecursesOrFollowsSymlink() throws {

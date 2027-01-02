@@ -64,7 +64,7 @@ final class SessionStore: ObservableObject {
                 if case .ready = phase {} else { closeSetupSheetsForRefresh() }
                 if let folder = statusNoticeFolder, sourceFolder?.standardizedFileURL != folder {
                     dismissStatusNotice()
-                } else if statusNotice?.closesItself == true {
+                } else if statusNotice?.endsWithReady == true {
                     if case .ready = phase {} else { dismissStatusNotice() }
                 }
             }
@@ -286,9 +286,9 @@ final class SessionStore: ObservableObject {
     var statusNoticeFolder: URL?
     /// The notice VoiceOver has heard; each notice is spoken once.
     var announcedStatusNoticeID: UUID?
-    /// How long the Export notice stays without a hovering pointer; captures
-    /// and tests lengthen it. Rename and Organize notices stay until closed.
-    var exportCompletionVisibleDuration: Duration = .seconds(6)
+    /// How long a result panel stays without a hovering pointer; captures
+    /// and tests lengthen it.
+    var resultPanelVisibleDuration: Duration = .seconds(6)
     /// The running Export flow's owner, from `presentExport` to `endExportFlow`.
     @Announced var exportFlow: ExportFlowOwner?
     /// A Copy, Move or Metadata (XMP) result with problems waits for its
@@ -385,8 +385,8 @@ final class SessionStore: ObservableObject {
     var sessionRecoveryEntryStorage: [SessionRecoveryEntry] = []
     var sessionRecoveryEntries: [SessionRecoveryEntry] { sessionRecoveryEntryStorage }
     /// What this Ready session included from other folders' sidecars; nil
-    /// when nothing contributed or the notice was dismissed.
-    @Announced var nestedSessionMergeSummary: NestedSessionMerge.Summary?
+    /// when nothing contributed. Never shown, so it must not redraw the window.
+    var nestedSessionMergeSummary: NestedSessionMerge.Summary?
     /// Never shown, so it must not redraw the window.
     var sessionContentCheck: SessionContentCheckState = .idle
 #if LOUPPE_TEST_SEAMS
@@ -795,6 +795,7 @@ final class SessionStore: ObservableObject {
     var scanResumeIdentity: ScanResumeIdentity?
     var nextScanResumeIdentityOverride: ScanResumeIdentity?
     var deferredOrganizationUndo: SourceOrganizationUndoRecord?
+    var isHoldingUndoForRefresh: Bool { deferredOrganizationUndo != nil }
     /// File ID to the byte-exact parent path from before Louppe first organized
     /// the file. Session restore remaps the keys after every organizer rescan.
     var organizationOriginFolderPathBytesByFileID: [String: Data] = [:]

@@ -16,7 +16,7 @@ enum OffscreenCapture {
     }
 
     static func host<V: View>(_ view: V, defaults: UserDefaults,
-                              appearance: Appearance, bridgesScene: Bool = true) -> NSViewController {
+                              appearance: Appearance) -> NSViewController {
         let controller = NSHostingController(rootView: view
             .defaultAppStorage(defaults)
             .preferredColorScheme(appearance.scheme)
@@ -26,7 +26,7 @@ enum OffscreenCapture {
             .toggleStyle(LouppeToggleStyle())
             .transaction { $0.animation = nil })
         // SessionView's toolbar otherwise silently disappears in plain windows.
-        if bridgesScene { controller.sceneBridgingOptions = [.toolbars, .title] }
+        controller.sceneBridgingOptions = [.toolbars, .title]
         return controller
     }
 

@@ -21,6 +21,20 @@ final class SessionRatingIndex {
         func hash(into hasher: inout Hasher) {
             name.utf8.withContiguousStorageIfAvailable { hasher.combine(bytes: UnsafeRawBufferPointer($0)) }
         }
+
+        /// The same percent-encoded name in any Unicode form.
+        func isSameText(as other: Self) -> Bool {
+            self == other || name.removingPercentEncoding.map { $0 == other.name.removingPercentEncoding } == true
+        }
+
+        /// Whether a percent-encoded name has a character that isn't ASCII.
+        static func hasNonASCIIEscape(_ id: String) -> Bool {
+            var bytes = id.utf8.makeIterator()
+            while let byte = bytes.next() {
+                if byte == 0x25, let digit = bytes.next(), digit > 0x37 { return true }
+            }
+            return false
+        }
     }
 
     struct Value: Equatable {
@@ -133,6 +147,14 @@ final class SessionRatingIndex {
             if let pairedID = Self.pairedID(of: entry) { names.insert(ExactName(pairedID)) }
         }
         return names
+    }
+
+    /// False, without building an index, when every scanned and remembered
+    /// name that isn't ASCII has its own entry.
+    func mayNameFilesInAnotherUnicodeForm(_ items: [PhotoItem]) -> Bool {
+        func isUnknown(_ id: String) -> Bool { ExactName.hasNonASCIIEscape(id) && exactValuesByFileID[id] == nil }
+        return items.contains { isUnknown($0.primaryFile.id) || $0.pairedFile.map { isUnknown($0.id) } == true }
+            || session.recoveryEntries?.contains { isUnknown($0.entry.filename) } == true
     }
 
     private static func pairedID(of entry: SessionEntry) -> String? {

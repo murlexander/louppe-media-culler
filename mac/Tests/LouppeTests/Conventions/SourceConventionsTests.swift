@@ -205,11 +205,13 @@ final class SourceConventionsTests: XCTestCase {
         let enumerator = try XCTUnwrap(FileManager.default.enumerator(
             at: repositoryRoot.appendingPathComponent(directory),
             includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]))
-        return try enumerator.compactMap { entry -> URL? in
+        let files = try enumerator.compactMap { entry -> URL? in
             guard let url = entry as? URL, url.pathExtension == "swift",
                   try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { return nil }
             return url
         }.sorted { $0.path < $1.path }
+        XCTAssertFalse(files.isEmpty, "no Swift files in \(directory)")
+        return files
     }
 
     private func relativePath(_ file: URL) -> String {

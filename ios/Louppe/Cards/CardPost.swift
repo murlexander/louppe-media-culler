@@ -77,9 +77,22 @@ import Foundation
         }
     }
 
-    /// What Share takes, which is what the bar shows: the photos that are left to import, and once there are
-    /// none, those that were imported, by their names in the library.
-    var shared: [String] { left.isEmpty ? assets : left }
+    /// What Share takes: the photos that are left to import, and once there are none, those that were imported, by
+    /// their names in the library. `shown` are the picks of the types that the grid shows, where that is not all.
+    func shared(of shown: [String]? = nil) -> [String] {
+        guard let shown else { return left.isEmpty ? assets : left }
+        guard !left.isEmpty else {
+            let copies = Set(importer.copies(of: shown))
+            return assets.filter(copies.contains)
+        }
+        let files = Dictionary(grouping: shown, by: CardPhoto.shot)
+        return left.compactMap { name in
+            let shot = CardPhoto.shot(of: name), here = files[shot] ?? []
+            if here.contains(name) || here.contains(shot) { return name }
+            // Of a pair of which both are left, the files that are shown.
+            return name != shot ? nil : here.count > 1 ? name : here.first
+        }
+    }
 
     /// The days of the photos that were imported, to name an album after.
     var days: String {

@@ -710,6 +710,11 @@ final class ExportWorkerSafetyTests: XCTestCase {
         XCTAssertEqual(try Set(FileManager.default.contentsOfDirectory(atPath: destination.path)),
                        ["PAIR.NEF", "PAIR (1).NEF", "PAIR (1).JPG"])
         XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent("PAIR.NEF")), Data("existing raw".utf8))
+        for (original, bytes) in [(raw, Data("new raw".utf8)), (jpeg, Data("new jpeg".utf8))] {
+            let copy = destination.appendingPathComponent("PAIR (1).\(original.pathExtension)")
+            XCTAssertEqual(try Data(contentsOf: copy), bytes)
+            XCTAssertEqual(try Data(contentsOf: original), bytes)
+        }
     }
 
     func testMoveReportsExactlyThePhotosThatLeft() throws {

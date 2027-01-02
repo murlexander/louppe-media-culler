@@ -63,6 +63,25 @@ final class SelectionStateTests: XCTestCase {
         XCTAssertEqual(store.currentIndex, 2)
     }
 
+    func testSelectingToAnEdgeFollowsTheVisibleOrder() {
+        let store = readyStore()
+        store.items = ["D.JPG", "C.JPG", "B.JPG", "E.JPG"].map(makeItem)
+        store.sort.ascending = false
+        store.sort.ascending = true
+        XCTAssertEqual(store.visibleIndices, [2, 1, 0, 3])
+        store.setIndex(1)
+
+        store.selectToEdge(forward: true)
+        XCTAssertEqual(store.selectedIndices, [1, 0, 3])
+        store.selectToEdge(forward: false)
+        XCTAssertEqual(store.selectedIndices, [2, 1])
+
+        store.setSelection([0, 99])
+        XCTAssertEqual(store.selectedIndices, [0], "a drag can outlive the photo it started on")
+        store.commitSelectionAnchor()
+        XCTAssertEqual(store.currentIndex, 0)
+    }
+
     func testTogglingCurrentMovesAnchorToSurvivingSelection() {
         let store = readyStore()
         store.setIndex(1)

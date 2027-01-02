@@ -128,7 +128,7 @@ private struct MapControls: View {
                 .help(L10n.text("Hide everything outside the map’s edges. Hold ⇧ and drag to choose a smaller area."))
             } else {
                 Button { store.showAllPlaces() } label: { label(L10n.text("Show All Places")) }
-                    .tint(Color.louppeAccent)
+                    .tint(Color.primary)
                     .fontWeight(.semibold)
             }
             if points.withoutLocation > 0 {
@@ -136,9 +136,9 @@ private struct MapControls: View {
                 switch state.locationCheck {
                 case .running:
                     ProgressView().controlSize(.mini).padding(.leading, 6)
-                    label(L10n.text("Checking locations…")).foregroundStyle(.secondary)
+                    label(L10n.text("Checking locations…"))
                 case .unfinished:
-                    label(L10n.text("Locations Not Checked")).foregroundStyle(.secondary)
+                    label(L10n.text("Locations Not Checked"))
                     Button { store.rescan() } label: { label(L10n.text("Rescan Folder")) }
                         .tint(Color.primary)
                         .help(L10n.text("Louppe couldn’t finish checking where these items were taken."))
@@ -186,10 +186,8 @@ struct MapSettingsSection: View {
             Toggle(L10n.text("Show Apple’s map"), isOn: Binding(
                 get: { state.allowsAppleMaps }, set: { state.setAllowsAppleMaps($0) }))
                 .accessibilityIdentifier("louppe.settings.appleMap")
-        } header: {
-            Text(L10n.text("Apple’s map"))
         } footer: {
-            Text(L10n.paragraph(L10n.text("The map view opens on the places where your photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. With this off, the map view asks before it loads anything.")))
+            Text(L10n.paragraph(L10n.text("Apple can see roughly where your photos were taken. Louppe sends it no photos or file names.")))
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

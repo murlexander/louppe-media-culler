@@ -881,7 +881,7 @@ private func forever() async throws { while true { try await Task.sleep(for: .se
                 XCTAssertEqual(post.picks, [])
                 XCTAssertEqual(post.left, [])
                 XCTAssertEqual(post.jobs(again: true, rest: true), [])
-                for ids in [Set([shot]), session.photos.reduce(into: []) { $0.insert($1.id) }] { XCTAssertEqual(model.picks(in: ids), []) }
+                for ids in [Set([shot]), session.photos.reduce(into: []) { $0.insert($1.id) }] { XCTAssertEqual(model.decisions.picks(in: ids), []) }
             }
         }
     }

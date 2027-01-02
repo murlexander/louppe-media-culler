@@ -41,9 +41,11 @@ import Photos
     }
 
     private func find(_ shots: [PlaceGuess.Shot], _ model: LouppeModel, _ number: Int) async -> Found {
-        guard shots.contains(where: { $0.coordinate == nil }), model.access == .full || model.access == .limited else { return Found() }
-        // Home opens before the older photos have been read.
-        while !model.isWhole, number == self.number { try? await Task.sleep(for: .milliseconds(50)) }
+        func mayRead() -> Bool { model.access == .full || model.access == .limited }
+        guard shots.contains(where: { $0.coordinate == nil }), mayRead() else { return Found() }
+        // Home opens before the older photos have been read. Without access they never are.
+        while !model.isWhole, number == self.number, mayRead() { try? await Task.sleep(for: .milliseconds(50)) }
+        guard mayRead() else { return Found() }
         let photos = model.photos
         // Asked for after the photos, so that it knows every one of them that an import has just brought.
         guard let earlier = model.cards.importer.earlierPlaces else { return Found() }
