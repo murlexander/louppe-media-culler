@@ -11,7 +11,7 @@ extension UICollectionViewController {
         // iOS makes the effect as tall as the words over the list. Under the title alone it ends so soon that white
         // letters over a white photo can't be read, so the page has words of its own that end a little lower: a blank.
         // They also keep the effect in the grid as it opens, which iOS otherwise takes away until the page stands still.
-        let words = UIView(), blank = UILabel(), edge = UIScrollEdgeElementContainerInteraction()
+        let words = Words(), blank = UILabel(), edge = UIScrollEdgeElementContainerInteraction()
         blank.text = " "
         words.isUserInteractionEnabled = false
         words.accessibilityElementsHidden = true
@@ -23,7 +23,7 @@ extension UICollectionViewController {
         for view in [words, blank] { view.translatesAutoresizingMaskIntoConstraints = false }
         NSLayoutConstraint.activate([
             words.topAnchor.constraint(equalTo: view.topAnchor), words.leadingAnchor.constraint(equalTo: view.leadingAnchor), words.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            words.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: Self.fade),
+            words.end(below: view.safeAreaLayoutGuide.topAnchor, by: Self.fade),
             blank.leadingAnchor.constraint(equalTo: words.leadingAnchor), blank.bottomAnchor.constraint(equalTo: words.bottomAnchor),
         ])
         // iOS 26 darkens only a spot around a small blank, so there it fills the whole top. iOS 27 fades down to the
@@ -32,4 +32,20 @@ extension UICollectionViewController {
             NSLayoutConstraint.activate([blank.topAnchor.constraint(equalTo: words.topAnchor), blank.trailingAnchor.constraint(equalTo: words.trailingAnchor)])
         }
     }
+}
+
+/// The words of the page, a blank. With Reduce Transparency iOS makes the fade a solid bar, and that must end with the
+/// title: what it covers further down could never be seen at the top of the list.
+private final class Words: UIView {
+    private var end: NSLayoutConstraint?, fade: CGFloat = 0
+
+    func end(below title: NSLayoutYAxisAnchor, by fade: CGFloat) -> NSLayoutConstraint {
+        let end = bottomAnchor.constraint(equalTo: title)
+        (self.end, self.fade) = (end, fade)
+        fit()
+        NotificationCenter.default.addObserver(self, selector: #selector(fit), name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
+        return end
+    }
+
+    @objc private func fit() { end?.constant = UIAccessibility.isReduceTransparencyEnabled ? 0 : fade }
 }
