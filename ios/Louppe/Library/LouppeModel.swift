@@ -401,7 +401,8 @@ final class LouppeModel {
     }
 
     nonisolated private static func trips(in photos: [Photo], isWhole: Bool = true) -> [Source] {
-        TripFinder().trips(in: photos.filter { !$0.isScreenshot }, isWhole: isWhole).map { source(for: $0, among: photos) }
+        // Photos without a date would all lie on one day long ago, and look like a trip.
+        TripFinder().trips(in: photos.filter { !$0.isScreenshot && $0.date > .distantPast }, isWhole: isWhole).map { source(for: $0, among: photos) }
     }
 
     /// The newest photos in whole days, with their trips, once there are as many trips as Home shows. They stay as
