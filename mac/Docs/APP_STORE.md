@@ -16,7 +16,9 @@ The app requests read/write file access only to selected folders. Recent folders
 use security-scoped bookmarks. Export destinations retain access while a
 recovery journal needs it; completing or retiring that record releases access.
 Opening Apple Photos requests Photos library permission. The Photos entitlement
-and usage description are required; review never issues library change requests.
+and usage description are required. Louppe changes the library in two cases, both
+through PhotoKit: **Add to Album…**, and Clean Up, which asks in Louppe and then
+brings up macOS's own question. Deleted items go to Recently Deleted.
 The outgoing-network entitlement (`com.apple.security.network.client`) exists
 for the anonymous usage counts below and for Apple's map in the map view, which
 MapKit loads inside the app's sandbox. MapKit needs no entitlement of its own on
@@ -34,17 +36,19 @@ written justification. When a camera is connected, macOS asks once for access to
 removable volumes, with `NSRemovableVolumesUsageDescription`. Louppe reads
 the camera, and deletes from it only after the person confirms Clean Up. Nothing leaves the
 Mac, so the App Privacy answers and the privacy manifest stay as they are. Name
-the feature in the description and paste this into the review notes:
+the feature in the description and in the review notes.
 
-> New: review photos and videos on a camera connected by USB. Connect a camera
-> set to PTP or MTP and switch it on. macOS asks for access to removable volumes;
-> choose Allow. The camera appears on the start screen under “Cameras and drives”.
-> Click it and its photos open like a folder, without being copied. Export copies
-> chosen photos to a folder. Clean Up, after a confirmation, copies photos to the
-> Trash and then deletes them from the camera, if the camera allows that. The
-> com.apple.security.device.usb entitlement is used only for this, through Apple's
-> ImageCaptureCore. Without a camera, everything else can be reviewed with the
-> sample media.
+## Review notes
+
+[review-notes.txt](app-store-1.16/review-notes.txt) is the whole text for App Store
+Connect, within Apple's 4,000 characters. It says how to try the app without a
+camera and explains the map, cameras, Apple Photos, all six entitlements, the
+counts and the tips. Change it there when one of them changes.
+
+Attach `sample-media.zip` from the version's `dist/release-preparation/…/store/`.
+A new version doesn't inherit the attachment, so upload it again and check both
+before submitting. The sample needs photos with a location, or the reviewer
+sees an empty map.
 
 Listing text, keywords, localizations, and search measurement: [APP_STORE_LISTING.md](APP_STORE_LISTING.md).
 
@@ -52,13 +56,12 @@ Listing text, keywords, localizations, and search measurement: [APP_STORE_LISTIN
 
 App Store release notes must not mention Revolut or the GitHub version, and must
 not reuse the GitHub support-link introduction. Describe the Store app’s changes;
-optional Apple in-app tips may be mentioned. The prepared 1.11 Store update copy
-contains no Revolut or GitHub reference.
+optional Apple in-app tips may be mentioned.
 
 ## Optional tips
 
 The Store build adds **Louppe → Support Louppe…**. Tips use StoreKit 2
-consumables; they are repeatable, grant no features, and never renew. The same
+consumables; they are repeatable, unlock nothing on the Mac, and never renew. The same
 menu in the direct download opens `https://revolut.me/murlexander`, matching
 the website's support link. Routing is fixed at compile time with `APP_STORE`;
 the Store executable includes no Revolut route, and the direct executable
@@ -82,7 +85,8 @@ a change to them changes both apps. iOS can be removed from the record until its
 first build is uploaded. Its release plan is `ios/Store/README.md`.
 
 Add localized names/descriptions, pricing, availability, and review screenshots.
-Describe each as an optional one-time tip with no feature unlock. Complete the
+Describe each as an optional one-time tip that unlocks no function. On iPhone and
+iPad the same tip unlocks custom colors, and nothing else. Complete the
 Paid Apps agreement, tax, and banking requirements. Submit the first in-app
 purchases with the app version. Enrollment in Apple's Small Business Program
 is separate from implementing payments; it determines the applicable reduced
@@ -169,20 +173,7 @@ checks never send, and a background launch records nothing. Installs that were u
 cohort `existing`. A 2xx response marks an event sent; 400 and 405 end it; other
 failures wait for the next launch, with no retry loop.
 
-Review-notes paragraph (paste into App Store Connect):
-
-> Until the person answers, Louppe's start screen asks whether to share six anonymous
-> counts: that the person chose Share, their first Yes or No decision, a
-> decision on a later day, their first finished job, and their first use of a
-> camera or card and of Apple Photos. Both buttons are equal and the app works fully
-> either way; Settings → Permissions → Share anonymous stats changes the choice.
-> Each count is one HTTPS request to louppe-counts.alex-markin.com with only
-> the event name, the distribution channel and the week (or “existing” for
-> installs older than the counts); no identifier,
-> version, file or photo data. The com.apple.security.network.client
-> entitlement is also used by the map view, which shows Apple's map through MapKit
-> after the person chooses Show Map. The map opens on the area where the photos were taken; Louppe sends no photos or file names. The choice can be withdrawn in Settings → Permissions. The rating request uses
-> Apple's standard prompt with no pre-prompt.
+The [review notes](app-store-1.16/review-notes.txt) explain the counts to Apple.
 
 ## Build checks
 
@@ -211,13 +202,11 @@ display/write checks, elapsed timers, and app preferences; all stay on the Mac.
    used for Analytics, not linked to identity and not used for tracking; no
    other data type. Set accurate age/category ratings and use media you own or
    have permission to show.
-3. Explain **Choose Media Folder…** and supply sample media in review notes.
+3. Paste the [review notes](#review-notes) and attach the sample media.
    Analysis is local. Only explicit Rename, Move, Organize, or Trash commands
    change original names or locations; XMP writes affect sidecars. In an Apple Photos
    review, Clean Up asks first and then moves the chosen items to Recently Deleted
-   through PhotoKit, which shows its own confirmation. Mention optional
-   video/audio features and the Command Palette, and paste the usage-counts
-   review-notes paragraph above.
+   through PhotoKit, which shows its own confirmation.
 4. Install SAMO DANNI EOOD’s (P6F95J4ZPA) Apple Distribution or Mac App
    Distribution application identity and Mac Installer Distribution identity.
    Check `security find-identity -v`; its codesigning filter hides installers.

@@ -25,9 +25,6 @@ struct Drive: Identifiable, Equatable, Sendable { let id, name: String }
     func start() {
         guard !isStarted else { return }
         isStarted = true
-        #if DEBUG
-        if let path = ProcessInfo.processInfo.environment["POCKET_DRIVE"] { return pretend(URL(fileURLWithPath: path)) }
-        #endif
         guard AVExternalStorageDeviceDiscoverySession.isSupported, let session = AVExternalStorageDeviceDiscoverySession.shared else { return CardLog.shared.write("drives: not told by this device") }
         watch = session.observe(\.externalStorageDevices, options: .initial) { [weak self] session, _ in
             let now = session.externalStorageDevices.filter(\.isConnected).map { device in
@@ -94,24 +91,8 @@ struct Drive: Identifiable, Equatable, Sendable { let id, name: String }
 
     /// The name of the drive that holds this folder, or nil if it lies on the device itself.
     private static func volume(of folder: URL) -> String? {
-        #if DEBUG
-        if let path = ProcessInfo.processInfo.environment["POCKET_DRIVE"] { return folder.path.hasPrefix(path) ? URL(fileURLWithPath: path).lastPathComponent : nil }
-        #endif
         func facts(_ url: URL) -> URLResourceValues? { try? url.resourceValues(forKeys: [.volumeIdentifierKey, .volumeLocalizedNameKey, .volumeNameKey]) }
         guard let there = facts(folder), let id = there.volumeIdentifier, !id.isEqual(facts(.homeDirectory)?.volumeIdentifier) else { return nil }
         return there.volumeLocalizedName ?? there.volumeName ?? ""
     }
-
-    #if DEBUG
-    /// For tests, since simulators have no USB port: `POCKET_DRIVE` is a folder that comes and goes as a drive would.
-    private func pretend(_ place: URL) {
-        Task {
-            while true {
-                let now = FileManager.default.fileExists(atPath: place.path) ? [Drive(id: "test", name: place.lastPathComponent)] : []
-                if now != all { take(now) }
-                try? await Task.sleep(for: .milliseconds(200))
-            }
-        }
-    }
-    #endif
 }

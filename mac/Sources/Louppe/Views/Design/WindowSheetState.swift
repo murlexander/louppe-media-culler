@@ -81,7 +81,7 @@ struct StatusNoticeHosting: ViewModifier {
 }
 
 /// The session's status panel, shown once its window has no sheet, so an
-/// Export panel's 6 seconds start only when it can be seen.
+/// panel's 6 seconds start only when it can be seen.
 struct StatusNoticeLayer: View {
     @ObservedObject var store: SessionStore
     @ObservedObject var sheetState: WindowSheetState
@@ -107,14 +107,14 @@ struct StatusNoticeLayer: View {
                 title: export.title,
                 detail: export.detail,
                 action: .init(title: export.revealTitle) { store.revealExportCompletion() },
-                closesAfter: store.exportCompletionVisibleDuration,
+                closesAfter: store.resultPanelVisibleDuration,
                 dismiss: { store.dismissStatusNotice() }
             )
         case .countReport(let report):
             SessionStatusPanel(
                 title: report.title,
                 detail: report.detail,
-                closesAfter: store.exportCompletionVisibleDuration,
+                closesAfter: store.resultPanelVisibleDuration,
                 dismiss: { store.dismissStatusNotice() }
             )
         case .sourceOperation(let source):
@@ -122,12 +122,12 @@ struct StatusNoticeLayer: View {
             SessionStatusPanel(
                 title: source.title,
                 detail: source.detail,
-                // The ⌘Z reminder only while Undo is available, as spoken.
-                lines: store.isNextUndo(of: source) ? source.reminder.map { [$0] } ?? [] : [],
                 activity: isRefreshing ? L10n.text("Refreshing the session…") : nil,
                 action: SessionStatusPanel.undoAction(for: source, isNextUndo: store.isNextUndo(of: source),
                                                       canUndo: store.canUndo) { store.undoSourceChange(recordID: source.undoRecordID) },
-                closesAfter: nil,
+                // Not before the folder is read again. ⌘Z still undoes it later.
+                closesAfter: isRefreshing ? nil : store.resultPanelVisibleDuration,
+                ownsEscape: isRefreshing,
                 dismiss: { store.dismissStatusNotice() }
             )
         }

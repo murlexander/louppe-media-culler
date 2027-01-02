@@ -139,12 +139,6 @@ import UniformTypeIdentifiers
         underway[id] = nil
     }
 
-    /// Everything there is to see without developing a RAW, for zooming in.
-    func original(_ id: String) async throws -> CGImage {
-        guard let origin = origin(id) else { throw CardError.disconnected }
-        return try await origin.queue.run(id + " original", .inView) { try await PictureFile(file: origin.shot.sharpest, card: origin.card).picture(side: 0) }
-    }
-
     private func read(_ id: String, _ origin: Origin, _ priority: CardQueue.Priority) async throws -> CGImage {
         let (card, queue) = (origin.card, origin.queue)
         if let video = origin.shot.video { return try await queue.run(id, priority) { try await VideoFrame.first(of: video, on: card, side: Self.side) } }

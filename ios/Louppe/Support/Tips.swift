@@ -30,16 +30,22 @@ final class Tips {
 
     private(set) var offer = Offer.loading
     private(set) var purchase = Purchase.none
+    /// A tip was paid, now or before, here or on the Mac. Kept, so that the colors need not wait for Apple.
+    private(set) var hasTipped = false
     @ObservationIgnored private let shop: any TipShop
+    @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private let tipped: () -> Void
     @ObservationIgnored private var asking: Task<Void, Never>?
     @ObservationIgnored private var isLoading = false
     @ObservationIgnored private var loads = 0
     @ObservationIgnored private let patience: Duration
 
-    /// `tipped` is called for a new tip and for one from before.
-    init(shop: any TipShop = AppleShop(), patience: Duration = .seconds(20), tipped: @escaping () -> Void) {
+    private static let key = "has tipped"
+
+    /// `tipped` is called for a new tip and for one from before. Without `defaults` nothing is read or saved.
+    init(shop: any TipShop = AppleShop(), defaults: UserDefaults? = nil, patience: Duration = .seconds(20), tipped: @escaping () -> Void) {
         self.shop = shop
+        self.defaults = defaults
         self.patience = patience
         self.tipped = tipped
     }
@@ -47,8 +53,19 @@ final class Tips {
     /// Hears of tips from now on. The app does this once Home has everything.
     func begin() {
         guard asking == nil else { return }
+        if defaults?.bool(forKey: Self.key) == true { hasTipped = true }
         shop.listen { [weak self] in self?.take(.completed) }
-        asking = Task { [shop, tipped] in if await shop.hasTipped() { tipped() } }
+        ask()
+    }
+
+    private func ask() { asking = Task { if await shop.hasTipped() { remember() } } }
+
+    private func remember() {
+        if !hasTipped {
+            hasTipped = true
+            defaults?.set(true, forKey: Self.key)
+        }
+        tipped()
     }
 
     /// Returns once Apple has said whether he tipped before.
@@ -60,7 +77,8 @@ final class Tips {
     /// The only time the app asks Apple for anything: when the tips are on the screen.
     func load() async {
         guard !isLoading else { return }
-        begin()
+        // A tip on another device may have come since the start.
+        if asking == nil { begin() } else if !hasTipped { ask() }
         isLoading = true
         // Without an answer he gets a way to ask again. One that comes later still counts.
         loads += 1
@@ -94,7 +112,7 @@ final class Tips {
 
     private func take(_ result: TipResult) {
         switch result {
-        case .completed: purchase = .completed; tipped()
+        case .completed: purchase = .completed; remember()
         case .pending: purchase = .pending
         case .cancelled: purchase = .none
         }
@@ -112,7 +130,7 @@ enum TipProblem: LocalizedError {
     }
 }
 
-/// Tips through StoreKit. They unlock nothing, so to verify and finish one is all there is to deliver.
+/// Tips through StoreKit. They unlock only the colors, so to verify, finish and remember one is all there is to deliver.
 @MainActor
 final class AppleShop: TipShop {
     private var products: [Product] = []
@@ -146,8 +164,9 @@ final class AppleShop: TipShop {
         ]
     }
 
-    /// Finished tips are in here because Windows.plist sets SKIncludeConsumableInAppPurchaseHistory.
-    func hasTipped() async -> Bool {
+    /// Finished tips are in here because Windows.plist sets SKIncludeConsumableInAppPurchaseHistory. StoreKit keeps this
+    /// history up to date by itself, also after a reinstall, so there is nothing to restore by hand.
+    nonisolated func hasTipped() async -> Bool {
         for await answer in Transaction.all where Self.tip(answer) != nil { return true }
         return false
     }
@@ -158,7 +177,7 @@ final class AppleShop: TipShop {
         return true
     }
 
-    private static func tip(_ answer: VerificationResult<Transaction>) -> Transaction? {
+    private nonisolated static func tip(_ answer: VerificationResult<Transaction>) -> Transaction? {
         guard case .verified(let transaction) = answer, Tip.ids.contains(transaction.productID), transaction.revocationDate == nil else { return nil }
         return transaction
     }

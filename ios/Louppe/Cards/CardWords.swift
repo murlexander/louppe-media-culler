@@ -5,7 +5,7 @@ enum CardWords {
     static func size(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file)) }
 
     /// Photos and videos have one word everywhere, as in Photos.
-    static func count(_ items: Int) -> String { items == 1 ? "1 item" : "\(items) items" }
+    static func count(_ items: Int) -> String { items == 1 ? "1 item" : "\(items.written) items" }
 
     /// Under the name of a card on the Home screen.
     static func state(_ state: CardSession.State, _ items: Int, isSlow: Bool = false) -> String {
@@ -32,7 +32,7 @@ enum CardWords {
     /// Under the switch that guesses places: for how many of the photos to import, and where. `towns` has one name for each.
     static func guess(_ count: Int, of total: Int, towns: [String]) -> String {
         let counts = Dictionary(towns.map { ($0, 1) }, uniquingKeysWith: +), names = counts.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map(\.key)
-        let from = "rom photos taken around the same time", many = total == 1 ? "F" : count == total ? "All \(total), f" : "\(count) of \(total), f"
+        let from = "rom photos taken around the same time", many = total == 1 ? "F" : count == total ? "All \(total.written), f" : "\(count.written) of \(total.written), f"
         if names.isEmpty { return "\(many)\(from)." }
         return "\(many)\(from): \(names.prefix(names.count == 3 ? 3 : 2).joined(separator: ", "))\(names.count > 3 ? " and \(names.count - 2) more places" : "")."
     }
@@ -45,16 +45,16 @@ enum CardWords {
     /// Every sentence is there only when it is true.
     static func ending(_ outcome: Importer.Outcome, device: String) -> Ending {
         let arrived = outcome.arrived, total = outcome.total, failed = outcome.failures.count
-        let guessed = outcome.guessed, spots = guessed == 0 ? "" : total == 1 ? ", with a guessed location" : guessed == total ? ", with guessed locations" : ", \(guessed) with a guessed location"
-        let all = total == 1 ? "The photo is in your library\(spots)." : "All \(total) are in your library\(spots)."
-        let some = arrived == 0 ? "Nothing was imported." : "\(arrived) of \(total) \(arrived == 1 ? "is" : "are") in your library."
+        let guessed = outcome.guessed, spots = guessed == 0 ? "" : total == 1 ? ", with a guessed location" : guessed == total ? ", with guessed locations" : ", \(guessed.written) with a guessed location"
+        let all = total == 1 ? "The photo is in your library\(spots)." : "All \(total.written) are in your library\(spots)."
+        let some = arrived == 0 ? "Nothing was imported." : "\(arrived.written) of \(total.written) \(arrived == 1 ? "is" : "are") in your library."
         let open = total - arrived
-        let rest = arrived == 0 ? "Your marks are kept." : open == 1 ? "The other one is still marked Yes." : "The other \(open) are still marked Yes."
+        let rest = arrived == 0 ? "Your marks are kept." : open == 1 ? "The other one is still marked Yes." : "The other \(open.written) are still marked Yes."
         switch outcome.end {
         case .done where open == 0:
-            return Ending(title: total == 1 ? "1 Imported" : "\(total) Imported", symbol: "checkmark.circle", details: all, canGoOn: false)
+            return Ending(title: total == 1 ? "1 Imported" : "\(total.written) Imported", symbol: "checkmark.circle", details: all, canGoOn: false)
         case .done:
-            return Ending(title: arrived == 0 ? "Not Imported" : "Partly Imported", symbol: "exclamationmark.triangle", details: "\(some) \(failed == 1 ? "1 file" : "\(failed) files") could not be imported.", canGoOn: true)
+            return Ending(title: arrived == 0 ? "Not Imported" : "Partly Imported", symbol: "exclamationmark.triangle", details: "\(some) \(failed == 1 ? "1 file" : "\(failed.written) files") could not be imported.", canGoOn: true)
         case .stopped: return Ending(title: "Import Stopped", symbol: "stop.circle", details: "\(some) \(rest)", canGoOn: true)
         case .disconnected: return Ending(title: "\(outcome.card) Was Disconnected", symbol: "cable.connector.slash", details: "\(some) \(rest) Plug it in again to go on.", canGoOn: true)
         case .full: return Ending(title: "\(device) Is Full", symbol: "externaldrive.badge.exclamationmark", details: "\(some) \(rest) Free some space to go on.", canGoOn: true)
@@ -66,6 +66,11 @@ enum CardWords {
     static func interrupted(_ outcome: Importer.Outcome) -> String {
         outcome.arrived == 0
             ? "The import from \(outcome.card) was cut short before a photo arrived. Your marks are kept, so you can import again."
-            : "The import from \(outcome.card) was cut short after \(outcome.arrived) of \(outcome.total). \(outcome.left == 1 ? "The other one is still marked Yes, and importing again brings only that one." : "The other \(outcome.left) are still marked Yes, and importing again brings only them.")"
+            : "The import from \(outcome.card) was cut short after \(outcome.arrived.written) of \(outcome.total.written). \(outcome.left == 1 ? "The other one is still marked Yes, and importing again brings only that one." : "The other \(outcome.left.written) are still marked Yes, and importing again brings only them.")"
     }
+}
+
+extension Int {
+    /// With the number format that is set on the device, which `formatted()` leaves out.
+    var written: String { NumberFormatter.localizedString(from: self as NSNumber, number: .decimal) }
 }

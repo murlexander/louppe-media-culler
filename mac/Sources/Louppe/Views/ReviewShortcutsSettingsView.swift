@@ -153,8 +153,9 @@ struct ReviewShortcutsSettingsView: View {
                 .accessibilityHint(L10n.text("Add several keys to an action. A key can be shared only when its view and media contexts do not overlap."))
                 RoundAccessoryButton(symbol: "arrow.counterclockwise", title: L10n.text("Restore defaults for \(action.title)")) {
                     var updated = preferences
+                    let linked = linkedCommand(for: action)
                     if updated.reset(for: action) {
-                        if let command = linkedCommand(for: action), command.isEditable {
+                        if let command = linked, command.isEditable {
                             var commands = commandPreferences
                             guard commands.reset(for: command) else {
                                 showCommandError(L10n.text("A default shortcut is already assigned to another action."), for: command)
@@ -163,7 +164,7 @@ struct ReviewShortcutsSettingsView: View {
                             saveCommands(commands)
                         }
                         save(updated)
-                        if draftAction == action || draftCommand == linkedCommand(for: action) { cancelDraft() }
+                        if draftAction == action || (linked != nil && draftCommand == linked) { cancelDraft() }
                         clearError()
                     } else if let conflict = updated.resetConflict(for: action) {
                         showConflict(conflict, for: action)
@@ -278,7 +279,11 @@ struct ReviewShortcutsSettingsView: View {
                     }
                     RoundAccessoryButton(symbol: "arrow.counterclockwise", title: L10n.text("Restore defaults for \(action.title)")) {
                         var updated = commandPreferences
-                        if updated.reset(for: action) { saveCommands(updated); cancelDraft(); clearError() }
+                        if updated.reset(for: action) {
+                            saveCommands(updated)
+                            if draftCommand == action { cancelDraft() }
+                            clearError()
+                        }
                         else { showCommandError(L10n.text("A default shortcut is already assigned to another action."), for: action) }
                     }
                 }

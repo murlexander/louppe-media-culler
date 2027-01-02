@@ -57,7 +57,8 @@ in `SessionStoreOwner`, which never publishes, and passes it to every view.
 | `Sources/Louppe/ZoomViewport.swift` | Pure backing-scale/normalized-position geometry and persistent non-published 100% viewport state |
 | `Sources/Louppe/TextPreviewLoader.swift` | Bounded actor-based Unicode text loading and native Markdown parsing for the current document |
 | `Sources/Louppe/Views/TextPreviewView.swift` | Read-only serif NSTextView with selection, scrolling, and web/email links |
-| `Sources/Louppe/VideoSupport.swift` | Native movie metadata loading, duration formatting |
+| `Sources/Louppe/VideoSupport.swift` | Native movie metadata loading, Info's movie details, duration formatting |
+| `Sources/Louppe/MovieCameraDetails.swift` | What a camera wrote into a movie: model, lens, exposure, film simulation, profile |
 | `Sources/Louppe/VideoPlaybackController.swift` | One shared AVPlayer for Gallery/Grid playback |
 | `Sources/Louppe/MetadataExtractor.swift` | EXIF reading for capture dates + info panel |
 | `Sources/Louppe/ExportManager.swift` | Export dialog state machine: destination prompt, copy/move orchestration |
@@ -506,6 +507,17 @@ selected-folder entitlements in `Packaging/Louppe.entitlements`.
   them, HFS+ and FAT store them as literal `%XX` text, and names another system
   wrote (a Windows unpaired surrogate on FAT/exFAT) list as non-UTF-8 bytes
   that `lstat`/`opendir` refuse.
+- One file can get two IDs that differ only in Unicode form (`é` as one character,
+  or as `e` and an accent): a link, other capitalization or `/private/tmp` in the
+  opened path decomposes them, and so can copying to another volume. Never change
+  how IDs are spelled; it would orphan saved ones. An opening respells the saved
+  names and recovery records as scanned (`SessionFile.respellingNames`), only when
+  some name isn't found and the folder and the session each hold one form. Two
+  files, one per form, stay separate. If 1.15 or earlier saved both forms
+  for one file, the older marks come back only once the file is listed in the older
+  entry's spelling. That entry then becomes history, as a replaced file's does, but
+  an equal date never restores its Yes or No: it may belong to another file. Nested
+  sessions match either form on the same physical file.
 - A folder, photo, video or audio file with such a name is left out and the rest of
   the opened folder is scanned (`FolderScanner.Inventory.leftOut`). Only the name
   bytes decide: a folder with a valid name that can't be read still fails the scan,
@@ -621,7 +633,7 @@ date wins; the opened copy wins a tie, then the folder closest to the file;
 undated foreign fields are skipped and dated clears are values. The merge is
 skipped for Photos, Open as New Session, blocked/relocated/legacy-confirmation
 reads, and archive navigation (it does not reopen). A real change publishes
-the `nestedSessionMergeSummary` notice (hard links count once) and marks the
+`nestedSessionMergeSummary` (hard links count once, no notice) and marks the
 session dirty once before Ready's save, unless Quit has begun or the opened
 folder is not writable (`faccessat` off-main): then the merged values stay in
 memory, ride the ordinary Ready save, and merge again on the next open, so a
@@ -1063,8 +1075,9 @@ precedence over the remembered position; it keeps the opening's verified folder.
   video transport, regular material on older systems, and an opaque bordered
   surface for Reduce Transparency. Interactive glass supplies native feedback
   for these control groups; Reduce Motion disables the extra interaction effect.
-  Dark mode gives this glass a 60% window-color tint so captions and purple
-  labels stay readable over bright photos; light glass has none.
+  This glass is the system's own, without a tint (a 60% dark tint was tried
+  before 1.16 and looked black). Text on it uses primary ink, because gray and
+  purple fade over bright photos.
   On macOS 26+ the Gallery video's Picture in Picture and Full Screen buttons
   share one 80 × 36-point `FloatingControlSurface` capsule (two 36-point
   buttons, 12 points from the corner); older systems keep two bordered circles.
@@ -1186,9 +1199,9 @@ precedence over the remembered position; it keeps the opening's verified folder.
   session leaves Ready, closes after 6 seconds (paused for hover and keyboard
   focus, off under VoiceOver) and defers the Store review prompt until it
   closes. Rename and Organize notices stay
-  through their same-folder refresh and until closed, showing "Refreshing the
-  session…" meanwhile. Their Undo and ⌘Z reminder (shown and spoken) appear
-  only while the change's own undo record is the next step
+  through their same-folder refresh, showing "Refreshing the
+  session…", and then close after the same 6 seconds. Their Undo (shown) and ⌘Z
+  reminder (spoken) appear only while the change's own undo record is the next step
   (`isNextUndo(of:)`), and Undo runs `undoSourceChange(recordID:)`, which
   re-checks that record in the same turn; a later rating or a reload hides
   both. Undo starts the restore, whose clean result is a new panel.
@@ -1206,18 +1219,16 @@ precedence over the remembered position; it keeps the opening's verified folder.
   `Scripts/capture_ui.sh` provides opt-in offscreen captures of these surfaces
   with disposable media; add `--language ar` for actual Arabic/RTL text.
 
-- Settings uses a native two-page TabView in the Settings scene, with General
-  (gear) and Keyboard shortcuts (keyboard) tabs. macOS owns the toolbar tabs and
-  selected-page title; the expanded native toolbar centers the title without the
-  app name. The packaged LouppeAccent color and NSAccentColorName keep native
-  toolbar selection consistent with the existing purple tint, respecting a
-  user's explicit system accent override. macOS reads that asset once, so
+- Settings has three pages, General, Keyboard shortcuts and Permissions. Louppe
+  draws their tabs itself (`SettingsTabs`), because macOS colors native ones
+  with the packaged accent and never with the user's own. The window title names
+  the page. The packaged LouppeAccent color and NSAccentColorName set what
+  macOS draws, respecting a user's explicit system accent override. macOS reads that asset once, so
   what it draws itself with the system accent (focus rings such as the Filter
   search field's, text selection, menu highlights, default buttons in system
   alerts, the Folders selection while the tree has keyboard focus) stays
   purple when the user picks a custom accent. Folder icons follow it through
-  the outline's tint configuration. The Settings tab selection is a grey pill on macOS 26
-  and later. Native search focus rings use the
+  the outline's tint configuration. Native search focus rings use the
   system keyboard-focus indicator color. AppKit exposes it read-only and offers
   ring type/mask controls, not a per-field color setter; preserve the native ring.
   All three pages share a 620 × 600-point content area and each owns one
@@ -1669,6 +1680,14 @@ precedence over the remembered position; it keeps the opening's verified folder.
   `MapsLauncher` only on click: `MKMapItem(location:address:)` on macOS 26+,
   a placemark item before, `openInMaps(launchOptions:completionHandler:)` on
   14.4+ and the synchronous call on 14.0–14.3. No geocoding or logging.
+- **Camera facts of movies.** The scan asks `MovieCameraDetailsReader` after AVFoundation, as a
+  bounded read of its own (`NativeMediaHeaderRead`). If it doesn't answer or can't be read, the movie opens without
+  these facts and isn't stored in the index, so the next opening asks again. Model, lens, aperture,
+  shutter, ISO and film simulation go into the `PhotoFile` properties that photos use, so filters, sorts, groups,
+  search, Rename and Organize need no movie code. Quality cues and capture bursts stay photo-only.
+  `ArchiveMetadataIndex` schema 5 holds them; older records open warm and are re-read after Ready.
+  `VideoDetails` (focal length, white balance, profile, color, bit rate, sound) is read only when Info opens,
+  in `MetadataDetailPipeline`, and is neither scanned nor stored.
 - **Map view** (`ViewMode.map`, M). `PhotoFile.location` comes from the header read that
   opening already does: `MetadataExtractor` for images, asset metadata (ISO 6709) for video,
   `PHAsset.location` for Apple Photos. There is no second pass. `ArchiveMetadataIndex` schema 3

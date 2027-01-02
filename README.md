@@ -41,6 +41,11 @@ The [Homebrew guide](mac/Docs/HOMEBREW.md) covers upgrading and uninstalling.
 
 The app is in testing and is not in the App Store yet. It requires iOS or iPadOS 26.
 
+### Windows, Linux, and Android
+
+Not for now. I’m the only tester, and I have no other system to test on, so Louppe
+runs only on Apple devices. A Linux version may come later.
+
 ## Before installing
 
 - **Free and local.** No account, subscription, or ads. Louppe sends a few anonymous usage counts only if you choose Share. Local media works offline. On a Mac, the map view asks before it loads Apple’s map, which lets Apple see roughly where the photos were taken.

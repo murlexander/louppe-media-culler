@@ -161,7 +161,7 @@
 "Share anonymous stats" = "गुमनाम आँकड़े साझा करें";
 "Share anonymous stats with Louppe?" = "Louppe के साथ गुमनाम आँकड़े साझा करें?";
 "Six counts, each sent once, with no files or IDs. You can change this in Settings. [What’s sent]" = "छह गिनतियाँ, हर एक केवल एक बार भेजी जाती है, बिना किसी फ़ाइल या ID के। आप इसे सेटिंग्स में बदल सकते हैं। [क्या भेजा जाता है]";
-"Sharing sends six anonymous counts to Louppe, once each: that you chose Share, your first Yes or No, a Yes or No on a later day within 30 days, your first finished job, such as Copy or Clean Up, and your first use of a camera or card and of Apple Photos. Each includes only the week and whether you got Louppe from the App Store or as a download. Louppe sends no files or IDs." = "साझा करने पर Louppe को छह गुमनाम गिनतियाँ भेजी जाती हैं, हर एक केवल एक बार: कि आपने साझा करें चुना, आपका पहला हाँ या नहीं, 30 दिनों के भीतर किसी बाद के दिन का एक हाँ या नहीं, आपका पहला पूरा हुआ काम, जैसे कॉपी करें या सफ़ाई, और कैमरे या कार्ड का और Apple तस्वीरें का आपका पहला इस्तेमाल। हर गिनती में केवल सप्ताह होता है और यह कि आपने Louppe App Store से लिया या डाउनलोड करके। Louppe कोई फ़ाइल या ID नहीं भेजता।";
+"Six counts, each sent once, with no files or IDs. [What’s sent]" = "छह गिनतियाँ, हर एक केवल एक बार भेजी जाती है, बिना किसी फ़ाइल या ID के। [क्या भेजा जाता है]";
 "Slower Playback" = "धीमा प्लेबैक";
 "Choose a destination folder for every route before reviewing the copy plan." = "कॉपी योजना की समीक्षा से पहले हर मार्ग का गंतव्य फ़ोल्डर चुनें।";
 "Choose a destination folder for every route." = "हर मार्ग का गंतव्य फ़ोल्डर चुनें।";
@@ -232,7 +232,6 @@
 "Couldn't prepare safe saving for this folder. Nothing was saved; open it again." = "इस फ़ोल्डर में सुरक्षित रूप से सहेजना तैयार नहीं हो सका। कुछ भी नहीं सहेजा गया; इसे फिर खोलें।";
 "Couldn't read {0}. Nothing was saved. Check folder access and rescan. {1}" = "{0} पढ़ा नहीं जा सका। कुछ भी नहीं सहेजा गया। फ़ोल्डर का पहुँच अधिकार जाँचें और फिर स्कैन करें। {1}";
 "Star on GitHub" = "GitHub पर स्टार दें";
-"Usage stats" = "उपयोग के आँकड़े";
 "macOS can't open {0}: its name isn't valid Unicode, probably because another computer named it. Rename it there and scan again. Nothing was saved." = "macOS {0} को नहीं खोल सकता: इसका नाम मान्य Unicode नहीं है, शायद इसे किसी दूसरे कंप्यूटर ने यह नाम दिया। वहीं इसका नाम बदलें और फिर स्कैन करें। कुछ भी नहीं सहेजा गया।";
 "“{0}” isn’t shown because macOS can’t read its name. Rename it on the computer that made it, then rescan." = "“{0}” नहीं दिखाया गया है क्योंकि macOS इसका नाम नहीं पढ़ सकता। जिस कंप्यूटर पर इसे बनाया गया था, वहीं इसका नाम बदलें और फिर स्कैन करें।";
 "The file “{0}” isn’t shown because macOS can’t read its name. Rename it on the computer that made it, then rescan." = "फ़ाइल “{0}” नहीं दिखाई गई है क्योंकि macOS इसका नाम नहीं पढ़ सकता। जिस कंप्यूटर पर इसे बनाया गया था, वहीं इसका नाम बदलें और फिर स्कैन करें।";
@@ -1302,7 +1301,6 @@
 
 
 
-"Dismiss notification" = "सूचना बंद करें";
 
 
 "Luminance histogram" = "चमक हिस्टोग्राम";
@@ -1554,7 +1552,7 @@
 "Not asked yet" = "अभी तक पूछा नहीं गया";
 "Folders, drives and cameras" = "फ़ोल्डर, ड्राइव और कैमरे";
 "Files & Folders" = "फ़ाइलें और फ़ोल्डर";
-"macOS asks the first time Louppe opens a camera, card or external drive. You can change your answer in System Settings." = "जब Louppe पहली बार कोई कैमरा, कार्ड या बाहरी ड्राइव खोलता है, तो macOS पूछता है। आप अपना जवाब सिस्टम सेटिंग्स में बदल सकते हैं।";
+"macOS asks the first time Louppe opens a camera, card or external drive." = "जब Louppe पहली बार कोई कैमरा, कार्ड या बाहरी ड्राइव खोलता है, तो macOS पूछता है।";
 "This photo is in iCloud." = "यह फ़ोटो iCloud में है।";
 "This video is in iCloud." = "यह वीडियो iCloud में है।";
 "Downloading from iCloud" = "iCloud से डाउनलोड हो रहा है";
@@ -1835,9 +1833,8 @@
 "location" = "स्थान";
 "place" = "जगह";
 "Apple draws this map. It opens on the places where the photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. You can turn the map off in Settings." = "यह नक्शा Apple बनाता है। यह उन जगहों पर खुलता है जहाँ फ़ोटो ली गई थीं, इसलिए Apple मोटे तौर पर देख सकता है कि वे कहाँ हैं। Louppe Apple को कोई फ़ोटो या फ़ाइल नाम नहीं भेजता। आप सेटिंग्ज़ में नक्शा बंद कर सकते हैं।";
-"Apple’s map" = "Apple का नक्शा";
 "Show Apple’s map" = "Apple का नक्शा दिखाएँ";
-"The map view opens on the places where your photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. With this off, the map view asks before it loads anything." = "नक्शा दृश्य उन जगहों पर खुलता है जहाँ आपकी फ़ोटो ली गई थीं, इसलिए Apple मोटे तौर पर देख सकता है कि वे कहाँ हैं। Louppe Apple को कोई फ़ोटो या फ़ाइल नाम नहीं भेजता। इसे बंद करने पर नक्शा दृश्य कुछ भी लोड करने से पहले पूछता है।";
+"Apple can see roughly where your photos were taken. Louppe sends it no photos or file names." = "Apple मोटे तौर पर देख सकता है कि आपकी फ़ोटो कहाँ ली गई थीं। Louppe उसे कोई फ़ोटो या फ़ाइल नाम नहीं भेजता।";
 "{0} Yes, {1} No, {2} Unmarked" = "{0} हाँ, {1} नहीं, {2} अचिह्नित";
 "The camera was disconnected or switched off." = "कैमरा कट गया या बंद हो गया।";
 "The camera stopped answering. Switch it off and on, then try again." = "कैमरे ने जवाब देना बंद कर दिया। उसे बंद करके चालू करें, फिर आज़माएँ।";
@@ -1858,7 +1855,7 @@
 "“{0}” on the camera is not the photo shown here. Use Rescan Folder, then try again." = "कैमरे पर “{0}” यहाँ दिख रही फ़ोटो नहीं है। फ़ोल्डर फिर स्कैन करें का उपयोग करें, फिर कोशिश करें।";
 "Slow connection" = "धीमा कनेक्शन";
 "This connection is slow, but the device supports a faster one. With a USB 3 or USB-C 10 Gbps cable, or another port, photos load faster." = "यह कनेक्शन धीमा है, लेकिन डिवाइस इससे तेज़ कनेक्शन पर भी चलता है। USB 3 या USB-C 10 Gbps केबल या किसी दूसरे पोर्ट से फ़ोटो जल्दी लोड होते हैं।";
-"Reading what is on “{0}”…" = "“{0}” की सामग्री पढ़ी जा रही है…";
+"Reading the camera…" = "कैमरा पढ़ा जा रहा है…";
 "Not possible with photos on a camera. Copy your picks to this Mac first." = "कैमरे में मौजूद फ़ोटो के साथ यह संभव नहीं है। पहले अपनी चुनी हुई फ़ोटो इस Mac में कॉपी करें।";
 "This camera doesn’t let a computer delete photos." = "यह कैमरा कंप्यूटर को फ़ोटो मिटाने नहीं देता।";
 "Photos on a camera can only be copied." = "कैमरे की फ़ोटो केवल कॉपी की जा सकती हैं।";
@@ -1889,3 +1886,6 @@
 "Cancel the check or wait for it to finish, then quit." = "जाँच रद्द करें या उसके पूरा होने का इंतज़ार करें, फिर ऐप बंद करें।";
 "Everything here was deleted" = "यहाँ का सब कुछ डिलीट हो गया";
 "Photos keeps the items in Recently Deleted for about 30 days." = "Photos आइटम को लगभग 30 दिनों तक “हालिया डिलीट किए गए” में रखता है।";
+"Bit rate" = "बिट रेट";
+"Picture profile" = "पिक्चर प्रोफ़ाइल";
+"{0}-bit" = "{0}-बिट";

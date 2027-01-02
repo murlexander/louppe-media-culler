@@ -18,7 +18,6 @@ private struct Stroking {
     }
     mutating func blocked(_ lost: Int) { touch.blocked(lost) }
     var verdict: Decision? { touch.verdict }
-    var leaning: Decision? { touch.leaning }
     var offset: Int { touch.offset }
 }
 

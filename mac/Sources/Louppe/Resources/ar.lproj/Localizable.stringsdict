@@ -698,30 +698,6 @@
 			<string>%2$@ مجموعة</string>
 		</dict>
 	</dict>
-	<key>%@ %lld groups are visible. Review only — nothing is changed automatically.</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>zero</key>
-			<string>%3$@ تظهر في العرض %2$@ مجموعات. للمراجعة فقط؛ لا يتغير شيء تلقائيًا.</string>
-			<key>one</key>
-			<string>%3$@ تظهر في العرض مجموعة واحدة. للمراجعة فقط؛ لا يتغير شيء تلقائيًا.</string>
-			<key>two</key>
-			<string>%3$@ تظهر في العرض مجموعتان. للمراجعة فقط؛ لا يتغير شيء تلقائيًا.</string>
-			<key>few</key>
-			<string>%3$@ تظهر في العرض %2$@ مجموعات. للمراجعة فقط؛ لا يتغير شيء تلقائيًا.</string>
-			<key>many</key>
-			<string>%3$@ تظهر في العرض %2$@ مجموعةً. للمراجعة فقط؛ لا يتغير شيء تلقائيًا.</string>
-			<key>other</key>
-			<string>%3$@ تظهر في العرض %2$@ مجموعة. للمراجعة فقط؛ لا يتغير شيء تلقائيًا.</string>
-		</dict>
-	</dict>
 	<key>Clear Yes/No decisions from %lld items. Stars and color labels stay unchanged. Undo with ⌘Z.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
@@ -2793,49 +2769,6 @@
 			<string>%4$@ عنصر غير مطابق</string>
 		</dict>
 	</dict>
-	<key>Included %lld decisions from %lld earlier folder sessions.</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>تم تضمين %1$#@count1@ من %3$#@count2@.</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>zero</key>
-			<string>%2$@ قرارات</string>
-			<key>one</key>
-			<string>قرار واحد</string>
-			<key>two</key>
-			<string>قرارين</string>
-			<key>few</key>
-			<string>%2$@ قرارات</string>
-			<key>many</key>
-			<string>%2$@ قرارًا</string>
-			<key>other</key>
-			<string>%2$@ قرار</string>
-		</dict>
-		<key>count2</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>zero</key>
-			<string>%4$@ جلسات مجلدات سابقة</string>
-			<key>one</key>
-			<string>جلسة مجلد سابقة واحدة</string>
-			<key>two</key>
-			<string>جلستي مجلد سابقتين</string>
-			<key>few</key>
-			<string>%4$@ جلسات مجلدات سابقة</string>
-			<key>many</key>
-			<string>%4$@ جلسة مجلد سابقة</string>
-			<key>other</key>
-			<string>%4$@ جلسة مجلد سابقة</string>
-		</dict>
-	</dict>
 	<key>%lld originals are missing or changed since Louppe scanned them, so they weren't opened. Rescan the folder or reconnect its drive.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
@@ -3333,6 +3266,54 @@
 			<string>يؤخذ في الحسبان %2$@ عنصرًا من العناصر المحددة فقط.</string>
 			<key>other</key>
 			<string>يؤخذ في الحسبان %2$@ عنصر من العناصر المحددة فقط.</string>
+		</dict>
+	</dict>
+	<key>%lld channels</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>%2$@ قنوات</string>
+			<key>one</key>
+			<string>قناة واحدة</string>
+			<key>two</key>
+			<string>قناتان</string>
+			<key>few</key>
+			<string>%2$@ قنوات</string>
+			<key>many</key>
+			<string>%2$@ قناةً</string>
+			<key>other</key>
+			<string>%2$@ قناة</string>
+		</dict>
+	</dict>
+	<key>%lld tracks</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>zero</key>
+			<string>%2$@ مسارات</string>
+			<key>one</key>
+			<string>مسار واحد</string>
+			<key>two</key>
+			<string>مساران</string>
+			<key>few</key>
+			<string>%2$@ مسارات</string>
+			<key>many</key>
+			<string>%2$@ مسارًا</string>
+			<key>other</key>
+			<string>%2$@ مسار</string>
 		</dict>
 	</dict>
 </dict>

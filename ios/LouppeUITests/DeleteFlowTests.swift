@@ -9,6 +9,7 @@ import XCTest
 
     override func setUp() async throws {
         continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
         #if !targetEnvironment(simulator)
         throw XCTSkip("Photos are deleted only in a simulator")
         #endif
@@ -111,23 +112,35 @@ import XCTest
         app.leaveViewer()
     }
 
-    private func item(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, name + ",")).firstMatch }
+    private var both: XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Delete No and Unmarked' OR label BEGINSWITH 'Delete Unmarked'")).firstMatch }
 
-    /// Opens the menu and checks what an item says, or that it is not there. The second choice waits until
-    /// the app has read every picture.
-    private func menu(_ name: String, says detail: String?, line: UInt = #line) {
-        app.buttons["More"].tap(); sleep(2)
-        guard let detail else { return XCTAssertFalse(item(name).exists, name, line: line) }
-        XCTAssertTrue(item(name).waitForExistence(timeout: 5), name, line: line)
-        for _ in 0..<30 where !item(name).isEnabled { closeMenu(); sleep(1); app.buttons["More"].tap(); sleep(2) }
-        XCTAssertTrue(item(name).isEnabled, "\(name) never became ready", line: line)
-        print("NOTE menu: \(item(name).label)")
-        // A system that leaves the second line out of the label shows it all the same.
-        if item(name).label != name { XCTAssertEqual(item(name).label, "\(name), \(detail)", line: line) }
+    /// Opens the panel, checks what Delete No and Unmarked says, and taps it. It waits until the app has read
+    /// every picture.
+    private func deleteNoAndUnmarked(says detail: String, line: UInt = #line) {
+        app.panel(isOpen: true, line: line)
+        XCTAssertTrue(both.waitForExistence(timeout: 5), line: line)
+        XCTAssertTrue(both.wait(for: \.isEnabled, toEqual: true, timeout: 90), "it never became ready", line: line)
+        XCTAssertEqual(both.label, (detail.contains("No") ? "Delete No and Unmarked" : "Delete Unmarked") + ", \(detail)", line: line)
+        both.tap()
     }
 
-    /// Well away from the menu, which on a phone reaches over the title.
-    private func closeMenu() { app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.7)).tap(); sleep(1) }
+    /// The app's own question. iOS takes no tap while it still appears.
+    private func agree(to question: String, line: UInt = #line) {
+        let delete = app.alerts[question].buttons["Delete"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 5), line: line)
+        sleep(1)
+        delete.tap()
+    }
+
+    private var bin: XCUIElement { app.buttons["delete no"].firstMatch }
+
+    /// Shows only the photos marked No, with the button that deletes them.
+    private func showNo(_ count: Int, line: UInt = #line) {
+        app.control("marked no").tap()
+        waitForTiles(Array(repeating: "No", count: count), line: line)
+        XCTAssertTrue(bin.waitForExistence(timeout: 5), line: line)
+        XCTAssertEqual(bin.label, "Delete \(count) marked No from Photos, not only the album", line: line)
+    }
 
     /// iOS’s own question about so many photos.
     private func answer(_ name: String, count: Int, picture: String? = nil, line: UInt = #line) {
@@ -145,7 +158,7 @@ import XCTest
         for _ in 0..<4 where button.exists { button.tap(); sleep(1) }
     }
 
-    private var notice: XCUIElement { app.staticTexts["notice"].firstMatch }
+    private var notice: XCUIElement { app.notice }
 
     /// Two are Yes, one of them in a burst. Everything else goes in two steps.
     func testDeletingNoAndThenTheUnmarked() async throws {
@@ -154,30 +167,23 @@ import XCTest
         let title = "Delete \(UUID().uuidString.prefix(6))", store = UUID().uuidString, ids = try await add(5, burst: 3, album: title), before = fetch(nil)
         open(title, store: store)
         waitForTiles(Array(repeating: "Unmarked", count: 8))
-        menu("Delete No", says: nil)
-        XCTAssertTrue(item("Delete No and Unmarked").exists)
-        closeMenu()
         mark(0, "Yes"); mark(5, "Yes")
         for tile in [1, 2, 6] { mark(tile, "No") }
-        let marked = ["Yes", "No", "No", "Unmarked", "Unmarked", "Yes", "No", "Unmarked"]
-        waitForTiles(marked)
+        waitForTiles(["Yes", "No", "No", "Unmarked", "Unmarked", "Yes", "No", "Unmarked"])
 
         // Cancelled: nothing happens and nothing is said.
-        let three = "3 from Photos, not only the album"
-        menu("Delete No", says: three); shot("delete-1-menu")
-        item("Delete No").tap()
+        showNo(3); shot("delete-2-bar")
+        bin.tap()
         answer("Don’t Allow", count: 3, picture: "2-ios")
         XCTAssertFalse(notice.waitForExistence(timeout: 2))
-        XCTAssertEqual(values(), marked)
+        XCTAssertEqual(values(), ["No", "No", "No"])
         XCTAssertEqual(left(ids).count, 8)
 
-        // The button in the bar does the same.
-        let bin = app.buttons["delete no"].firstMatch
-        XCTAssertEqual(bin.label, "Delete 3 marked No from Photos, not only the album"); shot("delete-2-bar")
         bin.tap()
         answer("Delete", count: 3)
         XCTAssertTrue(notice.waitForExistence(timeout: 5))
-        XCTAssertEqual(notice.label, "Deleted 3 items. They stay in Recently Deleted in Photos for 30 days."); shot("delete-3-deleted")
+        XCTAssertEqual(notice.label, "Deleted 3 items"); shot("delete-3-deleted")
+        // Nothing is marked No any more, so the others are shown again.
         waitForTiles(["Yes", "Unmarked", "Unmarked", "Yes", "Unmarked"])
         XCTAssertEqual(left(ids), [0, 3, 4, 5, 7], "the other shots of the burst stay")
         XCTAssertEqual(fetch(nil), before.subtracting([1, 2, 6].map { ids[$0] }), "and nothing else in the library is gone")
@@ -190,15 +196,14 @@ import XCTest
         waitForTiles(["Yes", "No", "Unmarked", "Yes", "Unmarked"])
 
         // The app asks before iOS does.
-        menu("Delete No and Unmarked", says: "1 No, 2 Unmarked")
-        item("Delete No and Unmarked").tap()
+        deleteNoAndUnmarked(says: "1 No, 2 Unmarked")
         let alert = app.alerts["Delete 3 Items?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 5)); shot("delete-4-question")
         XCTAssertTrue(alert.staticTexts["1 marked No, 2 unmarked. They are deleted from Photos, not only from this album."].exists)
         alert.buttons["Cancel"].tap()
         XCTAssertFalse(system.buttons["Don’t Allow"].waitForExistence(timeout: 2), "iOS is not asked")
         XCTAssertEqual(left(ids), [0, 3, 4, 5, 7])
-        menu("Delete No and Unmarked", says: "1 No, 2 Unmarked"); item("Delete No and Unmarked").tap()
+        deleteNoAndUnmarked(says: "1 No, 2 Unmarked")
         alert.buttons["Delete"].tap()
         answer("Delete", count: 3)
         waitForTiles(["Yes", "Yes"])
@@ -206,10 +211,9 @@ import XCTest
         XCTAssertEqual(fetch(nil), before.subtracting([1, 2, 3, 4, 6, 7].map { ids[$0] }))
 
         // With only Yes there is nothing to delete.
-        XCTAssertFalse(app.buttons["delete no"].exists)
-        menu("Delete No", says: nil)
-        XCTAssertFalse(item("Delete No and Unmarked").exists)
-        closeMenu()
+        XCTAssertFalse(app.control("marked no").exists)
+        app.panel(isOpen: true); shot("delete-1-panel")
+        XCTAssertFalse(both.exists)
     }
 
     /// The button in the viewer. A tap asks at once, a long press asks when the viewer closes.
@@ -263,6 +267,12 @@ import XCTest
         hold(middle, to: CGPoint(x: middle.x + 45, y: middle.y))
         waitForTiles(["Unmarked", "Unmarked", "Unmarked", "Unmarked", "Yes", "Unmarked"])
         XCTAssertFalse(yes.exists)
+        // On its side left is still left: iOS gives a finger's place for the upright device unless asked for the window.
+        XCUIDevice.shared.orientation = .landscapeLeft; sleep(2)
+        let side = app.tiles()[3].frame, from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: side.midX, dy: side.midY))
+        from.press(forDuration: 1.2, thenDragTo: from.withOffset(CGVector(dx: -60, dy: 0)), withVelocity: 200, thenHoldForDuration: 0.3)
+        waitForTiles(["Unmarked", "Unmarked", "Unmarked", "No", "Yes", "Unmarked"])
+        XCUIDevice.shared.orientation = .portrait; sleep(2)
         // Delete is iOS’s question about that one photo.
         let first = app.tiles()[0].frame
         hold(CGPoint(x: first.midX, y: first.midY))
@@ -282,7 +292,7 @@ import XCTest
         let title = "Away \(UUID().uuidString.prefix(6))", ids = try await add(3, burst: 0, album: title)
         open(title)
         mark(1, "No")
-        menu("Delete No", says: "1 from Photos, not only the album"); item("Delete No").tap()
+        showNo(1); bin.tap()
         let button = system.buttons["Don’t Allow"].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 10)); sleep(1)
         XCUIDevice.shared.press(.home); sleep(6)
@@ -290,11 +300,12 @@ import XCTest
         print("NOTE the question is \(button.exists ? "still there" : "gone")")
         for _ in 0..<4 where button.exists { button.tap(); sleep(1) }
         XCTAssertEqual(left(ids), [0, 1, 2])
+        app.control("marked no").tap()
+        waitForTiles(["Unmarked", "No", "Unmarked"])
         mark(2, "Yes")
         waitForTiles(["Unmarked", "No", "Yes"])
-        menu("Delete No", says: "1 from Photos, not only the album"); closeMenu()
         // The app's own question stays.
-        menu("Delete No and Unmarked", says: "1 No, 1 Unmarked"); item("Delete No and Unmarked").tap()
+        deleteNoAndUnmarked(says: "1 No, 1 Unmarked")
         let alert = app.alerts["Delete 2 Items?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         XCUIDevice.shared.press(.home); sleep(4)
@@ -305,19 +316,22 @@ import XCTest
         XCTAssertEqual(left(ids), [0, 1, 2])
     }
 
-    /// With similar photos grouped, two tiles stand for five photos.
+    /// With similar photos grouped, two tiles stand for five photos. A third is marked Yes and stays.
     func testDeletingWholeStacks() async throws {
-        let title = "Stack \(UUID().uuidString.prefix(6))", ids = try await add(1, burst: 4, album: title), before = fetch(nil)
+        let title = "Stack \(UUID().uuidString.prefix(6))", ids = try await add(2, burst: 4, album: title), before = fetch(nil)
         open(title, grouped: true)
-        for _ in 0..<20 where app.tiles().count != 2 { usleep(500_000) }
-        XCTAssertEqual(app.tiles().count, 2)
-        menu("Delete No and Unmarked", says: "5 Unmarked")
-        item("Delete No and Unmarked").tap()
-        app.alerts["Delete 5 Items?"].buttons["Delete"].tap()
+        for _ in 0..<20 where app.tiles().count != 3 { usleep(500_000) }
+        XCTAssertEqual(app.tiles().count, 3)
+        app.panel(isOpen: true)
+        XCTAssertFalse(both.exists, "without a Yes it would delete everything")
+        app.panel(isOpen: false)
+        mark(0, "Yes")
+        deleteNoAndUnmarked(says: "5 Unmarked")
+        agree(to: "Delete 5 Items?")
         answer("Delete", count: 5)
-        XCTAssertTrue(app.staticTexts["No Photos"].waitForExistence(timeout: 10)); shot("delete-5-empty")
-        XCTAssertEqual(left(ids), [])
-        XCTAssertEqual(fetch(nil), before.subtracting(ids), "and iOS asked about the burst by its cover alone")
+        waitForTiles(["Yes"]); shot("delete-5-stacks")
+        XCTAssertEqual(left(ids), [0])
+        XCTAssertEqual(fetch(nil), before.subtracting(ids.dropFirst()), "and iOS asked about the burst by its cover alone")
     }
 
     /// iOS deletes the whole burst with its cover. So the cover stays while another shot of it is to stay.
@@ -331,12 +345,12 @@ import XCTest
         open(title)
         waitForTiles(Array(repeating: "Unmarked", count: 4))
         mark(kept, "Yes"); mark(cover, "No")
-        app.buttons["More"].tap(); sleep(2)
-        XCTAssertTrue(item("Delete No").exists); shot("delete-6-cover")
-        XCTAssertFalse(item("Delete No").isEnabled, "it would take the photo marked Yes with it")
-        closeMenu()
-        menu("Delete No and Unmarked", says: "2 Unmarked. 1 burst cover stays"); item("Delete No and Unmarked").tap()
-        app.alerts["Delete 2 Items?"].buttons["Delete"].tap()
+        app.control("marked no").tap()
+        waitForTiles(["No"]); shot("delete-6-cover")
+        XCTAssertFalse(bin.waitForExistence(timeout: 2), "it would take the photo marked Yes with it")
+        app.control("marked no").tap()
+        deleteNoAndUnmarked(says: "2 Unmarked. 1 burst cover stays")
+        agree(to: "Delete 2 Items?")
         answer("Delete", count: 2)
         XCTAssertTrue(notice.waitForExistence(timeout: 5)); shot("delete-7-cover-stays")
         XCTAssertEqual(left(ids), [cover, kept])

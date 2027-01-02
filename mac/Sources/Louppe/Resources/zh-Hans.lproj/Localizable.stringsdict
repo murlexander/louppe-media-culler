@@ -408,20 +408,6 @@
 			<string>%2$@ 组</string>
 		</dict>
 	</dict>
-	<key>%@ %lld groups are visible. Review only — nothing is changed automatically.</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%1$#@count1@</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>other</key>
-			<string>%3$@ %2$@ 个分组可见。仅供审阅，不会自动更改任何内容。</string>
-		</dict>
-	</dict>
 	<key>Clear Yes/No decisions from %lld items. Stars and color labels stay unchanged. Undo with ⌘Z.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
@@ -1603,29 +1589,6 @@
 			<string>未匹配 %4$@ 项</string>
 		</dict>
 	</dict>
-	<key>Included %lld decisions from %lld earlier folder sessions.</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>已从 %3$#@count2@中纳入 %1$#@count1@。</string>
-		<key>count1</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>other</key>
-			<string>%2$@ 个决定</string>
-		</dict>
-		<key>count2</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>other</key>
-			<string>%4$@ 个较早的文件夹会话</string>
-		</dict>
-	</dict>
 	<key>%lld originals are missing or changed since Louppe scanned them, so they weren't opened. Rescan the folder or reconnect its drive.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
@@ -1913,6 +1876,34 @@
 			<string>lld</string>
 			<key>other</key>
 			<string>只考虑所选的 %2$@ 个项目。</string>
+		</dict>
+	</dict>
+	<key>%lld channels</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>%2$@ 声道</string>
+		</dict>
+	</dict>
+	<key>%lld tracks</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count1@</string>
+		<key>count1</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>other</key>
+			<string>%2$@ 条音轨</string>
 		</dict>
 	</dict>
 </dict>

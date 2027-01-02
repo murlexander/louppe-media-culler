@@ -2,6 +2,7 @@ import Foundation
 import AVFoundation
 import CoreMedia
 import ImageIO
+import os
 
 /// Scan-cached information for a movie. Asset loading happens only from the
 /// folder scanner's bounded background workers; views never probe movie files.
@@ -14,6 +15,26 @@ struct VideoScanInfo: Sendable {
     var extractionSucceeded: Bool = true
     var location: PhotoGPSCoordinate? = nil
     var captureDateEvidence: CaptureDateEvidence? = nil
+    var camera: MovieCameraDetails? = nil
+}
+
+/// What only Info shows of a movie, read when Info opens it and never during a scan.
+struct VideoDetails: Equatable, Sendable {
+    /// The first sound track, and how many there are.
+    struct Audio: Equatable, Sendable {
+        let codec: String
+        let sampleRate: Double
+        /// Nil for compressed sound, which has none.
+        let bitDepth: Int?
+        let channels: Int
+        let tracks: Int
+    }
+
+    var camera: MovieCameraDetails? = nil
+    var color: String? = nil
+    /// The picture's average, in bits per second.
+    var bitRate: Double? = nil
+    var audio: Audio? = nil
 }
 
 enum VideoMetadataExtractor {
@@ -23,13 +44,112 @@ enum VideoMetadataExtractor {
         for url: URL,
         isCancelled: @Sendable () -> Bool = { false }
     ) -> VideoScanInfo {
-        NativeMediaHeaderRead.run(
+        var info = NativeMediaHeaderRead.run(
             unavailable: unread,
             isCancelled: isCancelled,
             open: { CameraFolder.asset(url) },
             cancel: { $0.cancelLoading() },
             load: { await loadScanInfo(from: $0) }
         )
+        guard info.extractionSucceeded else { return info }
+        if let camera = cameraDetails(of: url, isCancelled: isCancelled) {
+            info.camera = camera
+        } else {
+            // The movie opens without them, and the next opening asks again.
+            info.extractionSucceeded = false
+        }
+        return info
+    }
+
+    /// For Info, off the main thread. What the file doesn't say stays nil.
+    static func details(for url: URL, isCancelled: () -> Bool) -> VideoDetails {
+        #if LOUPPE_TEST_SEAMS
+        if let details = detailsForTesting.withLock({ $0[url] }) { return details }
+        #endif
+        let read: VideoDetails? = NativeMediaHeaderRead.run(
+            unavailable: nil,
+            isCancelled: isCancelled,
+            open: { CameraFolder.asset(url) },
+            cancel: { $0.cancelLoading() },
+            load: { await loadDetails(from: $0) }
+        )
+        // A file that didn't answer isn't asked a second time.
+        guard var details = read else { return VideoDetails() }
+        details.camera = cameraDetails(of: url, isCancelled: isCancelled).flatMap { $0 }
+        return details
+    }
+
+    #if LOUPPE_TEST_SEAMS
+    /// Made-up details for the movies of captures.
+    static let detailsForTesting = OSAllocatedUnfairLock(initialState: [URL: VideoDetails]())
+    #endif
+
+    /// A bounded read of its own, so a file that stops answering here costs only
+    /// the camera's facts. The outer nil means that it couldn't be read.
+    private static func cameraDetails(of url: URL, isCancelled: () -> Bool) -> MovieCameraDetails?? {
+        let isStopped = OSAllocatedUnfairLock(initialState: false)
+        return NativeMediaHeaderRead.run(
+            unavailable: .none,
+            isCancelled: isCancelled,
+            open: { url as NSURL },
+            cancel: { _ in isStopped.withLock { $0 = true } },
+            load: { _ in
+                // These reads block, so never on Swift's few shared threads.
+                await withCheckedContinuation { continuation in
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        do {
+                            let camera = try MovieCameraDetailsReader.read(from: url, isCancelled: { isStopped.withLock { $0 } })
+                            continuation.resume(returning: .some(camera))
+                        } catch {
+                            continuation.resume(returning: .none)
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    /// These list the size of every frame, so their bit rate is exact. For an AVCHD
+    /// movie, which doesn't, AVFoundation gives an eighth of the real one.
+    private static let indexedContainers: Set<String> = ["mov", "qt", "mp4", "m4v", "3gp", "3gpp", "3g2"]
+
+    private static func loadDetails(from asset: AVURLAsset) async -> VideoDetails {
+        var details = VideoDetails()
+        if let track = try? await asset.loadTracks(withMediaType: .video).first {
+            details.color = (try? await track.load(.formatDescriptions))?.first.flatMap(colorLabel)
+            if indexedContainers.contains(CameraFolder.file(of: asset).pathExtension.lowercased()),
+               let rate = try? await track.load(.estimatedDataRate), rate.isFinite, rate > 0 {
+                details.bitRate = Double(rate)
+            }
+        }
+        if let tracks = try? await asset.loadTracks(withMediaType: .audio), let track = tracks.first,
+           let format = (try? await track.load(.formatDescriptions))?.first,
+           let sound = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee,
+           sound.mSampleRate.isFinite, sound.mSampleRate > 0, 1...1_024 ~= sound.mChannelsPerFrame {
+            details.audio = .init(codec: AudioMetadataExtractor.codecLabel(format), sampleRate: sound.mSampleRate,
+                                  bitDepth: 1...64 ~= sound.mBitsPerChannel ? Int(sound.mBitsPerChannel) : nil,
+                                  channels: Int(sound.mChannelsPerFrame), tracks: tracks.count)
+        }
+        return details
+    }
+
+    /// As the file tags its picture. An untagged or rare space has no name here.
+    private static func colorLabel(_ description: CMFormatDescription) -> String? {
+        func tag(_ key: CFString) -> CFString? {
+            CMFormatDescriptionGetExtension(description, extensionKey: key).map { "\($0)" as CFString }
+        }
+        switch tag(kCMFormatDescriptionExtension_TransferFunction) {
+        case kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG: return "HLG"
+        case kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ: return "PQ"
+        default: break
+        }
+        switch tag(kCMFormatDescriptionExtension_ColorPrimaries) {
+        case kCMFormatDescriptionColorPrimaries_ITU_R_709_2: return "Rec. 709"
+        case kCMFormatDescriptionColorPrimaries_ITU_R_2020: return "Rec. 2020"
+        case kCMFormatDescriptionColorPrimaries_P3_D65: return "Display P3"
+        case kCMFormatDescriptionColorPrimaries_SMPTE_C, kCMFormatDescriptionColorPrimaries_EBU_3213: return "Rec. 601"
+        default: return nil
+        }
     }
 
     /// FolderScanner owns synchronous bounded workers. This async inner load
@@ -193,7 +313,7 @@ enum MovieUserDataLocation {
     }
 
     /// The contents of the first box of that type. A damaged length ends the search.
-    private static func find(_ type: String, in range: Range<UInt64>, bytes: (Range<UInt64>) -> [UInt8]) -> Range<UInt64>? {
+    static func find(_ type: String, in range: Range<UInt64>, bytes: (Range<UInt64>) -> [UInt8]) -> Range<UInt64>? {
         let name = type.unicodeScalars.map { UInt8($0.value) }
         var start = range.lowerBound
         for _ in 0..<512 where start < range.upperBound && range.upperBound - start >= 8 {
@@ -213,7 +333,7 @@ enum MovieUserDataLocation {
         return nil
     }
 
-    private static func number(_ bytes: ArraySlice<UInt8>) -> UInt64 { bytes.reduce(0) { $0 << 8 | UInt64($1) } }
+    static func number(_ bytes: ArraySlice<UInt8>) -> UInt64 { bytes.reduce(0) { $0 << 8 | UInt64($1) } }
 
     /// A length, a language and an ISO 6709 text.
     private static func text(_ body: [UInt8]) -> PhotoGPSCoordinate? {
@@ -304,14 +424,14 @@ enum AudioMetadataExtractor {
         extractionSucceeded: false
     )
 
-    private static func codecLabel(_ description: CMFormatDescription) -> String {
+    static func codecLabel(_ description: CMFormatDescription) -> String {
         let fourCC = fourCCName(description)
         switch fourCC.lowercased() {
         case "aac": return "AAC"
         case "alac": return "Apple Lossless"
         case "flac": return "FLAC"
         case "lpcm": return "Linear PCM"
-        case "mp3": return "MP3"
+        case "mp3", ".mp3": return "MP3"
         case "opus": return "Opus"
         default: return fourCC.uppercased()
         }

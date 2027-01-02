@@ -515,7 +515,7 @@ private struct PhotosDownloadProgress: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "icloud.and.arrow.down").foregroundStyle(.secondary).accessibilityHidden(true)
+            Image(systemName: "icloud.and.arrow.down").accessibilityHidden(true)
             ProgressView(value: fraction).controlSize(.small).frame(width: 90)
                 .accessibilityLabel(L10n.text("Downloading from iCloud"))
         }

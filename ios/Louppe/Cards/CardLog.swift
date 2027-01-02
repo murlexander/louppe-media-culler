@@ -30,9 +30,6 @@ final class CardLog: @unchecked Sendable {
         }
     }
 
-    /// Waits until everything so far is in the file.
-    func flush() { queue.sync {} }
-
     static func seconds(_ time: Duration) -> String { String(format: "%.2f s", time / .seconds(1)) }
 
     static func describe(_ error: any Error) -> String {

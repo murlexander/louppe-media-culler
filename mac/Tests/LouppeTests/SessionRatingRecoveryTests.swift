@@ -209,6 +209,78 @@ final class SessionRatingRecoveryTests: XCTestCase {
         XCTAssertEqual(saved.recoveryEntries?.first?.entry.fileIdentity, old.fileIdentity)
         XCTAssertEqual(saved.recoveryEntries?.first?.resolvedFileID, "A.png")
         XCTAssertEqual(try hash(f.a), bytes)
+
+        // The same with a name that an earlier opening spelled in the other
+        // Unicode form, and when that opening left an unmarked second entry.
+        let scannedName = "Cafe%CC%81.png", otherName = "Caf%C3%A9.png"
+        for hasSecondEntry in [false, true] {
+            let f = try fixture()
+            let photo = f.photos.appendingPathComponent("Cafe\u{301}.png")
+            let old = try entry(f.a, name: hasSecondEntry ? scannedName : otherName, fingerprint: true)
+            try replace(f)
+            try FileManager.default.moveItem(at: f.a, to: photo)
+            try await save([old] + (hasSecondEntry ? [entry(photo, name: otherName, rating: .undecided)] : []), fixture: f)
+            let session = store(f)
+            session.openFolder(f.photos)
+            try await ready(session)
+            try await finished(session)
+            XCTAssertEqual(session.items.map(\.id), [scannedName])
+            XCTAssertEqual(session.items.first?.rating, .no)
+            XCTAssertEqual(session.items.first?.primaryFile.starRating, .four)
+            XCTAssertEqual(try read(f).entries.map(\.filename), [scannedName])
+            XCTAssertEqual(try read(f).entries.first?.rating, "no")
+        }
+    }
+
+    /// Some volumes hold é as one character and e with an accent as two files.
+    /// APFS can't, so the scanned files are made up. Neither takes the other's marks.
+    func testFilesThatDifferOnlyInUnicodeFormKeepTheirOwnMarks() throws {
+        let captured = try FileOperationJournal.captureIdentity(at: try fixture().a)
+        func identity(_ number: UInt64, date: Int64?) -> FileOperationJournal.FileIdentity {
+            .init(volumeRootPath: captured.volumeRootPath, volumeUUIDString: captured.volumeUUIDString,
+                  systemNumber: captured.systemNumber, fileNumber: number, logicalSize: 1,
+                  modificationTime: .init(seconds: date ?? Int64(number), nanoseconds: 0),
+                  statusChangeTime: captured.statusChangeTime, birthTime: captured.birthTime)
+        }
+        func opened(_ files: [(String, UInt64)], saved: [(String, UInt64, Rating)],
+                    date: Int64? = nil) throws -> SessionOpeningRestoration {
+            try SessionOpeningRestoration.prepare(
+                scanned: files.map { PhotoItem(primaryFile: PhotoFile(
+                    id: $0.0, url: URL(fileURLWithPath: "/Photos/A.png"), captureDate: nil, cameraModel: nil,
+                    lensModel: nil, fileSize: 1, scannedIdentity: identity($0.1, date: date))) },
+                url: URL(fileURLWithPath: "/Photos"),
+                persistenceResult: .init(session: SessionFile(
+                    version: 7, sourcePath: "/Photos", scannedAt: Date(),
+                    entries: saved.map { SessionEntry(
+                        filename: $0.0, rating: $0.2.rawValue, ratedAt: $0.2 == .undecided ? nil : Date(),
+                        fileIdentity: identity($0.1, date: date)) },
+                    fileIDEncoding: .percentEncodedFileSystemPath), origin: nil, problems: []),
+                replaceSavedSession: false)
+        }
+        let one = "%C3%A9t%C3%A9.png", two = "e%CC%81te%CC%81.png", mixed = "%C3%A9te%CC%81.png"
+
+        let unchanged = try opened([(one, 1), (two, 2)], saved: [(one, 1, .yes), (two, 2, .no)])
+        XCTAssertEqual(unchanged.items.map(\.rating), [.yes, .no])
+        let replaced = try opened([(one, 3), (two, 4)], saved: [(one, 1, .yes), (two, 2, .no)])
+        XCTAssertEqual(replaced.items.map(\.rating), [.undecided, .undecided])
+        XCTAssertEqual(replaced.sessionRecoveryEntries.map(\.entry.filename), [one, two])
+        // One of the two is gone for now: its No waits for it.
+        let oneGone = try opened([(one, 1)], saved: [(one, 1, .undecided), (two, 2, .no)])
+        XCTAssertEqual(oneGone.items.map(\.rating), [.undecided])
+        XCTAssertEqual(oneGone.retainedMissingSessionEntries.map(\.filename), [two])
+        // The other file is gone and this one took its spelling. The same date
+        // doesn't make it the photo that was marked No.
+        let renamed = try opened([(two, 1)], saved: [(one, 1, .undecided), (two, 2, .no)], date: 5)
+        XCTAssertEqual(renamed.items.map(\.rating), [.undecided])
+        XCTAssertEqual(renamed.sessionRecoveryEntries.map(\.entry.filename), [two])
+        // Two files, or two entries, that a third spelling could mean.
+        for (files, saved) in [([(one, 3), (two, 4)], [(mixed, 1, Rating.no)]),
+                               ([(one, 3)], [(mixed, 1, .no), (two, 2, .no)])] as [([(String, UInt64)], [(String, UInt64, Rating)])] {
+            let unclear = try opened(files, saved: saved)
+            XCTAssertTrue(unclear.items.allSatisfy { $0.rating == .undecided })
+            XCTAssertEqual(unclear.retainedMissingSessionEntries.map(\.filename)
+                           + unclear.sessionRecoveryEntries.map(\.entry.filename), saved.map(\.0))
+        }
     }
 
     /// An edit or a new export under the same name keeps what is tedious to set

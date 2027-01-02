@@ -157,8 +157,8 @@ extension ExportManager.Outcome {
 }
 
 /// A clean Rename, Organize or restore result, shown in the session's status
-/// panel after its sheet closes. It stays until closed: the session refresh
-/// and the Undo offer follow it.
+/// panel after its sheet closes. It stays through the session refresh, then
+/// closes itself. Undo stays on ⌘Z.
 struct SourceOperationNotice: Equatable, Identifiable {
     let id = UUID()
     let kind: SourceFileChangeKind
@@ -176,7 +176,7 @@ struct SourceOperationNotice: Equatable, Identifiable {
     var title: String { outcome.title(for: kind) }
     var detail: String { outcome.fileCountDescription(for: kind) }
 
-    /// The ⌘Z reminder; a restore has nothing left to restore.
+    /// The ⌘Z reminder, spoken only; a restore has nothing left to restore.
     var reminder: String? {
         guard !outcome.wasUndo else { return nil }
         return kind == .rename
@@ -237,10 +237,9 @@ enum SessionStatusNotice: Equatable, Identifiable {
         }
     }
 
-    /// Export's and the count reports' panels close themselves and end when
-    /// the session leaves Ready; Rename and Organize stay through their
-    /// refresh until closed.
-    var closesItself: Bool {
+    /// Export's and the count reports' panels end when the session leaves
+    /// Ready; Rename and Organize stay through their refresh.
+    var endsWithReady: Bool {
         if case .sourceOperation = self { return false }
         return true
     }

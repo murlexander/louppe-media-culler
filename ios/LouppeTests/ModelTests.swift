@@ -127,24 +127,22 @@ final class DecisionTests: XCTestCase {
         XCTAssertEqual(decisions.undo(in: ["other"])?.ids, ["other"])
     }
 
-    func testStacksByHandCanBeUndone() {
-        var decisions = Decisions()
-        decisions.group([["a", "b"], ["c"]], as: .split)
-        XCTAssertEqual(decisions.groups["a"], decisions.groups["b"])
-        XCTAssertNotEqual(decisions.groups["a"], decisions.groups["c"])
-        XCTAssertEqual(decisions.undo(in: all)?.act, .split)
-        XCTAssertEqual(decisions.groups, [:])
-    }
-
-    func testAnotherPhoneFindsItsPhotosAgain() {
-        var decisions = Decisions()
-        decisions.mark(["a", "b"], .yes); decisions.mark(["c"], .no); decisions.group([["a", "c"]], as: .join)
+    func testAnotherPhoneFindsItsPhotosAgain() throws {
+        let saved = #"{"version":1,"marks":{"a":"yes","b":"yes","c":"no"},"order":["a","b"],"groups":{"a":"g","c":"g"}}"#
+        var decisions = try JSONDecoder().decode(Decisions.self, from: Data(saved.utf8))
         decisions.name(["a": "cloud-a", "c": "cloud-c"])
         decisions.rename(["a": "new-a", "c": "new-c"])
         XCTAssertEqual(decisions.order, ["new-a", "b"])
         XCTAssertEqual(decisions["new-c"], .no)
-        XCTAssertEqual(decisions.groups["new-a"], decisions.groups["new-c"])
+        XCTAssertEqual(decisions.groups, ["new-a": "g", "new-c": "g"], "a stack he made in an earlier version")
         XCTAssertEqual(decisions.cloud, ["new-a": "cloud-a", "new-c": "cloud-c"])
+
+        // Marked here before the old names were found. Twenty, because which of two came last was chance.
+        let ids = (0..<20).map(String.init)
+        decisions.mark(ids.map { "old" + $0 }, .no)
+        decisions.mark(ids.map { "new" + $0 }, .yes)
+        decisions.rename(Dictionary(uniqueKeysWithValues: ids.map { ("old" + $0, "new" + $0) }))
+        XCTAssertTrue(ids.allSatisfy { decisions["new" + $0] == .yes }, "Delete No would take a photo marked Yes")
     }
 
     func testUndoRestoresAPickToItsPlace() {

@@ -3508,6 +3508,53 @@ final class SessionDurabilityTests: XCTestCase {
         XCTAssertEqual(try readSidecar(in: fixture.photos)?.snapshotGeneration, 2)
     }
 
+    func testReconnectAdoptsOnlyItsOwnSidecarWhenTheBackupIsUnreadable() async throws {
+        let fixture = try makeFixture(named: "ReconnectWithUnreadableBackup")
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let folder = fixture.photos
+        let disconnected = fixture.root.appendingPathComponent("Disconnected", isDirectory: true)
+        var session = currentSession(folder: folder,
+            file: folder.appendingPathComponent("A.png"), rating: .yes)
+        let baseline = await SessionPersistence(backupDirectory: fixture.backup)
+            .save(session, for: folder, sequence: 1)
+        XCTAssertEqual(baseline, .savedToSidecar)
+        let backup = try XCTUnwrap(FileManager.default.contentsOfDirectory(
+            at: fixture.backup, includingPropertiesForKeys: nil).first)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: backup.path)
+        let disconnectOnce = OneShotFlag()
+        let persistence = SessionPersistence(
+            backupDirectory: fixture.backup,
+            afterSidecarReplaceForTesting: {
+                if disconnectOnce.take() {
+                    try FileManager.default.moveItem(at: folder, to: disconnected)
+                    throw DurableFileIO.IOError.system(operation: "fsync", path: "sidecar", code: ENODEV)
+                }
+            }
+        )
+        let read = await persistence.read(for: folder)
+        let access = try XCTUnwrap(read.access)
+        session.entries[0].rating = Rating.no.rawValue
+        let failed = await persistence.save(session, for: folder, sequence: 1, access: access)
+        XCTAssertEqual(failed, .failed(.init(sidecar: .volumeUnavailable, backup: .other)))
+        try FileManager.default.moveItem(at: disconnected, to: folder)
+
+        // The same session with one more byte is another writer's file.
+        let sidecar = SessionPersistence.sidecarURL(for: folder)
+        let ownBytes = try Data(contentsOf: sidecar)
+        let otherBytes = ownBytes + Data("\n".utf8)
+        try otherBytes.write(to: sidecar, options: .atomic)
+        let conflict = await persistence.save(session, for: folder, sequence: 1, access: access)
+        XCTAssertEqual(conflict, .sidecarChanged)
+        XCTAssertEqual(try Data(contentsOf: sidecar), otherBytes)
+
+        try ownBytes.write(to: sidecar, options: .atomic)
+        session.entries[0].rating = Rating.undecided.rawValue
+        let retried = await persistence.save(session, for: folder, sequence: 1, access: access)
+        XCTAssertEqual(retried, .savedToSidecar)
+        XCTAssertEqual(try readSidecar(in: folder)?.snapshotGeneration, 3)
+        XCTAssertEqual(try readSidecar(in: folder)?.entries.first?.rating, Rating.undecided.rawValue)
+    }
+
     func testUnsyncedVisibleSidecarCannotMakeDirtySessionSafeForQuit() async throws {
         let fixture = try makeFixture(named: "QuitAfterDirectoryFlushFailure")
         defer { try? FileManager.default.removeItem(at: fixture.root) }

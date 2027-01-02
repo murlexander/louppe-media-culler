@@ -161,7 +161,7 @@
 "Share anonymous stats" = "مشاركة إحصاءات مجهولة الهوية";
 "Share anonymous stats with Louppe?" = "هل تشارك إحصاءات مجهولة الهوية مع Louppe؟";
 "Six counts, each sent once, with no files or IDs. You can change this in Settings. [What’s sent]" = "ستة أعداد، يُرسل كل منها مرة واحدة، دون ملفات أو معرّفات. يمكنك تغيير ذلك من الإعدادات. [ما الذي يُرسل]";
-"Sharing sends six anonymous counts to Louppe, once each: that you chose Share, your first Yes or No, a Yes or No on a later day within 30 days, your first finished job, such as Copy or Clean Up, and your first use of a camera or card and of Apple Photos. Each includes only the week and whether you got Louppe from the App Store or as a download. Louppe sends no files or IDs." = "عند المشاركة تُرسل إلى Louppe ستة أعداد مجهولة الهوية، كلٌّ منها مرة واحدة: أنك اخترت المشاركة، وأول نعم أو لا لك، ونعم أو لا في يوم لاحق خلال 30 يومًا، وأول مهمة أنجزتها، مثل نسخ أو تنظيف، وأول استخدام لكاميرا أو بطاقة، وأول استخدام لتطبيق صور Apple. لا يتضمن كل منها سوى الأسبوع وما إذا كنت حصلت على Louppe من App Store أو بالتنزيل. لا يرسل Louppe ملفات أو معرّفات.";
+"Six counts, each sent once, with no files or IDs. [What’s sent]" = "ستة أعداد، يُرسل كل منها مرة واحدة، دون ملفات أو معرّفات. [ما الذي يُرسل]";
 "Slower Playback" = "إبطاء التشغيل";
 "Choose a destination folder for every route before reviewing the copy plan." = "اختر مجلد وجهة لكل مسار قبل مراجعة خطة النسخ.";
 "Choose a destination folder for every route." = "اختر مجلد وجهة لكل مسار.";
@@ -232,7 +232,6 @@
 "Couldn't prepare safe saving for this folder. Nothing was saved; open it again." = "تعذّر تجهيز الحفظ الآمن لهذا المجلد. لم يُحفظ شيء؛ افتحه مجددًا.";
 "Couldn't read {0}. Nothing was saved. Check folder access and rescan. {1}" = "تعذّر قراءة {0}. لم يُحفظ شيء. تحقق من صلاحية الوصول إلى المجلد وأعد فحصه. {1}";
 "Star on GitHub" = "أضف نجمة على GitHub";
-"Usage stats" = "إحصاءات الاستخدام";
 "macOS can't open {0}: its name isn't valid Unicode, probably because another computer named it. Rename it there and scan again. Nothing was saved." = "لا يستطيع macOS فتح {0}: اسمه ليس Unicode صالحًا، ربما لأن حاسوبًا آخر سمّاه. أعد تسميته هناك ثم أعد الفحص. لم يُحفظ شيء.";
 "“{0}” isn’t shown because macOS can’t read its name. Rename it on the computer that made it, then rescan." = "لا يظهر «{0}» لأن macOS لا يستطيع قراءة اسمه. أعد تسميته على الحاسوب الذي أنشأه، ثم أعد الفحص.";
 "The file “{0}” isn’t shown because macOS can’t read its name. Rename it on the computer that made it, then rescan." = "لا يظهر الملف «{0}» لأن macOS لا يستطيع قراءة اسمه. أعد تسميته على الحاسوب الذي أنشأه، ثم أعد الفحص.";
@@ -1302,7 +1301,6 @@
 
 
 
-"Dismiss notification" = "إغلاق الإشعار";
 
 
 "Luminance histogram" = "مدرج السطوع التكراري";
@@ -1554,7 +1552,7 @@
 "Not asked yet" = "لم يُطلب بعد";
 "Folders, drives and cameras" = "المجلدات والأقراص والكاميرات";
 "Files & Folders" = "الملفات والمجلدات";
-"macOS asks the first time Louppe opens a camera, card or external drive. You can change your answer in System Settings." = "يسألك macOS في المرة الأولى التي يفتح فيها Louppe كاميرا أو بطاقة أو قرصًا خارجيًا. يمكنك تغيير إجابتك في إعدادات النظام.";
+"macOS asks the first time Louppe opens a camera, card or external drive." = "يسألك macOS في المرة الأولى التي يفتح فيها Louppe كاميرا أو بطاقة أو قرصًا خارجيًا.";
 "This photo is in iCloud." = "هذه الصورة في iCloud.";
 "This video is in iCloud." = "هذا الفيديو في iCloud.";
 "Downloading from iCloud" = "جارٍ التنزيل من iCloud";
@@ -1835,9 +1833,8 @@
 "location" = "موقع";
 "place" = "مكان";
 "Apple draws this map. It opens on the places where the photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. You can turn the map off in Settings." = "ترسم Apple هذه الخريطة. تُفتح على الأماكن التي التُقطت فيها الصور، لذلك يمكن لـ Apple معرفة موقعها التقريبي. لا يرسل Louppe إلى Apple أي صور أو أسماء ملفات. يمكنك إيقاف الخريطة من الإعدادات.";
-"Apple’s map" = "خريطة Apple";
 "Show Apple’s map" = "إظهار خريطة Apple";
-"The map view opens on the places where your photos were taken, so Apple can see roughly where that is. Louppe sends Apple no photos or file names. With this off, the map view asks before it loads anything." = "يُفتح عرض الخريطة على الأماكن التي التُقطت فيها صورك، لذلك يمكن لـ Apple معرفة موقعها التقريبي. لا يرسل Louppe إلى Apple أي صور أو أسماء ملفات. عند إيقاف هذا الخيار يسألك عرض الخريطة قبل تحميل أي شيء.";
+"Apple can see roughly where your photos were taken. Louppe sends it no photos or file names." = "يمكن لـ Apple معرفة الموقع التقريبي الذي التُقطت فيه صورك. لا يرسل Louppe إليها أي صور أو أسماء ملفات.";
 "{0} Yes, {1} No, {2} Unmarked" = "نعم: {0}، لا: {1}، بلا علامة: {2}";
 "The camera was disconnected or switched off." = "انقطع اتصال الكاميرا أو أُوقف تشغيلها.";
 "The camera stopped answering. Switch it off and on, then try again." = "توقفت الكاميرا عن الاستجابة. أوقف تشغيلها ثم شغّلها وأعد المحاولة.";
@@ -1858,7 +1855,7 @@
 "“{0}” on the camera is not the photo shown here. Use Rescan Folder, then try again." = "“{0}” على الكاميرا ليست الصورة المعروضة هنا. استخدم إعادة فحص المجلد ثم أعد المحاولة.";
 "Slow connection" = "اتصال بطيء";
 "This connection is slow, but the device supports a faster one. With a USB 3 or USB-C 10 Gbps cable, or another port, photos load faster." = "هذا الاتصال بطيء، لكن الجهاز يدعم اتصالًا أسرع. مع كابل USB 3 أو USB-C بسرعة 10 Gbps، أو عبر منفذ آخر، يصبح تحميل الصور أسرع.";
-"Reading what is on “{0}”…" = "جارٍ قراءة محتويات “{0}”…";
+"Reading the camera…" = "جارٍ قراءة الكاميرا…";
 "Not possible with photos on a camera. Copy your picks to this Mac first." = "هذا غير ممكن مع الصور الموجودة على الكاميرا. انسخ اختياراتك إلى هذا الـ Mac أولًا.";
 "This camera doesn’t let a computer delete photos." = "لا تسمح هذه الكاميرا للكمبيوتر بحذف الصور.";
 "Photos on a camera can only be copied." = "لا يمكن إلا نسخ الصور الموجودة على الكاميرا.";
@@ -1889,3 +1886,6 @@
 "Cancel the check or wait for it to finish, then quit." = "ألغِ التحقق أو انتظر حتى ينتهي، ثم أنهِ التطبيق.";
 "Everything here was deleted" = "حُذف كل ما كان هنا";
 "Photos keeps the items in Recently Deleted for about 30 days." = "يحتفظ تطبيق الصور بالعناصر في «المحذوفة مؤخرًا» لمدة 30 يومًا تقريبًا.";
+"Bit rate" = "معدل البت";
+"Picture profile" = "نمط الصورة";
+"{0}-bit" = "{0} بت";
