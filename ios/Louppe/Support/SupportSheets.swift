@@ -88,9 +88,9 @@ private struct LetterSheet: View {
             switch letter {
             case .first:
                 Text("I’m a photographer, and I made Louppe to pick the good photos quickly when there are too many.")
-                Text("It’s free, and it will stay that way. If it saves you time, you can support my work.")
+                Text("It’s free, and it will stay that way. If it saves you time, you can support my work. A tip unlocks colors, for fun, and nothing else.")
             case .again:
-                Text("I hope Louppe saves you time. If it does, you can support my work with a tip.")
+                Text("I hope Louppe saves you time. If it does, you can support my work with a tip. It unlocks colors, for fun, and nothing else.")
             }
         } actions: {
             Button(action: tip) { wide("Leave a Tip") }.buttonStyle(.borderedProminent).tint(.louppeFilledAccent)

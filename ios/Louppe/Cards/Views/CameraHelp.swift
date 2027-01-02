@@ -27,7 +27,7 @@ struct CameraHelp: View {
             }
             .navigationTitle("Camera Not Showing")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() }.keyboardShortcut(.cancelAction) } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() }.keyboardShortcut(.cancelAction).tint(.louppeFilledAccent) } }
         }
         .scrollEdgeEffectStyle(.soft, for: .top)
         .presentationDetents([.medium, .large])
