@@ -686,8 +686,10 @@ final class ExportWorkerSafetyTests: XCTestCase {
         try Data("new jpeg".utf8).write(to: jpeg)
         try Data("existing raw".utf8).write(to: destination.appendingPathComponent("PAIR.NEF"))
 
-        let result = ExportWorker.copy([makeItem(id: "PAIR.NEF", primaryURL: raw, pairedURL: jpeg)], to: destination,
-                                       journalDirectory: root.appendingPathComponent("Journals")) { _, _ in }
+        let pair = makeItem(id: "PAIR.NEF", primaryURL: raw, pairedURL: jpeg)
+        let journals = root.appendingPathComponent("Journals")
+
+        let result = ExportWorker.copy([pair], to: destination, journalDirectory: journals) { _, _ in }
 
         XCTAssertEqual(result.copiedFiles, 2)
         XCTAssertEqual(result.failedPhotos, 0)
@@ -699,6 +701,23 @@ final class ExportWorkerSafetyTests: XCTestCase {
             XCTAssertEqual(try Data(contentsOf: copy), bytes)
             XCTAssertEqual(try Data(contentsOf: original), bytes)
         }
+
+        // Another app takes the name when both copies are ready and only the rename is left.
+        let late = try makeDirectory(named: "Late", in: root)
+        let taken = late.appendingPathComponent("PAIR.JPG")
+        let foreign = Data("another app's file".utf8)
+        let conflict = ExportWorker.copy([pair], to: late, journalDirectory: journals, testHooks: .init(afterStagedFile: { _ in
+            try? foreign.write(to: taken, options: .withoutOverwriting)
+        })) { _, _ in }
+
+        XCTAssertEqual(try Data(contentsOf: taken), foreign)
+        XCTAssertEqual(conflict.copiedFiles, 0)
+        XCTAssertEqual(conflict.failedPhotos, 1)
+        XCTAssertNotNil(conflict.failureMessage)
+        FileOperationJournal.recoverPendingOperations(directory: journals)
+        XCTAssertEqual(try Data(contentsOf: taken), foreign)
+        XCTAssertEqual(try Data(contentsOf: raw), Data("new raw".utf8))
+        XCTAssertEqual(try Data(contentsOf: jpeg), Data("new jpeg".utf8))
     }
 
     func testMoveReportsExactlyThePhotosThatLeft() throws {
