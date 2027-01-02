@@ -223,7 +223,6 @@
 "Copy" = "Copiar";
 "Copy stopped" = "Cópia interrompida";
 "Copy stopped without a recorded reason. Send Alex the diagnostic log with this report." = "A cópia parou sem um motivo registrado. Envie a Alex o log de diagnóstico com este relatório.";
-"Copy unchanged application packet" = "Copiar pacote de aplicativo sem alterações";
 "Copy with XMP" = "Copiar com XMP";
 "Copy, move, or write Metadata (XMP)" = "Copiar, mover ou gravar Metadados (XMP)";
 "Copying media" = "Copiando mídia";

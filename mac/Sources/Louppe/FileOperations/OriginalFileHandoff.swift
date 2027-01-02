@@ -1,8 +1,7 @@
 import AppKit
 import Darwin
 
-/// Which originals drag-out, Share and Open With act on. They use one resolver
-/// so the dragged files and the files another app receives can never differ.
+/// Which originals drag-out, Share and Open With act on.
 enum OriginalFilesOrigin: Equatable {
     /// File menu and Command Palette: the effective selection, which is the
     /// visible current item when nothing is explicitly selected.
@@ -21,13 +20,9 @@ struct OriginalFileTarget: Equatable, Sendable {
     /// The scan's physical identity (device, inode, size and timestamps).
     var identity: FileOperationJournal.FileIdentity? = nil
 
-    /// Still the reviewed file: a regular file at the scanned path on the
-    /// same volume with the same inode, size, content-modification and birth
-    /// times. A same-name replacement counts as missing. The inode change
-    /// time is ignored, as in Clean Up's checks: extended attributes macOS
-    /// writes on open (`com.apple.lastuseddate#PS`, `com.apple.macl`) and
-    /// permission changes bump it without changing the file.
-    /// One `lstat` per file serves both the type check and the identity.
+    /// Still the scanned file; a same-name replacement counts as missing. The
+    /// status date is ignored: macOS changes it when it writes extended
+    /// attributes on open (`com.apple.lastuseddate#PS`, `com.apple.macl`).
     func isCurrentOriginal(volumes: FileOperationJournal.VolumeLookup = .init()) -> Bool {
         guard let status = OriginalFileTargets.regularFileStatus(at: url) else { return false }
         guard let identity else { return true } // Synthetic/legacy items.
@@ -55,8 +50,7 @@ final class OriginalFileSweepCancellation: @unchecked Sendable {
     func cancel() { lock.withLock { cancelled = true } }
 }
 
-/// Session-resolved originals in visible order, primary before companion.
-/// Resolution reads no files; `existing()` filters off-main before handoff.
+/// Originals in visible order, primary before companion, not yet checked on disk.
 struct OriginalFileTargets: Equatable, Sendable {
     let files: [OriginalFileTarget]
     /// The grabbed (or current) item's first file inside `files`.
@@ -64,20 +58,16 @@ struct OriginalFileTargets: Equatable, Sendable {
 
     var urls: [URL] { files.map(\.url) }
 
-    /// Lanes for the per-file check; slow or network volumes overlap their
-    /// metadata round trips without an unbounded thread fan-out.
+    /// Slow or network volumes overlap their metadata round trips.
     static let checkConcurrency = 8
 
-    /// Runs the lanes. A private concurrent queue gives each blocked lane its
-    /// own thread; `concurrentPerform` runs no more lanes than there are
-    /// active CPUs, so a 3-core machine would overlap only 3 slow reads.
+    /// `concurrentPerform` runs no more lanes than there are active CPUs, so a
+    /// 3-core machine would overlap only 3 slow reads.
     private static let checkQueue = DispatchQueue(label: "com.alexandermarkin.louppe.original-file-check",
                                                   attributes: .concurrent)
 
-    /// Only the reviewed originals still at their scanned paths with their
-    /// scanned identity. Missing, offline or replaced files are left out,
-    /// never substituted. Checks run on at most `checkConcurrency` lanes; a
-    /// cancelled sweep stops at the next file and resolves nothing.
+    /// Without the missing, offline or replaced files. A cancelled sweep stops at
+    /// the next file and resolves nothing.
     func existing(isCancelled: @Sendable () -> Bool = { false },
                   isPresent: (@Sendable (OriginalFileTarget) -> Bool)? = nil)
         -> OriginalFileTargets? {
@@ -131,18 +121,12 @@ struct OriginalFileTargets: Equatable, Sendable {
     private static let statCounterLock = NSLock()
     #endif
 
-    /// The `lstat` of a regular file at the URL's exact filesystem path, or
-    /// nil for a missing file, a symlink or any other file type.
+    /// Nil for a missing file, a symlink or any other file type.
     static func regularFileStatus(at url: URL) -> Darwin.stat? {
         #if LOUPPE_TEST_SEAMS
         statCounterLock.withLock { statCallsForTesting += 1 }
         #endif
-        var status = Darwin.stat()
-        let result: Int32 = url.withUnsafeFileSystemRepresentation { path in
-            guard let path else { return -1 }
-            return Darwin.lstat(path, &status)
-        }
-        guard result == 0, (status.st_mode & S_IFMT) == S_IFREG else { return nil }
+        guard let status = try? DurableFileIO.status(of: url), (status.st_mode & S_IFMT) == S_IFREG else { return nil }
         return status
     }
 
@@ -161,16 +145,13 @@ extension SessionStore {
         OriginalHandoffSession(sourceFolder: sourceFolder, generation: xmpConflictSessionGeneration)
     }
 
-    /// Checked just before anything is sent: the same session, still Ready,
-    /// and no file operation running.
+    /// Checked just before anything is sent.
     func isCurrentOriginalHandoffSession(_ session: OriginalHandoffSession) -> Bool {
         originalHandoffSession == session && canHandOffOriginals
     }
 
-    /// In-memory availability for drag-out and Open With. Apple Photos
-    /// sources are excluded: their synthetic URLs are cache keys, not files. So are
-    /// a camera's photos, which other apps can't open.
-    /// This performs no I/O, so menus and tiles may evaluate it freely.
+    /// Not for Apple Photos, whose URLs are cache keys, or a camera's photos,
+    /// which other apps can't open. Menus and tiles ask often, so no I/O.
     var canHandOffOriginals: Bool {
         guard case .ready = phase else { return false }
         return photosBatch == nil && camera == nil
@@ -179,9 +160,8 @@ extension SessionStore {
             && !isLegacySessionMigrationConfirmationPresented
     }
 
-    /// Constant-time menu enablement: `origin` names at least one visible
-    /// local item. Tiles evaluate this per redraw, so it never expands the
-    /// selection or touches the filesystem; actions check existence later.
+    /// Tiles ask per redraw, so this never expands the selection or reads files;
+    /// actions check existence later.
     func canHandOffOriginals(_ origin: OriginalFilesOrigin) -> Bool {
         switch origin {
         case .selection:
@@ -218,8 +198,6 @@ extension SessionStore {
             && visiblePosition(ofItem: index) != nil
     }
 
-    /// Resolves the originals for one drag or Open With request without
-    /// changing selection, current item or follow-scroll.
     func originalFileTargets(for origin: OriginalFilesOrigin) -> OriginalFileTargets? {
         guard canHandOffOriginals else { return nil }
         let selection = effectiveSelection
@@ -238,8 +216,7 @@ extension SessionStore {
         }
         let ordered: [Int]
         if members.count == visibleIndices.count {
-            // Select All (or as many as are visible): the visible order is
-            // already the payload order; walking it replaces the sort.
+            // Select All: the visible order needs no sort.
             ordered = visibleIndices.filter(members.contains)
         } else {
             ordered = members

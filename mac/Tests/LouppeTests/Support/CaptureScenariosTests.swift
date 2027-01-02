@@ -2103,7 +2103,7 @@ extension CaptureScenariosTests {
         fixture.ready(mode: .grid)
         let editor = PhotoEditorApplication(kind: .photoshop,
             url: URL(fileURLWithPath: "/Applications/Adobe Photoshop 2026/Adobe Photoshop 2026.app"),
-            bundleIdentifier: "com.adobe.Photoshop", title: "Adobe Photoshop 2026")
+            title: "Adobe Photoshop 2026")
         let urls = (0..<312).map { fixture.media.appendingPathComponent(String(format: "IMG_%04d.CR3", $0)) }
         let targets = OriginalFileTargets(files: urls.enumerated().map {
             OriginalFileTarget(fileID: $0.element.lastPathComponent, url: $0.element, itemIndex: $0.offset)

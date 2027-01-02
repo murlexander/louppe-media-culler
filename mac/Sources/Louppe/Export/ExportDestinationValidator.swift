@@ -1,17 +1,8 @@
 import Darwin
 import Foundation
 
-// Darwin imports `struct statfs` under the same Swift name as statfs(2), so
-// spell the C function explicitly while retaining exact filesystem paths.
-@_silgen_name("statfs")
-private func louppeStatFS(
-    _ path: UnsafePointer<CChar>,
-    _ information: UnsafeMutablePointer<Darwin.statfs>
-) -> Int32
-
-/// Read-only export preflight. It rejects destinations that would make copied
-/// or moved media reappear inside the active session, and catches basic
-/// permission/capacity problems before a long filesystem operation starts.
+/// Read-only check of an export destination. Inside the reviewed folder, copied
+/// or moved media would reappear in the session.
 enum ExportDestinationValidator {
     enum ValidationError: LocalizedError, Equatable {
         case missingSourceFolder
@@ -52,11 +43,8 @@ enum ExportDestinationValidator {
         }
     }
 
-    /// One independently selected destination in the copy-only routing flow.
-    /// Route IDs preserve the UI's explicit mapping while this validator
-    /// resolves aliases and returns the exact directory the worker must use.
+    /// One route of a multi-destination Copy.
     struct MultiDestinationRequest: Sendable {
-        let routeID: UUID
         let destination: URL
         let items: [PhotoItem]
     }
@@ -64,14 +52,6 @@ enum ExportDestinationValidator {
     struct ValidatedDestination: Sendable {
         let url: URL
         let binding: DurableFileIO.DirectoryBinding
-    }
-
-    @discardableResult
-    static func validate(
-        sourceFolder: URL?, destination: URL, items: [PhotoItem], mode: ExportMode
-    ) throws -> URL {
-        try validateBound(sourceFolder: sourceFolder, destination: destination,
-            items: items, mode: mode).url
     }
 
     @discardableResult
@@ -92,10 +72,8 @@ enum ExportDestinationValidator {
               ) else {
             throw ValidationError.missingSourceFolder
         }
-        // Freeze the symlink-resolved directory selected during preflight.
-        // Workers receive this exact path, so retargeting the original alias
-        // after the dialog closes cannot redirect an export into the source
-        // tree or onto a different volume.
+        // Workers get this resolved path, so retargeting an alias after the
+        // dialog closes can't redirect the export.
         guard let validatedDestination = try? FileOperationJournal
             .resolvingSymlinksExactly(destination),
               let destinationPath = FileOperationJournal.exactPathBytes(
@@ -111,11 +89,7 @@ enum ExportDestinationValidator {
             ) {
             throw ValidationError.sourceFolder
         }
-        var sourcePrefix = sourcePath
-        if sourcePrefix.count > 1 {
-            sourcePrefix.append(UInt8(ascii: "/"))
-        }
-        if destinationPath.starts(with: sourcePrefix) {
+        if XMPExactFileSystemPath.relativeBytes(of: destinationPath, under: sourcePath) != nil {
             throw ValidationError.insideSourceFolder
         }
 
@@ -131,10 +105,7 @@ enum ExportDestinationValidator {
             throw ValidationError.notWritable
         }
 
-        let required = items.reduce(Int64(0)) { partial, item in
-            let (sum, overflowed) = partial.addingReportingOverflow(item.totalFileSize)
-            return overflowed ? Int64.max : sum
-        }
+        let required = requiredCapacity(for: items)
         let canRenameWithinVolume = try mode == .move
             && volumeIdentifiersAllowAtomicMove(
                 source: cancellableSourceVolumeIdentifiers(for: items),
@@ -162,25 +133,16 @@ enum ExportDestinationValidator {
         return ValidatedDestination(url: validatedDestination, binding: binding)
     }
 
-    /// Copy and Export Move publish with RENAME_EXCL. Ask the selected
-    /// folder's held volume for that capability before a journal or temporary
-    /// media file exists. ExFAT advertises it as unsupported; unknown capability
-    /// retains the existing syscall check instead of rejecting whole formats.
+    /// Copy and Export Move publish with RENAME_EXCL, so refuse a volume that
+    /// says it can't (ExFAT) before anything is written. Where the answer is
+    /// unknown, the rename itself decides.
     static func requireCollisionSafePublication(
         at binding: DurableFileIO.DirectoryBinding
     ) throws {
+        // First, so a drive that is gone reads as a changed destination and
+        // not as a failed open.
         try binding.requireCurrentPath()
-        let descriptor = binding.url.withUnsafeFileSystemRepresentation { path in
-            path.map { Darwin.open($0, O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW) } ?? -1
-        }
-        guard descriptor >= 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-        }
-        defer { Darwin.close(descriptor) }
-        var status = Darwin.stat()
-        guard Darwin.fstat(descriptor, &status) == 0, binding.matches(status) else {
-            throw DurableFileIO.DestinationChanged()
-        }
+        let directory = try DurableFileIO.BoundDirectory(binding)
         var attributes = attrlist()
         attributes.bitmapcount = UInt16(ATTR_BIT_MAP_COUNT)
         attributes.volattr = UInt32(ATTR_VOL_INFO) | UInt32(ATTR_VOL_CAPABILITIES)
@@ -188,7 +150,7 @@ enum ExportDestinationValidator {
         // four capability words, then four validity-mask words (all UInt32).
         var words = [UInt32](repeating: 0, count: 9)
         let result = words.withUnsafeMutableBytes { buffer in
-            Darwin.fgetattrlist(descriptor, &attributes, buffer.baseAddress!, buffer.count, 0)
+            Darwin.fgetattrlist(directory.descriptor, &attributes, buffer.baseAddress!, buffer.count, 0)
         }
         let interfaceIndex = Int(VOL_CAPABILITIES_INTERFACES)
         let unsupported = result == 0
@@ -211,10 +173,8 @@ enum ExportDestinationValidator {
         return valid & exclusiveRename != 0 && capabilities & exclusiveRename == 0
     }
 
-    /// Validates every route before a multi-destination journal can be
-    /// planned. Each route carries its own capacity requirement, and two
-    /// aliases to the same folder are refused: allowing them would make two
-    /// visible routes share a collision namespace.
+    /// Validates every route. Two aliases of one folder are refused: the routes
+    /// would compete for the same names.
     static func validateMultiple(
         sourceFolder: URL?,
         requests: [MultiDestinationRequest]
@@ -243,11 +203,7 @@ enum ExportDestinationValidator {
         return validated
     }
 
-    /// Routes can deliberately target different directories on the same
-    /// storage volume. Per-route checks alone would let two individually
-    /// affordable copies collectively overfill that volume, so the routing
-    /// preflight also reserves their combined media size wherever macOS can
-    /// identify the destination volume and report usable capacity.
+    /// Two routes to one volume can fit alone and still overfill it together.
     private static func validateCombinedCopyCapacity(
         requests: [MultiDestinationRequest],
         destinations: [URL]
@@ -283,27 +239,17 @@ enum ExportDestinationValidator {
         )
     }
 
-    private static func requiredCapacity(for items: [PhotoItem]) -> Int64 {
-        items.reduce(Int64(0)) { partial, item in
-            let (sum, overflowed) = partial.addingReportingOverflow(item.totalFileSize)
-            return overflowed ? Int64.max : sum
-        }
+    static func requiredCapacity(for items: [PhotoItem]) -> Int64 {
+        items.reduce(0) { $0.addingUpToMaximum($1.totalFileSize) }
     }
 
-    /// Kept separate from filesystem probing so multi-route capacity arithmetic
-    /// stays deterministic and covers overflow without ever wrapping smaller.
     static func combinedRequiredCapacity(_ requirements: [Int64]) -> Int64 {
-        requirements.reduce(Int64(0)) { partial, next in
-            let (sum, overflowed) = partial.addingReportingOverflow(next)
-            return overflowed ? Int64.max : sum
-        }
+        requirements.reduce(0) { $0.addingUpToMaximum($1) }
     }
 
-    /// `volumeAvailableCapacityForImportantUsage` can transiently report zero
-    /// for File Provider-managed folders even while the underlying volume has
-    /// ample space. A positive value is authoritative; zero is cross-checked
-    /// against statfs. If neither API can provide a usable answer, Copy is
-    /// allowed to proceed and the filesystem remains the final authority.
+    /// `volumeAvailableCapacityForImportantUsage` can report zero for a File
+    /// Provider folder on a volume with ample space, so zero is checked against
+    /// statfs. Without any usable answer, Copy goes ahead.
     static func effectiveAvailableCapacity(
         importantUsage: Int64?,
         fileSystem: Int64?
@@ -318,12 +264,7 @@ enum ExportDestinationValidator {
     }
 
     private static func fileSystemAvailableCapacity(at url: URL) -> Int64? {
-        var information = Darwin.statfs()
-        let result = url.withUnsafeFileSystemRepresentation { path in
-            guard let path else { return Int32(-1) }
-            return louppeStatFS(path, &information)
-        }
-        guard result == 0 else { return nil }
+        guard let information = DurableFileIO.fileSystemInfo(at: url) else { return nil }
         let (bytes, overflowed) = UInt64(information.f_bavail)
             .multipliedReportingOverflow(by: UInt64(information.f_bsize))
         return overflowed ? Int64.max : Int64(clamping: bytes)
@@ -359,8 +300,7 @@ enum ExportDestinationValidator {
         }
     }
 
-    /// Move currently relies on inode-preserving renames. Unknown or mixed
-    /// volume identity fails closed; Copy can cross volumes.
+    /// Move only renames, so an unknown or mixed volume refuses it.
     static func moveCanUseAtomicRename(
         items: [PhotoItem],
         destination: URL
@@ -392,8 +332,6 @@ enum ExportDestinationValidator {
         )
     }
 
-    /// Move preflight asks every physical source for its volume. Large or slow
-    /// selections run this in a detached task; stop promptly when cancelled.
     private static func cancellableSourceVolumeIdentifiers(
         for items: [PhotoItem]
     ) throws -> [AnyHashable?] {
@@ -415,5 +353,12 @@ enum ExportDestinationValidator {
             return nil
         }
         return identifier as? AnyHashable
+    }
+}
+
+extension Int64 {
+    func addingUpToMaximum(_ other: Int64) -> Int64 {
+        let (sum, overflowed) = addingReportingOverflow(other)
+        return overflowed ? .max : sum
     }
 }

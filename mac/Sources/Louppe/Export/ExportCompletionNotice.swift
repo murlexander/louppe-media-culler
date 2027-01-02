@@ -37,8 +37,6 @@ extension ExportManager.Outcome {
 
     /// The result's headline, shared by the Export sheet and the completion panel.
     var resultTitle: String {
-        // The result sheet opens on a recovered result only once recovery
-        // has finished (`SessionStore.presentPendingExportResult`).
         if recoveryRequired {
             if recoveryDisposition == .needsAttention { return L10n.text("Files need attention") }
             return mode == .copy ? L10n.text("Copy interrupted") : L10n.text("Move interrupted")
@@ -123,11 +121,9 @@ extension ExportManager.Outcome {
     }
 }
 
-/// A clean Copy or Move result, shown as a floating status panel over the
-/// session after the Export sheet closes. It carries its own text and folder
-/// because the sheet's ExportManager is gone by then. Problem results
-/// (stopped, failed, recovery, XMP) stay in the sheet, which has room to read
-/// them; so does an XMP export, whose sidecar counts don't fit a compact panel.
+/// A clean Copy or Move result, shown as a floating status panel after the
+/// Export sheet closes. Results with problems or XMP counts stay in the sheet,
+/// which has room for them.
 struct ExportCompletionNotice: Equatable, Identifiable {
     let id = UUID()
     let title: String
@@ -154,94 +150,4 @@ extension ExportManager.Outcome {
     var revealTitle: String {
         destinations.count > 1 ? L10n.text("Show First Folder") : L10n.text("Show in Finder")
     }
-}
-
-/// A clean Rename, Organize or restore result, shown in the session's status
-/// panel after its sheet closes. It stays through the session refresh, then
-/// closes itself. Undo stays on ⌘Z.
-struct SourceOperationNotice: Equatable, Identifiable {
-    let id = UUID()
-    let kind: SourceFileChangeKind
-    let outcome: SourceOrganizationOutcome
-    /// The undo step this change created; nil for a restore.
-    let undoRecordID: UUID?
-
-    init?(kind: SourceFileChangeKind, outcome: SourceOrganizationOutcome, error: String?, undoRecordID: UUID? = nil) {
-        guard outcome.succeeded, error == nil else { return nil }
-        self.kind = kind
-        self.outcome = outcome
-        self.undoRecordID = outcome.wasUndo ? nil : (undoRecordID ?? outcome.undoRecordID)
-    }
-
-    var title: String { outcome.title(for: kind) }
-    var detail: String { outcome.fileCountDescription(for: kind) }
-
-    /// The ⌘Z reminder, spoken only; a restore has nothing left to restore.
-    var reminder: String? {
-        guard !outcome.wasUndo else { return nil }
-        return kind == .rename
-            ? L10n.text("Restore previous filenames with ⌘Z before closing this session.")
-            : L10n.text("Restore the previous layout with ⌘Z before closing this session.")
-    }
-
-    /// The spoken notice; the ⌘Z reminder only while its Undo is available.
-    func announcement(includingReminder: Bool) -> String {
-        SpokenSummary.announcement(title: title, detail, includingReminder ? reminder : nil)
-    }
-}
-
-/// A clean count report (Metadata (XMP), Add to Album) in the status
-/// panel: its title and one count line. Problems, stops and failures keep
-/// their detailed sheet. It closes itself like Export's.
-struct CountReportNotice: Equatable, Identifiable {
-    let id = UUID()
-    let title: String
-    let detail: String
-
-    /// Created, updated and already current, leaving out zero counts.
-    init?(xmp result: XMPPublicationResult) {
-        guard result.isClean else { return nil }
-        var parts: [String] = []
-        if result.created > 0 { parts.append(L10n.plural("%lld created", result.created)) }
-        if result.updated > 0 { parts.append(L10n.plural("%lld updated", result.updated)) }
-        if result.alreadyCurrent > 0 { parts.append(L10n.plural("%lld already current", result.alreadyCurrent)) }
-        guard !parts.isEmpty else { return nil }
-        title = L10n.text("Metadata (XMP) complete")
-        detail = parts.joined(separator: " · ")
-    }
-
-    /// Every requested item verified in the album, with nothing to explain.
-    init?(album report: PhotosOrganizationReport) {
-        guard report.disposition == .completed, report.requested > 0, report.verified == report.requested,
-              report.missing == 0, report.uncertain == 0, report.unprocessed == 0, report.message == nil,
-              let album = report.destinationPath else { return nil }
-        title = L10n.text("Added to the album")
-        detail = L10n.plural("%lld items added to %@", report.verified, arguments: [album])
-    }
-
-    /// Spoken once when the panel appears.
-    var announcement: String { SpokenSummary.announcement(title: title, detail) }
-}
-
-/// The one status notice over the session; a new one replaces the current.
-enum SessionStatusNotice: Equatable, Identifiable {
-    case export(ExportCompletionNotice)
-    case sourceOperation(SourceOperationNotice)
-    case countReport(CountReportNotice)
-
-    var id: UUID {
-        switch self {
-        case .export(let notice): notice.id
-        case .sourceOperation(let notice): notice.id
-        case .countReport(let notice): notice.id
-        }
-    }
-
-    /// Export's and the count reports' panels end when the session leaves
-    /// Ready; Rename and Organize stay through their refresh.
-    var endsWithReady: Bool {
-        if case .sourceOperation = self { return false }
-        return true
-    }
-
 }

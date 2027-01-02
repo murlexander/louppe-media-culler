@@ -1240,7 +1240,6 @@ struct ExportView: View {
                 ForEach(
                     XMPPublicationCategory.allCases.filter {
                         !$0.canPublish
-                            && $0 != .copyUnchangedApplicationPacket
                             && plan.count($0) > 0
                     },
                     id: \.rawValue
@@ -1415,7 +1414,6 @@ struct ExportView: View {
                 ForEach(
                     XMPPublicationCategory.allCases.filter {
                         !$0.canPublish
-                            && $0 != .copyUnchangedApplicationPacket
                             && plan.count($0) > 0
                     },
                     id: \.rawValue
