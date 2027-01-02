@@ -470,6 +470,14 @@ final class XMPPacketWriteTests: XCTestCase {
             XCTFail("Late create collision was not detected")
         } catch {}
         XCTAssertEqual(try Data(contentsOf: sidecar), external)
+
+        // Created after the last check, with only the rename left.
+        try FileManager.default.removeItem(at: sidecar)
+        let directory = try DurableFileIO.BoundDirectory(.init(url: folder))
+        XCTAssertThrowsError(try directory.atomicWrite(prepared.finalPacket, to: sidecar, exclusive: true) {
+            try external.write(to: sidecar)
+        })
+        XCTAssertEqual(try Data(contentsOf: sidecar), external)
     }
 
     func testAtomicFailureLeavesExistingPacketUnchanged() async throws {
