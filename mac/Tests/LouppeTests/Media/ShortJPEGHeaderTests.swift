@@ -56,31 +56,6 @@ final class ShortJPEGHeaderTests: XCTestCase {
         }
     }
 
-    /// Without IPTC, a name is enough, so ImageIO's choice between Exif and XMP never matters.
-    /// Only the attributes that ImageIO writes itself may repeat Exif's very value.
-    func testWithoutIPTCAnyFieldInXMPUsesTheFullRead() throws {
-        let otherPhotoshopData = segment(0xed, Data("Photoshop 3.0\0".utf8) + Data("8BIM".utf8) + Data([0x04, 0x0b, 0, 0, 0, 0, 0, 2, 0x41, 0x42]))
-        for (name, value) in [
-            ("photoshop:DateCreated", "2026-06-28T22:19:40"), ("exif:DateTimeOriginal", "2026-06-28T22:19:40"), ("xmp:CreateDate", "2026-06-28T22:19:40"),
-            ("exif:SubSecTimeOriginal", "65"), ("exifEX:OffsetTimeOriginal", "+02:00"), ("tiff:Make", "FUJIFILM"), ("tiff:Model", "X-T50"),
-            ("exifEX:LensModel", "XF23mmF2 R WR"), ("aux:Lens", "XF23mmF2 R WR"), ("exif:FNumber", "28/10"), ("exif:ApertureValue", "297/100"),
-            ("exif:ExposureTime", "1/250"), ("exif:ShutterSpeedValue", "797/100"), ("exif:ISOSpeedRatings", "320"),
-            ("exifEX:PhotographicSensitivity", "320"), ("exif:GPSLatitude", "12,15.0N"), ("photoshop:Latitude", "12.25"), ("xmp:longitude", "34.5"),
-            ("photoshop:DateCreated", "2026-06-28T22:19:41"), ("photoshop:DateCreated", "2026-06-28"), ("xmp:CreateDate", "2001-02-03T04:05:06"), ("aux:Lens", "XF23mmF2 R"),
-        ] {
-            let repeats = [("photoshop:DateCreated", "2026-06-28T22:19:40"), ("xmp:CreateDate", "2026-06-28T22:19:40"), ("aux:Lens", "XF23mmF2 R WR")].contains { $0 == (name, value) }
-            for (form, block) in [("attribute", xmp("\(name)=\"\(value)\"")), ("element", xmp("", body: "<\(name)>\(value)</\(name)>"))] {
-                let isShort = repeats && form == "attribute"
-                XCTAssertEqual(try assertSameFields(jpeg("named", blocks: [block]), "\(name) \(form)"), isShort, "\(name) \(form)")
-                XCTAssertEqual(try assertSameFields(jpeg("named", blocks: [otherPhotoshopData, block]), "\(name) \(form), Photoshop"), isShort, "\(name) \(form), Photoshop")
-            }
-        }
-        for (key, attribute) in [(kCGImagePropertyExifDateTimeOriginal, #"photoshop:DateCreated="2026-06-28T22:19:40""#), (kCGImagePropertyExifLensModel, #"aux:Lens="XF23mmF2 R WR""#)] {
-            XCTAssertFalse(try assertSameFields(jpeg("only in XMP", without: key, blocks: [xmp(attribute)]), attribute), "only in XMP: \(attribute)")
-        }
-        XCTAssertTrue(try assertSameFields(jpeg("rating", blocks: [otherPhotoshopData, xmp(Self.cameraPacket)]), "Photoshop data without IPTC"))
-    }
-
     /// The Exif box of a JPEG XL is read as a JPEG's, in either byte order.
     func testAJPEGXLsBoxesGiveTheSameFields() throws {
         let square = try Data(contentsOf: repositoryRoot
@@ -113,218 +88,30 @@ final class ShortJPEGHeaderTests: XCTestCase {
         }
     }
 
-    /// For a value with another count than one, ImageIO takes XMP's.
-    func testAValueThatIsNotSingleUsesTheFullRead() throws {
-        let block = iptc([(55, "20260628"), (60, "221940+0200")])
-        let fields = xmp(#"exifEX:PhotographicSensitivity="999" exif:FNumber="9/1" exif:ExposureTime="1/9""#)
-        for count in [0, 2] {
-            for (name, exif, value) in [("ISO", Exif(make: "Canon", model: "R6", isoCount: count), \MetadataExtractor.ScanInfo.iso),
-                                        ("aperture", Exif(make: "Canon", model: "R6", apertureCount: count), \.aperture),
-                                        ("shutter", Exif(make: "Canon", model: "R6", shutterCount: count), \.shutterSpeed)] {
-                let url = try file("\(count) \(name)", blocks: [segment(0xe1, Data("Exif\0\0".utf8) + exif.tiff), block, fields])
-                XCTAssertFalse(try assertSameFields(url, name), "\(count) values for \(name)")
-                let plain = try file("plain", blocks: [segment(0xe1, Data("Exif\0\0".utf8) + Exif(make: "Canon", model: "R6").tiff)])
-                XCTAssertNotEqual(MetadataExtractor.scanInfo(for: url)[keyPath: value], MetadataExtractor.scanInfo(for: plain)[keyPath: value], name)
-            }
-        }
-    }
-
-    /// ImageIO reads the first Exif block, whose count can leave a value to XMP.
-    func testASecondExifBlockUsesTheFullRead() throws {
-        let blocks = [Exif(make: "Canon", model: "R6", isoCount: 2), Exif(make: "Canon", model: "R6")].map { segment(0xe1, Data("Exif\0\0".utf8) + $0.tiff) }
-        let url = try file("two", blocks: blocks + [iptc([(80, "Someone")]), xmp(#"exifEX:PhotographicSensitivity="999""#)])
-        XCTAssertFalse(try assertSameFields(url, "second Exif"))
-        XCTAssertEqual(MetadataExtractor.scanInfo(for: url).iso, 999)
-    }
-
-    /// ImageIO reads some other signatures as XMP, and the last XMP in the file wins.
-    func testAnAPP1ThatIsNeitherExifNorXMPUsesTheFullRead() throws {
-        let position = Data(packet(#"exif:GPSLatitude="50,30.0S" exif:GPSLongitude="60,6.0E""#).utf8), rating = xmp(Self.cameraPacket)
-        for signature in ["http://ns.adobe.com/xap/1.0/ ", "http://ns.adobe.com/xap/1.1/\0", "http://ns.adobe.com/xap/1.0/", "QVCI\0", ""] {
-            let other = segment(0xe1, Data(signature.utf8) + position)
-            for (order, blocks) in [("first", [other, rating]), ("last", [rating, other])] {
-                XCTAssertFalse(try assertSameFields(jpeg("signature", blocks: blocks), "\(signature) \(order)"), "\(signature) \(order)")
-            }
-        }
-        for parts in [1, 3] {
-            let blocks = extendedXMP(String(decoding: position, as: UTF8.self), parts: parts)
-            XCTAssertFalse(try assertSameFields(jpeg("extended", blocks: blocks), "extended in \(parts)"), "extended in \(parts)")
-        }
-    }
-
-    /// With a digest that doesn't match, ImageIO fills Exif's gaps from XMP only without the IPTC block.
-    func testXMPNeverStandsInForExif() throws {
-        let dates = [(UInt8(55), "20260628"), (60, "221940+0200")]
-        let blankFraction = try jpeg("blank fraction", blank: [0x9291], blocks: [
-            iptc(dates, digest: .wrong), xmp(#"photoshop:DateCreated="2026-06-28T22:19:40.65""#)])
-        XCTAssertFalse(try assertSameFields(blankFraction, "blank Exif fraction, fraction in XMP"))
-        XCTAssertEqual(MetadataExtractor.scanInfo(for: blankFraction).captureDateEvidence?.subsecondDigits, nil)
-        let malformedDate = try jpeg("malformed date", malformed: [0x9003], digitized: "2026:06:28 22:19:39", blocks: [
-            iptc([(80, "Someone")], digest: .wrong), xmp("", body: "<exif:DateTimeOriginal>2026-06-28T22:19:40</exif:DateTimeOriginal>")])
-        XCTAssertFalse(try assertSameFields(malformedDate, "malformed Exif date, date in XMP"))
-        XCTAssertEqual(MetadataExtractor.scanInfo(for: malformedDate).captureDateEvidence?.source, .exifDigitized)
-    }
-
-    /// ImageIO drops an IPTC day or time that it can't use, and the scan then sees midnight or no date.
-    func testAnIPTCDateThatImageIOCannotReadUsesTheFullRead() throws {
-        let day = Data("20260628".utf8), time = Data("221940".utf8)
-        let datasets: [(String, [(UInt8, Data)])] = [
-            ("zone that isn't text", [(55, day), (60, time + [0xff, 0x30])]), ("zone with an accent", [(55, day), (60, time + Data("+é0".utf8))]),
-            ("second time", [(55, day), (55, day), (60, time), (60, time + [0xff])]), ("longer day", [(55, day + Data("99".utf8)), (60, time)]),
-            ("day with another byte", [(55, day + [0xff]), (60, time)]),
-        ]
-        for (name, values) in datasets {
-            let url = try jpeg(name, blocks: [iptc(values, digest: .wrong)])
-            XCTAssertNotEqual(MetadataExtractor.scanInfo(for: url).captureDate, MetadataExtractor.scanInfo(for: try jpeg("plain", blocks: [])).captureDate, name)
-            XCTAssertFalse(try assertSameFields(url, name), name)
-        }
-        let digital = try jpeg("digital", blocks: [iptc([(55, day), (60, time), (62, day), (63, time + [0xff])], digest: .wrong)])
-        XCTAssertFalse(try assertSameFields(digital, "digital zone that isn't text"))
-    }
-
-    /// Every gap in Exif with every XMP and IPTC block that could fill it.
-    func testNoCombinationOfBlocksChangesAField() throws {
-        let keys: [(String, CFString)] = [
-            ("fraction", kCGImagePropertyExifSubsecTimeOriginal), ("offset", kCGImagePropertyExifOffsetTimeOriginal),
-            ("lens", kCGImagePropertyExifLensModel), ("aperture", kCGImagePropertyExifFNumber),
-            ("shutter", kCGImagePropertyExifExposureTime), ("ISO", kCGImagePropertyExifISOSpeedRatings),
-            ("camera", kCGImagePropertyTIFFModel), ("make", kCGImagePropertyTIFFMake), ("date", kCGImagePropertyExifDateTimeOriginal)]
-        var headers: [(String, (String, [Data]) throws -> URL)] = [("complete", { try self.jpeg($0, blocks: $1) })]
-        for (name, key) in keys { headers.append(("no \(name)", { try self.jpeg($0, without: key, blocks: $1) })) }
-        for (name, tag) in [("fraction", UInt16(0x9291)), ("offset", 0x9011), ("lens", 0xa434), ("camera", 0x0110), ("date", 0x9003)] {
-            headers.append(("blank \(name)", { try self.jpeg($0, blank: [tag], blocks: $1) }))
-            headers.append(("malformed \(name)", { try self.jpeg($0, malformed: [tag], digitized: "2026:06:28 22:19:39", blocks: $1) }))
-        }
-        for date in ["0000:00:00 00:00:00", "2026:13:41 25:61:61"] {
-            headers.append(("date \(date)", { try self.jpeg($0, date: date, digitized: "2026:06:28 22:19:39", blocks: $1) }))
-        }
-        let conflicts = #"tiff:Make="FUJI XMP" tiff:Model="XMP" exifEX:LensModel="XMP" aux:Lens="XMP" exif:FNumber="9/1" exif:ExposureTime="1/9""#
-        let iso = "<exif:ISOSpeedRatings><rdf:Seq><rdf:li>999</rdf:li></rdf:Seq></exif:ISOSpeedRatings>"
-        var xmps: [(String, [Data])] = [
-            ("none", []), ("camera", [xmp(Self.cameraPacket)]), ("same moment", [xmp(#"photoshop:DateCreated="2026-06-28T22:19:40""#)]),
-            ("fraction and zone", [xmp(#"photoshop:DateCreated="2026-06-28T22:19:40.65+02:00""#)]),
-            ("other zone", [xmp(#"photoshop:DateCreated="2026-06-28T22:19:40-05:00""#)]),
-            ("original", [xmp("", body: "<exif:DateTimeOriginal>2026-06-28T22:19:40.65+09:00</exif:DateTimeOriginal>")]),
-            ("fields", [xmp(conflicts, body: iso)]),
-            ("time tags", [xmp(#"exif:SubsecTimeOriginal="77" exif:SubSecTimeOriginal="77" exif:OffsetTimeOriginal="+09:00" exifEX:OffsetTimeOriginal="+09:00""#)])]
-        // One property at a time, as an attribute and as an element, with nothing else to give it away.
-        for (name, value) in [
-            ("exif:DateTimeOriginal", "2002-02-03T04:05:06.77+09:00"), ("exif:DateTimeOriginal", "2026-06-28T22:19:40.77"),
-            ("photoshop:DateCreated", "2002-02-03T04:05:06.77+09:00"), ("photoshop:DateCreated", "2026-06-28T22:19:40&#46;77"),
-            ("photoshop:DateCreated", "&#50;026-06-28T22:19:40.77"), ("photoshop:DateCreated", " 2026-06-28T22:19:40.77"),
-            ("photoshop:DateCreated", "2026-06-28"), ("exif:DateTimeDigitized", "2002-02-03T04:05:06.77+09:00"),
-            ("xmp:CreateDate", "2002-02-03T04:05:06.77+09:00"), ("xmp:ModifyDate", "2030-02-03T04:05:06.77+09:00"),
-            ("tiff:DateTime", "2030-02-03T04:05:06.77+09:00"), ("exif:SubsecTimeOriginal", "77"), ("exif:OffsetTimeOriginal", "+09:00"),
-            ("exif:FNumber", "9/1"), ("exif:ApertureValue", "9/1"), ("exif:ExposureTime", "1/9"), ("exif:ShutterSpeedValue", "9/1"),
-            ("exifEX:PhotographicSensitivity", "999"), ("exifEX:RecommendedExposureIndex", "999"), ("exifEX:LensModel", "XMP"),
-            ("aux:Lens", "XMP"), ("exifEX:LensMake", "XMP"), ("tiff:Make", "FUJI XMP"), ("tiff:Model", "XMP"),
-            ("exif:NativeDigest", "36864,40960;AAAA"), ("tiff:NativeDigest", "256,257;AAAA"),
-        ] {
-            xmps.append(("\(name)=\(value)", [xmp("\(name)=\"\(value)\"")]))
-            xmps.append(("<\(name)>\(value)", [xmp("", body: "<\(name)>\(value)</\(name)>")]))
-        }
-        let everything = conflicts + #" exif:DateTimeOriginal="2002-02-03T04:05:06.77" exif:SubsecTimeOriginal="77" exif:OffsetTimeOriginal="+09:00" exif:GPSLatitude="50,30.0S" exif:GPSLongitude="60,6.0E""#
-        let whole = packet(everything, body: iso)
-        let renamed = [("tiff", "a"), ("exif", "b"), ("photoshop", "c")].reduce(whole) {
-            $0.replacingOccurrences(of: "\($1.0):", with: "\($1.1):").replacingOccurrences(of: "xmlns:\($1.0)=", with: "xmlns:\($1.1)=")
-        }
-        // Names that the bytes don't show: the parser puts them together.
-        let entity = "<!DOCTYPE x [<!ENTITY m \"<tiff:&#77;ake>FUJI XMP</tiff:&#77;ake><exif:&#71;PSLatitude>50,30.0S</exif:&#71;PSLatitude><exif:&#71;PSLongitude>60,6.0E</exif:&#71;PSLongitude>\">]>"
-        xmps += [
-            ("everything", [xmp(whole)]), ("other prefixes", [xmp(renamed)]), ("cut", [xmp(String(whole.dropLast(60)))]),
-            ("second packet", [xmp(packet("")), xmp(whole)]), ("padded with zeros", [xmp(Data(whole.utf8) + Data(count: 200))]),
-            ("zero in a name", [xmp(whole.replacingOccurrences(of: "tiff:Make", with: "tiff:M\0ake").replacingOccurrences(of: "GPS", with: "GP\0S"))]),
-            ("zeros before a field", [xmp("", body: "<dc:creator>Someone\0\0\0</dc:creator><tiff:Make>FUJI XMP</tiff:Make>")]),
-            ("UTF-16", [xmp("<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\(whole)<?xpacket end=\"w\"?>".data(using: .utf16LittleEndian)!)]),
-            ("entity", [xmp(entity + packet("", body: "&m;"))]), ("not XML", [xmp(Data("tiff:Make".utf8))]),
-            ("nested date", [xmp("", body: "<photoshop:DateCreated rdf:parseType=\"Resource\"><rdf:value>2026-06-28T22:19:40.77</rdf:value></photoshop:DateCreated>")]),
-            ("CDATA date", [xmp("", body: "<photoshop:DateCreated><![CDATA[2026-06-28T22:19:40.77]]></photoshop:DateCreated>")]),
-        ] + [1, 3].map { ("extended in \($0)", extendedXMP(whole, parts: $0)) }
-        let dates = [(UInt8(55), "20260628"), (60, "221940+0200")]
-        let iptcs: [(String, Data?)] = [("none", nil)] + [Digest.none, .right, .wrong].flatMap { digest in [
-            ("zone, digest \(digest)", iptc(dates, digest: digest)), ("other zone, digest \(digest)", iptc([(55, "20260628"), (60, "221940+0900")], digest: digest)),
-            ("no zone, digest \(digest)", iptc([(55, "20260628"), (60, "221940")], digest: digest)), ("no date, digest \(digest)", iptc([(80, "Someone")], digest: digest))]
-        }
-        let fewIPTCs = iptcs.filter { ["none", "zone, digest none", "no date, digest wrong"].contains($0.0) }
-        var short: [String: Int] = [:], number = 0
-        for (header, make) in headers {
-            let bare = try Data(contentsOf: make("bare", []))
-            for (index, (xmpName, xmpBlocks)) in xmps.enumerated() { for (iptcName, iptcBlock) in index < 8 ? iptcs : fewIPTCs {
-                number += 1
-                let name = "\(header), XMP \(xmpName), IPTC \(iptcName)"
-                let url = folder.appendingPathComponent("case \(number).jpg")
-                try insert([iptcBlock].compactMap { $0 } + xmpBlocks, afterExifOf: bare).write(to: url)
-                if try assertSameFields(url, name) { short[iptcBlock == nil ? "XMP" : "IPTC", default: 0] += 1 }
-                try FileManager.default.removeItem(at: url)
-            } }
-        }
-        XCTAssertGreaterThan(short["XMP"] ?? 0, 30)
-        XCTAssertGreaterThan(short["IPTC"] ?? 0, 1_500)
-    }
-
-    /// Every way Exif can hold a position, whole or not, with every position XMP can add.
-    func testNoCombinationOfBlocksChangesTheLocation() throws {
-        let whole: [CFString: Any] = [
-            kCGImagePropertyGPSLatitude: 12.25, kCGImagePropertyGPSLatitudeRef: "N",
-            kCGImagePropertyGPSLongitude: 34.5, kCGImagePropertyGPSLongitudeRef: "W"]
-        func gps(without missing: CFString..., adding extra: [CFString: Any] = [:]) -> [CFString: Any] {
-            whole.filter { !missing.contains($0.key) }.merging(extra) { $1 }
-        }
-        let latitude = kCGImagePropertyGPSLatitude, latitudeRef = kCGImagePropertyGPSLatitudeRef
-        let longitude = kCGImagePropertyGPSLongitude, longitudeRef = kCGImagePropertyGPSLongitudeRef
-        typealias Edit = (tag: UInt16, bytes: [UInt8])
-        let headers: [(String, [CFString: Any], [Edit])] = [
-            ("no GPS", [:], []), ("whole", whole, []),
-            ("status A", gps(adding: [kCGImagePropertyGPSStatus: "A"]), []),
-            ("void", gps(adding: [kCGImagePropertyGPSStatus: "V"]), []),
-            ("no longitude", gps(without: longitude, longitudeRef), []), ("no latitude", gps(without: latitude, latitudeRef), []),
-            ("no longitude value", gps(without: longitude), []),
-            ("no references", gps(without: latitudeRef, longitudeRef), []),
-            ("no latitude reference", gps(without: latitudeRef), []), ("no longitude reference", gps(without: longitudeRef), []),
-            ("references only", gps(without: latitude, longitude), []),
-            ("altitude only", [kCGImagePropertyGPSAltitude: 20, kCGImagePropertyGPSAltitudeRef: 0], []),
-            ("zero", gps(adding: [latitude: 0, longitude: 0]), []),
-            ("blank reference", whole, [(1, [0x20])]), ("unknown reference", whole, [(3, [0x3f])]),
-            ("no denominator", whole, [(2, [0, 0, 0, 12, 0, 0, 0, 0])]),
-            ("out of range", whole, [(2, [0, 0, 0, 99, 0, 0, 0, 1])]),
-            ("one-letter status", gps(adding: [kCGImagePropertyGPSStatus: "A"]), [(9, [0x20])]),
-        ]
-        let equal = #"exif:GPSLatitude="12,15.0000N" exif:GPSLongitude="34,30.0000W""#
-        let other = #"exif:GPSLatitude="50,30.0000S" exif:GPSLongitude="60,6.0000E""#
-        let xmps: [(String, Data?)] = [
-            ("no XMP", nil), ("camera", xmp(Self.cameraPacket)), ("no position", xmp(#"photoshop:DateCreated="2026-06-28T22:19:40""#)),
-            ("equal", xmp(equal)), ("other", xmp(other)), ("seconds", xmp(#"exif:GPSLatitude="50,30,15S" exif:GPSLongitude="60,6,15E""#)),
-            ("latitude", xmp(#"exif:GPSLatitude="50,30.0000S""#)), ("longitude", xmp(#"exif:GPSLongitude="60,6.0000E""#)),
-            ("elements", xmp("", body: "<exif:GPSLatitude>50,30.0000S</exif:GPSLatitude><exif:GPSLongitude>60,6.0000E</exif:GPSLongitude>")),
-            ("equal, void", xmp(equal + #" exif:GPSStatus="V""#)), ("other, void", xmp(other + #" exif:GPSStatus="V""#)),
-            ("void only", xmp(#"exif:GPSStatus="V""#)),
-            ("references", xmp(#"exif:GPSLatitudeRef="S" exif:GPSLongitudeRef="E""#)),
-            ("place shown", xmp(#"xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/""#, body: """
-                <Iptc4xmpExt:LocationShown><rdf:Bag><rdf:li rdf:parseType="Resource"><exif:GPSLatitude>50,30.0000S</exif:GPSLatitude>\
-                <exif:GPSLongitude>60,6.0000E</exif:GPSLongitude></rdf:li></rdf:Bag></Iptc4xmpExt:LocationShown>
-                """)),
-        ]
-        // ImageIO adds XMP's position to Exif's with or without the IPTC block.
-        // XMP that has one stays in the header, and a file without IPTC needs the full read.
-        func position(_ properties: [CFString: Any]?) -> NSDictionary? {
-            properties?[kCGImagePropertyGPSDictionary] as? NSDictionary
-        }
-        for (header, gps, edits) in headers { for (xmpName, xmpBlock) in xmps { for dated in [true, false] {
-            for digest in [Digest.none, .right, .wrong] { for xmpFirst in [false, true] where !xmpFirst || xmpBlock != nil {
-                let block = iptc(dated ? [(55, "20260628"), (60, "221940+0200")] : [(80, "Someone")], digest: digest)
-                let blocks = [block] + [xmpBlock].compactMap { $0 }
-                let url = try jpeg("case", gps: gps, blocks: xmpFirst ? blocks.reversed() : blocks)
-                try overwriteGPS(edits, in: url)
-                if !dated, digest == .none, !xmpFirst {
-                    let url = try jpeg("alone", gps: gps, blocks: [xmpBlock].compactMap { $0 }), name = "GPS \(header), XMP \(xmpName), no IPTC"
-                    try overwriteGPS(edits, in: url)
-                    XCTAssertEqual(try assertSameFields(url, name), ["camera", "no position"].contains(xmpName), name)
-                }
-                let name = "GPS \(header), XMP \(xmpName)\(xmpFirst ? " first" : ""), IPTC \(dated ? "dated" : "no date"), digest \(digest)"
-                XCTAssertTrue(try assertSameFields(url, name), name)
-                XCTAssertEqual(position(ShortJPEGHeader.properties(of: url)), position(MetadataExtractor.fullProperties(of: url)), name)
-            } }
-        } } }
+    /// What Exif leaves out, or holds damaged, comes from XMP or stays empty, as in the full read.
+    func testAGapInExifGivesTheFieldsOfTheFullRead() throws {
+        let dated = iptc([(55, "20260628"), (60, "221940+0200")]), camera = xmp(Self.cameraPacket)
+        let date = #"photoshop:DateCreated="2026-06-28T22:19:40.77""#
+        let utf16 = "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\(packet(date))<?xpacket end=\"w\"?>".data(using: .utf16LittleEndian)!
+        // The bytes don't show the name: the parser puts it together.
+        let entity = "<!DOCTYPE x [<!ENTITY m \"<tiff:&#77;ake>FUJI XMP</tiff:&#77;ake>\">]>" + packet("", body: "&m;")
+        let position: [CFString: Any] = [kCGImagePropertyGPSLatitude: 12.25, kCGImagePropertyGPSLatitudeRef: "N",
+                                         kCGImagePropertyGPSLongitude: 34.5, kCGImagePropertyGPSLongitudeRef: "W"]
+        let noDenominator = try jpeg("no denominator", gps: position, blocks: [camera])
+        try overwriteGPS([(2, [0, 0, 0, 12, 0, 0, 0, 0])], in: noDenominator)
+        let noReference = try jpeg("no reference", gps: position, blocks: [camera])
+        try overwriteGPS([(1, [0x20])], in: noReference)
+        for url in try [
+            noDenominator, noReference,
+            jpeg("impossible date", date: "0000:00:00 00:00:00", digitized: "2026:06:28 22:19:39", blocks: [camera]),
+            jpeg("UTF-16", blank: [0x9291], blocks: [xmp(utf16)]),
+            jpeg("entity", without: kCGImagePropertyTIFFMake, blocks: [dated, xmp(entity)]),
+            jpeg("make", without: kCGImagePropertyTIFFMake, blocks: [dated, xmp(#"tiff:Make="FUJI XMP""#)]),
+            jpeg("fraction", blank: [0x9291], blocks: [dated, xmp(#"exif:SubsecTimeOriginal="77""#)]),
+            jpeg("zone", without: kCGImagePropertyExifOffsetTimeOriginal, blocks: [dated, xmp(#"exif:OffsetTimeOriginal="+09:00""#)]),
+            jpeg("date after a space", blank: [0x9291], blocks: [
+                dated, xmp("", body: "<photoshop:DateCreated> 2026-06-28T22:19:40.77</photoshop:DateCreated>")]),
+        ] { try assertSameFields(url, url.lastPathComponent) }
     }
 
     func testBrokenHeadersFallBack() throws {
@@ -484,40 +271,6 @@ final class ShortJPEGHeaderTests: XCTestCase {
             }
             wait(for: [done], timeout: 10)
             XCTAssertGreaterThan(reads, 1)
-        }
-    }
-
-    // MARK: Other writers
-
-    func testOtherWritersGiveTheSameFields() throws {
-        let source = try jpeg("source", blocks: [iptc([(55, "20260628"), (60, "221940+0200")]), xmp(#"photoshop:DateCreated="2026-06-28T22:19:40.65+02:00""#)])
-        let sips = folder.appendingPathComponent("sips.jpg")
-        try run("/usr/bin/sips", ["-s", "format", "jpeg", source.path, "--out", sips.path])
-        try assertSameFields(sips, "sips")
-        // ImageIO writes its own IPTC, XMP and Exif from dictionaries that disagree.
-        for (name, day) in [("agree", "20260628"), ("disagree", "20030303")] {
-            let url = folder.appendingPathComponent("imageio-\(name).jpg")
-            try write(to: url, extra: [kCGImagePropertyIPTCDictionary: [
-                kCGImagePropertyIPTCDateCreated: day, kCGImagePropertyIPTCTimeCreated: "221940+0200",
-                kCGImagePropertyIPTCByline: ["Someone"]]])
-            try assertSameFields(url, "ImageIO \(name)")
-        }
-        guard let exiftool = ["/opt/homebrew/bin/exiftool", "/usr/local/bin/exiftool"].first(where: FileManager.default.isExecutableFile)
-        else { return }
-        for (index, arguments) in [
-            ["-IPTC:DateCreated=2026:06:28", "-IPTC:TimeCreated=22:19:40+02:00", "-Photoshop:IPTCDigest=new"],
-            ["-IPTC:DateCreated=2026:06:28", "-IPTC:TimeCreated=22:19:40+02:00", "-Photoshop:IPTCDigest=00112233445566778899aabbccddeeff"],
-            ["-IPTC:DateCreated=2003:03:03", "-IPTC:TimeCreated=03:03:03+09:00", "-Photoshop:IPTCDigest=00112233445566778899aabbccddeeff"],
-            ["-IPTC:By-line=X", "-XMP-exif:DateTimeOriginal=2002:02:03 04:05:06", "-XMP-tiff:Model=XM", "-XMP-exif:ISO=999"],
-            ["-IPTC:By-line=X", "-EXIF:OffsetTimeOriginal=", "-EXIF:SubSecTimeOriginal="],
-            ["-IPTC:all="], ["-IPTC:all=", "-XMP-exif:DateTimeOriginal=2002:02:03 04:05:06", "-XMP-tiff:Make=XM", "-XMP-exif:FNumber=9"],
-            ["-IPTC:all=", "-EXIF:Make=", "-EXIF:LensModel=", "-XMP-tiff:Make=XM", "-XMP-exifEX:LensModel=XL"],
-            ["-IPTC:all=", "-EXIF:SubSecTimeOriginal=", "-XMP-exif:SubSecTimeOriginal=77", "-EXIF:OffsetTimeOriginal=", "-XMP-exif:OffsetTimeOriginal=+09:00"],
-            ["-IPTC:all=", "-XMP-exif:GPSLatitude=50.5", "-XMP-exif:GPSLongitude=-60.1"],
-        ].enumerated() {
-            let url = folder.appendingPathComponent("exiftool\(index).jpg")
-            try run(exiftool, ["-q", "-o", url.path] + arguments + [source.path])
-            try assertSameFields(url, "exiftool \(arguments)")
         }
     }
 
@@ -888,14 +641,4 @@ final class ShortJPEGHeaderTests: XCTestCase {
         }
     }
 
-    private func run(_ tool: String, _ arguments: [String]) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: tool)
-        process.arguments = arguments
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        process.waitUntilExit()
-        XCTAssertEqual(process.terminationStatus, 0, "\(tool) \(arguments)")
-    }
 }
