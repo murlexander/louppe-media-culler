@@ -108,23 +108,26 @@ final class BrowserScrollTests: XCTestCase {
         window.orderBack(nil)
         window.makeKey()
         defer { window.close() }
+        func firstScroll() -> NSScrollView? {
+            descendants(host).lazy.compactMap { $0 as? NSScrollView }.first { scroll in
+                !scroll.isHiddenOrHasHiddenAncestor && descendants(scroll).contains {
+                    $0 is PersistentVerticalScroller.Configurator
+                }
+            }
+        }
+        func showsBrowser() -> Bool { abs((firstScroll()?.frame.width ?? 0) - BrowserView.width) <= 0.5 }
+        // No forced layout here: right after SwiftUI has closed Info it can swallow
+        // the next change, and the window stays on the Grid.
         for info in [false, true] {
             store.showMetadataPanel = info
             for width in [CGFloat(620), 1100] {
                 window.setContentSize(NSSize(width: width, height: 720))
                 store.viewMode = .grid
-                try await settle(host)
+                try await waitUntil("the Grid") { firstScroll() != nil && !showsBrowser() }
+                try await Task.sleep(for: .milliseconds(250))
                 store.viewMode = .gallery
-                try await settle(host)
-                func firstScroll() -> NSScrollView? {
-                    descendants(host).lazy.compactMap { $0 as? NSScrollView }.first { scroll in
-                        !scroll.isHiddenOrHasHiddenAncestor && descendants(scroll).contains {
-                            $0 is PersistentVerticalScroller.Configurator
-                        }
-                    }
-                }
-                // On a slow Mac the Grid, as wide as the window, is still leaving.
-                for _ in 0..<20 where abs((firstScroll()?.frame.width ?? 0) - BrowserView.width) > 0.5 { try await settle(host) }
+                try await waitUntil("the Browser at its own width") { showsBrowser() }
+                try await Task.sleep(for: .milliseconds(250))
                 let scroll = try XCTUnwrap(firstScroll())
                 XCTAssertEqual(scroll.frame.width, BrowserView.width, accuracy: 0.5)
                 try assertContentFits(scroll)
