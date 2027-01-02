@@ -350,27 +350,26 @@ extension SessionStore {
               let position = preparedIndex.location(forItemIndex: currentIndex)?.position else {
             return neighbourPrefetch.retireWindow()
         }
-        func neighbours(at offsets: [Int]) -> [PhotoItem] {
-            offsets.compactMap { offset in
-                let position = position + offset
-                guard visibleIndices.indices.contains(position),
-                      items.indices.contains(visibleIndices[position]) else { return nil }
-                return items[visibleIndices[position]]
-            }
+        func neighbour(at offset: Int) -> PhotoItem? {
+            let position = position + offset
+            guard visibleIndices.indices.contains(position),
+                  items.indices.contains(visibleIndices[position]) else { return nil }
+            return items[visibleIndices[position]]
         }
-        func photos(at offsets: [Int]) -> [PhotoItem] {
-            neighbours(at: offsets).filter { $0.mediaKind == .photo && $0.isSupported }
+        func photo(at offset: Int) -> PhotoItem? {
+            guard let item = neighbour(at: offset), item.mediaKind == .photo, item.isSupported else { return nil }
+            return item
         }
         let offsets = NeighbourPrefetch.offsets(direction: navigationDirection)
         if let session = photosBatch?.mediaSession {
             return neighbourPrefetch.preheat(
-                session, assetIDs: neighbours(at: offsets).compactMap { $0.primaryFile.photosMedia?.assetID })
+                session, assetIDs: offsets.compactMap { neighbour(at: $0)?.primaryFile.photosMedia?.assetID })
         }
         let current = items.indices.contains(currentIndex) ? items[currentIndex] : nil
         neighbourPrefetch.start(
-            .init(current: current, neighbours: photos(at: offsets),
+            .init(current: current, neighbours: offsets.compactMap(photo),
                   actualSizeNeighbours: zoomMode == .actual
-                      ? photos(at: NeighbourPrefetch.actualSizeOffsets(direction: navigationDirection)) : nil,
+                      ? NeighbourPrefetch.actualSizeOffsets(direction: navigationDirection).compactMap(photo) : nil,
                   sourceAccess: mediaReadAccess),
             requestsCurrent: requestsCurrent && galleryActivity.previewFallbackRevision != current?.contentRevision,
             inQuickSteps: inQuickSteps)
