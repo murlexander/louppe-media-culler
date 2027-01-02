@@ -148,9 +148,8 @@ Only what was never checked. The checks to repeat for a release are on [their ow
   - [ ] Mac: RAW and JPEG photos from many cameras that may be published, with reference pictures, and memory during long use (AUD-19).
 - **Other apps and people**
   - [ ] Ratings written by Louppe, opened in Bridge, Lightroom Classic and darktable. Conflicts between RAW and JPEG, and reading them again, in Capture One.
-  - [ ] Someone else installs Louppe fresh and chooses real photos with it. Another programmer reads the code.
+  - [ ] Someone else installs Louppe fresh and chooses real photos with it.
   - [ ] Native readers for the Mac app in Spanish, Portuguese, Simplified Chinese, Hindi and Arabic, and for the mobile Store text in its ten other languages.
-  - [ ] The designer's final picture for the app and the website.
   - [ ] Adobe's security bulletins since October 2026, for the XMP code. The page refuses automated access (AUD-20).
 
 ## Later and ideas
@@ -189,7 +188,7 @@ None starts without Alex's yes.
 ### iPhone and iPad
 
 - **Better onboarding.** Alex does this himself (26 December 2026), so no agent starts it.
-- **Four proposals from 31 December 2026, not answered yet:** a trip opens at the last photo seen there. A video that is on the device starts by itself after 0.4 seconds. Import starts from the bar when the sheet has nothing to ask. A camera plugged in while Home is open opens by itself.
+- **Four proposals from 31 December 2026** (Alex, 2 January 2027: later): a trip opens at the last photo seen there. A video that is on the device starts by itself after 0.4 seconds. Import starts from the bar when the sheet has nothing to ask. A camera plugged in while Home is open opens by itself.
 
 ## Decided, don't reopen
 
