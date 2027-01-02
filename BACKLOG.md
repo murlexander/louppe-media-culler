@@ -26,7 +26,7 @@ The pull requests build on each other, in this order. Merging them needs Alex's 
 | [#14](https://github.com/murlexander/louppe-media-culler/pull/14) | One short page of rules per source folder |
 | [#15](https://github.com/murlexander/louppe-media-culler/pull/15) | Choose speed and subtitles in the player bar, without opening Info |
 | [#16](https://github.com/murlexander/louppe-media-culler/pull/16) | Thumbnails you saw last stay in memory in large folders |
-| Branch `cleanup/copy-conflict`, not uploaded yet | File work no longer stops when another app takes a file's name just before Louppe does |
+| [#17](https://github.com/murlexander/louppe-media-culler/pull/17) | File work no longer stops when another app takes a file's name just before Louppe does |
 
 Before its release:
 
