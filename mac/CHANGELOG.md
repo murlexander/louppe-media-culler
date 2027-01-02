@@ -30,6 +30,7 @@ Hey, Alex here. Louppe 1.16 gets you to your best photos faster. You wait less i
 - Open folders while a drive or server doesn't answer. Recent and pinned folders on it no longer hold back the start screen, and the reason a pinned folder can't be opened stays in view.
 - Keep your place in a pinned archive when a folder was renamed only in letter case, such as day1 to Day1. Before, Louppe switched to All Media.
 - Keep choosing in folders that iCloud syncs, such as Desktop or Documents. iCloud can slightly change a folder's date, and Louppe then took it for another folder. It could stop saving, miss ratings kept in its backup, stop an export, or refuse to open a pinned folder or a folder with such a subfolder.
+- Keep stars, labels and picks on photos with accents in their names, such as é, when a folder is copied or opened through another path. Before, the same name could be saved in two spellings, and the marks seemed lost.
 - Undo a Clean Up or Organize with ⌘Z after pressing it too early. Before, pressing it while Louppe was writing ratings to XMP files could lose that step.
 - Undo a Clean Up even if one of its photos is gone from the Trash. All others come back. Before, none did.
 - Keep your picks when a card disconnects while Louppe saves. Louppe saves them once the card is back, even if its own backup can't be read.
