@@ -240,12 +240,15 @@ extension SessionPersistence {
 
     private func finishFailedSidecarWrite(_ save: inout SaveTransaction, error: Error) throws -> SaveResult {
         var sidecarFailure = Self.failureReason(for: error)
+        // Read before the folder check: if the card vanishes in between, a
+        // missing sidecar must not pass for one that was really inspected.
+        let visible = sidecarRevision(at: save.sidecar)
         // True only while this check can throw: for a folder that is gone,
         // `saveWhileHoldingLock` then saves to the backup and needs to know.
         save.sidecarMayBeNew = true
         try requireFolder(of: save)
         save.sidecarMayBeNew = false
-        if sidecarRevision(at: save.sidecar) == save.newRevision {
+        if visible == save.newRevision {
             // The new bytes are visible, which doesn't prove that they are
             // durable. Retry the folder flush; if it fails, only a fully
             // flushed backup counts as success.
@@ -275,14 +278,15 @@ extension SessionPersistence {
         _ save: SaveTransaction,
         sidecarFailure: FailureReason
     ) throws -> SaveResult {
-        guard save.backupRevision != .unavailable else {
-            return .failed(SaveFailure(sidecar: sidecarFailure, backup: .other))
-        }
         let accessID = save.access.id
         if save.sidecarMayBeNew {
-            // Even if the backup fails too, a reconnect may adopt these bytes.
+            // Even if the backup is unreadable or fails too, a reconnect may
+            // adopt these bytes.
             possibleCommittedSidecarRevisionByAccessID[accessID] = save.newRevision
             if let generation = save.generation { snapshotGenerationByAccessID[accessID] = generation }
+        }
+        guard save.backupRevision != .unavailable else {
+            return .failed(SaveFailure(sidecar: sidecarFailure, backup: .other))
         }
         var sidecar = save.sidecarRevision
         do {
