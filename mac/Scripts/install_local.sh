@@ -129,19 +129,8 @@ executable="$(plist_value CFBundleExecutable)"
 [[ "$executable" == Louppe ]] || fail 'unexpected bundle executable'
 
 step=app-control
-control_source="$PWD/Scripts/lib/app_control.swift"
-control_dir="/private/tmp/louppe-tools-$(shasum -a 256 "$control_source" | awk '{print $1}')"
-control="$control_dir/app_control"
-if [[ ! -x "$control" ]]; then
-    mkdir -p "$control_dir"
-    temporary="$(mktemp "$control_dir/app_control.XXXXXX")"
-    if xcrun swiftc "$control_source" -o "$temporary"; then
-        mv -f "$temporary" "$control"
-    else
-        rm -f "$temporary"
-        fail 'could not compile app_control'
-    fi
-fi
+source Scripts/lib/swift_tool.sh
+control="$(swift_tool Scripts/lib/app_control.swift)" || fail 'could not compile app_control'
 
 step=running-app
 running="$("$control" pids "$destination")" || fail 'could not inspect destination processes'

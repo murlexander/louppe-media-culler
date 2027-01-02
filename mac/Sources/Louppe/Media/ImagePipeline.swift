@@ -80,7 +80,9 @@ final class ImagePipeline: @unchecked Sendable {
     private var leadingWindowCount = 0
     private var wholeImageYield: (generation: UInt64, since: ContinuousClock.Instant)?
     private var wholeImageYieldGeneration: UInt64 = 0
-    static let neighbourPrefetchLimit = 4 // Existing [+1, +2, +3, -1] window.
+    /// In the order +1, +2, +3, -1, mirrored after a step back. They load nearest first
+    /// and wait for each other, so that none races ahead of the photo on screen.
+    static let neighbourPrefetchLimit = 4
 
     private enum DecodeKind: Hashable { case thumbnail, wholeImageThumbnail, unreadVideoThumbnail, full }
     private static func thumbnailKind(for item: PhotoItem) -> DecodeKind {
@@ -143,6 +145,8 @@ final class ImagePipeline: @unchecked Sendable {
 
     static let thumbPixelSize: CGFloat = 320
     static let fullPixelSize: CGFloat = 4096
+    /// A hard limit. If the photo on screen and its neighbours alone exceed it (five
+    /// near-square photos over 77 MiB each), a far neighbour goes, not the nearest two.
     static let fullCacheByteLimit = 384 * 1024 * 1024
 
     private convenience init() {

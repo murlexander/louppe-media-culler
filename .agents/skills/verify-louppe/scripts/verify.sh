@@ -25,21 +25,13 @@ verify.sh selftest                       main-window selection regression cases 
 EOF
 }
 
-tool() {
-    # Compile a Swift helper once per source hash, outside iCloud, like doctor.sh.
-    local source="$1" name="$2"
-    local dir="/private/tmp/louppe-tools-$(shasum -a 256 "$source" | awk '{print $1}')"
-    if [[ ! -x "$dir/$name" ]]; then
-        mkdir -p "$dir"
-        local tmp="$(mktemp "$dir/$name.XXXXXX")"
-        cd "$repo" && source "$repo/Scripts/lib/xcode_env.sh" >/dev/null 2>&1 || true   # subshell: $(tool …)
-        xcrun swiftc "$source" -o "$tmp" >/dev/null || { rm -f "$tmp"; fail "could not compile $name" 1; }
-        mv -f "$tmp" "$dir/$name"
-    fi
-    print -r -- "$dir/$name"
-}
-control() { "$(tool "$repo/Scripts/lib/app_control.swift" app_control)" "$@"; }
-probe() { "$(tool "$skill_dir/scripts/louppe_probe.swift" louppe_probe)" "$@"; }
+tool() (
+    cd "$repo" && source Scripts/lib/xcode_env.sh >/dev/null 2>&1 || true
+    source "$repo/Scripts/lib/swift_tool.sh"
+    swift_tool "$1" || fail "could not compile ${1:t:r}" 1
+)
+control() { "$(tool "$repo/Scripts/lib/app_control.swift")" "$@"; }
+probe() { "$(tool "$skill_dir/scripts/louppe_probe.swift")" "$@"; }
 
 read_state() { [[ -f "$state/$1" ]] && cat "$state/$1" || true; }
 our_pid() {

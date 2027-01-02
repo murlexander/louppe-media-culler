@@ -10,6 +10,10 @@ let isAppStoreBuild = ProcessInfo.processInfo.environment["LOUPPE_APP_STORE"] ==
 /// `-Xswiftc -DLOUPPE_TEST_SEAMS`; release packaging never defines it or DEBUG.
 let testSeams: [SwiftSetting] = [.define("LOUPPE_TEST_SEAMS", .when(configuration: .debug))]
 
+/// CI compiles the app and the tests once. Warnings stop it in the app only.
+let appWarnings: [SwiftSetting] = ProcessInfo.processInfo.environment["LOUPPE_STRICT"] == "1"
+    ? [.unsafeFlags(["-warnings-as-errors"])] : []
+
 let package = Package(
     name: "Louppe",
     defaultLocalization: "en",
@@ -97,7 +101,7 @@ let package = Package(
             dependencies: isAppStoreBuild ? ["XMPBridge"] : ["Sparkle", "XMPBridge"],
             path: "Sources/Louppe",
             resources: [.process("Resources")],
-            swiftSettings: testSeams,
+            swiftSettings: testSeams + appWarnings,
             linkerSettings: [
                 // The release executable lives in Louppe.app/Contents/MacOS
                 // and Sparkle is embedded in Louppe.app/Contents/Frameworks.

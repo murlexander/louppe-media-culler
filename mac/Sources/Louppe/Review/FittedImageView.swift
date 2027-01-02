@@ -33,6 +33,8 @@ struct ZoomableFittedImage: View {
     @State private var sourcePixelSize: CGSize?
     @State private var measuredRevision: PhotoContentRevision?
     @State private var containerSize: CGSize = .zero
+    /// The wait after the Fit preview before the 100% recipe is built, so photos passed
+    /// quickly never decode whole. JPEG XL also waits until 100% was used once.
     static let zoomSourceDwellNanoseconds: UInt64 = 500_000_000
 
     var body: some View {

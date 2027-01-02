@@ -31,14 +31,10 @@ flags alone do not produce AVFoundation's Apple accessibility characteristics.
 It requires `mdat` before `moov` so appending track metadata cannot alter media
 chunk offsets. It is intentionally limited to this generated five-track file.
 
-`MediaAccessibilityTests` verifies real AVFoundation selection on this asset,
-automatic criteria, manual selection and restoration, Gallery/Grid player
-attachment, the native subtitle menu's authored-language choices, and replacement
-by another item. Menu tests invoke only local track actions, preserving global
-caption preferences. They do not verify caption pixels,
-the global system preferences, or the quality of an audio description.
-macOS may add generated transcript choices; checks validate the authored options
-and use macOS 27's selectability API without assuming a fixed group size.
+The media speed test, the screenshots of Info and `verify-louppe` open this file. No
+test checks that captions or described audio are chosen, so try them by hand in Gallery
+and Grid after changing playback: the automatic choice, a choice in the subtitle menu,
+and the next item. macOS may add transcript choices of its own.
 
 References: [Apple media characteristics](https://developer.apple.com/documentation/avfoundation/avmediacharacteristic),
 [QuickTime media characteristic tags](https://developer.apple.com/documentation/quicktime-file-format/user_data_atoms),

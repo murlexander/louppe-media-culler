@@ -2,6 +2,7 @@
 # Disposable regression for the SwiftPM resource bundle's metadata and catalogs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source Scripts/lib/release.sh
 HELPER="$PWD/Scripts/resource_bundle_metadata.sh"
 CHECK_ROOT="$(mktemp -d /private/tmp/Louppe-resource-bundle-tests.XXXXXX)"
 trap 'rm -rf "$CHECK_ROOT"' EXIT
@@ -23,7 +24,7 @@ cat > "$RESOURCE_PLIST" <<'PLIST'
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 </dict></plist>
 PLIST
-for locale in en es pt hi ar zh-Hans; do
+for locale in "${LOUPPE_LANGUAGES[@]}"; do
     mkdir -p "$RESOURCES/$locale.lproj"
     cp "$SOURCE_RESOURCES/$locale.lproj/Localizable.strings" \
         "$SOURCE_RESOURCES/$locale.lproj/Localizable.stringsdict" "$RESOURCES/$locale.lproj/"

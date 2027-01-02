@@ -252,7 +252,7 @@ extension ImagePipeline {
                   let data = CameraFileLayout.rafPreview(in: url), let frame = JPEGDecoder.Frame(data),
                   // As in `decodeImage`: a smaller preview gives way to the RAW itself.
                   CGFloat(max(frame.width, frame.height)) >= min(maxPixel, fullPixelSize) * 0.9,
-                  // ImageIO would open the system's RAW engine for it.
+                  // The turn from the preview's own Exif: ImageIO would open the system's RAW engine for it.
                   let turn = ShortJPEGHeader.turn(ofPreview: data) ?? MetadataExtractor.fullProperties(of: url).map({ $0[kCGImagePropertyOrientation] as? Int ?? 1 })
             else { return nil }
             var preview = JPEG(data)

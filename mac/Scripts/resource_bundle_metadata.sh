@@ -3,6 +3,7 @@
 # SwiftPM resource bundle (macOS layout: Contents/Info.plist, Contents/Resources)
 # before app signing.
 set -euo pipefail
+source "$(dirname "$0")/lib/release.sh"
 if [[ $# -ne 2 || ( "$1" != "--prepare" && "$1" != "--verify" ) ]]; then
     echo "Usage: $0 [--prepare|--verify] resource-bundle" >&2
     exit 2
@@ -54,7 +55,7 @@ def parsed(path):
 sys.exit(0 if parsed(sys.argv[1]) == parsed(sys.argv[2]) else 1)'
     # Exact folder spelling: case-insensitive APFS would also open zh-hans.lproj.
     LOCALE_FOLDERS="$(ls -1 "$RESOURCES")"
-    for locale in en es pt hi ar zh-Hans; do
+    for locale in "${LOUPPE_LANGUAGES[@]}"; do
         grep -Fxq "$locale.lproj" <<< "$LOCALE_FOLDERS" \
             || fail "$locale.lproj is missing or misspelled."
         for catalog_name in Localizable.strings Localizable.stringsdict; do
