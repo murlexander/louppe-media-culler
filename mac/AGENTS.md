@@ -132,7 +132,7 @@ page is short, holds required rules, and ends with the tests to run.
 - One review sees the pictures before the diff, preferably by a different model. Skip a
   second one by the same model.
 - What only hardware, live iCloud or VoiceOver can prove goes into
-  [BACKLOG.md](BACKLOG.md), one line each.
+  [the backlog](../BACKLOG.md#needs-alex-or-hardware), one line each.
 
 ## Versions and releases
 
@@ -140,8 +140,8 @@ page is short, holds required rules, and ends with the tests to run.
   (check `gh release list`): the first *commit* after a published release bumps
   `VERSION` and opens the `CHANGELOG.md` entry
   `## <MARKETING_VERSION> (<BUILD_NUMBER>) — <DATE>`; later changes fold into it. Never
-  bump in uncommitted work or for a local install. Steps: [release
-  procedure](BACKLOG.md#release-procedure).
+  bump in uncommitted work or for a local install. Steps: [Updates §
+  Release](Docs/UPDATES.md#release).
 - Avoid “currently installed/published” sentences; tags, `CHANGELOG.md` and the BACKLOG
   header carry release status.
 - Release verification validates the loose and archived app independently and compares

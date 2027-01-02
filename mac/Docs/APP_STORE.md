@@ -270,6 +270,12 @@ Browser show all of them.
   check review status in App Store Connect itself.
 - Submitting a new build replaces one still in review and restarts the queue.
 - Before retrying a dropped submission, check for a half-created one.
+- Every delivery shows ITMS-90889, because the bundle has no provisioning profile. Only
+  TestFlight needs one, and Louppe doesn't use it. To enable it, embed a Mac App Store
+  profile for `com.alexandermarkin.louppe` as `Contents/embedded.provisionprofile` before
+  signing, add matching `com.apple.application-identifier` and
+  `com.apple.developer.team-identifier` entitlements, and let `package_app_store.sh` and
+  `verify_release.sh` accept exactly that profile. Today they refuse any.
 
 ## Release gate
 

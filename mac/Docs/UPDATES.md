@@ -47,35 +47,78 @@ builds disable optional Keychain credential lookup and need no GitHub login.
 
 ## Release
 
-1. Finalize `VERSION` and the current `CHANGELOG.md` entry. Bump once per release.
-2. With a Developer ID Application certificate and `notarytool` profile, build:
+Publishing, tagging and submitting each need Alex's yes. A new Store submission replaces
+one still in review, so settle that first. Run the commands from `mac/`.
+
+1. **Version.** Bump `VERSION` once per release, finish the `CHANGELOG.md` entry
+   `## <version> (<build>) — <date>`, push fast-forward to `origin` and wait for green CI.
+2. **Tests, on that commit.**
+   - The full suite with the suites that raise windows, `Scripts/test.sh --full --foreground`,
+     only after 300 seconds without input and with the desktop handed over. Then the four
+     gates, `Scripts/test.sh --gates`.
+   - `LOUPPE_CRASH_CHECK=1 Scripts/test.sh --filter CrashBoundaryTests` and
+     `LOUPPE_REAL_TRASH=1 Scripts/test.sh --filter CleanUpWorkerSafetyTests`.
+   - Bring `verify-louppe` up to date with pstack's `maintain-verification-skill` pass,
+     from `cursor/plugins/pstack/skills/`.
+   - The [checks by hand](RELEASE_CHECKS.md) that the release touches. Name the ones that
+     weren't run.
+3. **Build for direct download.** The Mac's default toolchain is the Command Line Tools,
+   which can't build SwiftUI macros, so set the environment first. The release scratch
+   folder is in `/private/tmp`, which is cleared at restart, so run all of this in one
+   session.
 
    ```sh
-   ./build_app.sh --developer-id \
-     'Developer ID Application: Your Name (TEAMID)'
-   ```
-
-3. Submit, staple, and recreate the ZIP from that exact app:
-
-   ```sh
+   source Scripts/lib/xcode_env.sh
+   export LOUPPE_SCRATCH_PATH="$LOUPPE_RELEASE_SCRATCH_PATH"
+   ./build_app.sh --developer-id 'Developer ID Application: SAMO DANNI EOOD (P6F95J4ZPA)'
    ./Scripts/notarize_release.sh --keychain-profile louppe-notary
-   ```
-
-   Keep `dist/notarization.json` and `dist/notarization-log.json` as release
-   evidence. They record request IDs and results, without credentials.
-4. Sign the archive and feed, then verify:
-
-   ```sh
    ./Scripts/prepare_update_feed.sh
    ./Scripts/verify_release.sh --publishing
    ```
 
-5. Publish `v<MARKETING_VERSION>` with both exact archives, `dist/Louppe.zip`
-   and `dist/Louppe-update.zip`. Never recompress or replace either after feed
-   generation.
-6. Commit and push the root `appcast.xml`; check its enclosure downloads
-   `Louppe-update.zip` and that both assets have the same SHA-256.
-7. Complete a real update from the previous public version before announcing.
+   `notarize_release.sh` submits and staples the app, then makes the ZIP again from
+   exactly that app. Keep `dist/notarization.json` and `dist/notarization-log.json` as
+   evidence. They record request IDs and results, without credentials. Keep the app, ZIP,
+   notarization files and feed in
+   `dist/release-preparation/<version>-<build>-<date>/direct/`.
+4. **Publish.** Never recompress or replace either archive after the feed was made.
+
+   ```sh
+   git tag -a v<version> <commit>
+   git push origin v<version>
+   gh release create v<version> <Louppe.zip> <Louppe-update.zip> \
+     --title "Louppe v<version>" --notes-file <notes> --verify-tag --latest
+   ```
+
+   Then commit and push `appcast.xml` at the repository root. The Homebrew workflow
+   retries its push if the feed commit lands first. Rerun it only if all five attempts
+   fail. Check the hash of the public ZIP, that the feed's enclosure downloads
+   `Louppe-update.zip` and both assets have the same SHA-256, the feed's bytes, both
+   Sparkle signatures, the latest-download link and the six website pages.
+5. **Update from the previous version, before announcing.** Once the Mac is idle, upgrade
+   an isolated copy of the previous public archive with the kept headless Sparkle driver:
+   `headless-update.swift` and `run-idle-checks.sh` in `sparkle-check/` of the newest
+   release-preparation folder, with updated paths. Link it to the previous archive's
+   Sparkle, sign it with the Developer ID identity, keep it outside iCloud, and compare
+   `Contents/`.
+6. **Install it here.** After the gates, replace `/Applications/Louppe.app` with the
+   released archive. Quit Louppe by its PID, and only if it is running. Keep preferences.
+7. **Build for the App Store.** Use a new shell, so that the scratch path of the direct
+   build isn't shared, and a detached checkout of the tag. See
+   [App Store](APP_STORE.md) for what Apple needs.
+
+   ```sh
+   ./build_app.sh --app-store
+   ./Scripts/verify_release.sh --app-store
+   ./Scripts/package_app_store.sh \
+     --application-identity 'Apple Distribution: SAMO DANNI EOOD (P6F95J4ZPA)' \
+     --installer-identity '3rd Party Mac Developer Installer: SAMO DANNI EOOD (P6F95J4ZPA)'
+   ```
+
+   Hand the path, SHA-256, size and commit of the package to whoever does the App Store
+   work. Alex clicks Deliver in Transporter.
+8. **Update the [backlog](../../BACKLOG.md).** The GitHub release and the tag message are
+   the record.
 
 Each release carries the same ZIP twice. `Louppe.zip` is the one the website,
 README and Homebrew cask download; `Louppe-update.zip` is only the feed's

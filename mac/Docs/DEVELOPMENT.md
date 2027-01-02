@@ -1,7 +1,7 @@
 # Development
 
 [Rules](../AGENTS.md) · [Architecture](ARCHITECTURE.md) ·
-[Contributing](../../CONTRIBUTING.md) · [Backlog](../BACKLOG.md) · [Version
+[Contributing](../../CONTRIBUTING.md) · [Backlog](../../BACKLOG.md) · [Version
 history](../CHANGELOG.md)
 
 ## Build and test

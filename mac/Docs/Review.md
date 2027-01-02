@@ -137,7 +137,7 @@ Browser and Grid scroll vertically only, in every language direction.
   Differentiate Without Color.
 - Honor Increase Contrast, Reduce Motion and Reduce Transparency.
 - Tests of the structure don't prove accessibility. VoiceOver, Voice Control and Switch
-  Control stay manual checks in the [backlog](../BACKLOG.md).
+  Control stay [checks by hand](RELEASE_CHECKS.md#voiceover-and-keyboard).
 
 ## Check
 
