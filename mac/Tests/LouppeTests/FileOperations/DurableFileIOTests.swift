@@ -349,6 +349,10 @@ final class DurableFileIOTests: XCTestCase {
         XCTAssertThrowsError(try FileRetirement.bringHome(root.appendingPathComponent("missing.partial"), to: source,
                                                           identity: sourceIdentity, flushing: .both),
                              "a moved file that can't be found was not put back")
+        let late = root.appendingPathComponent("late.partial")
+        try destinationContents.write(to: late)
+        XCTAssertThrowsError(try FileRetirement.retireOwnedCopy(late, via: late, identity: sourceIdentity))
+        XCTAssertEqual(try Data(contentsOf: late), destinationContents)
     }
 
     func testRegularFileUnlinkNeverRecursesOrFollowsSymlink() throws {
