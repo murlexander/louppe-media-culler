@@ -112,7 +112,9 @@ opened is in [Folders.md](Folders.md).
   reading. Volume, inode and birth date identify the folder. The birth date alone may be
   off by 1 µs, because iCloud Drive rounds it. File dates stay exact.
 - A backup's name holds the date, so `backupSessionURL(for:)` also looks at names
-  within that microsecond. The exact date wins. Backups are never merged.
+  within that microsecond. The exact date wins. Backups are never merged. Known limit: an
+  older version that only opened a read-only folder after the rounding left an empty
+  backup under the new date, which hides the marks in the earlier file. That file stays.
 - Two advisory locks, without and with the birth date, span the check, the replacement
   and the backup. Older versions know only the second. Waiting for them ends after a
   short time, so a busy lock can't freeze Close or Quit.
