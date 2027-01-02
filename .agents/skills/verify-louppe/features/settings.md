@@ -4,7 +4,7 @@ A user opens Settings with ⌘, and gets three pages. General holds review defau
 
 ## Sub-features
 
-- `settings-pages` shows General, Keyboard shortcuts and Permissions as native tabs, each one scrolling form.
+- `settings-pages` shows General, Keyboard shortcuts and Permissions as tabs whose selection has the accent color, each page one scrolling form.
 - `settings-accent` picks an accent color in Appearance from five swatches or the color well; the interface repaints without a relaunch.
 - `settings-accent-reset` returns to Louppe purple with the first swatch.
 - `settings-accent-readable` adjusts a custom color's brightness per appearance, so white text on main buttons stays readable.
