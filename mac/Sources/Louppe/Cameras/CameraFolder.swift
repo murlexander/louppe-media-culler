@@ -55,7 +55,6 @@ final class CameraFolder: @unchecked Sendable {
         var ready: Need?
         /// Needs the whole file, whatever is asked for.
         var hasNoParts = false
-        var isCounted = false
         var lastUse = ContinuousClock.now
 
         init(_ file: any CameraFile, url: URL) {

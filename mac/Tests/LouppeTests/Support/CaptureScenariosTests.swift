@@ -1826,7 +1826,7 @@ final class CaptureScenariosTests: XCTestCase {
                 try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
                 return ConnectedDrive(id: .init(volumeUUID: "capture-\(index)", mediaUUID: nil,
                     bsdName: "capture\(index)", mountURL: url), name: name,
-                    availableBytes: 32_000_000_000, totalBytes: 64_000_000_000, isRemovable: index == 0)
+                    availableBytes: 32_000_000_000, totalBytes: 64_000_000_000)
             }
             let drives = ConnectedDrivesStore(loader: { mounted })
             self.drives = drives
@@ -1988,8 +1988,8 @@ private actor CapturePhotosLibrary: PhotosLibraryClient {
     func select(_ query: PhotosLibraryQuery) async throws -> PhotosLibrarySnapshot {
         PhotosLibrarySnapshot(id: UUID(), count: 8_013, title: "Fixture library", query: query)
     }
-    func prepare(snapshot: PhotosLibrarySnapshot, page: Int, size: Int, allowNetwork: Bool,
-                 recorder: PhotosBatchProgressRecorder) async throws -> PhotosReviewBatch {
+    func prepareSelection(snapshot: PhotosLibrarySnapshot, allowNetwork: Bool,
+                          recorder: PhotosBatchProgressRecorder) async throws -> PhotosReviewBatch {
         throw PhotosLibraryError.empty
     }
     func remove(_ batch: PhotosReviewBatch) async {}

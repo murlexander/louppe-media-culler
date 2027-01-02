@@ -37,7 +37,7 @@ final class CameraQualityWarningTests: XCTestCase {
             accuracy: 0.000_001
         )
         XCTAssertEqual(
-            preferences.clippingPercentageThreshold,
+            preferences.highlightPercentageThreshold,
             CameraQualityWarningPreferences.defaultClippingPercentageThreshold
         )
     }

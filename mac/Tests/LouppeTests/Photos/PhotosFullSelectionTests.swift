@@ -6,17 +6,11 @@ final class PhotosFullMembershipTests: XCTestCase, @unchecked Sendable {
     func testFullRealLibraryCountEnumeratesEveryLightweightRecordOffMain() async throws {
         let count = 80_708
         let probe = MembershipProbe()
-        let range = PhotosBatchRange(entireSelection: count)
         let recorder = PhotosBatchProgressRecorder()
         let membership = try await Task.detached {
             try PhotosReviewMembership.read(inventory: ProbedInventory(count: count, probe: probe),
-                                          range: range, recorder: recorder)
+                                          count: count, recorder: recorder)
         }.value
-        XCTAssertTrue(range.isEntireSelection)
-        XCTAssertEqual(range.indices, 0..<count)
-        XCTAssertEqual(range.pageCount, 1)
-        XCTAssertFalse(range.hasNext)
-        XCTAssertFalse(range.hasPrevious)
         XCTAssertEqual(membership.assets.count, count)
         XCTAssertEqual(membership.indicesByAssetID.count, count)
         XCTAssertEqual(membership.indicesByAssetID["asset-80707"], 80_707)
@@ -29,7 +23,7 @@ final class PhotosFullMembershipTests: XCTestCase, @unchecked Sendable {
         let probe = MembershipProbe()
         let task = Task.detached {
             try PhotosReviewMembership.read(inventory: ProbedInventory(count: 2_003, probe: probe, cancelAt: 2_002),
-                range: PhotosBatchRange(entireSelection: 2_003), recorder: PhotosBatchProgressRecorder())
+                count: 2_003, recorder: PhotosBatchProgressRecorder())
         }
         do { _ = try await task.value; XCTFail("Late cancellation must not publish membership") }
         catch is CancellationError {}
@@ -40,13 +34,13 @@ final class PhotosFullMembershipTests: XCTestCase, @unchecked Sendable {
         let probe = MembershipProbe()
         do {
             _ = try PhotosReviewMembership.read(inventory: ProbedInventory(count: 2_003, probe: probe),
-                range: PhotosBatchRange(entireSelection: 2_004), recorder: PhotosBatchProgressRecorder())
+                count: 2_004, recorder: PhotosBatchProgressRecorder())
             XCTFail("A count from a different fetch must be refused")
         } catch PhotosLibraryError.staleSelection {}
         XCTAssertEqual(probe.reads, 0)
         do {
             _ = try PhotosReviewMembership.read(inventory: ProbedInventory(count: 2_003, probe: probe, duplicateID: true),
-                range: PhotosBatchRange(entireSelection: 2_003), recorder: PhotosBatchProgressRecorder())
+                count: 2_003, recorder: PhotosBatchProgressRecorder())
             XCTFail("Duplicate identity cannot represent complete membership")
         } catch PhotosLibraryError.staleSelection {}
         XCTAssertEqual(probe.reads, 2)
@@ -65,11 +59,8 @@ final class PhotosFullSelectionTests: XCTestCase {
         store.openPhotosSelection()
         try await wait { store.items.count == 2_003 && !store.isFileOperationRunning }
         let batch = try XCTUnwrap(store.photosBatch)
-        XCTAssertTrue(batch.range.isEntireSelection)
-        XCTAssertEqual(batch.range.indices, 0..<2_003)
         XCTAssertEqual(store.visibleIndices.count, 2_003)
         XCTAssertEqual(batch.assetIDsByPath.count, 2_003)
-        XCTAssertEqual(store.photosBrowser.openingSelection, .entireSelection)
         XCTAssertFalse(store.photosDownloadsFromICloud)
         let requests = await fixture.provider.requests
         XCTAssertTrue(requests.images.isEmpty)
@@ -129,7 +120,6 @@ final class PhotosFullSelectionTests: XCTestCase {
         store.rescan()
         try await wait { store.sourceFolder != originalFolder && store.items.count == 2_003 && !store.isFileOperationRunning }
         XCTAssertEqual(store.photosBatch?.snapshot.id, originalSnapshot.id)
-        XCTAssertTrue(store.photosBatch?.range.isEntireSelection == true)
         XCTAssertEqual(store.items.first { $0.id == "photos:asset-2002" }?.rating, .no)
     }
 
@@ -148,7 +138,6 @@ final class PhotosFullSelectionTests: XCTestCase {
         XCTAssertNotEqual(store.photosBrowser.snapshot?.id, originalSnapshot.id)
         store.rescan()
         try await wait { store.sourceFolder != originalFolder && store.items.count == 2_003 && !store.isFileOperationRunning }
-        XCTAssertTrue(store.photosBatch?.range.isEntireSelection == true)
         XCTAssertEqual(store.photosBatch?.snapshot.id, originalSnapshot.id)
         XCTAssertEqual(store.photosBrowser.query, originalSnapshot.query)
         XCTAssertEqual(store.items.first { $0.id == "photos:asset-2002" }?.rating, .yes)

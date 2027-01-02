@@ -146,16 +146,15 @@ enum FocusPeakingProcessor {
         .applyingFilter("CIMinimumComponent")
     }
 
-    /// Opaque peaking strokes over `background` (transparent by default),
-    /// each on a dark keyline one pixel wider where the photo is light: the
-    /// tint alone is too close in lightness to white, skin, lilac and sunset
-    /// tones to carry a thin stroke there. On mid-grey and shadows the tint
-    /// is already the lightest thing around, and a keyline would only fill
-    /// the gaps between dense strokes with grey. The keyline reads the
-    /// whole image like the strokes, so 100% tiles still meet. Pass
-    /// `linearLight` when Core Image composites the result over the photo.
-    static func overlay(for image: CIImage, over background: CIImage = .empty(),
-                        linearLight: Bool = false) -> CIImage {
+    /// Opaque peaking strokes over nothing, each on a dark keyline one pixel
+    /// wider where the photo is light: the tint alone is too close in lightness
+    /// to white, skin, lilac and sunset tones to carry a thin stroke there. On
+    /// mid-grey and shadows the tint is already the lightest thing around, and
+    /// a keyline would only fill the gaps between dense strokes with grey. The
+    /// keyline reads the whole image like the strokes, so 100% tiles still
+    /// meet. Pass `linearLight` when Core Image composites the result over the
+    /// photo.
+    static func overlay(for image: CIImage, linearLight: Bool = false) -> CIImage {
         let extent = image.extent
         let strokes = strength(of: image)
         var keylineMask = keylineRing(around: strokes)
@@ -174,7 +173,7 @@ enum FocusPeakingProcessor {
         let keyline = CIImage(color: CIColor(red: 0, green: 0, blue: 0))
             .cropped(to: extent)
             .applyingFilter("CIBlendWithMask", parameters: [
-                kCIInputBackgroundImageKey: background,
+                kCIInputBackgroundImageKey: CIImage.empty(),
                 kCIInputMaskImageKey: keylineMask,
             ])
         return CIImage(color: strokeColor)
@@ -302,190 +301,5 @@ enum FocusPeakingProcessor {
 
     private static func maximum(_ first: CIImage, _ second: CIImage) -> CIImage {
         first.applyingFilter("CIMaximumCompositing", parameters: [kCIInputBackgroundImageKey: second])
-    }
-}
-
-/// Cached peaking layers for Gallery's decoded Fit previews. The caller hands
-/// over pixels it already shows; nothing is read from disk. One lane, two
-/// cached layers, retired waiters drop queued pixels, like clipping previews.
-final class FocusPeakingPipeline: @unchecked Sendable {
-    static let shared = FocusPeakingPipeline()
-    static let cacheCostLimit = 128 * 1024 * 1024
-    private static let signposter = OSSignposter(subsystem: "com.alexandermarkin.louppe", category: "Focus Peaking")
-    private static let logger = Logger(subsystem: "com.alexandermarkin.louppe", category: "Focus Peaking")
-
-    /// Content revision and representation (`ImagePipeline.fullCacheKey`)
-    /// plus the exact pixel size the layer was computed from.
-    static func key(representation: String, source: CGImage, measuredLongEdge: CGFloat? = nil) -> String {
-        let measured = measuredLongEdge.map { "|measured-\(Int($0))" } ?? ""
-        return "\(representation)|focus-peaking-v1|\(source.width)x\(source.height)\(measured)"
-    }
-
-    private final class PendingMask {
-        var waiters: [UUID: CheckedContinuation<NSImage?, Never>]
-        var source: CGImage?
-        let operation: BlockOperation
-
-        init(waiters: [UUID: CheckedContinuation<NSImage?, Never>], source: CGImage, operation: BlockOperation) {
-            self.waiters = waiters
-            self.source = source
-            self.operation = operation
-        }
-    }
-
-    /// Two layers and 128 MiB are targets: NSCache may evict earlier under
-    /// memory pressure (the layer is then recomputed) and does not enforce
-    /// the cost limit strictly.
-    private let cache = NSCache<NSString, NSImage>()
-    private let queue: OperationQueue
-    private let transform: @Sendable (CGImage, CGFloat?) -> CGImage?
-    private let lock = NSLock()
-    private var inFlight: [String: PendingMask] = [:]
-
-    private convenience init() {
-        self.init(operationQueue: OperationQueue(), transform: FocusPeakingProcessor.mask(for:measuredLongEdge:))
-    }
-
-    init(operationQueue: OperationQueue, transform: @escaping @Sendable (CGImage, CGFloat?) -> CGImage?) {
-        queue = operationQueue
-        queue.name = "louppe.focus-peaking"
-        queue.maxConcurrentOperationCount = 1
-        queue.qualityOfService = .userInitiated
-        self.transform = transform
-        cache.countLimit = 2
-        cache.totalCostLimit = Self.cacheCostLimit
-    }
-
-    #if LOUPPE_TEST_SEAMS
-    func waiterCountForTesting(key: String) -> Int {
-        lock.withLock { inFlight[key]?.waiters.count ?? 0 }
-    }
-
-    func waitForWorkForTesting() async {
-        await withCheckedContinuation { continuation in
-            let barrier = BlockOperation { continuation.resume() }
-            for operation in queue.operations { barrier.addDependency(operation) }
-            queue.addOperation(barrier)
-        }
-    }
-    #endif
-
-    func cachedMask(forKey key: String) -> NSImage? {
-        cache.object(forKey: key as NSString)
-    }
-
-    /// Peaking turned off: frees the cached layers and retires queued or
-    /// running work, whose results are then neither delivered nor cached.
-    func removeAll() {
-        lock.lock()
-        let retired = Array(inFlight.values)
-        inFlight.removeAll()
-        for pending in retired {
-            pending.source = nil
-            pending.operation.cancel()
-        }
-        cache.removeAllObjects()
-        lock.unlock()
-        for pending in retired {
-            for waiter in pending.waiters.values { waiter.resume(returning: nil) }
-        }
-    }
-
-    func mask(forKey key: String, source: CGImage, measuredLongEdge: CGFloat? = nil) async -> NSImage? {
-        guard !Task.isCancelled else { return nil }
-        if let cached = cache.object(forKey: key as NSString) { return cached }
-        let waiterID = UUID()
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                lock.lock()
-                guard !Task.isCancelled else {
-                    lock.unlock()
-                    continuation.resume(returning: nil)
-                    return
-                }
-                if let cached = cache.object(forKey: key as NSString) {
-                    lock.unlock()
-                    continuation.resume(returning: cached)
-                    return
-                }
-                if let pending = inFlight[key] {
-                    pending.waiters[waiterID] = continuation
-                    lock.unlock()
-                    return
-                }
-                let operation = BlockOperation()
-                // The pending request owns queued pixels; the block captures
-                // only identity, so a retired request frees them at once.
-                operation.addExecutionBlock { [weak self, weak operation] in
-                    guard let self, let operation,
-                          let source = self.takeSource(key: key, operation: operation) else { return }
-                    let measured = Int(measuredLongEdge ?? 0)
-                    let state = Self.signposter.beginInterval("mask", "\(source.width)x\(source.height) measured \(measured)")
-                    let start = ContinuousClock.now
-                    let mask = autoreleasepool { self.transform(source, measuredLongEdge) }
-                    Self.signposter.endInterval("mask", state)
-                    let elapsed = ContinuousClock.now - start
-                    Self.logger.debug("Peaking \(source.width)x\(source.height) measured \(measured) in \(elapsed.milliseconds) ms")
-                    self.finish(key: key, operation: operation,
-                                image: mask.map { NSImage(cgImage: $0, size: .zero) },
-                                cost: mask.map { $0.bytesPerRow * $0.height } ?? 0)
-                }
-                operation.qualityOfService = .userInitiated
-                inFlight[key] = PendingMask(waiters: [waiterID: continuation], source: source, operation: operation)
-                lock.unlock()
-                queue.addOperation(operation)
-            }
-        } onCancel: { [weak self] in
-            self?.cancelWaiter(waiterID, key: key)
-        }
-    }
-
-    private func takeSource(key: String, operation: BlockOperation) -> CGImage? {
-        lock.withLock {
-            guard let pending = inFlight[key], pending.operation === operation,
-                  !operation.isCancelled else { return nil }
-            let source = pending.source
-            pending.source = nil
-            return source
-        }
-    }
-
-    private func cancelWaiter(_ waiterID: UUID, key: String) {
-        lock.lock()
-        guard let pending = inFlight[key],
-              let waiter = pending.waiters.removeValue(forKey: waiterID) else {
-            lock.unlock()
-            return
-        }
-        if pending.waiters.isEmpty {
-            inFlight.removeValue(forKey: key)
-            pending.source = nil
-            // A running render still owns the lane until it exits.
-            pending.operation.cancel()
-        }
-        lock.unlock()
-        waiter.resume(returning: nil)
-    }
-
-    private func finish(key: String, operation: BlockOperation, image: NSImage?, cost: Int) {
-        lock.lock()
-        guard let pending = inFlight[key], pending.operation === operation else {
-            lock.unlock()
-            return
-        }
-        inFlight.removeValue(forKey: key)
-        if let image, !operation.isCancelled {
-            cache.setObject(image, forKey: key as NSString, cost: cost)
-        }
-        let waiters = Array(pending.waiters.values)
-        lock.unlock()
-        for waiter in waiters { waiter.resume(returning: image) }
-    }
-}
-
-private extension Duration {
-    var milliseconds: Int {
-        let (seconds, attoseconds) = components
-        return Int(seconds * 1000 + attoseconds / 1_000_000_000_000_000)
     }
 }

@@ -8,7 +8,7 @@ import XCTest
 final class ReadyMediaAccessTests: XCTestCase {
     func testCancelledReadyWorkersKeepExactIndependentAccessAcrossCloseAndSwitch() async throws {
         for kind in ReadyAccessHarness.Kind.allCases {
-            let fixture = try fixture(raw: kind == .raw)
+            let fixture = try fixture(raw: kind == .raw, name: kind == .header ? "photo.jxl" : nil)
             defer { try? FileManager.default.removeItem(at: fixture.root) }
             let scope = ReadyScopeProbe()
             let exact = fixture.root.appendingPathComponent("picker/../", isDirectory: true)
@@ -166,7 +166,7 @@ final class ReadyMediaAccessTests: XCTestCase {
         let pipeline = HighResolutionImagePipeline(testingSourceConcurrency: 1, tileRenderer: { source, coordinate in
             let call = worker.read(tryURL: source.sourceRevision!.url)
             return readyPixels(width: call).map {
-                ZoomImageTile(coordinate: coordinate, pixelRect: CGRect(x: 0, y: 0, width: CGFloat(call), height: 1), image: $0)
+                ZoomImageTile(pixelRect: CGRect(x: 0, y: 0, width: CGFloat(call), height: 1), image: $0)
             }
         }, source: { revision, key, decoder in
             ZoomImageSource(key: key, image: CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: 2, height: 1)),
@@ -196,10 +196,10 @@ final class ReadyMediaAccessTests: XCTestCase {
         XCTAssertEqual(scope.starts.sorted(), scope.stops.sorted())
     }
 
-    private func fixture(raw: Bool) throws -> (root: URL, photo: PhotoItem) {
+    private func fixture(raw: Bool, name: String? = nil) throws -> (root: URL, photo: PhotoItem) {
         let root = URL(fileURLWithPath: "/private/tmp/louppe-ready-access-\(UUID())")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let url = root.appendingPathComponent(raw ? "photo.RAF" : "photo.JPG")
+        let url = root.appendingPathComponent(name ?? (raw ? "photo.RAF" : "photo.JPG"))
         try Data("disposable source".utf8).write(to: url)
         return (root, PhotoItem(primaryFile: PhotoFile(id: url.lastPathComponent, url: url, captureDate: nil,
             cameraModel: nil, lensModel: nil, fileSize: 17, scannedIdentity: try FileOperationJournal.captureIdentity(at: url))))
@@ -215,7 +215,7 @@ final class ReadyMediaAccessTests: XCTestCase {
 private enum ReadyAccessError: Error { case timeout }
 
 private final class ReadyAccessHarness: @unchecked Sendable {
-    enum Kind: CaseIterable { case thumbnail, full, source, rendered, raw }
+    enum Kind: CaseIterable { case thumbnail, full, header, source, rendered, raw }
     let kind: Kind
     let image: ImagePipeline
     let high: HighResolutionImagePipeline
@@ -224,10 +224,11 @@ private final class ReadyAccessHarness: @unchecked Sendable {
 
     init(kind: Kind, root: URL, worker: ReadyAccessWorker, coordinator: ForegroundWorkCoordinator = ForegroundWorkCoordinator()) {
         self.kind = kind
-        image = ImagePipeline(testingDiskCacheRoot: root.appendingPathComponent("cache"), thumbnailConcurrency: 1,
+        image = ImagePipeline(diskCacheRoot: root.appendingPathComponent("cache"), thumbnailConcurrency: 1,
                               fullConcurrency: 1, foregroundWork: coordinator) { url, _ in
             readyPixels(width: worker.read(tryURL: url))
         }
+        image.headerPreviews.beforeReadForTesting = { _ = worker.read(tryURL: $0) }
         high = HighResolutionImagePipeline(testingSourceConcurrency: 1) { revision, key, decoder in
             let call = worker.read(tryURL: revision.url)
             return ZoomImageSource(key: key, image: CIImage(color: .white).cropped(to: CGRect(x: 0, y: 0, width: CGFloat(call), height: 1)),
@@ -245,6 +246,7 @@ private final class ReadyAccessHarness: @unchecked Sendable {
         switch kind {
         case .thumbnail: return await image.thumbnail(for: photo, sourceAccess: access).map { Int($0.size.width) }
         case .full: return await image.fullImage(for: photo, sourceAccess: access).map { Int($0.size.width) }
+        case .header: return await image.headerPreviews.preview(for: photo, sourceAccess: access).map { Int($0.size.width) }
         case .source: return await high.source(for: photo, sourceAccess: access).map { Int($0.pixelSize.width) }
         case .rendered: return await histogram.analysis(for: photo, sourceAccess: access)?.width
         case .raw: return await raw.analysis(for: photo, sourceAccess: access)?.width

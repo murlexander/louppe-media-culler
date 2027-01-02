@@ -50,7 +50,6 @@ struct ConnectedDrive: Identifiable, Equatable, Sendable {
     let name: String
     let availableBytes: Int64?
     let totalBytes: Int64?
-    let isRemovable: Bool
     /// A better cable or port would make it faster.
     var isSlow = false
 
@@ -160,7 +159,6 @@ actor ConnectedDriveReader {
                 name: name,
                 availableBytes: values?.volumeAvailableCapacity.map(Int64.init),
                 totalBytes: values?.volumeTotalCapacity.map(Int64.init),
-                isRemovable: eligibility.isRemovable == true,
                 isSlow: isSlow
             ))
         }

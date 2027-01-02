@@ -8,7 +8,6 @@ enum RawDisplayMode: String, CaseIterable, Sendable {
     case raw
 
     static let preferenceKey = "review.rawDisplayMode"
-    var title: String { self == .fast ? L10n.text("Fast") : "RAW" }
     static func load(from defaults: UserDefaults = .standard) -> Self {
         Self(rawValue: defaults.string(forKey: preferenceKey) ?? "") ?? .fast
     }
@@ -102,11 +101,13 @@ enum RawImageRendering {
             ) {
                 filter.decoderVersion = version
                 if #available(macOS 27, *) {
-                    let completion = ResourceCompletion()
+                    let finished = DispatchSemaphore(value: 0)
+                    let succeeded = OSAllocatedUnfairLock(initialState: false)
                     let progress = filter.downloadResources(timeout: 15) { error in
-                        completion.finish(error: error)
+                        succeeded.withLock { $0 = error == nil }
+                        finished.signal()
                     }
-                    guard completion.wait() else {
+                    guard finished.wait(timeout: .now() + 16) == .success, succeeded.withLock({ $0 }) else {
                         progress.cancel()
                         logger.error("RAW 9 model resources unavailable or timed out")
                         return nil
@@ -118,24 +119,6 @@ enum RawImageRendering {
             return nil
         }
         return filter
-    }
-
-    private final class ResourceCompletion: @unchecked Sendable {
-        private let semaphore = DispatchSemaphore(value: 0)
-        private let lock = NSLock()
-        private var succeeded = false
-        func finish(error: Error?) {
-            lock.lock()
-            succeeded = error == nil
-            lock.unlock()
-            semaphore.signal()
-        }
-        func wait() -> Bool {
-            guard semaphore.wait(timeout: .now() + 16) == .success else { return false }
-            lock.lock()
-            defer { lock.unlock() }
-            return succeeded
-        }
     }
 
     static func image(url: URL, maximumPixelSize: CGFloat? = nil, decoder: AppleRawDecoder = .appleDefault) -> CIImage? {

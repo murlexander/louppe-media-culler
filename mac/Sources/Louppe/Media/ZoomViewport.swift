@@ -100,18 +100,8 @@ enum ActualSizeGeometry {
         documentSize: CGSize,
         viewportSize: CGSize
     ) -> CGPoint {
-        CGPoint(
-            x: offset(
-                normalized: position.x,
-                documentLength: documentSize.width,
-                viewportLength: viewportSize.width
-            ),
-            y: offset(
-                normalized: position.y,
-                documentLength: documentSize.height,
-                viewportLength: viewportSize.height
-            )
-        )
+        anchoredOffset(imagePosition: position, viewportAnchor: CGPoint(x: 0.5, y: 0.5),
+                       documentSize: documentSize, viewportSize: viewportSize)
     }
 
     /// Updates only scrollable axes. A small portrait photo may be centered
@@ -134,16 +124,6 @@ enum ActualSizeGeometry {
                 / documentSize.height
         }
         return NormalizedImagePosition(x: x, y: y)
-    }
-
-    private static func offset(
-        normalized: CGFloat,
-        documentLength: CGFloat,
-        viewportLength: CGFloat
-    ) -> CGFloat {
-        guard documentLength > viewportLength else { return 0 }
-        let proposed = normalized * documentLength - viewportLength / 2
-        return min(max(proposed, 0), documentLength - viewportLength)
     }
 
     private static func validBackingScale(_ value: CGFloat) -> CGFloat {

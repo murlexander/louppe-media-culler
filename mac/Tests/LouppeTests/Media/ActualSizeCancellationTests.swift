@@ -39,7 +39,7 @@ final class ActualSizeCancellationTests: XCTestCase {
             if failsRenewedTile, coordinate.column == 0, call > 1 { return nil }
             guard let rect = coordinate.pixelRect(sourceSize: source.pixelSize),
                   let image = context.createCGImage(source.image, from: rect) else { return nil }
-            return ZoomImageTile(coordinate: coordinate, pixelRect: rect, image: image)
+            return ZoomImageTile(pixelRect: rect, image: image)
         }, source: { revision, key, decoder in
             guard let image = CIImage(contentsOf: revision.url, options: [.applyOrientationProperty: true]) else { return nil }
             return ZoomImageSource(key: key, image: image, pixelSize: image.extent.size,

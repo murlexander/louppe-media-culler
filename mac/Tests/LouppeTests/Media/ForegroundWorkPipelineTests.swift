@@ -12,7 +12,7 @@ final class ForegroundWorkPipelineTests: XCTestCase {
         defer { demand.finish() }
         let worker = BrowsingWorkerProbe(stallsFirst: true)
         defer { worker.release.signal() }
-        let pipeline = ImagePipeline(testingDiskCacheRoot: folder, fullConcurrency: 1,
+        let pipeline = ImagePipeline(diskCacheRoot: folder, fullConcurrency: 1,
                                      foregroundWork: coordinator) { _, _ in
             browsingPixels(width: worker.work())
         }

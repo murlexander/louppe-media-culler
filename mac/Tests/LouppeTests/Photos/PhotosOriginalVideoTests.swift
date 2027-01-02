@@ -157,7 +157,6 @@ struct PhotosVideoFixture {
             starRating: .four, starsChangedAt: date, colorLabel: .purple, colorChangedAt: date))
         return try PhotosReviewBatch.prepared(folder: folder,
             snapshot: .init(id: UUID(), count: 1, title: "Disposable Photos", query: .init()),
-            range: .init(entireSelection: 1),
             assets: [.init(id: "video", filename: "Video 1", captureDate: date, mediaKind: .video, duration: 0.6)],
             decisions: ["video": decision], mediaSession: session)
     }

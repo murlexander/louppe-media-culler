@@ -125,7 +125,7 @@ extension SessionStore {
     func rescan() {
         sourceOpenRequestGeneration &+= 1
         if let batch = photosBatch {
-            openPhotosBatch(page: batch.range.page, continuing: true)
+            openPhotos(snapshot: batch.snapshot, continuing: true)
             return
         }
         if let camera {

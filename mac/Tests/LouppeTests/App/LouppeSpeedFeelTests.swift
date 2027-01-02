@@ -580,7 +580,7 @@ private final class FeelRun {
             store.beginTerminationPreparation()
             _ = await store.saveSessionForTermination()
             await store.waitForPersistenceIdleForTesting()
-            await ImagePipeline.shared.waitForPendingDiskWrites()
+            await ImagePipeline.shared.diskCache.waitForPendingWrites()
         }
         SessionKeyMonitorTestProbe.overrideKeyWindow(with: nil)
         window.orderOut(nil)
@@ -636,7 +636,7 @@ private final class FeelRun {
             try removeSidecars(from: folder)
             if FileManager.default.fileExists(atPath: caches.path) { try FileManager.default.removeItem(at: caches) }
             // The app makes this folder once, at launch. Without it no thumbnail is saved for the reopenings.
-            try FileManager.default.createDirectory(at: ImagePipeline.sharedDiskCacheRoot, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: ThumbnailDiskCache.sharedRoot, withIntermediateDirectories: true)
             try open("no caches")
         }
         image("opened")
@@ -662,7 +662,7 @@ private final class FeelRun {
     /// memory cache. Decoding them takes most of a minute, so each build keeps
     /// the set its own first run wrote.
     private func prepareDiskThumbnails(_ items: [PhotoItem]) throws {
-        let root = ImagePipeline.sharedDiskCacheRoot
+        let root = ThumbnailDiskCache.sharedRoot
         let kept = ProcessInfo.processInfo.environment["LOUPPE_FEEL_THUMBNAILS"].map { URL(fileURLWithPath: $0, isDirectory: true) }
         if let kept, FileManager.default.fileExists(atPath: kept.path) {
             // One by one: the app may be writing thumbnails here at the same time.
@@ -678,12 +678,12 @@ private final class FeelRun {
                 try? FileManager.default.copyItem(at: root, to: kept)
             }
         }
-        let writer = ImagePipeline(testingDiskCacheRoot: ImagePipeline.sharedDiskCacheRoot)
+        let writer = ImagePipeline(diskCacheRoot: ThumbnailDiskCache.sharedRoot)
         try drain("disk thumbnails", timeout: 180_000) {
             // The disk writer drops what it cannot queue, so feed it in small batches.
             for start in stride(from: 0, to: items.count, by: 16) {
                 await Self.load(items[start..<min(start + 16, items.count)], from: writer)
-                await writer.waitForPendingDiskWrites()
+                await writer.diskCache.waitForPendingWrites()
             }
         }
     }
@@ -893,8 +893,8 @@ private final class FeelRun {
     private func jumpWhileTilesLoad(_ type: String, _ positions: Range<Int>) throws {
         for sample in 0..<(quick ? 3 : 6) {
             waitForQuietDecodes()
-            try drain("disk writes") { await ImagePipeline.shared.waitForPendingDiskWrites() }
-            for file in try FileManager.default.contentsOfDirectory(at: ImagePipeline.sharedDiskCacheRoot, includingPropertiesForKeys: nil) {
+            try drain("disk writes") { await ImagePipeline.shared.diskCache.waitForPendingWrites() }
+            for file in try FileManager.default.contentsOfDirectory(at: ThumbnailDiskCache.sharedRoot, includingPropertiesForKeys: nil) {
                 try FileManager.default.removeItem(at: file)
             }
             ImagePipeline.shared.dropMemoryCachesForTesting()
@@ -912,10 +912,10 @@ private final class FeelRun {
     private func jumpWithoutBrowser(_ type: String, _ positions: Range<Int>) throws {
         let targets = (0..<(quick ? 3 : 6)).map { store.visibleIndices[positions.upperBound - 3 - $0 * 5] }
         let photos = targets.map { store.items[$0] }
-        let writer = ImagePipeline(testingDiskCacheRoot: ImagePipeline.sharedDiskCacheRoot)
+        let writer = ImagePipeline(diskCacheRoot: ThumbnailDiskCache.sharedRoot)
         try drain("stand-in thumbnails") {
             await Self.load(photos[...], from: writer)
-            await writer.waitForPendingDiskWrites()
+            await writer.diskCache.waitForPendingWrites()
         }
         store.showBrowser = false
         defer { store.showBrowser = true }

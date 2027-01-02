@@ -138,11 +138,11 @@ final class LouppeSpeedMediaResponsivenessTests: XCTestCase {
                              fileSize: Int64(values.fileSize ?? 0))
         }
         let idle = ForegroundWorkCoordinator(quietInterval: .zero, maximumDeferral: .milliseconds(1))
-        let warm = ImagePipeline(testingDiskCacheRoot: cache, foregroundWork: idle)
+        let warm = ImagePipeline(diskCacheRoot: cache, foregroundWork: idle)
         for item in sources { _ = await warm.thumbnail(for: item) }
-        await warm.waitForPendingDiskWrites()
+        await warm.diskCache.waitForPendingWrites()
         let thumbnailBytes = sources.compactMap { item -> Int? in
-            let url = cache.appendingPathComponent(ImagePipeline.diskFileName(for: ImagePipeline.cacheKey(for: item)))
+            let url = cache.appendingPathComponent(ThumbnailDiskCache.fileName(for: ImagePipeline.cacheKey(for: item)))
             return (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
         }
         XCTAssertEqual(thumbnailBytes.count, sources.count)
@@ -153,9 +153,9 @@ final class LouppeSpeedMediaResponsivenessTests: XCTestCase {
         var batches = 0
         for _ in 0..<(SpeedBenchmark.repetitions + 1) {
             let counter = BatchCounter()
-            let pipeline = ImagePipeline(testingDiskCacheRoot: cache, foregroundWork: idle)
+            let pipeline = ImagePipeline(diskCacheRoot: cache, foregroundWork: idle)
             let start = ContinuousClock.now
-            let succeeded = await pipeline.pruneDiskCacheForTesting { counter.record($0) }
+            let succeeded = await pipeline.diskCache.pruneForTesting { counter.record($0) }
             walk.append(SpeedBenchmark.milliseconds(start))
             XCTAssertTrue(succeeded)
             batches = counter.batches
@@ -173,9 +173,9 @@ final class LouppeSpeedMediaResponsivenessTests: XCTestCase {
             for variant in ["no-maintenance", "maintenance.immediate-admission", "maintenance.production-admission"]
                 .rotated(by: repetition) {
                 let coordinator = variant.hasSuffix("production-admission") ? ForegroundWorkCoordinator() : idle
-                let pipeline = ImagePipeline(testingDiskCacheRoot: cache, foregroundWork: coordinator)
+                let pipeline = ImagePipeline(diskCacheRoot: cache, foregroundWork: coordinator)
                 let prune: Task<Bool, Never>? = variant == "no-maintenance" ? nil
-                    : Task.detached { await pipeline.pruneDiskCacheForTesting() }
+                    : Task.detached { await pipeline.diskCache.pruneForTesting() }
                 if prune != nil { try await Task.sleep(for: .milliseconds(5)) }
                 var samples: [Double] = []
                 for item in sources.prefix(100) {
@@ -214,7 +214,7 @@ final class LouppeSpeedMediaResponsivenessTests: XCTestCase {
         for (round, mode) in [RawDisplayMode.fast, .raw, .fast, .raw].enumerated() {
             for (index, item) in files.items.enumerated() {
                 let withRecipe = (index + round).isMultiple(of: 2)
-                let images = ImagePipeline(testingDiskCacheRoot: files.root.appendingPathComponent("c-\(UUID())"))
+                let images = ImagePipeline(diskCacheRoot: files.root.appendingPathComponent("c-\(UUID())"))
                 let zoom = Self.zoomPipeline()
                 let start = ContinuousClock.now
                 let recipe: Task<Double, Never>? = withRecipe ? Task.detached {

@@ -525,7 +525,7 @@ final class NestedSessionMergeTests: XCTestCase {
         func prepare(replace: Bool, photos: Bool) async throws -> SessionOpeningPreparation {
             let batch = PhotosReviewBatch(folder: tree.archive,
                 snapshot: .init(id: UUID(), count: 1, title: "Disposable Photos", query: .init()),
-                range: .init(entireSelection: 1), assetIDsByPath: [:], decisions: [:], captureDatesByPath: [:])
+                assetIDsByPath: [:], decisions: [:], captureDatesByPath: [:])
             return try await SessionOpeningWorker.prepare(
                 folder: tree.archive, pairingMode: .separate,
                 persistence: SessionPersistence(backupDirectory: tree.backups),

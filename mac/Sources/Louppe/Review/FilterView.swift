@@ -21,9 +21,9 @@ struct FilterView: View {
         CompactToolbarPopover(title: L10n.text("Filter"), height: 560,
                               done: { store.isFilterPresented = false },
                               reset: resetFilter, canReset: canResetFilter) {
-            if let batch = store.photosBatch {
+            if store.photosBatch != nil {
                 HStack {
-                    Text(L10n.plural("Apple Photos · %lld items", batch.range.isEntireSelection ? store.items.count : batch.range.total))
+                    Text(L10n.plural("Apple Photos · %lld items", store.items.count))
                         .font(.callout)
                     Spacer(minLength: 6)
                     Button(L10n.text("Choose Photos…")) { store.requestPhotosLibraryFromFilter() }

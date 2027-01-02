@@ -7,7 +7,7 @@ final class PhotosNetworkSettingsTests: XCTestCase {
     func testQueuedImagesUseLatestConsentAtAdmission() async throws {
         let fixture = try LazyPhotosFixture()
         defer { fixture.remove() }
-        let batch = try await fixture.batch(size: 10)
+        let batch = try await fixture.selection()
         let session = try XCTUnwrap(batch.mediaSession)
         await session.setNetwork(true)
         await fixture.provider.holdImageRequests()
@@ -40,7 +40,7 @@ final class PhotosNetworkSettingsTests: XCTestCase {
     func testQueuedOriginalsUseLatestConsentAfterAwaitingFilename() async throws {
         let fixture = try LazyPhotosFixture()
         defer { fixture.remove() }
-        let batch = try await fixture.batch(size: 10)
+        let batch = try await fixture.selection()
         let session = try XCTUnwrap(batch.mediaSession)
         let items = try XCTUnwrap(batch.reviewItems)
         await session.setNetwork(true)

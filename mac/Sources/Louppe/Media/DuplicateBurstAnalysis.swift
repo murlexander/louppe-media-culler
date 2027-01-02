@@ -7,9 +7,6 @@ import ImageIO
 /// produces leads for a photographer to inspect; it never changes session
 /// metadata or touches a source file beyond reading it.
 enum DuplicateBurstAnalysis {
-    /// The review layouts supported by v1. Keeping the three explanations
-    /// separate avoids pretending that a visual match is as certain as a
-    /// byte-for-byte duplicate.
     enum ReviewMode: String, CaseIterable, Equatable, Hashable, Sendable {
         case off
         case exactDuplicates
@@ -44,48 +41,16 @@ enum DuplicateBurstAnalysis {
         case captureBursts
     }
 
-    /// Per-call injection verifies the metadata-only contract without global
-    /// probes, real decoding, or hanging sentinel files.
-    struct FileAccess: Sendable {
-        let exactDigest: @Sendable (ExactFile) throws -> String?
-        let visualHash: @Sendable ([VisualFile]) -> UInt64?
-
-        static let live = FileAccess(
-            exactDigest: { try DuplicateBurstAnalysis.exactDigestIfUnchanged($0) },
-            visualHash: { DuplicateBurstAnalysis.perceptualHash(from: $0) }
-        )
-    }
-
     struct ExactFile: Sendable {
         let reviewItemID: String
         let url: URL
         let fileSize: Int64
-        let expectedIdentity: FileOperationJournal.FileIdentity?
-
-        init(
-            reviewItemID: String,
-            url: URL,
-            fileSize: Int64,
-            expectedIdentity: FileOperationJournal.FileIdentity? = nil
-        ) {
-            self.reviewItemID = reviewItemID
-            self.url = url
-            self.fileSize = fileSize
-            self.expectedIdentity = expectedIdentity
-        }
+        var expectedIdentity: FileOperationJournal.FileIdentity?
     }
 
     struct VisualFile: Sendable {
         let url: URL
-        let expectedIdentity: FileOperationJournal.FileIdentity?
-
-        init(
-            url: URL,
-            expectedIdentity: FileOperationJournal.FileIdentity? = nil
-        ) {
-            self.url = url
-            self.expectedIdentity = expectedIdentity
-        }
+        var expectedIdentity: FileOperationJournal.FileIdentity?
     }
 
     /// One displayed item. In RAW+JPEG-together mode, `exactFiles` contains
@@ -95,25 +60,9 @@ enum DuplicateBurstAnalysis {
         let id: String
         let mediaKind: MediaKind
         let captureDate: Date?
-        let captureDateEvidence: CaptureDateEvidence?
+        var captureDateEvidence: CaptureDateEvidence?
         let exactFiles: [ExactFile]
         let visualFiles: [VisualFile]
-
-        init(
-            id: String,
-            mediaKind: MediaKind,
-            captureDate: Date?,
-            captureDateEvidence: CaptureDateEvidence? = nil,
-            exactFiles: [ExactFile],
-            visualFiles: [VisualFile]
-        ) {
-            self.id = id
-            self.mediaKind = mediaKind
-            self.captureDate = captureDate
-            self.captureDateEvidence = captureDateEvidence
-            self.exactFiles = exactFiles
-            self.visualFiles = visualFiles
-        }
     }
 
     struct VisualFingerprint: Equatable, Sendable {
@@ -124,36 +73,14 @@ enum DuplicateBurstAnalysis {
     struct BurstCandidate: Equatable, Sendable {
         let itemID: String
         let captureDate: Date
-        let captureDateEvidence: CaptureDateEvidence?
-
-        init(
-            itemID: String,
-            captureDate: Date,
-            captureDateEvidence: CaptureDateEvidence? = nil
-        ) {
-            self.itemID = itemID
-            self.captureDate = captureDate
-            self.captureDateEvidence = captureDateEvidence
-        }
+        var captureDateEvidence: CaptureDateEvidence?
     }
 
     struct Group: Equatable, Identifiable, Sendable {
         let id: String
         let mode: ReviewMode
         let itemIDs: [String]
-        let captureDateNote: String?
-
-        init(
-            id: String,
-            mode: ReviewMode,
-            itemIDs: [String],
-            captureDateNote: String? = nil
-        ) {
-            self.id = id
-            self.mode = mode
-            self.itemIDs = itemIDs
-            self.captureDateNote = captureDateNote
-        }
+        var captureDateNote: String?
 
         func title(itemCount count: Int) -> String {
             switch mode {
@@ -179,23 +106,7 @@ enum DuplicateBurstAnalysis {
         let burstCandidates: [BurstCandidate]
         let analyzedExactFileCount: Int
         let analyzedVisualPhotoCount: Int
-        let analysisMode: AnalysisMode
-
-        init(
-            exactDuplicateItemSets: [[String]],
-            visualFingerprints: [VisualFingerprint],
-            burstCandidates: [BurstCandidate],
-            analyzedExactFileCount: Int,
-            analyzedVisualPhotoCount: Int,
-            analysisMode: AnalysisMode = .all
-        ) {
-            self.exactDuplicateItemSets = exactDuplicateItemSets
-            self.visualFingerprints = visualFingerprints
-            self.burstCandidates = burstCandidates
-            self.analyzedExactFileCount = analyzedExactFileCount
-            self.analyzedVisualPhotoCount = analyzedVisualPhotoCount
-            self.analysisMode = analysisMode
-        }
+        var analysisMode: AnalysisMode = .all
 
         func supports(_ mode: ReviewMode) -> Bool {
             mode == .off || mode == .captureBursts || analysisMode == .all
@@ -428,8 +339,7 @@ enum DuplicateBurstAnalysis {
     /// decodes a 9×8 grayscale signature; no full-resolution image is retained.
     static func analyze(
         _ inputs: [Input],
-        mode: AnalysisMode = .all,
-        fileAccess: FileAccess = .live
+        mode: AnalysisMode = .all
     ) throws -> Result {
         try checkCancellation()
         var burstCandidates: [BurstCandidate] = []
@@ -470,7 +380,7 @@ enum DuplicateBurstAnalysis {
             var itemIDsByDigest: [String: Set<String>] = [:]
             for file in files {
                 try checkCancellation()
-                guard let digest = try fileAccess.exactDigest(file) else { continue }
+                guard let digest = try exactDigestIfUnchanged(file) else { continue }
                 exactFileCount += 1
                 itemIDsByDigest[digest, default: []].insert(file.reviewItemID)
             }
@@ -483,7 +393,7 @@ enum DuplicateBurstAnalysis {
         for input in inputs {
             try checkCancellation()
             guard input.mediaKind == .photo else { continue }
-            guard let hash = fileAccess.visualHash(input.visualFiles) else { continue }
+            guard let hash = perceptualHash(from: input.visualFiles) else { continue }
             visualFingerprints.append(VisualFingerprint(itemID: input.id, hash: hash))
         }
 
@@ -708,26 +618,5 @@ private struct DisjointSets {
         guard let rootID = root(of: parentID) else { return nil }
         parent[identifier] = rootID
         return rootID
-    }
-}
-
-/// The Settings field accepts seconds in the current locale, without rounding.
-enum CaptureBurstIntervalInput {
-    static let range = 0.5...10.0
-
-    static func parse(_ text: String, locale: Locale = .current) -> Double? {
-        let normalized = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: locale.decimalSeparator ?? ".", with: ".")
-        guard !normalized.isEmpty,
-              normalized.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ".") }),
-              let value = Double(normalized), value.isFinite, range.contains(value)
-        else { return nil }
-        return value
-    }
-
-    static func format(_ value: Double, locale: Locale = .current) -> String {
-        var text = String(value)
-        if text.hasSuffix(".0") { text.removeLast(2) }
-        return text.replacingOccurrences(of: ".", with: locale.decimalSeparator ?? ".")
     }
 }

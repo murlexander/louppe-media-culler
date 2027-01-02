@@ -36,7 +36,6 @@ struct PhotosLibraryView: View {
             .onChange(of: store.photosDownloadPermission) { _, permission in downloads = permission != .off }
             .onChange(of: browser.query) { _, _ in
                 guard !browser.isOpening, browser.snapshot?.query != browser.query else { return }
-                browser.page = 0
                 Task { await browser.load() }
             }
             // Back from System Settings, where access may have been given.

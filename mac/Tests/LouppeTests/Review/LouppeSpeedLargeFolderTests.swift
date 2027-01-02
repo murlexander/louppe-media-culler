@@ -102,7 +102,7 @@ final class LouppeSpeedLargeFolderTests: XCTestCase {
                 // exclude its deliberate tracking loop from navigation gap samples.
                 try VerticalScrollRegression.assertWheelInputStaysVertical(scroll)
             }
-            await ImagePipeline.shared.waitForPendingDiskWrites()
+            await ImagePipeline.shared.diskCache.waitForPendingWrites()
             resources.append(["surface": "after-surface-teardown-and-disk-drain", "count": count,
                               "residentBytes": residentBytes(), "physicalFrameMeasurement": false])
             for item in items {

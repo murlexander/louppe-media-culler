@@ -18,7 +18,7 @@ final class DecodeBudgetTests: XCTestCase {
         let root = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let photo = try jpegItem(in: root, name: "visited.jxl")
-        let pipeline = ImagePipeline(testingDiskCacheRoot: root.appendingPathComponent("cache"))
+        let pipeline = ImagePipeline(diskCacheRoot: root.appendingPathComponent("cache"))
         let histograms = HistogramPipeline(imagePipeline: pipeline)
         // The mounted view dwells on the shared recipe pipeline.
         let recipes = HighResolutionImagePipeline.shared
@@ -43,7 +43,7 @@ final class DecodeBudgetTests: XCTestCase {
         // Stay well past the 500 ms recipe dwell.
         try await Task.sleep(for: .milliseconds(900))
         await recipes.waitForSourceWorkForTesting()
-        await pipeline.waitForPendingDiskWrites()
+        await pipeline.diskCache.waitForPendingWrites()
         XCTAssertEqual(pipeline.sourceDecodesForTesting.thumbnail, 1)
         XCTAssertEqual(pipeline.sourceDecodesForTesting.full, 1)
         XCTAssertEqual(histograms.sourceDecodesForTesting, 0, "Info must measure the Fit preview")
@@ -91,7 +91,7 @@ final class DecodeBudgetTests: XCTestCase {
     }
 
     private func gatedPipeline(root: URL, gate: FitDecodeGate) -> ImagePipeline {
-        ImagePipeline(testingDiskCacheRoot: root, fullConcurrency: 2) { url, bound in
+        ImagePipeline(diskCacheRoot: root, fullConcurrency: 2) { url, bound in
             bound == ImagePipeline.fullPixelSize ? gate.decode(url) : decodeBudgetImage()
         }
     }

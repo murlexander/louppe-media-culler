@@ -30,14 +30,14 @@ final class LouppeSpeedMediaTests: XCTestCase {
         }
 
         let warmRoot = fixture.root.appendingPathComponent("warm-cache", isDirectory: true)
-        let warm = ImagePipeline(testingDiskCacheRoot: warmRoot)
+        let warm = ImagePipeline(diskCacheRoot: warmRoot)
         for value in fixture.items {
             let image = await warm.thumbnail(for: value)
             XCTAssertNotNil(image)
         }
-        await warm.waitForPendingDiskWrites()
+        await warm.diskCache.waitForPendingWrites()
         for value in fixture.items {
-            let filename = ImagePipeline.diskFileName(for: ImagePipeline.cacheKey(for: value))
+            let filename = ThumbnailDiskCache.fileName(for: ImagePipeline.cacheKey(for: value))
             let cached = try XCTUnwrap(ImagePipeline.decodeImage(
                 url: warmRoot.appendingPathComponent(filename), maxPixel: ImagePipeline.thumbPixelSize
             ), "the disk-hit benchmark requires a readable current-revision cache entry")
@@ -62,7 +62,7 @@ final class LouppeSpeedMediaTests: XCTestCase {
         }
 
         try await report.measureAsync(name: "thumbnail_disk_hit_16_including_pipeline_init", count: fixture.items.count) {
-            let pipeline = ImagePipeline(testingDiskCacheRoot: warmRoot)
+            let pipeline = ImagePipeline(diskCacheRoot: warmRoot)
             var hits = 0
             for value in fixture.items {
                 if await pipeline.thumbnail(for: value) != nil { hits += 1 }
@@ -71,12 +71,12 @@ final class LouppeSpeedMediaTests: XCTestCase {
         }
         try await report.measureAsync(name: "thumbnail_source_16_including_pipeline_init_and_disk_drain", count: fixture.items.count) {
             let root = fixture.root.appendingPathComponent("cold-cache-\(UUID())", isDirectory: true)
-            let pipeline = ImagePipeline(testingDiskCacheRoot: root)
+            let pipeline = ImagePipeline(diskCacheRoot: root)
             var hits = 0
             for value in fixture.items {
                 if await pipeline.thumbnail(for: value) != nil { hits += 1 }
             }
-            await pipeline.waitForPendingDiskWrites()
+            await pipeline.diskCache.waitForPendingWrites()
             XCTAssertEqual(hits, fixture.items.count)
             XCTAssertEqual(try self.cacheEntryCount(at: root), fixture.items.count)
             try FileManager.default.removeItem(at: root)
@@ -94,7 +94,7 @@ final class LouppeSpeedMediaTests: XCTestCase {
         let requestCount = 32
         try await report.measureAsync(name: "same_revision_32_thumbnail_waiters_including_disk_drain", count: requestCount) {
             let root = fixture.root.appendingPathComponent("fanout-\(UUID())", isDirectory: true)
-            let pipeline = ImagePipeline(testingDiskCacheRoot: root)
+            let pipeline = ImagePipeline(diskCacheRoot: root)
             let identities = await withTaskGroup(of: ObjectIdentifier?.self) { group in
                 for _ in 0..<requestCount {
                     group.addTask {
@@ -108,7 +108,7 @@ final class LouppeSpeedMediaTests: XCTestCase {
                 }
                 return identities
             }
-            await pipeline.waitForPendingDiskWrites()
+            await pipeline.diskCache.waitForPendingWrites()
             XCTAssertEqual(identities.count, requestCount)
             XCTAssertEqual(Set(identities).count, 1, "all same-revision waiters should share the resulting image")
             XCTAssertEqual(try self.cacheEntryCount(at: root), 1)
@@ -129,7 +129,7 @@ final class LouppeSpeedMediaTests: XCTestCase {
         var writes: [Int] = []
         try await report.measureAsync(name: "already_cancelled_32_unique_thumbnails_including_disk_drain", count: fixture.items.count) {
             let root = fixture.root.appendingPathComponent("cancelled-\(UUID())", isDirectory: true)
-            let pipeline = ImagePipeline(testingDiskCacheRoot: root)
+            let pipeline = ImagePipeline(diskCacheRoot: root)
             let completed = await withTaskGroup(of: Bool.self) { group in
                 for item in fixture.items {
                     group.addTask {
@@ -141,7 +141,7 @@ final class LouppeSpeedMediaTests: XCTestCase {
                 for await succeeded in group { if succeeded { completed += 1 } }
                 return completed
             }
-            await pipeline.waitForPendingDiskWrites()
+            await pipeline.diskCache.waitForPendingWrites()
             let entries = try self.cacheEntryCount(at: root)
             XCTAssertEqual(completed, 0)
             XCTAssertEqual(entries, 0)
@@ -170,7 +170,7 @@ final class LouppeSpeedMediaTests: XCTestCase {
             var delaysAfterFull: [Double] = []
             try await report.measureAsync(name: "mounted_gallery_backlog_\(count)_with_init_drain_cleanup", count: count + 1) {
                 let root = fixture.root.appendingPathComponent("mounted-backlog-\(UUID())", isDirectory: true)
-                let pipeline = ImagePipeline(testingDiskCacheRoot: root)
+                let pipeline = ImagePipeline(diskCacheRoot: root)
                 let started = SpeedMediaDecodeCounter()
                 let background = fixture.items.prefix(count).map { item in
                     Task.detached {
@@ -228,7 +228,7 @@ final class LouppeSpeedMediaTests: XCTestCase {
                 XCTAssertTrue(thumbnailResult.0)
                 var completed = 0
                 for request in background { if await request.value { completed += 1 } }
-                await pipeline.waitForPendingDiskWrites()
+                await pipeline.diskCache.waitForPendingWrites()
                 XCTAssertEqual(completed, count)
                 // Optional writes saturate at the 8 MiB/32-entry pending limit;
                 // dropped writes never delay pixels, so only the ceiling is exact.

@@ -64,7 +64,7 @@ final class VolumeStableCacheIdentityTests: XCTestCase {
                           ImagePipeline.v5ThumbnailCacheKey(for: replacement))
 
         let decoder = CountingDecoder()
-        let thumbnail = await ImagePipeline(testingDiskCacheRoot: root, decoder: decoder.decode)
+        let thumbnail = await ImagePipeline(diskCacheRoot: root, decoder: decoder.decode)
             .thumbnail(for: replacement)
         XCTAssertNil(thumbnail, "a replacement must not display the old file's pixels")
         XCTAssertEqual(decoder.count, 1, "the replacement decodes its own source")
@@ -170,7 +170,7 @@ final class VolumeStableCacheIdentityTests: XCTestCase {
         let firstIdentity = try XCTUnwrap(first.primaryFile.scannedIdentity)
         try XCTSkipIf(firstIdentity.volumeUUIDString == nil, "exFAT image exposes no volume UUID")
         XCTAssertEqual(reads.total, 1)
-        let firstThumbnail = await ImagePipeline(testingDiskCacheRoot: thumbnails, decoder: decoder.decode)
+        let firstThumbnail = await ImagePipeline(diskCacheRoot: thumbnails, decoder: decoder.decode)
             .thumbnail(for: first)
         XCTAssertNotNil(firstThumbnail)
         XCTAssertEqual(decoder.count, 1)
@@ -191,7 +191,7 @@ final class VolumeStableCacheIdentityTests: XCTestCase {
         XCTAssertEqual(second.cameraModel, "Archive camera")
         XCTAssertEqual(ImagePipeline.cacheKey(for: second), ImagePipeline.cacheKey(for: first))
         XCTAssertNotEqual(ImagePipeline.v5ThumbnailCacheKey(for: second), ImagePipeline.v5ThumbnailCacheKey(for: first))
-        let secondThumbnail = await ImagePipeline(testingDiskCacheRoot: thumbnails, decoder: decoder.decode)
+        let secondThumbnail = await ImagePipeline(diskCacheRoot: thumbnails, decoder: decoder.decode)
             .thumbnail(for: second)
         XCTAssertNotNil(secondThumbnail)
         XCTAssertEqual(decoder.count, 1, "thumbnail survives an st_dev change")
@@ -264,7 +264,7 @@ final class VolumeStableCacheIdentityTests: XCTestCase {
     }
 
     private static func cacheURL(_ key: String, _ root: URL) -> URL {
-        root.appendingPathComponent(ImagePipeline.diskFileName(for: key))
+        root.appendingPathComponent(ThumbnailDiskCache.fileName(for: key))
     }
 
     private static func copyFixture(to destination: URL) throws {
