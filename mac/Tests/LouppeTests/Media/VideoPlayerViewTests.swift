@@ -57,6 +57,28 @@ final class VideoPlayerViewTests: XCTestCase {
         controller.stop()
     }
 
+    /// Another app saves a video under the same name, and keeps its date.
+    func testControllerReplacesSameIDPhysicalVideoReplacement() throws {
+        let url = try temporaryFolder("VideoReplacement").appendingPathComponent("SAME.MOV")
+        let date = Date(timeIntervalSince1970: 1_650_000_000)
+        func save(_ text: String) throws -> PhotoItem {
+            try Data(text.utf8).write(to: url, options: .atomic)
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+            return makeVideoItem(at: url, modificationDate: date)
+        }
+        let controller = VideoPlaybackController()
+        defer { controller.stop() }
+        let first = try save("first")
+        controller.prepare(first)
+        let playing = try XCTUnwrap(controller.player.currentItem)
+        let replacement = try save("other")
+        XCTAssertEqual(first.id, replacement.id)
+        controller.prepare(replacement)
+        XCTAssertFalse(playing === controller.player.currentItem)
+        XCTAssertFalse(controller.represents(first))
+        XCTAssertTrue(controller.represents(replacement))
+    }
+
     func testStartingFileOperationStopsActivePlayback() throws {
         let folder = try temporaryFolder("video-operation")
         let url = folder.appendingPathComponent("ACTIVE.wav")
