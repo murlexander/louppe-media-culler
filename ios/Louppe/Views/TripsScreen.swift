@@ -9,6 +9,8 @@ struct TripsScreen: View {
     let open: (Source) -> Void
     let expand: () -> Void
     @State private var width: CGFloat = 0
+    /// The page has come in and stands still.
+    @State private var isHere = false
 
     private struct Year: Identifiable { let id: Int; var trips: [Source] }
 
@@ -36,26 +38,53 @@ struct TripsScreen: View {
             .scenePadding(.horizontal).padding(.vertical, 12)
         }
         .overlay { if model.trips.isEmpty { ContentUnavailableView("No Trips", systemImage: "suitcase") } }
+        .background { Arrival { isHere = true } }
         .navigationTitle("Trips")
     }
 
     /// Any touch meant for the map opens the large one. Up and down still scrolls the page. The pins come together,
-    /// or the map would move with each.
+    /// or the map would move with each. Making the first map takes so long that the title and the way back came half a
+    /// second after the page, so it is made once the page is here.
     private var map: some View {
-        TripsMap(trips: model.isWhole ? model.trips : [], isSmall: true) { _ in }
-            .allowsHitTesting(false).accessibilityHidden(true)
-            .frame(height: widthClass == .regular ? 320 : 230)
-            .clipShape(.rect(cornerRadius: 20, style: .continuous))
-            .contentShape(.rect(cornerRadius: 20, style: .continuous))
-            .pointed(.rect(cornerRadius: 20, style: .continuous))
-            .matchedTransitionSource(id: Page.map, in: room)
-            .onTapGesture(perform: expand)
-            .reached(open: expand)
-            .simultaneousGesture(MagnifyGesture().onChanged { _ in expand() })
-            .simultaneousGesture(DragGesture(minimumDistance: 20).onChanged { if abs($0.translation.width) > 2 * abs($0.translation.height) { expand() } })
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Map of trips").accessibilityAddTraits(.isButton).accessibilityAction(.default, expand)
-            .accessibilityIdentifier("map")
+        ZStack {
+            Color(uiColor: .secondarySystemFill)
+            if isHere { TripsMap(trips: model.isWhole ? model.trips : [], isSmall: true) { _ in }.transition(.opacity) }
+        }
+        .animation(.easeOut(duration: 0.2), value: isHere)
+        .allowsHitTesting(false).accessibilityHidden(true)
+        .frame(height: widthClass == .regular ? 320 : 230)
+        .clipShape(.rect(cornerRadius: 20, style: .continuous))
+        .contentShape(.rect(cornerRadius: 20, style: .continuous))
+        .pointed(.rect(cornerRadius: 20, style: .continuous))
+        .matchedTransitionSource(id: Page.map, in: room)
+        .onTapGesture(perform: expand)
+        .reached(open: expand)
+        .simultaneousGesture(MagnifyGesture().onChanged { _ in expand() })
+        .simultaneousGesture(DragGesture(minimumDistance: 20).onChanged { if abs($0.translation.width) > 2 * abs($0.translation.height) { expand() } })
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Map of trips").accessibilityAddTraits(.isButton).accessibilityAction(.default, expand)
+        .accessibilityIdentifier("map")
+    }
+}
+
+/// Tells when the page it lies in has come in, which SwiftUI itself doesn't say.
+private struct Arrival: UIViewControllerRepresentable {
+    let arrived: () -> Void
+
+    func makeUIViewController(context: Context) -> Host {
+        let host = Host()
+        (host.arrived, host.view.isUserInteractionEnabled) = (arrived, false)
+        return host
+    }
+    func updateUIViewController(_ host: Host, context: Context) {}
+
+    final class Host: UIViewController {
+        var arrived: () -> Void = {}
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            arrived()
+        }
     }
 }
 
